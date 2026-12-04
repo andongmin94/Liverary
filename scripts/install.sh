@@ -256,8 +256,7 @@ entry="${target_dir}/liverary"
 if [ ! -x "$entry" ]; then entry="${target_dir}/t3"; fi
 step "Setting up the liverary command..."
 mkdir -p "$bin_dir"
-# Exec by absolute path: through a symlink, argv0 is the link, and the Cursor SDK looks for its
-# helpers beside it. liverary update and liverary install write the same script.
+# Keep the launcher identical to the one written by liverary update and liverary install.
 nl='
 '
 launcher_head="#!/bin/sh${nl}exec '"

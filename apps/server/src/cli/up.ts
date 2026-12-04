@@ -30,8 +30,7 @@ interface Setup {
   readonly host: string | undefined;
 }
 
-const readSetup = Effect.fn("cli.up.read_setup")(function* () {
-  const { baseDir } = yield* ServerConfig.ServerConfig;
+const readSetup = Effect.fn("cli.up.read_setup")(function* (baseDir: string) {
   const service = yield* (yield* BootService.BootService).status;
   const { entries } = yield* CliService.readServiceEnv(baseDir);
   // Parsed as the server parses it.
@@ -149,7 +148,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     onSome: (dir) => ["--base-dir", dir],
   });
   const hints = yield* resolveHints(flags.baseDir);
-  const before = yield* readSetup();
+  const before = yield* readSetup(baseDir);
   // Before any question or write: install would refuse only after both.
   if (before.service.otherBaseDir !== undefined) {
     return yield* new BootService.BootServiceOtherBaseDirError({
@@ -269,7 +268,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     }
     const result = newer
       ? ({ changed: false } as const)
-      : yield* CliService.reconcileService().pipe(
+      : yield* CliService.reconcileService(baseDir).pipe(
           Effect.catchTags({
             BootServicePrerequisiteError: (error) => Effect.succeed({ failed: error.message }),
             BootServiceUnsupportedError: (error) => Effect.succeed({ failed: error.message }),
@@ -302,7 +301,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     }
   }
 
-  const after = yield* readSetup();
+  const after = yield* readSetup(baseDir);
   yield* Console.log(
     // From what took effect: a failed service step can undo a choice.
     `\nThis machine\n${formatSetup(after, hints)}\n\n${formatNextSteps(
@@ -387,11 +386,9 @@ export const statusCommand = Command.make("status", {
   ]),
   Command.withHandler(
     Effect.fn("cli.status")(function* (flags) {
-      const config = yield* resolveCliAuthConfig(flags, yield* GlobalFlag.LogLevel, {
-        quietLogs: flags.json,
-      });
-      const setup = yield* readSetup().pipe(
-        Effect.provide(Layer.merge(CliService.layer(config), ServerConfig.layer(config))),
+      const location = yield* CliService.resolveServiceLocation(flags.baseDir);
+      const setup = yield* readSetup(location.baseDir).pipe(
+        Effect.provide(CliService.layer(location)),
       );
       if (flags.json) return yield* Console.log(setupJson(setup));
       const hints = yield* resolveHints(flags.baseDir);

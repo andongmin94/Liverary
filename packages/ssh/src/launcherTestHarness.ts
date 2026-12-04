@@ -75,6 +75,7 @@ export function runLauncher(
     readonly clockJump?: number;
     readonly readyAt?: number;
     readonly initialPort?: number;
+    readonly existingRuntimeDir?: "data" | "userdata";
     // A boot service between two servers holds the home with no runtime record yet.
     readonly serviceServing?: boolean;
     readonly allowFailure?: boolean;
@@ -89,6 +90,11 @@ export function runLauncher(
     const runtime = NodePath.join(home, ".liverary/runtime");
     NodeFS.mkdirSync(bin);
     NodeFS.mkdirSync(runtime, { recursive: true });
+    if (options.existingRuntimeDir) {
+      const stateDir = NodePath.join(home, ".liverary", options.existingRuntimeDir);
+      NodeFS.mkdirSync(stateDir);
+      NodeFS.writeFileSync(NodePath.join(stateDir, "server-runtime.json"), "{}");
+    }
     const markerPath = NodePath.join(runtime, "desktop-update-in-progress");
     if (options.marker)
       NodeFS.writeFileSync(
@@ -140,7 +146,7 @@ case "\${2:-}" in
   [0-9]*)
     NOW="$(cat "$HOME/clock")"
     printf 'probe %s %s\\n' "$2" "$NOW" >> "$HOME/events"
-    [ "$2" = 5999 ] || { [ "$2" = 4888 ] && { [ "$NOW" -ge "$TEST_READY_AT" ] || [ -e "$HOME/.liverary/userdata/server-runtime.json" ]; }; } ;;
+    [ "$2" = 5999 ] || { [ "$2" = 4888 ] && { [ "$NOW" -ge "$TEST_READY_AT" ] || [ -e "$HOME/.liverary/data/server-runtime.json" ] || [ -e "$HOME/.liverary/userdata/server-runtime.json" ]; }; } ;;
   */desktop-update-in-progress)
     printf 'marker %s\\n' "$(cat "$HOME/clock")" >> "$HOME/events"
     exec "$TEST_REAL_NODE" --require "$HOME/clock.cjs" "$@" ;;

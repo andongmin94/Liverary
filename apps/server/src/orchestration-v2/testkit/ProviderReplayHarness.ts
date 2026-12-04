@@ -98,7 +98,7 @@ export function makeReplayServerConfig(
     const baseDir = yield* fs.makeTempDirectoryScoped({
       prefix: `t3-orchestration-v2-replay-${safeScenario}-`,
     });
-    const stateDir = path.join(baseDir, "userdata");
+    const stateDir = path.join(baseDir, "data");
     const logsDir = path.join(stateDir, "logs");
     const providerLogsDir = path.join(logsDir, "provider");
     const terminalLogsDir = path.join(logsDir, "terminals");

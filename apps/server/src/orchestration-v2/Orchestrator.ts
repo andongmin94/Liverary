@@ -13,7 +13,7 @@ import {
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadIssueKeysEqual } from "@t3tools/contracts";
-import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
+import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
   normalizeThreadPullRequestKey,
@@ -640,6 +640,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.archive":
     case "thread.unarchive":
     case "thread.delete":
+    case "thread.native-session.deleted":
     case "thread.settle":
     case "thread.auto-settle":
     case "thread.unsettle":
@@ -937,7 +938,7 @@ function legacyPullRequestLink(
   return withPullRequestWatch(
     {
       ...key,
-      url: canonicalizeGitCafePullRequestUrl(linked.url),
+      url: linked.url,
       source: "manual",
       linkedAt: DateTime.formatIso(now),
       snapshot: null,
@@ -1705,7 +1706,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ) {
     const adapter = yield* providerAdapters.get(providerInstanceId).pipe(mapDispatchError(command));
     const { driver } = adapter;
-    if (driver === "opencode" || driver === "antigravity") {
+    if (driver === "antigravity") {
       const capabilities = yield* adapter.getCapabilities().pipe(mapDispatchError(command));
       return capabilities.turns.supportsNativeGoals === true ? driver : undefined;
     }
@@ -4519,6 +4520,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     if (
+      command.type === "thread.issue.link" &&
+      !builtInSourceControlDefinitions.find(command.tracker)
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "Only GitHub and GitLab issues can be linked.",
+      });
+    }
+    let requestedPullRequestUrl: string | undefined;
+    if (command.type === "thread.pull-request.link") requestedPullRequestUrl = command.url;
+    if (command.type === "thread.metadata.update")
+      requestedPullRequestUrl = command.linkedPullRequest?.url;
+    if (command.type === "thread.pull-request.watch" && command.watching) {
+      requestedPullRequestUrl =
+        command.link?.url ??
+        threadPullRequestsOf(thread).find((link) => threadPullRequestKeysEqual(link, command))?.url;
+    }
+    if (
+      requestedPullRequestUrl &&
+      !builtInSourceControlDefinitions.parseChangeRequestUrl(requestedPullRequestUrl)
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "Only GitHub pull requests and GitLab merge requests can be linked or watched.",
+      });
+    }
+    if (
       command.type === "thread.pull-request.watch" &&
       command.watching &&
       isProviderNativeSubagentThread(thread)
@@ -5298,14 +5328,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ? {
                   ...existing,
                   source: command.source,
-                  url: canonicalizeGitCafePullRequestUrl(command.url),
+                  url: command.url,
                   ...(command.repositoryWebUrl !== undefined && {
                     repositoryWebUrl: command.repositoryWebUrl,
                   }),
                 }
               : {
                   ...key,
-                  url: canonicalizeGitCafePullRequestUrl(command.url),
+                  url: command.url,
                   ...(command.repositoryWebUrl !== undefined && {
                     repositoryWebUrl: command.repositoryWebUrl,
                   }),
@@ -5334,7 +5364,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? [
                     {
                       ...branchKey,
-                      url: canonicalizeGitCafePullRequestUrl(branch.url),
+                      url: branch.url,
                       source: "manual" as const,
                       linkedAt: DateTime.formatIso(now),
                       snapshot: null,
@@ -5450,7 +5480,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   ...linked.filter((link) => !threadPullRequestKeysEqual(link, key)),
                   {
                     ...key,
-                    url: canonicalizeGitCafePullRequestUrl(command.link.url),
+                    url: command.link.url,
                     ...((command.link.repositoryWebUrl ?? dismissed?.repositoryWebUrl) !==
                       undefined && {
                       repositoryWebUrl:
@@ -16048,6 +16078,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
         break;
       }
+      case "thread.native-session.deleted":
       case "thread.delete": {
         const now = yield* DateTime.now;
         const planDeletion = Effect.fn("Orchestrator.planDeletion")(function* (
@@ -16061,6 +16092,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               "runtimeRequests",
               "subagents",
               "providerSessions",
+              "providerThreads",
             ])
             .pipe(
               Effect.mapError(
@@ -16069,7 +16101,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             );
           return yield* mapDispatchError(command)(
             planThreadDeletion({
-              command: deletion,
+              ...(deletion.type === "thread.native-session.deleted"
+                ? {
+                    command: deletion,
+                    providerThreads: projection.providerThreads,
+                    hasSideChats: sideChatIds.length > 0,
+                  }
+                : { command: deletion }),
               projection,
               now,
               idAllocator,
@@ -16077,7 +16115,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           );
         });
         // Checked under the thread lock: a message sent since the client looked keeps the thread.
-        if (command.onlyIfUnused === true) {
+        if (command.type === "thread.delete" && command.onlyIfUnused === true) {
           const usage = yield* projectionStore
             .getThreadRecords(command.threadId, ["runs", "messages"])
             .pipe(
@@ -16090,8 +16128,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
         }
         // The dispatch wrapper holds each side chat's lock, so none can commit after this plan.
+        const parent = yield* planDeletion(command);
+        if (
+          command.type === "thread.native-session.deleted" &&
+          !parent.events.some((event) => event.type === "thread.deleted")
+        )
+          return parent;
         const plans = [
-          yield* planDeletion(command),
+          parent,
           ...(yield* Effect.forEach(sideChatIds, (threadId) =>
             planDeletion({
               ...command,
@@ -16544,6 +16588,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "thread.interrupt.unresponsive" ||
           command.type === "thread.stop" ||
           command.type === "subagent.stop" ||
+          command.type === "thread.native-session.deleted" ||
           (command.type === "thread.delete" && command.onlyIfUnused === true),
         (_planned) =>
           new OrchestratorDispatchError({
@@ -16793,6 +16838,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     if (
       command.type === "thread.delete" ||
+      command.type === "thread.native-session.deleted" ||
       command.type === "thread.archive" ||
       command.type === "thread.unarchive"
     ) {
@@ -16807,7 +16853,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ),
         ),
       );
-      return yield* command.type === "thread.delete"
+      return yield* command.type === "thread.delete" ||
+      command.type === "thread.native-session.deleted"
         ? threadDispatch.withDeletionLock(cascade)
         : cascade;
     }

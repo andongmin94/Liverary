@@ -46,8 +46,6 @@ vi.mock(import("../../state/server"), async (original) => {
   const commandLabels = {
     refreshProviders: "refresh",
     updateProvider: "update",
-    uninstallAcpRegistryManagedBinary: "uninstall",
-    acceptAcpRegistryUrlAuth: "accept-url-auth",
   } as const;
   const labelled = Object.fromEntries(
     Object.entries(commandLabels).map(([key, label]) => [
@@ -373,43 +371,6 @@ describe("EnvironmentProviderSettings routing", () => {
     ]);
   });
 
-  it("routes explicit ACP browser authentication consent to the selected environment", async () => {
-    await setup();
-    const instanceId = ProviderInstanceId.make("acpRegistry_antigravity");
-    const action = {
-      elicitationId: "google-login-1",
-      url: "https://accounts.google.com/login",
-      message: "Continue with Google",
-    };
-    state.settings = {
-      ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: {
-        [instanceId]: {
-          driver: ProviderDriverKind.make("acpRegistry"),
-          enabled: true,
-          config: { agentId: "antigravity" },
-        },
-      },
-    };
-    await setProviders([
-      {
-        ...provider(),
-        instanceId,
-        driver: ProviderDriverKind.make("acpRegistry"),
-        auth: { status: "unauthenticated", action },
-      },
-    ]);
-    await using _screen = await render(panel({ targetInstanceId: instanceId }));
-    const link = page.getByRole("link", { name: "인증 계속" });
-    link.element().addEventListener("click", (event) => event.preventDefault());
-    await userEvent.click(link);
-
-    expect(state.acceptUrlAuth).toHaveBeenCalledWith({
-      environmentId,
-      input: { instanceId, elicitationId: action.elicitationId },
-    });
-  });
-
   it("opens CLI settings directly for an older managed Codex instance", async () => {
     await setup();
     state.settings = {
@@ -425,6 +386,7 @@ describe("EnvironmentProviderSettings routing", () => {
     await setProviders([
       {
         ...provider(),
+        resolvedBinaryPath: "/usr/local/bin/codex",
         detectedExecutables: [
           { source: "desktop", path: "/Applications/Codex.app/Contents/Resources/codex" },
           { source: "path", path: "/usr/local/bin/codex" },
@@ -435,6 +397,7 @@ describe("EnvironmentProviderSettings routing", () => {
     ]);
     await using screen = await render(panel({ targetInstanceId: codexId }));
     await expect.element(page.getByPlaceholder("codex", { exact: true })).toHaveValue("/opt/codex");
+    await expect.element(page.getByText(/기본값은 설치된 CLI 중 최신 버전입니다/)).toBeVisible();
     await expect
       .element(screen.getByRole("button", { name: "계정 다시 연결" }))
       .not.toBeInTheDocument();
@@ -456,7 +419,24 @@ describe("EnvironmentProviderSettings routing", () => {
       ),
     );
     await userEvent.click(picker);
-    await userEvent.click(page.getByRole("option", { name: /데스크톱 앱.*자동/ }));
+    await userEvent.click(page.getByRole("option", { name: /데스크톱 앱.*\/Applications\/Codex/ }));
+    await vi.waitFor(() =>
+      expect(state.mutateProviderInstance).toHaveBeenCalledWith(
+        {
+          operation: "upsert",
+          instanceId: codexId,
+          instance: expect.objectContaining({
+            config: {
+              setupMode: "managed",
+              binaryPath: "/Applications/Codex.app/Contents/Resources/codex",
+            },
+          }),
+        },
+        {},
+      ),
+    );
+    await userEvent.click(picker);
+    await userEvent.click(page.getByRole("option", { name: /설치된 최신 버전.*자동/ }));
     await vi.waitFor(() =>
       expect(state.mutateProviderInstance).toHaveBeenCalledWith(
         {
@@ -467,6 +447,15 @@ describe("EnvironmentProviderSettings routing", () => {
         {},
       ),
     );
+    state.settings = DEFAULT_UNIFIED_SETTINGS;
+    await screen.rerender(panel({ targetInstanceId: codexId }));
+    await expect.element(picker).toHaveAttribute("title", "/usr/local/bin/codex");
+    await userEvent.click(picker);
+    await expect
+      .element(
+        page.getByRole("option", { name: /설치된 최신 버전.*자동.*\/usr\/local\/bin\/codex/ }),
+      )
+      .toBeVisible();
   });
 });
 

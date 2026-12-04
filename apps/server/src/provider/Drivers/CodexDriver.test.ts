@@ -93,10 +93,6 @@ const isolatedCliEnvironment = Layer.merge(
   Layer.succeed(HostProcess.Environment, { PATH: "" }),
 );
 
-const noSpawn = ChildProcessSpawner.make(() =>
-  Effect.die("Disabled Codex must not spawn a process"),
-);
-
 it.layer(layerTest)("CodexDriver", (it) => {
   it.effect(
     "lists the desktop CLI and separate PATH installs while a custom executable is selected",
@@ -141,10 +137,10 @@ it.layer(layerTest)("CodexDriver", (it) => {
       }),
   );
 
-  const standaloneExecutable = windowsHost ? "codex.exe" : "codex";
+  const standaloneExecutable = windowsHost ? "codex.EXE" : "codex";
 
   it.effect.skipIf(!symlinksSupported)(
-    "runs the standalone updater against the shared home, not the shadow home",
+    "updates a standalone CLI selected from PATH against its shared home",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -167,15 +163,18 @@ it.layer(layerTest)("CodexDriver", (it) => {
           instanceId: ProviderInstanceId.make("codex-shadow"),
           displayName: "Codex test",
           enabled: false,
-          environment: [],
+          environment: [{ name: "PATH", value: NodePath.dirname(binaryPath), sensitive: false }],
           config: {
             ...CodexDriver.defaultConfig(),
-            binaryPath,
             homePath: sharedHome,
             shadowHomePath: shadowHome,
           },
-        });
+        }).pipe(
+          Effect.provideService(HostProcess.HomeDirectory, tempDir),
+          Effect.provideService(HostProcess.Platform, windowsHost ? "win32" : "linux"),
+        );
 
+        expect((yield* instance.snapshot.getSnapshot).resolvedBinaryPath).toBe(binaryPath);
         const capabilities = yield* instance.snapshot.resolveMaintenance();
         expect(capabilities.update).toMatchObject({
           executable: binaryPath,
@@ -249,7 +248,7 @@ it.layer(layerTest)("CodexDriver", (it) => {
         "-c",
         "model_auto_compact_token_limit=250000",
       ]);
-    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn), Effect.scoped),
+    }).pipe(Effect.provide(isolatedCliEnvironment), Effect.scoped),
   );
 
   it.effect("runs the standalone updater against the home that holds a shared install", () =>

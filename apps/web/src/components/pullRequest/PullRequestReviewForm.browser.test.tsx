@@ -42,7 +42,6 @@ it("submits only the line comments still in the draft when dictation finishes", 
       completionScope={null}
       term="pr"
       verdicts={["comment"]}
-      requestChangesSummaryRequired={false}
       textareaRef={createRef()}
       pending={false}
       onPendingChange={vi.fn()}

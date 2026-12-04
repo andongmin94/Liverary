@@ -70,15 +70,11 @@ layer("064_CanonicalizeThreadPullRequestLinks", (it) => {
       const fixtures = [
         { ...thread("github"), linkedPullRequest: linked },
         {
-          ...thread("forgejo"),
-          linkedPullRequest: { ...linked, url: "http://forge.example:3000/acme/web/pulls/42" },
-        },
-        {
-          ...thread("azure"),
+          ...thread("gitlab"),
           linkedPullRequest: {
             ...linked,
-            repository: "project/_git/web",
-            url: "https://dev.azure.com/org/project/_git/web/pullrequest/42",
+            repository: "Acme/Team/Web",
+            url: "https://gitlab.com/acme/team/web/-/merge_requests/42",
           },
         },
         { ...thread("empty"), linkedPullRequest: linked, pullRequests: [] },
@@ -161,9 +157,7 @@ layer("064_CanonicalizeThreadPullRequestLinks", (it) => {
       assert.deepEqual(migrated.get("github")?.pullRequests, [
         { ...currentLink, number: 42, url: linked.url, source: "manual" },
       ]);
-      assert.equal(migrated.get("forgejo")?.pullRequests?.[0]?.host, "forge.example:3000");
-      assert.equal(migrated.get("azure")?.pullRequests?.[0]?.host, "dev.azure.com");
-      assert.equal(migrated.get("azure")?.pullRequests?.[0]?.repository, "org/project/_git/web");
+      assert.equal(migrated.get("gitlab")?.pullRequests?.[0]?.repository, "acme/team/web");
       assert.deepEqual(migrated.get("empty")?.pullRequests, []);
       assert.deepEqual(migrated.get("current")?.pullRequests, [currentLink]);
       assert.isUndefined(migrated.get("unlinked")?.pullRequests);
@@ -187,8 +181,7 @@ layer("064_CanonicalizeThreadPullRequestLinks", (it) => {
       assert.isTrue((yield* maintenance.rebuild).valid);
       for (const [host, repository, id] of [
         ["github.com", "acme/web", "github"],
-        ["forge.example:3000", "acme/web", "forgejo"],
-        ["dev.azure.com", "org/project/_git/web", "azure"],
+        ["gitlab.com", "acme/team/web", "gitlab"],
       ] as const) {
         assert.deepEqual(
           (yield* listLinkedPullRequestThreads({ host, repository, number: 42 })).threads.map(

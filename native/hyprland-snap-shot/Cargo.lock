@@ -129,6 +129,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "liverary-hyprland-snap-shot"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "png",
+ "rustix 1.1.4",
+ "serde",
+ "serde_json",
+ "smithay-client-toolkit",
+ "tempfile",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-scanner",
+ "wayland-server",
+]
+
+[[package]]
 name = "log"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -357,25 +376,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
-]
-
-[[package]]
-name = "t3-hyprland-snap-shot"
-version = "0.1.0"
-dependencies = [
- "bitflags",
- "png",
- "rustix 1.1.4",
- "serde",
- "serde_json",
- "smithay-client-toolkit",
- "tempfile",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "wayland-scanner",
- "wayland-server",
 ]
 
 [[package]]

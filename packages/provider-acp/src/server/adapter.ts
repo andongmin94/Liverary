@@ -1148,7 +1148,7 @@ function acpMcpContext(
     authorization: session.authorizationHeader,
     processEnvironment: {
       // The thread id every process the agent starts inherits, so a tool run
-      // from its shell can find its T3 thread. Claude and Codex sessions set
+      // from its shell can find its Liverary thread. Claude and Codex sessions set
       // the same variable (PortScanner.AGENT_THREAD_ENV; a string literal here
       // because this package cannot reach apps/server).
       T3CODE_THREAD_ID: session.threadId,
@@ -1230,7 +1230,7 @@ function makeProviderThread(input: {
 }
 
 /** Stop reasons where the agent ended without finishing. ACP asks clients to show refusals. */
-export function acpUnfinishedStopMessage(
+function acpUnfinishedStopMessage(
   stopReason: EffectAcpSchema.StopReason | null | undefined,
 ): string | undefined {
   switch (stopReason) {
@@ -1854,10 +1854,6 @@ function acpRootSessionUpdateIngestsOutput(
   }
 }
 
-/** Monitor wakes arrive as their own chunk led by a tagged `<monitor-event task_id=…>`; bare mentions are content. */
-const acpIsMonitorChatter = (text: string) =>
-  /^\s*(?:<monitor-event\s|Monitor\s+["']?[0-9a-f-]{8,}["']?\s+ended)/i.test(text);
-
 export function acpPostSettleWakeEvidence(
   notification: EffectAcpSchema.SessionNotification,
   flavor: Pick<AcpAdapterV2Flavor, "extractBackgroundToolMutation"> = {},
@@ -1872,7 +1868,6 @@ export function acpPostSettleWakeEvidence(
     const text = update.content.text;
     if ((flavor.extractBackgroundToolMutation?.(text) ?? []).length > 0) return false;
     if (update.sessionUpdate === "agent_message_chunk" && text.trim().length === 0) return false;
-    if (acpIsMonitorChatter(text)) return false;
   }
   return true;
 }
@@ -1957,7 +1952,7 @@ function acpPostSettleMonitorPromptShouldSuppress(
   return mutation?.status === "running";
 }
 
-export function acpCompletedTurnShouldTerminalizeTool(
+function acpCompletedTurnShouldTerminalizeTool(
   tool: AcpToolCallState & { readonly backgroundCommandTaskId?: string },
   flavor: Pick<AcpAdapterV2Flavor, "extractBackgroundTaskId" | "extractSubagentUpdate">,
 ): boolean {
@@ -6003,7 +5998,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 yield* applyLateBackgroundMutation(notification.sessionId, lateBackgroundMutation);
               }
             }
-            if (lateBackgroundMutations.length === 0 && !acpIsMonitorChatter(text)) {
+            if (lateBackgroundMutations.length === 0) {
               yield* appendLoadedHistory(
                 notification,
                 update.sessionUpdate === "user_message_chunk"
@@ -7423,8 +7418,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               Effect.fail(
                 EffectAcpErrors.AcpRequestError.internalError(
                   disposition === "ask"
-                    ? `The active T3 runtime policy requires approval for ${operation}. Request permission with session/request_permission before retrying.`
-                    : `The active T3 runtime policy does not allow ${operation}.`,
+                    ? `The active Liverary runtime policy requires approval for ${operation}. Request permission with session/request_permission before retrying.`
+                    : `The active Liverary runtime policy does not allow ${operation}.`,
                 ),
               ),
             ),

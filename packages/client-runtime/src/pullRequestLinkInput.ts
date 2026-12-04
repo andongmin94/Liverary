@@ -1,5 +1,4 @@
 import type { RepositoryIdentity } from "@t3tools/contracts";
-import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 
 import { sourceControlClients, type ChangeRequestTerminology } from "./sourceControlClients.ts";
 import { mFallback, msg } from "gt-i18n";
@@ -21,11 +20,7 @@ export function parsePullRequestReference(input: string): string | null {
     return null;
   }
 
-  if (
-    sourceControlClients.definitions.some((definition) =>
-      definition.isChangeRequestReference(normalizedInput),
-    )
-  ) {
+  if (sourceControlClients.parseChangeRequestUrl(normalizedInput) !== null) {
     return normalizedInput;
   }
 
@@ -103,7 +98,7 @@ export function resolveLinkPullRequestInput(
         host: url.host,
         repository: url.repository,
         number: url.number,
-        url: canonicalizeGitCafePullRequestUrl(parsed),
+        url: parsed,
       },
     };
   }

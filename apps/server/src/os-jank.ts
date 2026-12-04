@@ -251,13 +251,25 @@ export const expandHomePath = Effect.fn(function* (input: string) {
   return input;
 });
 
-export const resolveBaseDir = Effect.fn(function* (raw: string | undefined) {
+export const resolveBaseDir = Effect.fn(function* (
+  raw: string | undefined,
+  stateVariant: "data" | "dev" | "existing" = "data",
+) {
   const { join, resolve } = yield* Path.Path;
+  let baseDir: string;
   if (!raw || raw.trim().length === 0) {
     const home = yield* HostProcess.HomeDirectory;
-    const canonical = join(home, ".liverary");
-    yield* migrateImplicitServerHome(join(home, ".t3-custom"), canonical);
-    return canonical;
+    baseDir = join(home, ".liverary");
+    const legacy = join(home, ".t3-custom");
+    if (stateVariant === "existing") {
+      const fs = yield* FileSystem.FileSystem;
+      return !(yield* fs.exists(baseDir)) && (yield* fs.exists(legacy)) ? legacy : baseDir;
+    }
+    yield* migrateImplicitServerHome(legacy, baseDir);
+  } else {
+    baseDir = resolve(yield* expandHomePath(raw.trim()));
   }
-  return resolve(yield* expandHomePath(raw.trim()));
+  if (stateVariant === "data")
+    yield* migrateImplicitServerHome(join(baseDir, "userdata"), join(baseDir, "data"));
+  return baseDir;
 });

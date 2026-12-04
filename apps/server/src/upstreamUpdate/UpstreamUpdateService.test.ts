@@ -389,6 +389,7 @@ describe("native subscription-agent launch", () => {
         expect(h.launches[0]?.modelSelection).toEqual(modelSelection);
         expect(h.launches[0]?.initialMessage?.text).toContain(upstreamSha);
         expect(h.launches[0]?.initialMessage?.text).toContain(".github/upstream-maintenance.md");
+        expect(h.launches[0]?.initialMessage?.text).toContain("--check-integration");
       }).pipe(Effect.provide(h.layer));
     },
   );

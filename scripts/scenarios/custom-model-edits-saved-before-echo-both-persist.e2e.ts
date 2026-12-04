@@ -30,7 +30,7 @@ declare global {
 
 const settingsFile = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const settingsPath = (yield* Path.Path).join(T3_HOME, "userdata/settings.json");
+  const settingsPath = (yield* Path.Path).join(T3_HOME, "data/settings.json");
   const original = yield* fs.readFileString(settingsPath);
   const settings = yield* decodeSettings(original);
   const instances = settings.providerInstances as Record<string, CodexInstance>;

@@ -86,13 +86,14 @@ describe("forkSuite", () => {
       "apps/server/src/b.test.ts",
       "apps/web/src/a.browser.test.tsx",
       ".github/scripts/release.test.mjs",
+      ".github/scripts/retire-releases.test.cjs",
       "apps/server/src/removed.test.ts",
       "apps/server/src/b.test.ts",
     ];
     const existing = new Set(added.filter((file) => !file.includes("removed")));
     expect(forkSuite(added, existing)).toEqual({
       vitest: ["apps/server/src/b.test.ts", "apps/web/src/a.browser.test.tsx"],
-      node: [".github/scripts/release.test.mjs"],
+      node: [".github/scripts/release.test.mjs", ".github/scripts/retire-releases.test.cjs"],
     });
   });
 });

@@ -54,7 +54,7 @@ import {
 import {
   mergeGitStatusParts,
   resolveAutoFeatureBranchName,
-  sanitizeBranchFragment,
+  resolvePullRequestWorktreeBranch,
   sanitizeFeatureBranchName,
 } from "@t3tools/shared/git";
 import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
@@ -351,54 +351,9 @@ function resolveHeadRepositoryNameWithOwner(pullRequest: PullRequestHeadRemoteIn
   return normalizeOptionalString(pullRequest.headRepositoryNameWithOwner);
 }
 
-// Both names `resolvePullRequestWorktreeLocalBranchName` gives a fork pull request's branch.
+// Fork PR worktrees may have a nested or flat branch from either naming scheme.
 function isPullRequestWorktreeLocalBranchName(branch: string): boolean {
-  return /^t3code[/-]pr-\d+[/-]/u.test(branch);
-}
-
-function resolvePullRequestWorktreeLocalBranchName(
-  pullRequest: ResolvedPullRequest & PullRequestHeadRemoteInfo,
-  localBranches: ReadonlySet<string>,
-): string {
-  if (!pullRequest.isCrossRepository) {
-    return pullRequest.headBranch;
-  }
-
-  const sanitizedHeadBranch = sanitizeBranchFragment(pullRequest.headBranch).trim();
-  const suffix = sanitizedHeadBranch.length > 0 ? sanitizedHeadBranch : "head";
-  // Git cannot create a ref whose path is a parent or child of an existing one (`t3code` blocks `t3code/...`).
-  const isCreatable = (name: string) =>
-    !name
-      .split("/")
-      .slice(0, -1)
-      .some((_, index, segments) => localBranches.has(segments.slice(0, index + 1).join("/"))) &&
-    ![...localBranches].some((branch) => branch.startsWith(`${name}/`));
-  const preferred = `t3code/pr-${pullRequest.number}/${suffix}`;
-  if (isCreatable(preferred)) {
-    return preferred;
-  }
-  const flat = `t3code-pr-${pullRequest.number}-${suffix.replaceAll("/", "-")}`;
-  for (let attempt = 1; ; attempt++) {
-    const candidate = attempt === 1 ? flat : `${flat}-${attempt}`;
-    if (isCreatable(candidate)) {
-      return candidate;
-    }
-  }
-}
-
-export function parseRepositoryNameWithOwnerFromRemoteUrl(
-  url: string | null,
-  provider?: Pick<
-    SourceControlProvider.SourceControlProvider["Service"],
-    "repositoryNameFromRemoteUrl"
-  >,
-): string | null {
-  const trimmed = url?.trim() ?? "";
-  if (trimmed.length === 0) return null;
-  return (
-    provider?.repositoryNameFromRemoteUrl?.(trimmed) ??
-    SourceControlProvider.repositoryPathFromRemoteUrl(trimmed)
-  );
+  return /^(?:liverary|t3code)[/-]pr-\d+[/-]/u.test(branch);
 }
 
 function parseRepositoryOwnerLogin(nameWithOwner: string | null): string | null {
@@ -1220,10 +1175,7 @@ export const make = Effect.gen(function* () {
     ) {
       return { cwd, remoteName: primaryRemoteName, ref };
     }
-    const repository = parseRepositoryNameWithOwnerFromRemoteUrl(
-      parsed.link.repositoryUrl,
-      provider,
-    );
+    const repository = SourceControlProvider.repositoryPathFromRemoteUrl(parsed.link.repositoryUrl);
     if (repository === null) {
       return yield* new GitManagerError({
         operation: "changeRequestHeadRef",
@@ -1948,21 +1900,7 @@ export const make = Effect.gen(function* () {
     }
 
     const remoteUrl = yield* readRemoteUrlNullable(cwd, remoteName);
-    let repositoryNameWithOwner = parseRepositoryNameWithOwnerFromRemoteUrl(remoteUrl);
-    if (
-      remoteUrl !== null &&
-      /^https?:\/\//iu.test(remoteUrl) &&
-      (repositoryNameWithOwner?.split("/").length ?? 0) > 2
-    ) {
-      const kind = sourceControlDefinitions.recognizeRemote(remoteUrl)?.kind;
-      const provider =
-        kind === undefined
-          ? undefined
-          : yield* (
-              kind === "unknown" ? sourceControlProvider(cwd) : sourceControlProviders.get(kind)
-            ).pipe(Effect.orElseSucceed(() => undefined));
-      repositoryNameWithOwner = parseRepositoryNameWithOwnerFromRemoteUrl(remoteUrl, provider);
-    }
+    const repositoryNameWithOwner = SourceControlProvider.repositoryPathFromRemoteUrl(remoteUrl);
     return {
       remoteUrl,
       remoteUrlKey: remoteUrl ? sourceControlDefinitions.repositoryKeyFromRemote(remoteUrl) : null,
@@ -3774,10 +3712,13 @@ export const make = Effect.gen(function* () {
               .filter((name) => name.length > 0),
           )
         : new Set<string>();
-      const localPullRequestBranch = resolvePullRequestWorktreeLocalBranchName(
-        pullRequestWithRemoteInfo,
-        localBranches,
-      );
+      const localPullRequestBranch = pullRequestWithRemoteInfo.isCrossRepository
+        ? resolvePullRequestWorktreeBranch(
+            pullRequest.number,
+            pullRequest.headBranch,
+            localBranches,
+          )
+        : pullRequest.headBranch;
 
       // Git refuses to move checked-out branches; advance reused checkouts from inside their worktree.
       const reuseExistingWorktree = Effect.fn("reuseExistingWorktree")(function* (

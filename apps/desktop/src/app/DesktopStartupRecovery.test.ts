@@ -59,6 +59,12 @@ describe("resolveStartupRecoveryOffer", () => {
       _tag: "Reinstall",
       version: "0.1.2",
     });
+    expect(
+      resolveStartupRecoveryOffer(
+        updateState({ status: "disabled", manualDownload: true }),
+        "0.1.2",
+      ),
+    ).toEqual({ _tag: "Releases" });
   });
 
   it("does not offer an update that already failed to apply here", () => {

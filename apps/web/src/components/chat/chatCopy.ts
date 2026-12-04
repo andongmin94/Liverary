@@ -549,7 +549,7 @@ const chatSourceMessages = {
   "Showing the source response. The saved quote is unchanged.": m(
     msg("Showing the source response. The saved quote is unchanged."),
   ),
-  "Sent by T3 Code": m(msg("Sent by T3 Code")),
+  "Sent by Liverary": m(msg("Sent by Liverary")),
   "Side chat": m(msg("Side chat")),
   "Side chat not started": m(msg("Side chat not started")),
   "Side chats": m(msg("Side chats")),
@@ -586,10 +586,10 @@ const chatSourceMessages = {
     msg("Supported providers approve routine actions; others still ask."),
   ),
   "Switch branch": m(msg("Switch branch")),
-  "The agent reads T3 Code's logs and source here, and asks before it applies a fix or posts anything.":
+  "The agent reads Liverary's logs and source here, and asks before it applies a fix or posts anything.":
     m(
       msg(
-        "The agent reads T3 Code's logs and source here, and asks before it applies a fix or posts anything.",
+        "The agent reads Liverary's logs and source here, and asks before it applies a fix or posts anything.",
       ),
     ),
   "The citation does not refer to an assistant response": m(
@@ -651,8 +651,8 @@ const chatSourceMessages = {
   "Unable to reveal file": m(msg("Unable to reveal file", { $context: "chatCopy.ts" })),
   Unavailable: m(msg("Unavailable")),
   "Update queued message": m(msg("Update queued message")),
-  "Update this environment's T3 Code server to use side chats.": m(
-    msg("Update this environment's T3 Code server to use side chats."),
+  "Update this environment's Liverary server to use side chats.": m(
+    msg("Update this environment's Liverary server to use side chats."),
   ),
   "Updating queued message": m(msg("Updating queued message")),
   "Usage limit reached": m(msg("Usage limit reached", { $context: "chatCopy.ts" })),

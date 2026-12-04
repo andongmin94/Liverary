@@ -740,8 +740,8 @@ describe("orchestration v2 legacy v1 cutover", () => {
         const workspace = yield* checkpointWorkspace("legacy-v1-cutover");
         const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-v1-cutover-state-" });
         const fixturePath = path.join(stateDir, "v1-source.sqlite");
-        const copyPath = path.join(stateDir, "userdata", "state.sqlite");
-        yield* fs.makeDirectory(path.join(stateDir, "userdata"), { recursive: true });
+        const copyPath = path.join(stateDir, "data", "state.sqlite");
+        yield* fs.makeDirectory(path.join(stateDir, "data"), { recursive: true });
 
         const v1Snapshot = yield* seedV1Database(fixturePath, workspace);
         const fixtureHashBefore = yield* sha256File(fixturePath);

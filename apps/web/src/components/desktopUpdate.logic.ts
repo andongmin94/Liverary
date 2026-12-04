@@ -251,10 +251,13 @@ export function getDesktopUpdateDisabledReason(
 }
 
 export function getDesktopUpdateIdleTooltip(
-  state: Pick<DesktopUpdateState, "enabled" | "status" | "message"> | null,
+  state: Pick<DesktopUpdateState, "enabled" | "status" | "message" | "manualDownload"> | null,
   managedDenial?: string,
   resolve: MessageResolver = m,
 ) {
+  if (state?.manualDownload && managedDenial === undefined) {
+    return { title: resolve(msg("View Liverary releases")), detail: state.message };
+  }
   const disabledReason = getDesktopUpdateDisabledReason(state, managedDenial, resolve);
   return disabledReason
     ? { title: resolve(msg("Updates unavailable")), detail: disabledReason }

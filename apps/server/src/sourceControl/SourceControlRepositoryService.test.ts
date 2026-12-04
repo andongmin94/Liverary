@@ -112,7 +112,7 @@ const lookupFailingWith = (cause: unknown, detail: string) =>
   Effect.gen(function* () {
     const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
     return yield* service
-      .lookupRepository({ provider: SourceControlProviderKind.make("bitbucket"), repository: "x" })
+      .lookupRepository({ provider: SourceControlProviderKind.make("github"), repository: "x" })
       .pipe(Effect.flip);
   }).pipe(
     Effect.provide(
@@ -121,7 +121,7 @@ const lookupFailingWith = (cause: unknown, detail: string) =>
           getRepositoryCloneUrls: (input) =>
             Effect.fail(
               new SourceControlProviderError({
-                provider: SourceControlProviderKind.make("bitbucket"),
+                provider: SourceControlProviderKind.make("github"),
                 operation: "getRepositoryCloneUrls",
                 cwd: input.cwd,
                 detail,
@@ -573,25 +573,6 @@ it.effect("reports both failures when the HTTPS retry fails too", () =>
       error.detail,
       "git@github.com: Permission denied (publickey). Cloning over HTTPS instead also failed: fatal: could not read Username for 'https://github.com': terminal prompts disabled",
     );
-  }),
-);
-
-it.effect.each([
-  "git@ssh.dev.azure.com:v3/Fabrikam/Project1/fab_repo",
-  "ssh://user:pa@rt@ssh.dev.azure.com/v3/Fabrikam/Project1/fab_repo",
-  "ssh://us%40er:pa%40ss@ssh.dev.azure.com/v3/Fabrikam/Project1/fab_repo",
-])("retries Azure SSH URL %s using its HTTPS host and repository path", (remoteUrl) =>
-  Effect.gen(function* () {
-    const urls: Array<string> = [];
-    const result = yield* cloneInTemporaryDirectory(rejectingSsh(urls, false), {
-      remoteUrl,
-    });
-
-    assert.deepStrictEqual(urls, [
-      remoteUrl,
-      "https://dev.azure.com/Fabrikam/Project1/_git/fab_repo",
-    ]);
-    assert.strictEqual(result.remoteUrl, "https://dev.azure.com/Fabrikam/Project1/_git/fab_repo");
   }),
 );
 

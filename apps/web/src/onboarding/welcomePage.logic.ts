@@ -1,7 +1,6 @@
 import {
   isProviderAvailable,
   type ProviderInstanceConfig,
-  ProviderDriverKind,
   resolveProjectProviderInstanceEnabled,
   type ServerProvider,
   type ServerSettings,
@@ -16,8 +15,6 @@ const FOUND_ORDER = { ready: 0, signIn: 1, attention: 2 } as const;
 type FoundState = keyof typeof FOUND_ORDER;
 
 const isFoundState = (state: string): state is FoundState => state in FOUND_ORDER;
-
-const ACP_REGISTRY_DRIVER = ProviderDriverKind.make("acpRegistry");
 
 /**
  * An agent's state for new threads on this computer. The server also lists agents that only some
@@ -34,8 +31,7 @@ export function welcomeAgentState(
   }
   const state = getOnboardingProviderState(provider);
   if (state === "ready" && provider.compatibilityAdvisory?.status === "broken") return "attention";
-  // An ACP agent that is not prepared reports the same fields as one still being checked.
-  return state === "checking" && provider.driver === ACP_REGISTRY_DRIVER ? "attention" : state;
+  return state;
 }
 
 /**

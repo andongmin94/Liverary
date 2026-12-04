@@ -216,7 +216,7 @@ jobs:
       runner: ubuntu-24.04
       verify_runner: windows-2025
       platform: win
-      target: nsis
+      target: zip
       arch: x64
       rust_target: x86_64-pc-windows-msvc
       resource_key: win32-x64
@@ -237,24 +237,24 @@ jobs:
           pattern: cli-*
           merge-multiple: true
           path: release-assets
-      - name: Prepare updater manifest and checksums
+      - name: Prepare archive checksums
         working-directory: release-assets
         shell: bash
+        env:
+          LC_ALL: C
         run: |
           set -euo pipefail
-          mv latest-win-x64.yml latest.yml
-          rm -f builder-debug.yml
-          for file in *; do
-            [[ "$file" == SHA256SUMS ]] && continue
-            [[ -f "$file" ]] || continue
-            sha256sum -- "$file"
-          done > SHA256SUMS
+          sha256sum -- *.zip *.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
           name: liverary-${{ needs.prepare.outputs.version }}
-          path: release-assets/*
+          path: |
+            release-assets/*.zip
+            release-assets/*.tar.gz
+            release-assets/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
+          compression-level: 0
       - name: Prepare release metadata
         shell: bash
         env:

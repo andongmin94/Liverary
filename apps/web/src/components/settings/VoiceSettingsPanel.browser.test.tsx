@@ -362,6 +362,7 @@ it.each([
 ] as const)(
   "loads directly connected models using the server tier $tier (legacy: $legacy)",
   async ({ tier, legacy }) => {
+    using _english = vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US"]);
     const target = new BearerConnectionTarget({
       environmentId: EnvironmentId.make("voice-remote"),
       label: "MacBook Pro",

@@ -251,7 +251,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
         const baseDir = path.join(root, ".t3");
         const exe = (version: string) =>
           path.join(baseDir, "runtime/versions", version, "liverary");
-        const installed = path.join(root, "custom/bin/t3");
+        const installed = path.join(root, "custom/bin/liverary");
         const onPath = path.join(root, "bin/t3");
         for (const file of [exe("1.0.0"), exe("1.5.0"), exe("2.0.0")]) {
           yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -265,7 +265,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
         yield* ServiceLauncherClient.repointLaunchers({ baseDir, targetVersion: "2.0.0" }).pipe(
           Effect.provideService(HostProcess.Environment, {
             HOME: root,
-            T3CODE_INSTALL_BIN_DIR: path.dirname(installed),
+            LIVERARY_INSTALL_BIN_DIR: path.dirname(installed),
             PATH: path.dirname(onPath),
           }),
         );

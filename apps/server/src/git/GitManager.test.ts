@@ -2594,20 +2594,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       "https://gitlab.example.com/group/subgroup/repository/-/merge_requests/42",
       "gitlab.example.com/group/subgroup/repository",
     ],
-    ["https://bitbucket.org/team/repository/pull-requests/42", "bitbucket.org/team/repository"],
-    ["https://codeberg.org/team/repository/pulls/42", "codeberg.org/team/repository"],
-    [
-      "http://code.example:3000/forgejo/team/repository/pulls/42/files",
-      "code.example/forgejo/team/repository",
-    ],
-    [
-      "https://dev.azure.com/org/project/_git/repository/pullrequest/42",
-      "dev.azure.com/org/project/_git/repository",
-    ],
-    [
-      "https://org.visualstudio.com/project/_git/repository/pullrequest/42",
-      "org.visualstudio.com/project/_git/repository",
-    ],
+    ["https://bitbucket.org/team/repository/pull-requests/42", null],
+    ["https://dev.azure.com/org/project/_git/repository/pullrequest/42", null],
     [
       "https://gitlab.example/group/pull/123/repository/-/merge_requests/42",
       "gitlab.example/group/pull/123/repository",
@@ -4584,56 +4572,6 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
-  it.effect("matches a host's mounted heads without confusing forks sharing a branch", () =>
-    Effect.sync(() => {
-      // A host that serves repositories below a mount names them without it.
-      const repositoryNameFromRemoteUrl = (url: string) =>
-        url.replace(/^https:\/\/[^/]+\/forgejo\//u, "").replace(/\.git$/u, "");
-      for (const owner of ["maria", "reviewer"]) {
-        const pr = {
-          number: 42,
-          title: "Greeting",
-          url: "https://forgejo.example/forgejo/maria/project/pulls/42",
-          baseRefName: "main",
-          headRefName: "greeting",
-          state: "open" as const,
-          isDraft: false,
-          closedAt: null,
-          mergedAt: null,
-          updatedAt: Option.none(),
-          isCrossRepository: owner !== "maria",
-          headRepositoryNameWithOwner: `${owner}/project`,
-          headRepositoryOwnerLogin: owner,
-        };
-        const repository = GitManager.parseRepositoryNameWithOwnerFromRemoteUrl(
-          `https://forgejo.example/forgejo/${owner}/project.git`,
-          { repositoryNameFromRemoteUrl },
-        );
-        expect(repository).toBe(`${owner}/project`);
-        const context = {
-          headBranch: "greeting",
-          headRepositoryNameWithOwner: repository,
-          headRepositoryOwnerLogin: repository?.split("/")[0] ?? null,
-          isCrossRepository: owner !== "maria",
-        };
-        expect(GitManager.matchesBranchHeadContext(pr, context)).toBe(true);
-        expect(
-          GitManager.matchesBranchHeadContext(pr, {
-            ...context,
-            headRepositoryNameWithOwner: "other/project",
-            headRepositoryOwnerLogin: "other",
-          }),
-        ).toBe(false);
-      }
-      expect(
-        GitManager.parseRepositoryNameWithOwnerFromRemoteUrl(
-          "https://gitlab.example/group/maria/project.git",
-          {},
-        ),
-      ).toBe("group/maria/project");
-    }),
-  );
-
   it.effect("rejects same-repo PR metadata when matching a cross-repo head context", () =>
     Effect.sync(() => {
       const headContext = {
@@ -5917,7 +5855,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
-  it.effect.each(["github", "gitlab", "bitbucket"] as const)(
+  it.effect.each(["github", "gitlab"] as const)(
     "creates fork requests with provider-specific source identity (%s)",
     (kind) =>
       Effect.gen(function* () {
@@ -6802,109 +6740,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
-  it.effect("prepares a worktree from the head branch when the host has no pull ref", () =>
-    Effect.gen(function* () {
-      const repoDir = yield* makeTempDir("t3code-git-manager-");
-      yield* initRepo(repoDir);
-      const remoteDir = yield* createBareRemote();
-      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
-      yield* runGit(repoDir, ["push", "-u", "origin", "main"]);
-      yield* runGit(repoDir, ["checkout", "-b", "feature/no-pull-ref"]);
-      NodeFS.writeFileSync(NodePath.join(repoDir, "head.txt"), "head\n");
-      yield* runGit(repoDir, ["add", "head.txt"]);
-      yield* runGit(repoDir, ["commit", "-m", "Head without a pull ref"]);
-      yield* runGit(repoDir, ["push", "origin", "feature/no-pull-ref"]);
-      const headSha = (yield* runGit(repoDir, ["rev-parse", "HEAD"])).stdout.trim();
-      yield* runGit(repoDir, ["checkout", "main"]);
-      yield* runGit(repoDir, ["branch", "-D", "feature/no-pull-ref"]);
-      const remoteUrl = "https://dev.azure.com/org/project/_git/repo";
-      yield* runGit(repoDir, ["remote", "set-url", "origin", remoteUrl]);
-      yield* runGit(repoDir, ["config", `url.${remoteDir}.insteadOf`, remoteUrl]);
-
-      const { manager: otherRepositoryManager } = yield* makeManager({
-        providerScenario: {
-          pullRequest: {
-            number: 79,
-            title: "Another repository's PR",
-            url: "https://dev.azure.com/org/project/_git/other/pullrequest/79",
-            baseRefName: "main",
-            headRefName: "feature/no-pull-ref",
-            state: "open",
-            isCrossRepository: false,
-          },
-        },
-      });
-      yield* Effect.flip(
-        preparePullRequestThread(otherRepositoryManager, {
-          cwd: repoDir,
-          reference: "79",
-          mode: "worktree",
-        }),
-      );
-      const { manager: mergedManager } = yield* makeManager({
-        providerScenario: {
-          pullRequest: {
-            number: 77,
-            title: "Merged PR",
-            url: "https://dev.azure.com/org/project/_git/repo/pullrequest/77",
-            baseRefName: "main",
-            headRefName: "feature/no-pull-ref",
-            state: "merged",
-            isCrossRepository: false,
-          },
-        },
-      });
-      yield* Effect.flip(
-        preparePullRequestThread(mergedManager, {
-          cwd: repoDir,
-          reference: "77",
-          mode: "worktree",
-        }),
-      );
-      const localBranches = (yield* runGit(repoDir, ["branch", "--list"])).stdout;
-      expect(localBranches).not.toContain("feature/no-pull-ref");
-
-      const { manager } = yield* makeManager({
-        providerScenario: {
-          pullRequest: {
-            number: 78,
-            title: "Azure DevOps PR",
-            url: "https://dev.azure.com/org/project/_git/repo/pullrequest/78",
-            baseRefName: "main",
-            headRefName: "feature/no-pull-ref",
-            state: "open",
-            isCrossRepository: false,
-          },
-        },
-      });
-
-      const result = yield* preparePullRequestThread(manager, {
-        cwd: repoDir,
-        reference: "78",
-        mode: "worktree",
-      });
-
-      expect(result.branch).toBe("feature/no-pull-ref");
-      const worktreeHead = (yield* runGit(result.worktreePath as string, [
-        "rev-parse",
-        "HEAD",
-      ])).stdout.trim();
-      expect(worktreeHead).toBe(headSha);
-      const upstream = (yield* runGit(result.worktreePath as string, [
-        "rev-parse",
-        "--abbrev-ref",
-        "@{upstream}",
-      ])).stdout.trim();
-      expect(upstream).toBe("origin/feature/no-pull-ref");
-    }),
-  );
-
   it.effect.each([
     { state: "open", blocker: null },
     { state: "closed", blocker: null },
     { state: "merged", blocker: null },
-    { state: "open", blocker: "t3code" },
-    { state: "open", blocker: "t3code/pr-81" },
+    { state: "open", blocker: "liverary" },
+    { state: "open", blocker: "liverary/pr-81" },
   ] as const)(
     "preserves the PR head and fork upstream when preparing a $state worktree PR thread (local branch $blocker)",
     ({ state, blocker }) =>
@@ -6930,7 +6771,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         }
         yield* runGit(repoDir, ["checkout", "main"]);
         const mainHead = (yield* runGit(repoDir, ["rev-parse", "main"])).stdout.trim();
-        // A local branch owning a parent of the generated `t3code/pr-<n>/<head>` ref must not block checkout.
+        // A local branch owning a parent of the generated `liverary/pr-<n>/<head>` ref must not block checkout.
         if (blocker !== null) yield* runGit(repoDir, ["branch", blocker]);
 
         const { manager } = yield* makeManager({
@@ -7769,7 +7610,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           "@{upstream}",
         ])).stdout.trim(),
       ).toBe("origin/main");
-      expect(result.branch).toBe("t3code/pr-94/main");
+      expect(result.branch).toBe("liverary/pr-94/main");
       expect(result.worktreePath && NodeFS.realpathSync.native(result.worktreePath)).toBe(
         NodeFS.realpathSync.native(mainWorktreePath),
       );

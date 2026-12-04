@@ -1,10 +1,12 @@
 import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
@@ -13,12 +15,35 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import * as ServiceProtection from "../cloud/serviceProtection.ts";
 import { compareExactServiceVersions, SERVICE_ENV_FILE } from "../cloud/serviceProtocol.ts";
-import * as ServerConfig from "../config.ts";
+import { deriveServerPaths } from "../config.ts";
+import { resolveBaseDir } from "../os-jank.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { resolveEntryPath, resolveHostCliHint } from "./invocation.ts";
 
-export const layer = (config: ServerConfig.ServerConfig["Service"]) =>
+export const resolveServiceLocation = Effect.fn("cli.service.resolveLocation")(function* (
+  explicit: Option.Option<string>,
+) {
+  const envHome = yield* Config.String("T3CODE_HOME").pipe(Config.option);
+  const raw = Option.getOrUndefined(Option.orElse(explicit, () => envHome))?.trim();
+  const baseDir = yield* resolveBaseDir(raw, "existing");
+  const devUrl = yield* Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option);
+  const paths = yield* deriveServerPaths(baseDir, Option.getOrUndefined(devUrl), {
+    baseDirIsExplicit: Boolean(raw),
+  });
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const legacy = path.join(baseDir, "userdata");
+  const logsDir =
+    path.basename(paths.stateDir) === "data" &&
+    !(yield* fs.exists(paths.stateDir)) &&
+    (yield* fs.exists(legacy))
+      ? path.join(legacy, "logs")
+      : paths.logsDir;
+  return { baseDir, logsDir };
+});
+
+export const layer = (config: { readonly baseDir: string; readonly logsDir: string }) =>
   BootService.layer({
     baseDir: config.baseDir,
     logsDir: config.logsDir,
@@ -108,11 +133,13 @@ export const writeServiceEnv = Effect.fn("cli.service.write_env")(function* (
   yield* fs.writeFileString(current.path, next);
 });
 
-export const reconcileService = Effect.fn("cli.service.reconcile")(function* (options?: {
-  readonly allowDowngrade?: boolean;
-  readonly start?: boolean;
-}) {
-  const { baseDir } = yield* ServerConfig.ServerConfig;
+export const reconcileService = Effect.fn("cli.service.reconcile")(function* (
+  baseDir: string,
+  options?: {
+    readonly allowDowngrade?: boolean;
+    readonly start?: boolean;
+  },
+) {
   const service = yield* BootService.BootService;
   const status = yield* service.status;
   // Before the downgrade check, which reads this home's state, not the service's.
@@ -126,7 +153,7 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (op
     return { changed: false, status } satisfies ServiceReconcileResult;
   }
   if (status.supported && !status.installed) {
-    // A new service listens on this machine only, until `t3 up` opens the local network.
+    // A new service listens on this machine only, until `liverary up` opens the local network.
     const { entries } = yield* readServiceEnv(baseDir);
     if (entries.T3CODE_LAN === undefined && entries.T3CODE_HOST === undefined) {
       yield* writeServiceEnv(baseDir, { T3CODE_LAN: "false" });
@@ -227,12 +254,11 @@ function formatServiceStatus(
 }
 
 const runServiceCommand = Effect.fn("cli.service.run")(function* <A, E, R>(
-  flags: { readonly baseDir: Parameters<typeof resolveCliAuthConfig>[0]["baseDir"] },
+  flags: { readonly baseDir: Option.Option<string> },
   run: Effect.Effect<A, E, R>,
 ) {
-  const logLevel = yield* GlobalFlag.LogLevel;
-  const config = yield* resolveCliAuthConfig(flags, logLevel);
-  return yield* run.pipe(Effect.provide(Layer.merge(layer(config), ServerConfig.layer(config))));
+  const location = yield* resolveServiceLocation(flags.baseDir);
+  return yield* run.pipe(Effect.provide(layer(location)));
 });
 
 const serviceReconcileFlags = {
@@ -243,51 +269,55 @@ const serviceReconcileFlags = {
   ),
 };
 
+const reconcileFromFlags = Effect.fn("cli.service.reconcileFromFlags")(function* (flags: {
+  readonly baseDir: Option.Option<string>;
+  readonly allowDowngrade: boolean;
+}) {
+  const config = yield* resolveCliAuthConfig(flags, yield* GlobalFlag.LogLevel);
+  return yield* reconcileService(config.baseDir, { allowDowngrade: flags.allowDowngrade }).pipe(
+    Effect.provide(layer(config)),
+  );
+});
+
 const serviceInstallCommand = Command.make("install", serviceReconcileFlags).pipe(
   Command.withDescription(
     "Install Liverary as a background service for this user. `liverary up` also chooses how your other devices reach it.",
   ),
-  Command.withHandler((flags) =>
-    runServiceCommand(
-      flags,
-      Effect.gen(function* () {
-        const result = yield* reconcileService({ allowDowngrade: flags.allowDowngrade });
-        if (!result.changed) {
-          yield* Console.log(
-            `Liverary service is already installed with Liverary CLI ${packageJson.version} (${yield* resolveEntryPath}).`,
-          );
-          return;
-        }
-        yield* Console.log(formatServiceChange(result));
-        if (!result.previouslyInstalled) {
-          const upCommand = yield* resolveHostCliHint("up", flags.baseDir);
-          yield* Console.log(`Run \`${upCommand}\` to choose how your other devices reach it.`);
-        }
-      }),
-    ),
+  Command.withHandler(
+    Effect.fn("cli.service.install")(function* (flags) {
+      const result = yield* reconcileFromFlags(flags);
+      if (!result.changed) {
+        yield* Console.log(
+          `Liverary service is already installed with Liverary CLI ${packageJson.version} (${yield* resolveEntryPath}).`,
+        );
+        return;
+      }
+      yield* Console.log(formatServiceChange(result));
+      if (!result.previouslyInstalled) {
+        const upCommand = yield* resolveHostCliHint("up", flags.baseDir);
+        yield* Console.log(`Run \`${upCommand}\` to choose how your other devices reach it.`);
+      }
+    }),
   ),
 );
 
 const serviceUpdateCommand = Command.make("update", serviceReconcileFlags).pipe(
   Command.withDescription("Deprecated. Run `liverary update` to move to a newer release."),
   Command.unlisted,
-  Command.withHandler((flags) =>
-    runServiceCommand(
-      flags,
-      Effect.gen(function* () {
+  Command.withHandler(
+    Effect.fn("cli.service.update")(function* (flags) {
+      yield* Console.log(
+        "`liverary service update` is deprecated: run `liverary update` to move to a newer release, or `liverary service install` to repair the service. Repairing now.",
+      );
+      const result = yield* reconcileFromFlags(flags);
+      if (!result.changed) {
         yield* Console.log(
-          "`liverary service update` is deprecated: run `liverary update` to move to a newer release, or `liverary service install` to repair the service. Repairing now.",
+          `Liverary service is already using Liverary CLI ${packageJson.version} (${yield* resolveEntryPath}).`,
         );
-        const result = yield* reconcileService({ allowDowngrade: flags.allowDowngrade });
-        if (!result.changed) {
-          yield* Console.log(
-            `Liverary service is already using Liverary CLI ${packageJson.version} (${yield* resolveEntryPath}).`,
-          );
-          return;
-        }
-        yield* Console.log(formatServiceChange(result));
-      }),
-    ),
+        return;
+      }
+      yield* Console.log(formatServiceChange(result));
+    }),
   ),
 );
 
@@ -401,7 +431,6 @@ const serviceProtectCommand = Command.make("protect", {
     Effect.gen(function* () {
       const unsupported = "Service protection needs Linux with systemd.";
       if ((yield* HostProcess.Platform) !== "linux") return yield* Console.log(unsupported);
-      // Before resolving config, which creates T3 directories that root would then own.
       if ((yield* HostProcess.UserId) === 0) {
         return yield* Console.log(
           "Run `liverary service protect` as the user that runs Liverary, without sudo. It asks for sudo when it needs root.",

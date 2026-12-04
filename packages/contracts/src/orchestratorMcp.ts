@@ -57,17 +57,7 @@ export const OrchestratorMcpClientRequestId = TrimmedNonEmptyString.check(Schema
   )
   .annotate({ description: "Reuse it to retry the same call. A new call gets a new key." });
 
-// OpenCode 1.15 serializes nested MCP union objects as JSON strings; decode that form at the boundary.
-const OrchestratorMcpScheduleFromJsonString = Schema.fromJsonString(
-  ScheduledTaskUpsertSchedule,
-).annotate({
-  description: "JSON-text schedule. Prefer the object form.",
-});
-
-const OrchestratorMcpSchedule = Schema.Union([
-  ScheduledTaskUpsertSchedule,
-  OrchestratorMcpScheduleFromJsonString,
-]).annotate({
+const OrchestratorMcpSchedule = ScheduledTaskUpsertSchedule.annotate({
   description:
     "Trigger: {type:'interval',everyMs}, {type:'fixed_time',timeOfDay,weekdays?}, {type:'once',runAt}, or {type:'webhook'}.",
 });
@@ -852,7 +842,7 @@ export const OrchestratorMcpRequestSecretInput = Schema.Struct({
   }),
   placeholder: Schema.optional(TrimmedNonEmptyString),
   delivery: Schema.optional(Schema.Literals(["secretRef", "file"])).annotate({
-    description: "secretRef (default) for a T3 tool; file for a command.",
+    description: "secretRef (default) for a Liverary tool; file for a command.",
   }),
   fields: Schema.optional(RequestSecretFields).annotate({
     description:

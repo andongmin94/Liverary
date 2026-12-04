@@ -47,6 +47,8 @@ import {
   spawnAndCollect,
   type ServerProviderDraft,
 } from "@t3tools/provider-core/server/snapshotProbe";
+import { parseProviderCliVersion } from "@t3tools/provider-core/server/providerExecutables";
+import { CLAUDE_VERSION_CHECK_TIMEOUT_MS } from "./ClaudeDesktopExecutable.ts";
 import { resolveClaudeSdkExecutablePath } from "./Drivers/ClaudeExecutable.ts";
 import {
   claudeLoginCommandHint,
@@ -226,8 +228,6 @@ function claudeAuthStatus(
 
 // Bedrock initialization includes backend startup and awsAuthRefresh, taking longer than first-party auth.
 const CAPABILITIES_PROBE_TIMEOUT_MS = 25_000;
-// Native CLI startup on Windows can exceed the shared probe deadline.
-const CLAUDE_VERSION_CHECK_TIMEOUT_MS = 20_000;
 
 const CLAUDE_CAPABILITIES_PROBE_SETTING_SOURCES = [
   "user",
@@ -752,7 +752,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   }
 
   const version = versionProbe.success.value;
-  const parsedVersion = parseCliVersionResult(version);
+  const parsedVersion = parseCliVersionResult(version, parseProviderCliVersion);
   if (version.code !== 0) {
     yield* Effect.logWarning("Claude Agent CLI version probe exited with a non-zero status.", {
       exitCode: version.code,

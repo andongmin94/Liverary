@@ -61,14 +61,27 @@ it.layer(NodeServices.layer)("Claude Desktop CLI", (it) => {
           platform === "win32"
             ? path.join(home, "Claude-Data", "claude_pzs8sxrjxfjjc", "claude-code")
             : path.join(home, "Library", "Application Support", "Claude", "claude-code");
+        const otherCache = platform === "win32" ? path.join(home, "Claude", "claude-code") : cache;
+        const storeCache =
+          platform === "win32"
+            ? path.join(
+                home,
+                "Packages",
+                "claude_pzs8sxrjxfjjc",
+                "LocalCache",
+                "Roaming",
+                "Claude",
+                "claude-code",
+              )
+            : cache;
         const file = platform === "win32" ? "claude.exe" : "claude.app/Contents/MacOS/claude";
-        for (const [version, build, date] of [
-          ["2.1.9", "111111111111", 3000],
-          ["2.1.10", "eeeeeeeeeeee", 1000],
-          ["2.1.10", "aaaaaaaaaaaa", 2000],
-          ["2.1.11", "bbbbbbbbbbbb", null],
+        for (const [buildCache, version, build, date] of [
+          [cache, "2.1.9", "111111111111", 3000],
+          [storeCache, "2.1.10", "eeeeeeeeeeee", 1000],
+          [otherCache, "2.1.10", "aaaaaaaaaaaa", 2000],
+          [cache, "2.1.11", "bbbbbbbbbbbb", null],
         ] as const) {
-          const root = path.join(cache, version, build);
+          const root = path.join(buildCache, version, build);
           const binary = path.join(root, file);
           yield* fs.makeDirectory(path.dirname(binary), { recursive: true });
           yield* fs.writeFileString(binary, "", { mode: 0o755 });
@@ -78,7 +91,7 @@ it.layer(NodeServices.layer)("Claude Desktop CLI", (it) => {
             yield* fs.utimes(marker, date, date);
           }
         }
-        expect(yield* find).toBe(path.join(cache, "2.1.10", "aaaaaaaaaaaa", file));
+        expect(yield* find).toBe(path.join(otherCache, "2.1.10", "aaaaaaaaaaaa", file));
       }),
   );
 });

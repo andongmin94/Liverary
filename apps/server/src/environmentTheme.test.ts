@@ -68,7 +68,7 @@ const withEnvironmentThemes = <A, E>(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-environment-theme-" });
-    const themesDir = path.join(baseDir, "userdata", "themes");
+    const themesDir = path.join(baseDir, "data", "themes");
     yield* fs.makeDirectory(themesDir, { recursive: true });
     for (const [filename, contents] of Object.entries(seeds)) {
       yield* fs.writeFileString(path.join(themesDir, filename), contents);
@@ -225,11 +225,11 @@ describe("environment theme", () => {
           yield* fs.makeDirectory(restored);
           let linkTarget = target;
           if ((yield* HostProcess.Platform) !== "win32") {
-            const userdata = path.dirname(environmentThemesDir);
+            const data = path.dirname(environmentThemesDir);
             const anchor = path.join(targetParent, "anchor");
             yield* fs.makeDirectory(anchor);
-            yield* fs.makeDirectory(path.join(userdata, "active"));
-            yield* fs.symlink(anchor, path.join(userdata, "alias"));
+            yield* fs.makeDirectory(path.join(data, "active"));
+            yield* fs.symlink(anchor, path.join(data, "alias"));
             linkTarget = "alias/../active";
           }
           yield* fs.writeFileString(

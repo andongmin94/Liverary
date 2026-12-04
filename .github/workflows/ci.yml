@@ -146,6 +146,13 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --frozen-lockfile
+      - name: Check Liverary integration before release
+        if: inputs.release_version != ''
+        env:
+          BASE_SHA: ${{ steps.scope.outputs.base_sha }}
+        run: |
+          upstream_sha=$(jq -er '.upstream_sha' .github/liverary-release.json)
+          node scripts/audit-upstream-merge.ts --base "$BASE_SHA" --upstream "$upstream_sha" --head HEAD --check-integration
       - name: Install native build dependencies
         if: steps.scope.outputs.prepare_runtime == 'true'
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config

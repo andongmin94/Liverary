@@ -178,7 +178,7 @@ describe("t3 pair", () => {
 
           const baseDir = yield* makeTempDir("t3-pair-ipv6-test-");
           yield* persistServerRuntimeState({
-            path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+            path: NodePath.join(baseDir, "data", "server-runtime.json"),
             state: yield* makePersistedServerRuntimeState({
               config: { host: "::1", devUrl: undefined },
               port: Number(new URL(origin).port),
@@ -259,7 +259,7 @@ describe("t3 pair", () => {
 
             const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-ts-held-"));
             yield* persistServerRuntimeState({
-              path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+              path: NodePath.join(baseDir, "data", "server-runtime.json"),
               state: yield* makePersistedServerRuntimeState({
                 config: { host: "127.0.0.1", devUrl: undefined },
                 port: Number(new URL(origin).port),
@@ -294,7 +294,7 @@ describe("t3 pair", () => {
       Effect.gen(function* () {
         const baseDir = yield* makeTempDir("t3-pair-test-");
         const port = Number(new URL(origin).port);
-        const statePath = NodePath.join(baseDir, "userdata", "server-runtime.json");
+        const statePath = NodePath.join(baseDir, "data", "server-runtime.json");
         yield* persistServerRuntimeState({
           path: statePath,
           state: yield* makePersistedServerRuntimeState({
@@ -378,7 +378,7 @@ describe("t3 pair", () => {
           }),
         );
         yield* persistServerRuntimeState({
-          path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+          path: NodePath.join(baseDir, "data", "server-runtime.json"),
           state: yield* makePersistedServerRuntimeState({
             config: { host: "127.0.0.1", devUrl: undefined },
             port: Number(new URL(origin).port),
@@ -412,7 +412,7 @@ describe("t3 pair", () => {
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
         const baseDir = yield* makeTempDir("t3 pair pid test-");
-        const statePath = NodePath.join(baseDir, "userdata", "server-runtime.json");
+        const statePath = NodePath.join(baseDir, "data", "server-runtime.json");
         const state = yield* makePersistedServerRuntimeState({
           config: { host: "127.0.0.1", devUrl: undefined },
           port: Number(new URL(origin).port),
@@ -452,7 +452,7 @@ describe("t3 pair", () => {
         );
         const sharedHome = NodePath.join(root, "shared");
         yield* persistServerRuntimeState({
-          path: NodePath.join(sharedHome, "userdata", "server-runtime.json"),
+          path: NodePath.join(sharedHome, "data", "server-runtime.json"),
           state: yield* makePersistedServerRuntimeState({
             config: { host: "127.0.0.1", devUrl: undefined },
             port: Number(new URL(origin).port),
@@ -471,7 +471,7 @@ describe("t3 pair", () => {
 
         assert.include(String(error), "No running Liverary server found.");
         assert.notInclude(String(error), sharedHome);
-        assert.deepEqual(NodeFS.readdirSync(NodePath.join(sharedHome, "userdata")), [
+        assert.deepEqual(NodeFS.readdirSync(NodePath.join(sharedHome, "data")), [
           "server-runtime.json",
         ]);
       }),
@@ -486,7 +486,7 @@ describe("t3 pair", () => {
         Effect.gen(function* () {
           const baseDir = yield* makeTempDir("t3-pair-protocol-test-");
           yield* persistServerRuntimeState({
-            path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+            path: NodePath.join(baseDir, "data", "server-runtime.json"),
             state: yield* makePersistedServerRuntimeState({
               config: { host: "127.0.0.1", devUrl: undefined },
               port: Number(new URL(origin).port),
@@ -497,7 +497,7 @@ describe("t3 pair", () => {
             runCli(["pair", "--base-dir", baseDir]).pipe(Effect.exit),
           );
 
-          assert.deepEqual(NodeFS.readdirSync(NodePath.join(baseDir, "userdata")), [
+          assert.deepEqual(NodeFS.readdirSync(NodePath.join(baseDir, "data")), [
             "server-runtime.json",
           ]);
           assert.isTrue(Exit.isFailure(exit));
@@ -519,7 +519,7 @@ describe("t3 pair", () => {
       Effect.gen(function* () {
         const baseDir = yield* makeTempDir("t3-pair-ts-test-");
         yield* persistServerRuntimeState({
-          path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+          path: NodePath.join(baseDir, "data", "server-runtime.json"),
           state: yield* makePersistedServerRuntimeState({
             config: { host: "127.0.0.1", devUrl: undefined },
             port: Number(new URL(origin).port),
@@ -570,7 +570,7 @@ describe("t3 pair", () => {
     Effect.gen(function* () {
       const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-remote-"));
       yield* persistServerRuntimeState({
-        path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+        path: NodePath.join(baseDir, "data", "server-runtime.json"),
         state: yield* makePersistedServerRuntimeState({
           config: { host: "127.0.0.2", devUrl: undefined },
           port: 3773,
@@ -636,7 +636,7 @@ describe("t3 pair", () => {
     Effect.gen(function* () {
       const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-remote-"));
       yield* persistServerRuntimeState({
-        path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+        path: NodePath.join(baseDir, "data", "server-runtime.json"),
         state: yield* makePersistedServerRuntimeState({
           config: { host: "127.0.0.1", devUrl: undefined },
           port: 3773,
@@ -746,7 +746,7 @@ describe("auth session revoke", () => {
     provideCliTestLayers(
       Effect.gen(function* () {
         const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-cli-revoke-test-"));
-        const statePath = NodePath.join(baseDir, "userdata", "server-runtime.json");
+        const statePath = NodePath.join(baseDir, "data", "server-runtime.json");
         const issued = JSON.parse(
           yield* captureStdout(
             runCli(["auth", "session", "issue", "--base-dir", baseDir, "--json"]),
@@ -977,7 +977,7 @@ describe("scripted auth output", () => {
   )("prints only the result for $label after removing an abandoned upload", ({ command }) =>
     Effect.gen(function* () {
       const baseDir = yield* makeTempDir("t3-cli-quiet-test-");
-      const attachmentsDir = NodePath.join(baseDir, "userdata", "attachments");
+      const attachmentsDir = NodePath.join(baseDir, "data", "attachments");
       NodeFS.mkdirSync(attachmentsDir, { recursive: true });
       // An abandoned upload makes config resolution log that it removed it.
       const abandoned = NodePath.join(attachmentsDir, "abandoned.part");

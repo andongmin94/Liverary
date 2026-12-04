@@ -232,6 +232,7 @@ const migrationEntries = [
   [97, "TurnItemMessageOrdinalIndex", Migration0097],
   [98, "TurnItemInlineWorkOutput", Migration0098],
   [99, "RepairStaleTitleRegeneration", Migration0099],
+  // Keep issued migration IDs for the removed standalone issue tracker.
   [100, "IssueTrackerBindings", Migration0100],
   [101, "ActiveShellIndexIndexes", Migration0101],
   [102, "BackgroundRecoveryIndexes", Migration0102],

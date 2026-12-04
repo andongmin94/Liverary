@@ -15,8 +15,8 @@ test(
   WEB,
   async ({ t3, app, browser, screen }) => {
     await t3.project("rotated-log-cleanup");
-    const settingsPath = `${T3_HOME}/userdata/settings.json`;
-    const logFixture = `${T3_HOME}/userdata/logs/00-cleanup-fixture`;
+    const settingsPath = `${T3_HOME}/data/settings.json`;
+    const logFixture = `${T3_HOME}/data/logs/00-cleanup-fixture`;
     const expiredLog = `${logFixture}/server.log.1`;
     const original = await runPromise(
       Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(settingsPath)),

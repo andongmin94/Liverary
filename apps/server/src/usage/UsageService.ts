@@ -110,7 +110,6 @@ interface TranscriptSource {
   readonly dir: string;
   readonly volumeId: string;
   readonly physicalSourceId?: string;
-  readonly fileName?: string;
 }
 
 const RatesCacheFile = Schema.Struct({
@@ -404,7 +403,7 @@ export const make = Effect.gen(function* () {
         yield* usageInstances(driver, settings),
         (instance) => reader.directories(instance, { awaitRefresh }),
       );
-      for (const { dir: directory, fileName, refreshing } of directories.flat()) {
+      for (const { dir: directory, refreshing } of directories.flat()) {
         if (refreshing) {
           const key = `${provider}\0${directory}`;
           if (seen.has(key)) continue;
@@ -446,7 +445,6 @@ export const make = Effect.gen(function* () {
           dir,
           volumeId,
           ...(sourceId === undefined ? {} : { physicalSourceId: sourceId }),
-          ...(fileName === undefined ? {} : { fileName }),
         });
       }
     }
@@ -706,7 +704,7 @@ export const make = Effect.gen(function* () {
     windowStartMs: number,
     fromMemory: boolean,
   ) {
-    const { provider, format, dir, volumeId, physicalSourceId, fileName } = source;
+    const { provider, format, dir, volumeId, physicalSourceId } = source;
     const identity = {
       provider,
       dir,
@@ -723,7 +721,7 @@ export const make = Effect.gen(function* () {
     // scanSummary aggregates the saved files, as it does for a deleted directory.
     if (fromMemory) return { ...identity, files: [] } satisfies ScannedDir;
     const { files, walked, failedPaths } = yield* Effect.promise(() =>
-      listTranscriptFiles(dir, windowStartMs, fileName === undefined ? undefined : { fileName }),
+      listTranscriptFiles(dir, windowStartMs),
     );
     const read = yield* Effect.forEach(
       files,

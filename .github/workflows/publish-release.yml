@@ -97,11 +97,6 @@ jobs:
             exit 1
           fi
           jq --arg changes "$RELEASE_CHANGES" '.changes = $changes' "$metadata" > "$RUNNER_TEMP/release-input.json"
-          artifact_name=$(jq -ser --arg current "liverary-$RELEASE_VERSION" --arg legacy "t3-custom-$RELEASE_VERSION" '
-            map(.artifacts) | add | map(select(.expired == false))
-            | ([.[] | select(.name == $current)] + [.[] | select(.name == $legacy)])
-            | first.name
-          ' "$RUNNER_TEMP/build-artifacts.json")
 
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
           has_published_release=$(jq -s 'add | any(.draft == false and .prerelease == false)' "$RUNNER_TEMP/releases.json")
@@ -131,18 +126,15 @@ jobs:
             [[ "$resume_draft" == true ]]
             test "$(gh api "repos/$GH_REPO/commits/v$RELEASE_VERSION" --jq '.sha')" = "$build_sha"
           fi
-          {
-            printf 'publish=true\nsha=%s\nversion=%s\nrun_id=%s\nresume_draft=%s\n' \
-              "$build_sha" "$RELEASE_VERSION" "$BUILD_RUN_ID" "$resume_draft"
-            printf 'artifact_name=%s\n' "$artifact_name"
-          } >> "$GITHUB_OUTPUT"
+          printf 'publish=true\nsha=%s\nversion=%s\nrun_id=%s\nresume_draft=%s\n' \
+            "$build_sha" "$RELEASE_VERSION" "$BUILD_RUN_ID" "$resume_draft" >> "$GITHUB_OUTPUT"
           echo "RELEASE_VERSION=$RELEASE_VERSION" >> "$GITHUB_ENV"
 
       - name: Download verified release files
         if: steps.build.outputs.publish == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: ${{ steps.build.outputs.artifact_name }}
+          name: liverary-${{ steps.build.outputs.version }}
           path: release-assets
           run-id: ${{ steps.build.outputs.run_id }}
           github-token: ${{ github.token }}
@@ -153,15 +145,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in \
-            "Liverary-$RELEASE_VERSION-x64.exe" \
-            "Liverary-$RELEASE_VERSION-x64.exe.blockmap" \
-            "liverary-$RELEASE_VERSION-linux-x64.tar.gz" \
-            "liverary-$RELEASE_VERSION-win32-x64.zip"; do
-            test -s "$file"
-          done
-          grep -Fxq "version: $RELEASE_VERSION" latest.yml
-          sha256sum --check SHA256SUMS
+          archives=(
+            "Liverary-$RELEASE_VERSION-x64-portable.zip"
+            "liverary-$RELEASE_VERSION-win32-x64.zip"
+            "liverary-$RELEASE_VERSION-linux-x64.tar.gz"
+          )
+          for archive in "${archives[@]}"; do test -s "$archive"; done
+          sha256sum -- "${archives[@]}" | diff - SHA256SUMS
+          files=(*)
+          [[ ${#files[@]} -eq 4 ]]
 
       - name: Create release with verified assets
         if: steps.build.outputs.publish == 'true'
@@ -186,9 +178,9 @@ jobs:
           - 데스크톱·로컬 웹만 지원하며, 모바일 앱과 T3 Connect 관리형 연결·클라우드 게스트 공유 기능은 제거했습니다.
           - 직접 선택한 테마·글꼴과 기존 데이터를 이어서 사용합니다. 업데이트는 이 저장소에서 제공합니다.
 
-          ## 설치
+          ## 다운로드 및 실행
 
-          - Windows x64: Liverary-$RELEASE_VERSION-x64.exe
+          - Windows x64 데스크톱은 Liverary-$RELEASE_VERSION-x64-portable.zip의 압축을 원하는 폴더에 풀고 Liverary.exe를 실행하세요.
           - Windows CLI: liverary-$RELEASE_VERSION-win32-x64.zip
           - Linux·WSL CLI: liverary-$RELEASE_VERSION-linux-x64.tar.gz
 
@@ -205,7 +197,7 @@ jobs:
 
           - 소스 커밋: [$BUILD_SHA](https://github.com/$GH_REPO/commit/$BUILD_SHA)
           - 검증된 빌드: [#$BUILD_RUN_ID](https://github.com/$GH_REPO/actions/runs/$BUILD_RUN_ID)
-          - 설치 파일과 업데이트 메타데이터는 위 빌드의 결과물을 그대로 사용합니다.
+          - 포터블 앱과 CLI 압축 파일은 위 빌드에서 검증한 결과물입니다. SHA256SUMS로 각 파일의 무결성을 확인할 수 있습니다.
           EOF
           if [[ "$RESUME_DRAFT" == true ]]; then
             gh release upload "v$RELEASE_VERSION" release-assets/* --clobber
@@ -239,7 +231,7 @@ jobs:
                 gh issue close "$number" --reason completed
               done
           fi
-          printf '## Liverary %s 발행 완료\n\n[설치 파일과 업데이트 안내](%s/%s/releases/tag/v%s)\n' \
+          printf '## Liverary %s 발행 완료\n\n[포터블 앱과 CLI 다운로드](%s/%s/releases/tag/v%s)\n' \
             "$RELEASE_VERSION" "$GITHUB_SERVER_URL" "$GH_REPO" "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
 
   retire:

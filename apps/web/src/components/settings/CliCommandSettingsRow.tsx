@@ -115,8 +115,8 @@ export function CliCommandSettingsRow() {
             onClick={() => run(installed ? "uninstall" : "install")}
           >
             {installed
-              ? resolve(msg("Remove", { $context: "verb, uninstalls the t3 command" }))
-              : resolve(msg("Install", { $context: "verb, installs the t3 command" }))}
+              ? resolve(msg("Remove", { $context: "verb, uninstalls the liverary command" }))
+              : resolve(msg("Install", { $context: "verb, installs the liverary command" }))}
           </Button>
         </div>
       }

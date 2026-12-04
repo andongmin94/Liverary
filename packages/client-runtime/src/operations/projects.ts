@@ -152,7 +152,10 @@ export function isSourceControlProviderOffered(
   offered: OfferedSourceControlProviders | undefined,
   kind: SourceControlProviderKind,
 ): boolean {
-  return offered?.[kind] ?? kind === sourceControlClients.get(undefined).kind;
+  return (
+    sourceControlClients.find(kind) !== undefined &&
+    (offered?.[kind] ?? kind === sourceControlClients.get(undefined).kind)
+  );
 }
 
 export function sortAddProjectProviderSources(

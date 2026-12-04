@@ -52,7 +52,7 @@ function hold(first: IssueListResult) {
 describe("continueIssuePage", () => {
   const failure = { projectId: api, projectTitle: "api", message: "rate limited" };
   const firstPageFailure = { projectId: "web" as ProjectId, projectTitle: "web", message: "boom" };
-  const cursors = { "github.com acme/api": "c1", "linear.app ENG": "l1" };
+  const cursors = { "github.com acme/api": "c1", "gitlab.com eng/api": "l1" };
 
   it("drops a continuation's error once a retry of the same cursors works", () => {
     const first = hold(answer({ errors: [firstPageFailure], nextCursors: cursors }));
@@ -69,56 +69,56 @@ describe("continueIssuePage", () => {
 
   it("moves only the cursors asked for and keeps the other trackers' errors", () => {
     const first = hold(answer({ nextCursors: cursors }));
-    const linear = issueCursorsForHost(cursors, "linear.app");
-    expect(linear).toEqual({ "linear.app ENG": "l1" });
-    const linearFailed = continueIssuePage(
+    const gitlab = issueCursorsForHost(cursors, "gitlab.com");
+    expect(gitlab).toEqual({ "gitlab.com eng/api": "l1" });
+    const gitlabFailed = continueIssuePage(
       first,
-      answer({ errors: [failure], nextCursors: linear }),
-      linear,
+      answer({ errors: [failure], nextCursors: gitlab }),
+      gitlab,
     );
-    const github = issueCursorsForHost(linearFailed.nextCursors, "github.com");
+    const github = issueCursorsForHost(gitlabFailed.nextCursors, "github.com");
     const next = continueIssuePage(
-      linearFailed,
+      gitlabFailed,
       answer({ entries: [entry({ key: "2" })], nextCursors: { "github.com acme/api": "c2" } }),
       github,
     );
-    expect(next.nextCursors).toEqual({ "github.com acme/api": "c2", "linear.app ENG": "l1" });
+    expect(next.nextCursors).toEqual({ "github.com acme/api": "c2", "gitlab.com eng/api": "l1" });
     expect(next.errors).toEqual([failure]);
     const done = continueIssuePage(
       next,
       answer({}),
       issueCursorsForHost(next.nextCursors, "github.com"),
     );
-    expect(done.nextCursors).toEqual({ "linear.app ENG": "l1" });
+    expect(done.nextCursors).toEqual({ "gitlab.com eng/api": "l1" });
   });
 });
 
 describe("issueFilterScopes", () => {
   const tracker = (overrides: Partial<IssueTrackerSummary>): IssueTrackerSummary =>
     ({
-      tracker: "linear",
-      host: "linear.app",
+      tracker: "gitlab",
+      host: "gitlab.com",
       projectCount: 1,
       capabilities: { labels: true, assignees: true },
       configured: true,
       detail: null,
       ...overrides,
     }) as IssueTrackerSummary;
-  const linearRow = entry({
-    key: "ENG-1",
-    tracker: "linear" as IssueTrackerKind,
-    host: "linear.app",
-    scope: "ENG",
+  const gitlabRow = entry({
+    key: "1",
+    tracker: "gitlab" as IssueTrackerKind,
+    host: "gitlab.com",
+    scope: "eng/api",
   });
 
-  it("offers a bound standalone tracker's scope, named by the rows it listed", () => {
+  it("offers a GitLab repository scope named by rows from an older server", () => {
     const held = new Map([
       [
         environmentId,
         hold(
           answer({
             trackers: [tracker({})],
-            entries: [linearRow, { ...linearRow, key: "ENG-2" }],
+            entries: [gitlabRow, { ...gitlabRow, key: "2" }],
           }),
         ),
       ],
@@ -126,17 +126,17 @@ describe("issueFilterScopes", () => {
     expect(issueFilterScopes(held, [])).toEqual([
       {
         environmentId,
-        input: { projectId: api, tracker: "linear", host: "linear.app", scope: "ENG" },
+        input: { projectId: api, tracker: "gitlab", host: "gitlab.com", scope: "eng/api" },
       },
     ]);
   });
 
-  it("offers a bound tracker's scope the answer names when a search matches nothing", () => {
+  it("offers a repository scope the server names when a search matches nothing", () => {
     const scope = {
       projectId: api,
-      tracker: "linear" as IssueTrackerKind,
-      host: "linear.app",
-      scope: "ENG",
+      tracker: "gitlab" as IssueTrackerKind,
+      host: "gitlab.com",
+      scope: "eng/api",
     };
     const held = new Map([
       [environmentId, hold(answer({ trackers: [tracker({})], entries: [], scopes: [scope] }))],
@@ -144,40 +144,11 @@ describe("issueFilterScopes", () => {
     expect(issueFilterScopes(held, [])).toEqual([{ environmentId, input: scope }]);
   });
 
-  it("offers the same team key of two Linear accounts as two scopes", () => {
-    const first = {
-      projectId: api,
-      tracker: "linear" as IssueTrackerKind,
-      host: "linear.app",
-      scope: "ENG",
-    };
-    const second = hold(
-      answer({
-        trackers: [tracker({})],
-        scopes: [first, { ...first, projectId: "home" as ProjectId }],
-      }),
-    );
-    const other = hold(
-      answer({ trackers: [tracker({})], scopes: [{ ...first, projectId: "o" as ProjectId }] }),
-    );
-    // Older servers name no scopes; their rows stand in, once per team on that server.
-    const older = hold(
-      answer({ trackers: [tracker({})], entries: [linearRow, { ...linearRow, key: "ENG-2" }] }),
-    );
-    const count = (...pages: ReadonlyArray<ReturnType<typeof hold>>) =>
-      issueFilterScopes(
-        new Map(pages.map((page, index) => [`env-${index}` as EnvironmentId, page])),
-        [],
-      ).length;
-    expect([count(second), count(second, other), count(other, second)]).toEqual([2, 3, 3]);
-    expect([count(older), count(older, second), count(second, older)]).toEqual([1, 3, 3]);
-  });
-
   it("skips a tracker that cannot be read", () => {
     const held = new Map([
       [
         environmentId,
-        hold(answer({ trackers: [tracker({ configured: false })], entries: [linearRow] })),
+        hold(answer({ trackers: [tracker({ configured: false })], entries: [gitlabRow] })),
       ],
     ]);
     expect(issueFilterScopes(held, [])).toEqual([]);
@@ -195,7 +166,7 @@ describe("groupIssues", () => {
       detail: null,
     } as IssueTrackerSummary;
     const page = answer({
-      trackers: [github],
+      trackers: [github, { ...github, tracker: "linear" as IssueTrackerKind, host: "linear.app" }],
       entries: [entry({ key: "1" }), entry({ key: "2" })],
     });
     const held = holdIssuePages(
@@ -211,14 +182,15 @@ describe("groupIssues", () => {
       ],
       new Map(),
     );
-    const [group] = groupIssues(held, "", []);
-    expect(group!.rows.map((row) => row.displayKey)).toEqual(["#1", "#2"]);
+    const groups = groupIssues(held, "", []);
+    expect(groups.map((group) => group.tracker.tracker)).toEqual(["github"]);
+    expect(groups[0]!.rows.map((row) => row.displayKey)).toEqual(["#1", "#2"]);
   });
 
-  it("keeps same-keyed issues from two Linear workspaces apart", () => {
-    const linear = {
-      tracker: "linear",
-      host: "linear.app",
+  it("keeps same-numbered issues from different GitLab repositories apart", () => {
+    const gitlab = {
+      tracker: "gitlab",
+      host: "gitlab.com",
       projectCount: 1,
       capabilities: { labels: true, assignees: true },
       configured: true,
@@ -226,14 +198,14 @@ describe("groupIssues", () => {
     } as IssueTrackerSummary;
     const inWorkspace = (workspace: string) =>
       answer({
-        trackers: [linear],
+        trackers: [gitlab],
         entries: [
           entry({
-            tracker: "linear" as IssueTrackerKind,
-            host: "linear.app",
-            scope: "ENG",
-            key: "ENG-1",
-            url: `https://linear.app/${workspace}/issue/ENG-1`,
+            tracker: "gitlab" as IssueTrackerKind,
+            host: "gitlab.com",
+            scope: "eng/api",
+            key: "1",
+            url: `https://gitlab.com/${workspace}/api/-/issues/1`,
           }),
         ],
       });
@@ -246,8 +218,8 @@ describe("groupIssues", () => {
     );
     const [group] = groupIssues(held, "", []);
     expect(group!.rows.map((row) => row.url)).toEqual([
-      "https://linear.app/acme/issue/ENG-1",
-      "https://linear.app/globex/issue/ENG-1",
+      "https://gitlab.com/acme/api/-/issues/1",
+      "https://gitlab.com/globex/api/-/issues/1",
     ]);
   });
 });

@@ -39,7 +39,7 @@ export const layer = (
       const baseDir = yield* fileSystem
         .makeTempDirectoryScoped({ prefix: "t3-provider-host-" })
         .pipe(Effect.orDie);
-      const stateDir = path.join(baseDir, "userdata");
+      const stateDir = path.join(baseDir, "data");
       const providerStatusCacheDir = path.join(baseDir, "caches");
       const attachmentsDir = path.join(stateDir, "attachments");
       for (const directory of [stateDir, providerStatusCacheDir, attachmentsDir]) {

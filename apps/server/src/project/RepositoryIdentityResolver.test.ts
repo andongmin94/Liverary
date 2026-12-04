@@ -12,7 +12,6 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { vi } from "vite-plus/test";
 
 import * as ProcessRunner from "../processRunner.ts";
-import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
 const normalizePathSeparators = (value: string) => value.replaceAll("\\", "/");
@@ -20,8 +19,9 @@ const normalizeResolvedPath = (value: string) => normalizePathSeparators(value);
 const decodeRepositoryIdentity = Schema.decodeUnknownSync(RepositoryIdentity);
 const encodeRepositoryIdentity = Schema.encodeUnknownSync(RepositoryIdentity);
 
-// Windows forbids CR and LF in file names.
-const lineBreakSuffixes = HostProcess.Platform.defaultValue() === "win32" ? [] : ["\r", "\n"];
+// Standard Windows paths cannot end in spaces or contain CR or LF.
+const isWindows = HostProcess.Platform.defaultValue() === "win32";
+const lineBreakSuffixes = isWindows ? [] : ["\r", "\n"];
 const bareLayouts = [
   "bare clone",
   "dot-bare",
@@ -173,30 +173,6 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
   );
 
-  it.effect("keeps a literal .git in an Azure DevOps repository name", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const cwd = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-repository-identity-azure-git-suffix-test-",
-      });
-
-      yield* git(cwd, ["init"]);
-      yield* git(cwd, [
-        "remote",
-        "add",
-        "origin",
-        "https://dev.azure.com/Acme/Platform/_git/Tool.git",
-      ]);
-
-      const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
-      const identity = yield* resolver.resolve(cwd);
-
-      expect(identity?.displayName).toBe("Acme/Platform/_git/Tool.git");
-      expect(identity?.name).toBe("Tool.git");
-      expect(sourceControlDefinitions.repositorySelector(identity)).toBe("Tool.git");
-    }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
-  );
-
   it.effect("resolves the fetch remote of a partial clone", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -301,7 +277,11 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
   );
 
-  it.effect.each(["repo", "repo ", ...lineBreakSuffixes.map((suffix) => `repo${suffix}`)])(
+  it.effect.each([
+    "repo",
+    isWindows ? "repo with spaces" : "repo ",
+    ...lineBreakSuffixes.map((suffix) => `repo${suffix}`),
+  ])(
     "returns the git top-level root path when resolving from a nested workspace in %j",
     (rootName) =>
       Effect.gen(function* () {

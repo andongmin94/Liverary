@@ -164,19 +164,7 @@ describe("ProviderCommandNotFoundError", () => {
 });
 
 describe("resolveProviderProbeTimeoutMs", () => {
-  it.each([
-    "codex",
-    "claude",
-    "cursor",
-    "antigravity",
-    "grok",
-    "kiro",
-    "fx",
-    "pi",
-    "muse",
-    "opencode",
-    "acp_registry",
-  ])("uses only %s's readiness override", (provider) => {
+  it.each(["codex", "claude", "antigravity"])("uses only %s's readiness override", (provider) => {
     const key = `T3CODE_${provider.toUpperCase()}_PROBE_TIMEOUT_MS`;
     expect(resolveProviderProbeTimeoutMs(provider, 25000, { [key]: "60000" })).toBe(60000);
     expect(resolveProviderProbeTimeoutMs(provider, 25000, { [key]: "1000" })).toBe(25000);

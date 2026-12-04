@@ -16,7 +16,10 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { makeClaudeDesktopCatalogReader } from "../project/ClaudeDesktopHistory.ts";
+import {
+  makeClaudeDesktopCatalogReader,
+  type ClaudeDesktopCatalog,
+} from "../project/ClaudeDesktopHistory.ts";
 import { claudeDesktopProfilePaths } from "./ClaudeDesktopExecutable.ts";
 import { runClaudeHistoryOperation } from "./ClaudeHistory.ts";
 import {
@@ -146,7 +149,7 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
     return undefined;
   }, Effect.scoped);
   const withoutLiverarySessions = Effect.fn("ClaudeNativeSessions.withoutLiverarySessions")(
-    function* (nativeIds: ReadonlyArray<string>, hasDesktopCatalog: boolean) {
+    function* (nativeIds: ReadonlyArray<string>, catalog: ClaudeDesktopCatalog | null) {
       const pending = new Set(nativeIds.filter((nativeId) => !entrypoints.has(nativeId)));
       if (pending.size > 0) {
         const projectsDir = path.join(configDir, "projects");
@@ -169,9 +172,10 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
       }
       return nativeIds.filter((nativeId) => {
         const entrypoint = entrypoints.get(nativeId);
+        if (catalog?.complete === false) return entrypoint === "cli";
         return (
           entrypoint !== LIVERARY_CLAUDE_ENTRYPOINT &&
-          (!hasDesktopCatalog || entrypoint !== "claude-desktop")
+          (catalog === null || entrypoint !== "claude-desktop")
         );
       });
     },
@@ -182,20 +186,28 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
     list: Effect.fn("ClaudeNativeSessions.list")(
       function* ({ cwd }) {
         const catalog = usesDesktopHome ? yield* readDesktopCatalog() : null;
-        if (catalog && !catalog.complete) return { sessions: [], complete: false };
-        const history = yield* execute("listSessions", undefined, {
-          ...(cwd === undefined ? {} : { dir: cwd }),
-          includeProgrammatic: true,
-        }).pipe(Effect.flatMap(decodeSessions));
-        const visibleNativeIds = new Set(catalog?.sessions.keys());
         const interactive = yield* execute("listSessions", undefined, {
           ...(cwd === undefined ? {} : { dir: cwd }),
           includeProgrammatic: false,
         }).pipe(Effect.flatMap(decodeSessions));
-        const cliIds = interactive
-          .map((session) => session.sessionId)
-          .filter((id) => !visibleNativeIds.has(id) && !catalog?.deleted.has(`local_${id}`));
-        for (const id of yield* withoutLiverarySessions(cliIds, catalog !== null)) {
+        const history =
+          catalog?.complete === false
+            ? interactive
+            : yield* execute("listSessions", undefined, {
+                ...(cwd === undefined ? {} : { dir: cwd }),
+                includeProgrammatic: true,
+              }).pipe(Effect.flatMap(decodeSessions));
+        const visibleNativeIds = new Set(catalog?.complete ? catalog.sessions.keys() : []);
+        const cliIds = new Set(
+          interactive
+            .map((session) => session.sessionId)
+            .filter((id) => !catalog?.deleted.has(`local_${id}`)),
+        );
+        for (const desktop of catalog?.sessions.values() ?? []) {
+          cliIds.delete(desktop.cliSessionId);
+          for (const alias of desktop.aliases) cliIds.delete(alias);
+        }
+        for (const id of yield* withoutLiverarySessions([...cliIds], catalog)) {
           visibleNativeIds.add(id);
         }
         const sessions = new Map<string, NativeSessionSummary>(
@@ -216,6 +228,8 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
               },
             ]),
         );
+        if (catalog?.complete === false)
+          return { sessions: [...sessions.values()], complete: false };
         const catalogIds = new Set<string>();
         for (const session of catalog?.sessions.values() ?? []) {
           if (

@@ -18,6 +18,13 @@ export const ProviderDriverKind = slugSchema.pipe(Schema.brand("ProviderDriverKi
 export type ProviderDriverKind = typeof ProviderDriverKind.Type;
 
 export const isProviderDriverKind = Schema.is(ProviderDriverKind);
+export const SUPPORTED_PROVIDER_DRIVERS = [
+  ProviderDriverKind.make("codex"),
+  ProviderDriverKind.make("claudeAgent"),
+  ProviderDriverKind.make("antigravity"),
+] as const;
+export const isSupportedProviderDriver = (driver: string): boolean =>
+  SUPPORTED_PROVIDER_DRIVERS.some((supported) => supported === driver);
 
 export const ProviderInstanceId = slugSchema.pipe(Schema.brand("ProviderInstanceId"));
 export type ProviderInstanceId = typeof ProviderInstanceId.Type;

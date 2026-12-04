@@ -16,10 +16,7 @@ export function changeRequestReferenceAutolinker(
     : (text) => find(text, repositoryUrl);
 }
 
-/**
- * Forges link uploads root-relative, as GitCafe's `/api/attachments/<id>`. In a change request
- * body that always means the forge's origin, never a path on the machine rendering it.
- */
+/** Relative upload URLs belong to the change request's host. */
 export function resolveChangeRequestMediaUrl(url: string, changeRequestUrl: string): string {
   if (!/^\/(?![/\\])/u.test(url)) return url;
   try {

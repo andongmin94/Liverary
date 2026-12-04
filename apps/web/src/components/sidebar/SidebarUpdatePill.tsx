@@ -6,6 +6,7 @@ import { type ComponentProps, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { isElectron } from "../../env";
+import { DESKTOP_DOWNLOAD_URL } from "../../branding";
 import { m } from "../../i18n/messages";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -26,6 +27,7 @@ import {
   shouldShowArm64IntelBuildWarning,
 } from "../desktopUpdate.logic";
 import { downloadLocalUpdate, installLocalUpdate } from "../desktopUpdate.actions";
+import { openDesktopUpdateReleaseNotes } from "../desktopUpdate.toast";
 import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -148,6 +150,7 @@ function SidebarUpdateControl() {
   const messages = useMessages();
   // The desktop updates this machine, whose policy the primary environment reports.
   const updatesDenial = managedUpdatesDenial(usePrimaryManagedPolicy(), messages);
+  const manualDownload = state?.manualDownload === true && updatesDenial === undefined;
   const [isActionPending, setIsActionPending] = useState(false);
   const [providerCheck, setProviderCheck] = useState<"button" | "dialog" | null>(null);
   const isCheckingProviders = providerCheck === "button";
@@ -216,7 +219,7 @@ function SidebarUpdateControl() {
       ? false
       : showUpdateDetails
         ? isDesktopUpdateButtonDisabled(state)
-        : !canCheckForUpdate(state);
+        : !manualDownload && !canCheckForUpdate(state);
   const isInteractionDisabled = disabled || isActionPending || isRunningEverything;
   const showReleaseNotesPopover =
     !isRunningEverything && shouldUseSidebarUpdateReleaseNotesPopover(showUpdateDetails, state);
@@ -243,7 +246,6 @@ function SidebarUpdateControl() {
       return;
     }
 
-    if (action === "none" && !canCheckForUpdate(state)) return;
     if (!bridge || !state) return;
     setIsActionPending(true);
 
@@ -289,30 +291,32 @@ function SidebarUpdateControl() {
       setIsCheckAnimationLatched(true);
       setCheckAnimationKey((key) => key + 1);
     }
-    const appCheck = bridge
-      .checkForUpdate()
-      .then((result) => {
-        if (result.checked) return;
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt("Could not check for updates"),
-            description:
-              updatesDenial ??
-              result.state.message ??
-              gt("Automatic updates are not available in this build."),
-          }),
-        );
-      })
-      .catch((error) => {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt("Could not check for updates"),
-            description: thrownErrorMessage(error, m) ?? gt("Update check failed."),
-          }),
-        );
-      });
+    const appCheck = manualDownload
+      ? openDesktopUpdateReleaseNotes(bridge, DESKTOP_DOWNLOAD_URL)
+      : bridge
+          .checkForUpdate()
+          .then((result) => {
+            if (result.checked) return;
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: gt("Could not check for updates"),
+                description:
+                  updatesDenial ??
+                  result.state.message ??
+                  gt("Automatic updates are not available in this build."),
+              }),
+            );
+          })
+          .catch((error) => {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: gt("Could not check for updates"),
+                description: thrownErrorMessage(error, m) ?? gt("Update check failed."),
+              }),
+            );
+          });
     setProviderCheck("button");
     const providersChecked = checkProviderUpdates().finally(() => setProviderCheck(null));
     void Promise.allSettled([appCheck, providersChecked]).then(() => setIsActionPending(false));

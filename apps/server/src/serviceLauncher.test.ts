@@ -139,8 +139,8 @@ it("rejects contradictory service state", () => {
   );
 });
 
-const unitPlan = (root: string, version: string) => ({
-  program: [`${root}/runtime/versions/${version}/t3`, "__service-launcher"],
+const unitPlan = (root: string, version: string, command = "liverary") => ({
+  program: [`${root}/runtime/versions/${version}/${command}`, "__service-launcher"],
   baseDir: root,
   logPath: `${root}/logs/boot-service.log`,
   unitPath: `${root}/unit/t3code.service`,
@@ -180,9 +180,10 @@ const fakeServiceUnit = (
   root: string,
   version: string,
   render = renderBootServiceUnit,
+  command = "liverary",
 ) =>
   Effect.gen(function* () {
-    const plan = unitPlan(root, version);
+    const plan = unitPlan(root, version, command);
     yield* fs.makeDirectory(path.dirname(plan.unitPath), { recursive: true });
     const contents = render(plan);
     yield* fs.writeFileString(plan.unitPath, contents);
@@ -217,7 +218,7 @@ it.layer(NodeServices.layer)("service state persistence", (it) => {
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-disk-" });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const databasePath = path.join(root, "userdata", "statev2.sqlite");
+      const databasePath = path.join(root, "data", "statev2.sqlite");
       let backupPath = path.join(root, "runtime", "db-backup", "disk-update");
       const pending = {
         id: "disk-update",
@@ -946,7 +947,7 @@ process.exit(0);
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-reclaim-" });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const ownerPath = path.join(root, "userdata", "server-owner.sqlite");
+      const ownerPath = path.join(root, "data", "server-owner.sqlite");
       yield* fs.makeDirectory(path.dirname(ownerPath), { recursive: true });
       yield* writeFakeRuntime(
         fs,
@@ -1019,8 +1020,8 @@ process.exit(0);
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-reclaim-update-" });
         const statePath = path.join(root, "runtime", "service-state.json");
-        const ownerPath = path.join(root, "userdata", "server-owner.sqlite");
-        const databasePath = path.join(root, "userdata", "state.sqlite");
+        const ownerPath = path.join(root, "data", "server-owner.sqlite");
+        const databasePath = path.join(root, "data", "state.sqlite");
         const startsPath = path.join(root, "starts.log");
         yield* fs.makeDirectory(path.dirname(ownerPath), { recursive: true });
         yield* fs.writeFileString(databasePath, "before update");
@@ -1112,8 +1113,8 @@ process.exit(0);
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-stale-backup-" });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const ownerPath = path.join(root, "userdata", "server-owner.sqlite");
-      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const ownerPath = path.join(root, "data", "server-owner.sqlite");
+      const databasePath = path.join(root, "data", "state.sqlite");
       yield* fs.makeDirectory(path.dirname(ownerPath), { recursive: true });
       yield* fs.writeFileString(databasePath, "before update");
       yield* writeFakeRuntime(
@@ -1166,35 +1167,37 @@ process.exit(0);
     }),
   );
 
-  it.effect("treats the T3 home as owned while the lock or a pre-lock server holds it", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-owned-" });
-      const stateDir = path.join(root, "userdata");
-      const recordPath = path.join(stateDir, "server-runtime.json");
-      yield* fs.makeDirectory(stateDir, { recursive: true });
-      assert.isFalse(yield* Effect.promise(() => stateDirOwned(root)));
+  it.effect.each(["data", "userdata"])(
+    "treats the home as owned while a lock or a pre-lock server holds %s",
+    (variant) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-owned-" });
+        const stateDir = path.join(root, variant);
+        const recordPath = path.join(stateDir, "server-runtime.json");
+        yield* fs.makeDirectory(stateDir, { recursive: true });
+        assert.isFalse(yield* Effect.promise(() => stateDirOwned(root)));
 
-      using owner = new NodeSqlite.DatabaseSync(path.join(stateDir, "server-owner.sqlite"));
-      owner.exec("BEGIN EXCLUSIVE;");
-      assert.isTrue(yield* Effect.promise(() => stateDirOwned(root)));
-      owner.close();
+        using owner = new NodeSqlite.DatabaseSync(path.join(stateDir, "server-owner.sqlite"));
+        owner.exec("BEGIN EXCLUSIVE;");
+        assert.isTrue(yield* Effect.promise(() => stateDirOwned(root)));
+        owner.close();
 
-      const record = { version: 1, pid: process.pid, port: 1, origin: "", startedAt: "" };
-      yield* fs.writeFileString(recordPath, JSON.stringify(record));
-      assert.isTrue(yield* Effect.promise(() => stateDirOwned(root)));
-      yield* fs.writeFileString(recordPath, JSON.stringify({ ...record, ownerId: "lock-aware" }));
-      assert.isFalse(yield* Effect.promise(() => stateDirOwned(root)));
-      // This process started after 1970, so its PID was reused since that record.
-      yield* fs.writeFileString(
-        recordPath,
-        JSON.stringify({ ...record, startedAt: "1970-01-01T00:00:00Z" }),
-      );
-      assert.isFalse(yield* Effect.promise(() => stateDirOwned(root)));
-      yield* fs.writeFileString(recordPath, JSON.stringify({ ...record, pid: 2 ** 22 + 1 }));
-      assert.isFalse(yield* Effect.promise(() => stateDirOwned(root)));
-    }),
+        const record = { version: 1, pid: process.pid, port: 1, origin: "", startedAt: "" };
+        yield* fs.writeFileString(recordPath, JSON.stringify(record));
+        assert.isTrue(yield* Effect.promise(() => stateDirOwned(root)));
+        yield* fs.writeFileString(recordPath, JSON.stringify({ ...record, ownerId: "lock-aware" }));
+        assert.isFalse(yield* Effect.promise(() => stateDirOwned(root)));
+        // This process started after 1970, so its PID was reused since that record.
+        yield* fs.writeFileString(
+          recordPath,
+          JSON.stringify({ ...record, startedAt: "1970-01-01T00:00:00Z" }),
+        );
+        assert.isFalse(yield* Effect.promise(() => stateDirOwned(root)));
+        yield* fs.writeFileString(recordPath, JSON.stringify({ ...record, pid: 2 ** 22 + 1 }));
+        assert.isFalse(yield* Effect.promise(() => stateDirOwned(root)));
+      }),
   );
 
   const commitUpdate = (
@@ -1207,11 +1210,18 @@ process.exit(0);
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service 100% & <test>-" });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const databasePath = path.join(root, "data", "state.sqlite");
       const activatedPath = path.join(root, "activated");
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
       yield* fs.writeFileString(databasePath, "before trial");
-      const unit = yield* fakeServiceUnit(fs, path, root, "1.0.0", render);
+      const unit = yield* fakeServiceUnit(
+        fs,
+        path,
+        root,
+        "1.0.0",
+        render,
+        legacyInstall ? "t3" : "liverary",
+      );
       if (missingUnit) yield* fs.remove(unit.path);
       const childSource = `
 import assert from "node:assert/strict";
@@ -1251,6 +1261,7 @@ if (context.update?.status === "pending") {
           path,
           path.join(root, "runtime", "versions", version),
           childSource,
+          legacyInstall && version === "1.0.0" ? "t3" : "liverary",
         );
       }
       // The old CLI installs the new runtime but writes state with its own protocol.
@@ -1361,7 +1372,7 @@ if (context.update?.status === "pending") {
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-rollback-" });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const databasePath = path.join(root, "data", "state.sqlite");
       const observationsPath = path.join(root, "environment-observations.jsonl");
       const envPath = path.join(root, SERVICE_ENV_FILE);
       yield* fs.writeFileString(envPath, "T3CODE_TEST_SERVICE_TOKEN=initial\n");
@@ -1453,15 +1464,15 @@ if (context.update?.status === "pending") {
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-db-" });
         const statePath = path.join(root, "runtime", "service-state.json");
-        const databasePath = path.join(root, "userdata", "state.sqlite");
+        const databasePath = path.join(root, "data", "state.sqlite");
         const databaseFile =
-          kind === "file" ? databasePath : path.join(root, "data", "original.sqlite");
+          kind === "file" ? databasePath : path.join(root, "external", "original.sqlite");
         const linkTarget = kind === "dangling symlink" ? "../original.sqlite" : databaseFile;
         const original = "database before migration";
         yield* fs.makeDirectory(path.dirname(databaseFile), { recursive: true });
         if (kind === "dangling symlink") {
-          yield* fs.makeDirectory(path.join(root, "data", "sub"));
-          yield* fs.symlink(path.join(root, "data", "sub"), path.dirname(databasePath));
+          yield* fs.makeDirectory(path.join(root, "external", "sub"));
+          yield* fs.symlink(path.join(root, "external", "sub"), path.dirname(databasePath));
         } else {
           yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
         }
@@ -1532,7 +1543,7 @@ if (context.update?.status === "pending") {
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-online-" });
         const statePath = path.join(root, "runtime", "service-state.json");
-        const databasePath = path.join(root, "userdata", "state.sqlite");
+        const databasePath = path.join(root, "data", "state.sqlite");
         const observationsPath = path.join(root, "observations.json");
         yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
         // SQLite keeps -wal beside the symlink's target, so the backup must restore it there.
@@ -1649,7 +1660,7 @@ if (context.update?.status === "pending") {
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-space-" });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const databasePath = path.join(root, "data", "state.sqlite");
       const replyPath = path.join(root, "rejection.txt");
       const trialMarker = path.join(root, "trial-started");
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
@@ -1746,7 +1757,7 @@ if (context.update?.status === "pending") {
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-control-" });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const databasePath = path.join(root, "data", "state.sqlite");
       const reportPath = path.join(root, "stopped-with-marker");
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
       yield* fs.writeFileString(databasePath, "database");
@@ -1823,7 +1834,7 @@ process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.dat
           id: "update-1",
           fromVersion: "1.0.0",
           targetVersion: "1.1.0",
-          dbPath: path.join(root, "userdata", "state.sqlite"),
+          dbPath: path.join(root, "data", "state.sqlite"),
           status: "pending",
         },
       } as const;
@@ -1856,7 +1867,7 @@ process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.dat
           childSource,
         );
       }
-      const dbPath = path.join(root, "userdata", "state.sqlite");
+      const dbPath = path.join(root, "data", "state.sqlite");
       yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
       yield* fs.writeFileString(dbPath, "database");
       const pending = {
@@ -1897,7 +1908,7 @@ process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.dat
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-exit-" });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const databasePath = path.join(root, "userdata", "state.sqlite");
+      const databasePath = path.join(root, "data", "state.sqlite");
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
       yield* fs.writeFileString(databasePath, "database");
       const encoded = JSON.stringify({ databasePath });

@@ -63,6 +63,45 @@ const stableUpdateInfo = (feed: ReleaseFeed, version: string, runningVersion: st
 };
 
 describe("DesktopUpdates", () => {
+  it.effect.each([
+    {
+      scenario: "public releases",
+      policy: DesktopUpdatePolicy.unmanagedUpdatePolicy,
+      manual: true,
+    },
+    {
+      scenario: "an administrator's mirror",
+      policy: {
+        ...DesktopUpdatePolicy.unmanagedUpdatePolicy,
+        feedUrl: "https://updates.example.com/liverary",
+        message: "Managed updates",
+      },
+      manual: false,
+    },
+  ])(
+    "keeps Windows portable ZIPs out of the installer updater with $scenario",
+    ({ policy, manual }) => {
+      const harness = makeHarness({ platform: "win32", policy });
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          const desktopState = yield* DesktopState.DesktopState;
+          yield* updates.configure;
+          const state = yield* updates.getState;
+          assert.equal(state.status, "disabled");
+          assert.equal(state.manualDownload ?? false, manual);
+          assert.isFalse(yield* Ref.get(desktopState.canInstallUpdates));
+          assert.isFalse((yield* updates.check("menu")).checked);
+          assert.isFalse((yield* updates.download).accepted);
+          assert.isFalse((yield* updates.install).accepted);
+          assert.deepEqual(harness.feedUrls(), []);
+          assert.equal(harness.listenerCount(), 0);
+          assert.equal(harness.quitAndInstalls(), 0);
+        }),
+      ).pipe(Effect.provide(harness.layer));
+    },
+  );
+
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>
     Effect.gen(function* () {
       const linuxState = (packageType: string | undefined) =>

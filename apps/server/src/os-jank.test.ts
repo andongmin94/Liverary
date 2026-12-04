@@ -35,13 +35,36 @@ effectIt.effect("uses the Liverary home without adopting upstream or explicit di
     yield* fs.makeDirectory(path.join(legacy, "userdata"), { recursive: true });
     yield* fs.writeFileString(path.join(legacy, "userdata", "environment-id"), "existing-id");
     assert.equal(yield* resolveBaseDir(legacy), legacy);
+    assert.equal(
+      yield* fs.readFileString(path.join(legacy, "data", "environment-id")),
+      "existing-id",
+    );
     assert.isFalse(yield* fs.exists(path.join(root, ".liverary")));
     yield* resolveBaseDir(undefined).pipe(Effect.provideService(HostProcess.HomeDirectory, root));
     assert.equal(yield* fs.realPath(legacy), yield* fs.realPath(resolved));
     assert.equal(
-      yield* fs.readFileString(path.join(resolved, "userdata", "environment-id")),
+      yield* fs.readFileString(path.join(resolved, "data", "environment-id")),
       "existing-id",
     );
+    assert.equal(
+      yield* fs.realPath(path.join(legacy, "userdata")),
+      yield* fs.realPath(path.join(resolved, "data")),
+    );
+    assert.equal(yield* resolveBaseDir(resolved), resolved);
+
+    const other = path.join(root, "custom");
+    for (const directory of ["data", "userdata"]) {
+      yield* fs.makeDirectory(path.join(other, directory), { recursive: true });
+      yield* fs.writeFileString(path.join(other, directory, "settings.json"), directory);
+    }
+    const conflict = yield* resolveBaseDir(other).pipe(Effect.flip);
+    assert.include(conflict.message, "Both Liverary data directories exist");
+    for (const directory of ["data", "userdata"]) {
+      assert.equal(
+        yield* fs.readFileString(path.join(other, directory, "settings.json")),
+        directory,
+      );
+    }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

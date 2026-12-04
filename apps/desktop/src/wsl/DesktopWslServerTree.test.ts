@@ -218,7 +218,7 @@ describe("DesktopWslServerTree", () => {
         });
         yield* fileSystem.writeFileString(path.join(serverRoot, "apps/server/dist/bin.mjs"), "x");
 
-        const treeRoot = path.join(tempDir, "userdata", "wsl-server-tree");
+        const treeRoot = path.join(tempDir, "data", "wsl-server-tree");
         yield* fileSystem.makeDirectory(path.join(treeRoot, "1.0.0"), { recursive: true });
         yield* fileSystem.makeDirectory(path.join(treeRoot, "1.2.3.partial"), { recursive: true });
 
@@ -344,7 +344,7 @@ describe("DesktopWslServerTree", () => {
           assert.include(result.reason, "could not be extracted");
           assert.isFalse(result.fatal);
         }
-        const treeRoot = path.join(tempDir, "userdata", "wsl-server-tree");
+        const treeRoot = path.join(tempDir, "data", "wsl-server-tree");
         const leftovers = yield* fileSystem
           .readDirectory(treeRoot)
           .pipe(Effect.orElseSucceed(() => []));

@@ -67,7 +67,6 @@ export function PullRequestReviewForm({
   completionScope,
   term,
   verdicts,
-  requestChangesSummaryRequired,
   textareaRef,
   pending,
   onPendingChange,
@@ -83,7 +82,6 @@ export function PullRequestReviewForm({
   completionScope: PullRequestCompletionScope | null;
   term: ChangeRequestTermKind;
   verdicts: ReadonlyArray<PullRequestReviewVerdict>;
-  requestChangesSummaryRequired: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   pending: boolean;
   onPendingChange: (pending: boolean) => void;
@@ -159,17 +157,12 @@ export function PullRequestReviewForm({
     onSubmitted();
   };
 
-  // Forgejo requires a summary when requesting changes, even with inline comments.
   const canSubmit = (verdict: PullRequestReviewVerdict, summary: string, commentCount: number) =>
-    verdict === "request-changes" && requestChangesSummaryRequired
-      ? summary.trim().length > 0
-      : verdict === "approve" || summary.trim().length > 0 || commentCount > 0;
+    verdict === "approve" || summary.trim().length > 0 || commentCount > 0;
   const placeholder =
     selectedVerdict === undefined || canSubmit(selectedVerdict.value, "", comments.length)
       ? gt("Summarize your review (optional)")
-      : selectedVerdict.value === "request-changes" && requestChangesSummaryRequired
-        ? gt("Summarize your review (required to request changes)")
-        : gt("Summarize your review or add line comments");
+      : gt("Summarize your review or add line comments");
 
   return (
     <>

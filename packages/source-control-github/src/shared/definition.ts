@@ -20,8 +20,6 @@ import { icon } from "./icon.ts";
 import { gitHubReferenceAutolinks } from "./referenceAutolinks.ts";
 
 const CHECKOUT_COMMAND = /^gh\s+pr\s+checkout\s+(.+)$/i;
-const CHANGE_REQUEST_REFERENCE =
-  /^https?:\/\/[^/?#\s]+\/[^/\s]+\/[^/\s]+\/pull\/(\d+)(?:[/?#].*)?$/i;
 
 // GitHub Enterprise Server runs on any hostname, so the `<owner>/<repo>/pull/<n>` route alone
 // identifies a GitHub pull request.
@@ -100,7 +98,11 @@ export const definition = defineSourceControl({
   // A known project's host can be any GitHub Enterprise Server name.
   parseCommitUrl: (url, known) =>
     known || isGitHubHost(url.hostname) ? parseCommitPath(url, COMMIT_PATH) : null,
-  parseChangeRequestUrl: (url) => parseChangeRequestPath(url, CHANGE_REQUEST_PATH),
+  // GitCafe also serves GitHub's /pull/ route as an alias.
+  parseChangeRequestUrl: (url) =>
+    url.hostname === "git.cafe" || url.hostname.endsWith(".git.cafe")
+      ? null
+      : parseChangeRequestPath(url, CHANGE_REQUEST_PATH),
   // `/issues/` is too generic a path to believe from a host that is not GitHub's, unless a known
   // project's host vouches for it as a GitHub Enterprise Server.
   parseIssueUrl: (url, known) =>
@@ -143,9 +145,7 @@ export const definition = defineSourceControl({
   // One search reads every repository on the host.
   changeRequestListScope: "host",
   hardLineBreaks: true,
-  reviewSummaryRequired: () => false,
   checkoutCommandArgument: (input) => CHECKOUT_COMMAND.exec(input)?.[1]?.trim() ?? null,
-  isChangeRequestReference: (url) => CHANGE_REQUEST_REFERENCE.test(url),
   checkoutChangeRequestHost: (identity) => projectChangeRequestHost(identity, KIND),
   changeRequestHeadRef: (number) => `refs/pull/${number}/head`,
   // `*.ghe.com` is GitHub Enterprise Cloud with data residency, one subdomain per enterprise.

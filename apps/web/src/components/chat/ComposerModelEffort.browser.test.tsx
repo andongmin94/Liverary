@@ -17,11 +17,10 @@ import {
 } from "./ComposerModelEffort";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
-// Shaped like Devin over ACP: its session mode comes first, and its reasoning id is its own.
 const models: ReadonlyArray<ServerProviderModel> = [
   {
-    slug: "fusion",
-    name: "Fusion (Claude Opus 5.5 Medium + SWE-2 High)",
+    slug: "test-model",
+    name: "Test model",
     isCustom: false,
     capabilities: createModelCapabilities({
       optionDescriptors: [
@@ -69,10 +68,10 @@ function traitsInput(
   onModelOptionsChange: (next: ReadonlyArray<ProviderOptionSelection> | undefined) => void,
 ): TraitsSelectionInput {
   return {
-    provider: ProviderDriverKind.make("acpRegistry"),
-    instanceId: ProviderInstanceId.make("devin"),
+    provider: ProviderDriverKind.make("antigravity"),
+    instanceId: ProviderInstanceId.make("antigravity"),
     models,
-    model: "fusion",
+    model: "test-model",
     modelOptions,
     onModelOptionsChange,
   };

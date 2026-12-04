@@ -1,4 +1,4 @@
-import { legacyThreadPullRequestKey } from "./legacyThreadPullRequestKey.ts";
+import { legacyThreadPullRequestKey } from "@t3tools/source-control-core/shared/legacyThreadPullRequestKey";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 

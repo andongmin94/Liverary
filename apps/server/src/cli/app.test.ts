@@ -74,13 +74,13 @@ const pathExists = (path: string) =>
 
 async function startFakeDesktop(input: {
   readonly baseDir: string;
-  readonly stateSubdirectory?: "userdata" | "dev";
+  readonly stateSubdirectory?: "data" | "dev";
   readonly platform: NodeJS.Platform;
   readonly userId: number | undefined;
   readonly reply?: (request: DesktopAppActivationRequest) => unknown;
 }) {
   const target = resolveDesktopAppControlAddress({
-    stateDir: NodePath.join(input.baseDir, input.stateSubdirectory ?? "userdata"),
+    stateDir: NodePath.join(input.baseDir, input.stateSubdirectory ?? "data"),
     platform: input.platform,
     tempDir: NodeOS.tmpdir(),
     userId: input.userId,
@@ -194,7 +194,7 @@ describe("t3 server command safety", () => {
     withTempDirectory("t3-cli-running-", (root) =>
       Effect.gen(function* () {
         const baseDir = NodePath.join(root, "home");
-        const stateDir = NodePath.join(baseDir, "userdata");
+        const stateDir = NodePath.join(baseDir, "data");
         const statePath = NodePath.join(stateDir, "server-runtime.json");
         const child = yield* liveProcess;
         assert(child.pid !== undefined);

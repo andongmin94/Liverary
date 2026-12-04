@@ -76,9 +76,7 @@ export function transportSafeSourceControlErrorValue(value: string): string {
   return safe.slice(0, MAX_ERROR_TRANSPORT_VALUE_LENGTH);
 }
 
-export function parseSourceControlOwnerRef(
-  headSelector: string,
-): SourceControlRefSelector | undefined {
+function parseSourceControlOwnerRef(headSelector: string): SourceControlRefSelector | undefined {
   const match = /^([^:/\s]+):(.+)$/u.exec(headSelector.trim());
   const owner = match?.[1]?.trim();
   const refName = match?.[2]?.trim();
@@ -133,8 +131,6 @@ export class SourceControlProvider extends Context.Service<
       readonly cwd: string;
       readonly treeish: string;
     }) => Effect.Effect<Option.Option<string>>;
-    /** Strip installation mounts from remote paths; absent means use the whole path. */
-    readonly repositoryNameFromRemoteUrl?: (url: string) => string | null;
     readonly refineRepositoryIdentity?: (input: {
       readonly identity: RepositoryIdentity;
       readonly resolveContext: (input: {
@@ -150,10 +146,6 @@ export class SourceControlProvider extends Context.Service<
     readonly resolveRemoteWebHost?: (input: {
       readonly cwd: string;
       readonly context: SourceControlProviderContext;
-      readonly resolveContext: (input: {
-        readonly cwd: string;
-        readonly context: SourceControlProviderContext;
-      }) => Effect.Effect<SourceControlProviderContext | null, SourceControlProviderError>;
     }) => Effect.Effect<string | null, SourceControlProviderError>;
     readonly resolveLink?: ResolveSourceControlLink;
     /**

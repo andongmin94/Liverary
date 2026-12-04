@@ -218,7 +218,7 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
     Option.getOrUndefined(flags.workspaceRoot) ?? (yield* HostProcess.WorkingDirectory);
   const workspaceRoot = path.resolve(yield* expandHomePath(rawWorkspaceRoot));
   const userId = yield* HostProcess.UserId;
-  const resolveAddress = (stateSubdirectory: "userdata" | "dev") =>
+  const resolveAddress = (stateSubdirectory: "data" | "dev") =>
     resolveDesktopAppControlAddress({
       stateDir: path.join(baseDir, stateSubdirectory),
       platform: hostPlatform,
@@ -235,7 +235,7 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
     workspaceRoot,
     platform: hostPlatform,
   };
-  const address = resolveAddress("userdata");
+  const address = resolveAddress("data");
   const fallbackAddress = allowDevFallback ? resolveAddress("dev") : undefined;
 
   const response = yield* Effect.tryPromise({

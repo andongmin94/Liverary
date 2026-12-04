@@ -247,15 +247,16 @@ function parseAppUpdateYml(raw: string): Effect.Effect<Option.Option<AppUpdateYm
 }
 
 function createBaseUpdateState(
-  disabledReason: Option.Option<string>,
+  restriction: UpdateRestriction | null,
   environment: DesktopEnvironment.DesktopEnvironment["Service"],
 ): DesktopUpdateState {
-  const enabled = Option.isNone(disabledReason);
+  const enabled = restriction === null;
   return {
     ...createInitialDesktopUpdateState(environment.appVersion, environment.runtimeInfo),
     enabled,
     status: enabled ? "idle" : "disabled",
-    message: Option.getOrNull(disabledReason),
+    message: restriction?.message ?? null,
+    ...(restriction?.manualDownload && { manualDownload: true }),
   };
 }
 
@@ -285,7 +286,12 @@ function shouldBroadcastDownloadProgress(
   return nextStep !== previousStep || nextPercent === 100;
 }
 
-function getAutoUpdateDisabledReason(args: {
+interface UpdateRestriction {
+  readonly message: string;
+  readonly manualDownload?: boolean;
+}
+
+function getUpdateRestriction(args: {
   policy: DesktopUpdatePolicy.UpdatePolicy;
   isDevelopment: boolean;
   isPackaged: boolean;
@@ -294,21 +300,40 @@ function getAutoUpdateDisabledReason(args: {
   isDebPackage: boolean;
   disabledByEnv: boolean;
   hasUpdateFeedConfig: boolean;
-}): string | null {
+}): UpdateRestriction | null {
   if (args.policy.mode === "off") {
-    return args.policy.message ?? m(msg("Updates are off on this computer."));
+    return { message: args.policy.message ?? m(msg("Updates are off on this computer.")) };
   }
   if (args.isDevelopment || !args.isPackaged) {
-    return m(msg("Automatic updates are only available in packaged production builds."));
-  }
-  if (!args.hasUpdateFeedConfig) {
-    return m(msg("Automatic updates are not available because no update feed is configured."));
+    return {
+      message: m(msg("Automatic updates are only available in packaged production builds.")),
+    };
   }
   if (args.disabledByEnv) {
-    return m(msg("Automatic updates are disabled by the T3CODE_DISABLE_AUTO_UPDATE setting."));
+    return {
+      message: m(msg("Automatic updates are disabled by the T3CODE_DISABLE_AUTO_UPDATE setting.")),
+    };
+  }
+  if (args.platform === "win32") {
+    if (args.policy.feedUrl !== undefined) {
+      return { message: args.policy.message ?? m(msg("Updates are off on this computer.")) };
+    }
+    return {
+      message: m(
+        msg("To update, close Liverary, extract the new portable ZIP, and run Liverary.exe."),
+      ),
+      manualDownload: true,
+    };
+  }
+  if (!args.hasUpdateFeedConfig) {
+    return {
+      message: m(msg("Automatic updates are not available because no update feed is configured.")),
+    };
   }
   if (args.platform === "linux" && !args.appImage && !args.isDebPackage) {
-    return m(msg("Automatic updates on Linux require the AppImage or the .deb package."));
+    return {
+      message: m(msg("Automatic updates on Linux require the AppImage or the .deb package.")),
+    };
   }
   return null;
 }
@@ -400,20 +425,18 @@ export const make = Effect.gen(function* () {
     ),
   );
 
-  const resolveDisabledReason = Effect.gen(function* () {
+  const resolveUpdateRestriction = Effect.gen(function* () {
     const hasFeedConfig = yield* hasUpdateFeedConfig;
-    return Option.fromNullishOr(
-      getAutoUpdateDisabledReason({
-        policy,
-        isDevelopment: environment.isDevelopment,
-        isPackaged: environment.isPackaged,
-        platform: environment.platform,
-        appImage: Option.getOrUndefined(config.appImagePath),
-        isDebPackage,
-        disabledByEnv: config.disableAutoUpdate,
-        hasUpdateFeedConfig: hasFeedConfig,
-      }),
-    );
+    return getUpdateRestriction({
+      policy,
+      isDevelopment: environment.isDevelopment,
+      isPackaged: environment.isPackaged,
+      platform: environment.platform,
+      appImage: Option.getOrUndefined(config.appImagePath),
+      isDebPackage,
+      disabledByEnv: config.disableAutoUpdate,
+      hasUpdateFeedConfig: hasFeedConfig,
+    });
   });
 
   const activeUpdateAction = Ref.get(activeUpdateActionRef);
@@ -661,10 +684,10 @@ export const make = Effect.gen(function* () {
     ),
   );
 
-  const baseUpdateState = (disabledReason: Option.Option<string>) =>
+  const baseUpdateState = (restriction: UpdateRestriction | null) =>
     Ref.get(notAppliedVersionRef).pipe(
       Effect.map((notAppliedVersion) => ({
-        ...createBaseUpdateState(disabledReason, environment),
+        ...createBaseUpdateState(restriction, environment),
         ...Option.match(notAppliedVersion, {
           onNone: () => ({}),
           onSome: (version) => ({ notAppliedVersion: version }),
@@ -1129,7 +1152,9 @@ export const make = Effect.gen(function* () {
       }),
     ),
     emitState,
-    disabledReason: resolveDisabledReason,
+    disabledReason: resolveUpdateRestriction.pipe(
+      Effect.map((restriction) => Option.fromNullishOr(restriction?.message)),
+    ),
     configure: Effect.gen(function* () {
       const context = yield* Effect.context<never>();
       // Runs synchronously up to the first await, so a check's outcome is applied before the
@@ -1150,6 +1175,11 @@ export const make = Effect.gen(function* () {
         });
       }
 
+      const restriction = yield* resolveUpdateRestriction;
+      yield* Ref.set(desktopState.canInstallUpdates, restriction === null);
+      yield* setState(yield* baseUpdateState(restriction));
+      if (restriction !== null) return;
+
       if (mockUpdates) {
         yield* electronUpdater.setFeedURL({
           provider: "generic",
@@ -1163,12 +1193,6 @@ export const make = Effect.gen(function* () {
         } as ElectronUpdater.ElectronUpdaterFeedUrl);
       }
 
-      const disabledReason = yield* resolveDisabledReason;
-      yield* Ref.set(desktopState.canInstallUpdates, Option.isNone(disabledReason));
-      yield* setState(yield* baseUpdateState(disabledReason));
-      if (Option.isSome(disabledReason)) {
-        return;
-      }
       yield* Ref.set(updaterConfiguredRef, true);
 
       yield* electronUpdater.configure;

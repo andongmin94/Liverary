@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """python3 scripts/seed-issue-21397.test.py — runs the seeder against synthetic SQLite files only."""
+import contextlib
 import datetime
 import hashlib
 import json
 import os
 import pathlib
+import shlex
 import sqlite3
 import subprocess
 import sys
@@ -48,7 +50,7 @@ class SeederTest(unittest.TestCase):
         self.tmp = pathlib.Path(temp.name)
         self.fake_home = self.tmp / 'user'
         (self.fake_home / '.t3/userdata').mkdir(parents=True)
-        self.source_home = self.tmp / 'worktree/.t3/userdata'
+        self.source_home = self.tmp / 'worktree/.t3/data'
         self.source_home.mkdir(parents=True)
         self.source = self.source_home / 'statev2.sqlite'
         db = sqlite3.connect(self.source)
@@ -69,7 +71,7 @@ class SeederTest(unittest.TestCase):
         self.before = snapshot(self.source_home)
 
     def run_seeder(self, *args, probe=()):
-        env = {**os.environ, 'HOME': str(self.fake_home)}
+        env = {**os.environ, 'HOME': str(self.fake_home), 'USERPROFILE': str(self.fake_home)}
         return subprocess.run([sys.executable, '-I', *probe, str(SCRIPT), '--source', str(self.source), *args],
                               env=env, capture_output=True, text=True)
 
@@ -77,7 +79,7 @@ class SeederTest(unittest.TestCase):
         self.assertEqual(snapshot(self.source_home), self.before)
 
     def thread_payload(self, home):
-        with sqlite3.connect(home / 'userdata/statev2.sqlite') as db:
+        with contextlib.closing(sqlite3.connect(home / 'data/statev2.sqlite')) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM projection_thread_messages').fetchone(), (0,))
             self.assertEqual(db.execute('SELECT key FROM orchestration_v2_projection_metadata').fetchall(), [('kept',)])
             self.assertEqual(db.execute('SELECT status FROM orchestration_v2_effect_outbox ORDER BY 1').fetchall(),
@@ -107,7 +109,7 @@ class SeederTest(unittest.TestCase):
                         logged = None
                     if logged:
                         self.assertIn(f'(limit hit at {logged})', result.stdout)
-                    self.assertIn(f'Run: vp run dev --home-dir {home}', result.stdout)
+                    self.assertIn(f'Run: vp run dev --home-dir {shlex.quote(str(home.resolve()))}', result.stdout)
                     expected = {'matching': snooze, 'absent': None, 'unrelated': '2026-10-24T08:50:00.000Z'}[mode]
                     actual = self.thread_payload(home)['snoozedUntil']
                     if expected is None:
@@ -116,7 +118,7 @@ class SeederTest(unittest.TestCase):
                         moved = datetime.datetime.fromisoformat(actual.replace('Z', '+00:00')) - delta
                         original = datetime.datetime.fromisoformat(expected.replace('Z', '+00:00'))
                         self.assertLess(abs(moved - original), datetime.timedelta(seconds=2))
-                    self.assertEqual(json.loads((home / 'userdata/settings.json').read_text()),
+                    self.assertEqual(json.loads((home / 'data/settings.json').read_text()),
                                      {'snoozeLimitedThreads': False, 'autoResumeLimitedThreads': False})
 
     def test_refuses_unsafe_destinations_without_touching_anything(self):
@@ -138,6 +140,8 @@ class SeederTest(unittest.TestCase):
             'dangling symlink': dangling,
             'source home': self.source_home.parent,
             'live home': self.fake_home / '.t3',
+            'inside Liverary data': self.fake_home / '.liverary/data/fixture',
+            'inside legacy Liverary home': self.fake_home / '.t3-custom/userdata/fixture',
             'inside live home': self.fake_home / '.t3/fixture',
             'through symlink into live home': live_link / 'fixture',
         }
@@ -157,7 +161,7 @@ class SeederTest(unittest.TestCase):
         link.symlink_to(self.source)
         for source in (self.tmp / 'absent.sqlite', link):
             with self.subTest(str(source)):
-                env = {**os.environ, 'HOME': str(self.fake_home)}
+                env = {**os.environ, 'HOME': str(self.fake_home), 'USERPROFILE': str(self.fake_home)}
                 result = subprocess.run([sys.executable, '-I', str(SCRIPT), '--source', str(source),
                                          '--home', str(self.tmp / 'new')], env=env, capture_output=True, text=True)
                 self.assertNotEqual(result.returncode, 0)

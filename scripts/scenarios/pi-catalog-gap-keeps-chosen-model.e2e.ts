@@ -21,7 +21,7 @@ test(
   async ({ t3, app, screen, browser }) => {
     const project = await t3.project("demo");
     const fakePi = NodePath.join(T3_HOME, "bin/fake-pi");
-    const settingsPath = NodePath.join(T3_HOME, "userdata/settings.json");
+    const settingsPath = NodePath.join(T3_HOME, "data/settings.json");
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     try {

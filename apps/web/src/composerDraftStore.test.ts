@@ -2344,7 +2344,9 @@ describe("composerDraftStore model seed migration", () => {
         await useComposerDraftStore.persist.rehydrate();
 
         expect(useComposerDraftStore.getState()).toMatchObject({
-          stickyModelSelectionByProvider: { [CODEX_INSTANCE]: stickySelection },
+          stickyModelSelectionByProvider: {
+            [CODEX_INSTANCE]: stickySelection,
+          },
           stickyActiveProvider: null,
         });
       } finally {

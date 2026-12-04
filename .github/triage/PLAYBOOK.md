@@ -23,7 +23,7 @@ the server process is currently running, and the exact paths for state, logs, an
 the database.
 
 Its triage CLI version (called "Installed version" in older context files) is only
-the version of the `t3` that ran `t3 triage`. It is often not the build the bug
+the version of the `liverary` CLI that ran `liverary triage`. It is often not the build the bug
 happened on: another `t3` on PATH may be an upstream installation, while the user
 runs Liverary's desktop app or background service. The server process line gives
 the local server's version when the server recorded one.
@@ -65,7 +65,7 @@ Diagnosis grounded in source beats guessing.
 First establish the shape of the install, because the same symptom points at
 different code depending on it:
 
-- How is Liverary running on this machine: its CLI archive's `t3 serve`, the
+- How is Liverary running on this machine: its CLI archive's `liverary serve`, the
   background service, or the desktop app?
 - Which surface is the user connecting from: the local web interface, the
   desktop app against a local server, or the desktop app against a remote server?

@@ -18,7 +18,6 @@ import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGenerat
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ServerConfig from "../../config.ts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import {
   createClaudeAdapterV2,
@@ -66,8 +65,11 @@ import {
 } from "./ClaudeHome.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { makeClaudeMaintenanceResolution } from "./ClaudeMaintenance.ts";
-import { findClaudeDesktopExecutable } from "../ClaudeDesktopExecutable.ts";
-import { detectProviderExecutables } from "../providerExecutables.ts";
+import {
+  CLAUDE_VERSION_CHECK_TIMEOUT_MS,
+  findClaudeDesktopExecutable,
+} from "../ClaudeDesktopExecutable.ts";
+import { resolveProviderExecutables } from "@t3tools/provider-core/server/providerExecutables";
 import { makeClaudeNativeSessions } from "../ClaudeNativeSessions.ts";
 const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
 
@@ -130,17 +132,25 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       instanceId,
     });
     const detectedDesktop = yield* findClaudeDesktopExecutable();
-    const desktopExecutable = config.binaryPath === "claude" ? detectedDesktop : undefined;
+    const { binaryPath, detectedExecutables, resolvedBinaryPath, desktopManaged } =
+      yield* resolveProviderExecutables({
+        command: "claude",
+        configuredPath: config.binaryPath,
+        desktopPaths: [detectedDesktop],
+        enabled,
+        env: processEnv,
+        cwd: stateDir,
+        timeoutMs: CLAUDE_VERSION_CHECK_TIMEOUT_MS,
+      });
     const effectiveConfig = {
       ...config,
       enabled,
-      binaryPath:
-        desktopExecutable ?? expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
+      binaryPath,
     } satisfies ClaudeSettings;
     const resolveMaintenance = yield* makeClaudeMaintenanceResolution({
       binaryPath: effectiveConfig.binaryPath,
       env: processEnv,
-      desktopManaged: desktopExecutable !== undefined,
+      desktopManaged,
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
@@ -161,8 +171,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       displayName,
       accentColor,
       continuationGroupKey,
-      resolvedBinaryPath: desktopExecutable,
-      detectedExecutables: yield* detectProviderExecutables("claude", detectedDesktop, processEnv),
+      resolvedBinaryPath,
+      detectedExecutables,
     });
 
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;

@@ -131,7 +131,7 @@ function appendOutput(source: NodeJS.ReadableStream, fd: number): void {
 }
 
 /**
- * The unit or launch agent that `t3 service install` wrote. Its program names
+ * The unit or launch agent that `liverary service install` wrote. Its program names
  * the runtime that ran the install, and a remote update never replaces it, so
  * after a commit the launcher points it at the committed runtime. Otherwise the
  * next start lands on a runtime that nothing in the service state records.
@@ -257,29 +257,27 @@ async function serviceUnitFromEnvironment(
   };
 }
 
-// systemd's ExecStart value, or the plist string or task argument before __service-launcher.
-// Only the version segment changes, so quoted or escaped paths stay as rendered.
-// The launch agent's PATH names a versions directory without the executable; leave it.
+// Match only the launch command; PATH and other fields may name unrelated versioned directories.
 const SERVICE_UNIT_PROGRAMS = [
-  /^(ExecStart=.*?[\\/]runtime[\\/]versions[\\/])([^\\/\s"]+)([\\/]t3)(?=["\s])/m,
-  /(<string>[^<]*?[\\/]runtime[\\/]versions[\\/])([^\\/<]+)([\\/]t3<\/string>\s*<string>__service-launcher<\/string>)/,
-  /(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/]t3\.exe" "__service-launcher")/,
+  /^(ExecStart=.*?[\\/]runtime[\\/]versions[\\/])([^\\/\s"]+)([\\/])(?:liverary|t3)(?=["\s])/m,
+  /(<string>[^<]*?[\\/]runtime[\\/]versions[\\/])([^\\/<]+)([\\/])(?:liverary|t3)(?=<\/string>\s*<string>__service-launcher<\/string>)/,
+  /(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/])(?:liverary|t3)(?=\.exe" "__service-launcher")/,
 ] as const;
 
-/**
- * The unit contents with their program pointed at `version`'s runtime. A unit
- * already at that version or a newer one is returned unchanged: `t3 update`
- * may have repointed it to a later version while this commit was in flight.
- */
-function repointServiceUnit(contents: string, version: string): string {
+export function repointServiceUnit(
+  contents: string,
+  version: string,
+  executableName: string,
+): string {
   for (const program of SERVICE_UNIT_PROGRAMS) {
     const match = program.exec(contents);
     if (match === null) continue;
-    const [, prefix = "", current = "", suffix = ""] = match;
-    if (isExactServiceVersion(current) && compareExactServiceVersions(current, version) >= 0) {
+    const [, prefix = "", current = "", separator = ""] = match;
+    // A concurrent local update may have already pointed the unit at a newer runtime.
+    if (isExactServiceVersion(current) && compareExactServiceVersions(current, version) > 0) {
       return contents;
     }
-    return contents.replace(program, () => `${prefix}${version}${suffix}`);
+    return contents.replace(program, () => `${prefix}${version}${separator}${executableName}`);
   }
   return contents;
 }
@@ -858,7 +856,14 @@ export async function waitForServiceLauncherExit(
 // Mirror acquireServerOwnership: the lock, then a live pre-lock server-runtime.json owner;
 // leave other failures for server startup to report.
 export async function stateDirOwned(baseDir: string): Promise<boolean> {
-  const stateDir = NodePath.join(baseDir, "userdata");
+  // Remote probes and rollback can run before the installed runtime has migrated its state.
+  if (await stateDirectoryOwned(NodePath.join(baseDir, "data"))) return true;
+  const legacy = NodePath.join(baseDir, "userdata");
+  if (!NodeFS.lstatSync(legacy, { throwIfNoEntry: false })?.isDirectory()) return false;
+  return stateDirectoryOwned(legacy);
+}
+
+async function stateDirectoryOwned(stateDir: string): Promise<boolean> {
   const lock = await tryAcquireSqliteLock(NodePath.join(stateDir, "server-owner.sqlite")).catch(
     () => null,
   );
@@ -1076,7 +1081,7 @@ export class Launcher {
     const databasePath =
       this.#state.update?.status === "pending"
         ? this.#state.update.dbPath
-        : NodePath.join(this.#baseDir, "userdata", "statev2.sqlite");
+        : NodePath.join(this.#baseDir, "data", "statev2.sqlite");
     const resolvedDatabasePath = await restoreTarget(databasePath).catch(() => databasePath);
     const freeBytes = async (directory: string): Promise<number> => {
       try {
@@ -1432,7 +1437,8 @@ export class Launcher {
         ) {
           return;
         }
-        const repointed = repointServiceUnit(contents, version);
+        const executable = runtimePaths(this.#baseDir, version).entryPath;
+        const repointed = repointServiceUnit(contents, version, NodePath.parse(executable).name);
         if (repointed !== contents) {
           await replaceFileDurably(
             unit.path,

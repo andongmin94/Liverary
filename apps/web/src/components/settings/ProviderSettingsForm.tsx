@@ -14,7 +14,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { PlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
@@ -105,6 +105,12 @@ function fieldAcceptsString(
 // also imports. Keyed by that English; text not listed here shows as authored.
 const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Binary path", msg("Binary path")],
+  [
+    "Use the latest installed CLI automatically, select a detected path, or enter a path manually.",
+    msg(
+      "Use the latest installed CLI automatically, select a detected path, or enter a path manually.",
+    ),
+  ],
   ["CODEX_HOME path", msg("CODEX_HOME path")],
   ["Shadow home path", msg("Shadow home path")],
   ["Launch arguments", msg("Launch arguments")],
@@ -115,20 +121,9 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["API key", msg("API key")],
   ["GCP project", msg("GCP project")],
   ["GCP location", msg("GCP location")],
-  ["ACP source", msg("ACP source")],
-  ["Registry agent ID", msg("Registry agent ID")],
-  ["Executable override", msg("Executable override")],
-  ["Authentication method", msg("Authentication method")],
-  ["Server URL", msg("Server URL")],
-  ["Server password", msg("Server password")],
   ["Access token", msg("Access token")],
-  ["Atlassian account email", msg("Atlassian account email")],
   ["API token", msg("API token")],
   ["Token", msg("Token", { $context: "settings field, an access token" })],
-  [
-    "Path to the Codex binary used by this instance.",
-    msg("Path to the Codex binary used by this instance."),
-  ],
   ["Custom Codex home and config directory.", msg("Custom Codex home and config directory.")],
   [
     "Account-specific Codex home. Keeps auth.json separate while sharing state from CODEX_HOME.",
@@ -139,10 +134,6 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   [
     "Additional CLI arguments passed to codex app-server on session start.",
     msg("Additional CLI arguments passed to codex app-server on session start."),
-  ],
-  [
-    "Path to the Claude binary used by this instance.",
-    msg("Path to the Claude binary used by this instance."),
   ],
   [
     "Custom Claude home and config directory. Keeps .claude.json and .claude separate.",
@@ -182,77 +173,17 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
     "Custom ACP executable. Leave empty to select automatically.",
     msg("Custom ACP executable. Leave empty to select automatically."),
   ],
-  [
-    "Agent identifier from the official ACP Registry, for example 'devin'.",
-    msg("Agent identifier from the official ACP Registry, for example 'devin'."),
-  ],
-  [
-    "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
-    msg(
-      "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
-    ),
-  ],
-  [
-    "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
-    msg(
-      "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
-    ),
-  ],
-  [
-    "Path to the fx binary. All fx instances on this machine share its fx login.",
-    msg("Path to the fx binary. All fx instances on this machine share its fx login."),
-  ],
-  ["Path to the Grok CLI binary.", msg("Path to the Grok CLI binary.")],
-  ["Path to the Kiro CLI binary.", msg("Path to the Kiro CLI binary.")],
-  [
-    "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
-    msg("Path to the Muse Code binary on this environment. Sign in with muse login on that host."),
-  ],
-  ["Path to the OpenCode binary.", msg("Path to the OpenCode binary.")],
-  [
-    "Leave blank to let T3 Code spawn the server when needed.",
-    msg("Leave blank to let T3 Code spawn the server when needed."),
-  ],
   ["Stored separately on the host.", msg("Stored separately on the host.")],
-  ["Path to the Pi coding agent binary.", msg("Path to the Pi coding agent binary.")],
-  [
-    "Additional CLI arguments passed to pi --mode rpc on session start.",
-    msg("Additional CLI arguments passed to pi --mode rpc on session start."),
-  ],
-  [
-    "Scoped to one repository, project, or workspace. Create it in that item's Bitbucket settings.",
-    msg(
-      "Scoped to one repository, project, or workspace. Create it in that item's Bitbucket settings.",
-    ),
-  ],
-  [
-    "With an API token instead of an access token.",
-    msg("With an API token instead of an access token."),
-  ],
-  [
-    "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.",
-    msg(
-      "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.",
-    ),
-  ],
-  [
-    "A git.cafe token, used before CAFE_TOKEN and the cafe login, so GitCafe works without the CLI signed in.",
-    msg(
-      "A git.cafe token, used before CAFE_TOKEN and the cafe login, so GitCafe works without the CLI signed in.",
-    ),
-  ],
   ["e.g. --chrome", msg("e.g. --chrome")],
   ["e.g. 300000", msg("e.g. 300000")],
   ["Optional", msg("Optional", { $context: "placeholder of an optional settings field" })],
   ["Automatic", msg("Automatic", { $context: "placeholder, chosen automatically when empty" })],
-  ["Registry default", msg("Registry default")],
   ["When you return", msg("When you return")],
   ["Before the cache expires (beta)", msg("Before the cache expires (beta)")],
   ["Never", msg("Never", { $context: "option, never compact idle threads" })],
   ["Use default", msg("Use default")],
   ["Google account", msg("Google account")],
   ["Gemini API key", msg("Gemini API key")],
-  ["Local command", msg("Local command")],
 ]);
 
 function packageFieldText(text: string, resolve: MessageResolver): string {
@@ -265,9 +196,6 @@ export function deriveProviderSettingsFields(
   value?: unknown,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ProviderSettingsFieldModel> {
-  const isLocalAcp =
-    definition.driverKind === "acpRegistry" &&
-    readProviderConfigString(value, "source") === "local";
   const schemaAnnotation = readProviderSettingsFormSchemaAnnotation(definition);
   const orderedKeys = new Map(
     (schemaAnnotation.order ?? []).map((key, index) => [key, index] as const),
@@ -286,7 +214,6 @@ export function deriveProviderSettingsFields(
       const fieldSchema = definition.settingsSchema.fields[key]!;
       const formAnnotation = readProviderSettingsFormAnnotation(fieldSchema);
       if (formAnnotation.hidden) return [];
-      if (isLocalAcp && key !== "source" && key !== "commandPath") return [];
       if (
         definition.driverKind === "codex" &&
         key === "shadowHomePath" &&
@@ -301,21 +228,15 @@ export function deriveProviderSettingsFields(
           key,
           control: formAnnotation.control ?? "text",
           label:
-            isLocalAcp && key === "commandPath"
-              ? resolve(msg("Executable"))
-              : annotatedTitle !== undefined
-                ? packageFieldText(annotatedTitle, resolve)
-                : titleizeFieldKey(key),
-          ...(isLocalAcp && key === "commandPath"
-            ? { description: resolve(msg("Executable name or path on this environment.")) }
-            : annotatedDescription !== undefined
-              ? { description: packageFieldText(annotatedDescription, resolve) }
-              : {}),
-          ...(isLocalAcp && key === "commandPath"
-            ? { placeholder: resolve(msg("e.g. dsh")) }
-            : formAnnotation.placeholder !== undefined
-              ? { placeholder: packageFieldText(formAnnotation.placeholder, resolve) }
-              : {}),
+            annotatedTitle !== undefined
+              ? packageFieldText(annotatedTitle, resolve)
+              : titleizeFieldKey(key),
+          ...(annotatedDescription !== undefined
+            ? { description: packageFieldText(annotatedDescription, resolve) }
+            : {}),
+          ...(formAnnotation.placeholder !== undefined
+            ? { placeholder: packageFieldText(formAnnotation.placeholder, resolve) }
+            : {}),
           clearWhenEmpty: formAnnotation.clearWhenEmpty ?? "omit",
           ...(isSecretSetting(fieldSchema) ? { secret: true } : {}),
           ...(acceptsSecretReference(fieldSchema) ? { acceptsSecretReference: true } : {}),
@@ -336,7 +257,6 @@ export function deriveProviderSettingsFields(
     });
 }
 
-let commandArgumentDraftId = 0;
 /**
  * Editable rows seeded from a configured value. `seen` is the value the rows
  * were last reconciled against; `lastPublished` is what the rows last sent to
@@ -365,110 +285,6 @@ export function reconcileRowsDraft<V, R>(
   if (draft.seen === incoming || equal(draft.seen, incoming)) return draft;
   const echo = draft.lastPublished !== undefined && equal(draft.lastPublished, incoming);
   return { rows: echo ? draft.rows : toRows(incoming), seen: incoming, lastPublished: undefined };
-}
-
-const makeCommandArgumentDraftRow = (value: string) => ({
-  id: `provider-argument-${commandArgumentDraftId++}`,
-  value,
-});
-
-const toCommandArgumentRows = (args: ReadonlyArray<string>) =>
-  args.map(makeCommandArgumentDraftRow);
-
-function commandArgumentsEqual(left: ReadonlyArray<string>, right: ReadonlyArray<string>) {
-  return left.length === right.length && left.every((argument, index) => argument === right[index]);
-}
-
-function configuredCommandArgs(value: ProviderSettingsFormProps["value"]) {
-  const configured =
-    value !== null && typeof value === "object"
-      ? (value as Record<string, unknown>).commandArgs
-      : undefined;
-  return Array.isArray(configured)
-    ? configured.filter((argument): argument is string => typeof argument === "string")
-    : [];
-}
-
-function ProviderCommandArguments({
-  value,
-  onChange,
-  managedReason,
-}: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
-  readonly managedReason: string | undefined;
-}) {
-  const gt = useGT();
-  const args = configuredCommandArgs(value);
-  const [storedDraft, setDraft] = useState(() => seedRowsDraft(args, toCommandArgumentRows));
-  const draft = reconcileRowsDraft(storedDraft, args, commandArgumentsEqual, toCommandArgumentRows);
-  if (draft !== storedDraft) setDraft(draft);
-  const rows = draft.rows;
-
-  const updateArguments = (nextRows: typeof rows) => {
-    const next = nextRows.map((row) => row.value);
-    setDraft({ rows: nextRows, seen: draft.seen, lastPublished: next });
-    const config =
-      value !== null && typeof value === "object" ? { ...(value as Record<string, unknown>) } : {};
-    onChange({ ...config, commandArgs: next });
-  };
-
-  return (
-    <SettingsRow
-      title={gt("Arguments")}
-      description={gt("One literal argument per row, in launch order.")}
-      managed={managedReason}
-      control={
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => updateArguments([...rows, makeCommandArgumentDraftRow("")])}
-        >
-          <PlusIcon />
-          <T>Add argument</T>
-        </Button>
-      }
-    >
-      {rows.length > 0 ? (
-        <div className="mt-3 min-w-0 space-y-2 pb-2">
-          {rows.map((argument, index) =>
-            managedReason !== undefined ? (
-              <code key={argument.id} className="block min-w-0 truncate text-xs">
-                {argument.value}
-              </code>
-            ) : (
-              <div key={argument.id} className="flex min-w-0 items-center gap-1.5">
-                <DraftInput
-                  size="sm"
-                  font="mono"
-                  value={argument.value}
-                  onCommit={(next) =>
-                    updateArguments(
-                      rows.map((current) =>
-                        current.id === argument.id ? { ...current, value: next } : current,
-                      ),
-                    )
-                  }
-                  aria-label={gt("Argument {number}", { number: index + 1 })}
-                  spellCheck={false}
-                />
-                <Button
-                  type="button"
-                  size="icon-micro"
-                  variant="ghost-destructive"
-                  onClick={() =>
-                    updateArguments(rows.filter((current) => current.id !== argument.id))
-                  }
-                  aria-label={gt("Remove argument {number}", { number: index + 1 })}
-                >
-                  <XIcon />
-                </Button>
-              </div>
-            ),
-          )}
-        </div>
-      ) : null}
-    </SettingsRow>
-  );
 }
 
 function readProviderConfigString(config: unknown, key: string): string {
@@ -522,6 +338,7 @@ interface ProviderSettingsFormProps {
   readonly variant: "card" | "dialog" | "settings";
   readonly onChange: (nextConfig: Record<string, unknown> | undefined) => void;
   readonly detectedExecutables?: ServerProvider["detectedExecutables"];
+  readonly resolvedBinaryPath?: ServerProvider["resolvedBinaryPath"];
   /** Config keys an administrator's policy pins, shown inert with the reason. */
   readonly managed?: { readonly keys: ReadonlySet<string>; readonly reason: string } | undefined;
   /** Where the secret providers offered for `SettingsSecretValue` fields are configured. */
@@ -626,12 +443,14 @@ function ProviderSettingsSelect({
 
 function DetectedExecutableInput({
   executables,
+  resolvedBinaryPath,
   field,
   inputId,
   value,
   onChange,
 }: {
   readonly executables: NonNullable<ServerProvider["detectedExecutables"]>;
+  readonly resolvedBinaryPath: ServerProvider["resolvedBinaryPath"];
   readonly field: ProviderSettingsFieldModel;
   readonly inputId: string;
   readonly value: string;
@@ -639,23 +458,20 @@ function DetectedExecutableInput({
 }) {
   const gt = useGT();
   const [enteringPath, setEnteringPath] = useState(false);
-  const desktop = executables.find((candidate) => candidate.source === "desktop");
+  const automatic = !value || value === field.placeholder;
   const options = [
     {
       value: "auto",
-      label: desktop ? gt("Desktop app (automatic)") : gt("Automatic selection"),
-      path: desktop?.path ?? executables[0]?.path,
+      label: gt("Latest installed version (automatic)"),
+      path: automatic ? resolvedBinaryPath : undefined,
     },
-    ...executables
-      .filter((candidate) => candidate.source === "path")
-      .map((candidate) => ({
-        value: candidate.path,
-        label: gt("Terminal search path (PATH)"),
-        path: candidate.path,
-      })),
+    ...executables.map((candidate) => ({
+      value: candidate.path,
+      label: candidate.source === "desktop" ? gt("Desktop app") : gt("Terminal search path (PATH)"),
+      path: candidate.path,
+    })),
     { value: "custom", label: gt("Enter manually"), path: undefined },
   ];
-  const automatic = !value || value === field.placeholder;
   const selected = enteringPath ? "custom" : automatic ? "auto" : value;
   const choice =
     options.find((option) => option.value === selected) ?? options[options.length - 1]!;
@@ -767,6 +583,7 @@ interface ProviderSettingsFieldRowProps {
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
   readonly detectedExecutables?: ServerProvider["detectedExecutables"];
+  readonly resolvedBinaryPath?: ServerProvider["resolvedBinaryPath"];
 }
 
 function ProviderSettingsFieldRow({
@@ -778,6 +595,7 @@ function ProviderSettingsFieldRow({
   managedReason,
   environmentId,
   detectedExecutables,
+  resolvedBinaryPath,
 }: ProviderSettingsFieldRowProps) {
   const gt = useGT();
   const inputId = `${idPrefix}-${field.key}`;
@@ -795,10 +613,11 @@ function ProviderSettingsFieldRow({
     const secretConfigured =
       field.secret === true && readProviderConfigString(value, field.key).length > 0;
     const control =
-      detectedExecutables?.length && field.key === "binaryPath" ? (
+      field.control === "executable" ? (
         <DetectedExecutableInput
           key={inputId}
-          executables={detectedExecutables}
+          executables={detectedExecutables ?? []}
+          resolvedBinaryPath={resolvedBinaryPath}
           field={field}
           inputId={inputId}
           value={readProviderConfigString(value, field.key)}
@@ -997,13 +816,10 @@ export function ProviderSettingsForm({
   managed,
   environmentId,
   detectedExecutables,
+  resolvedBinaryPath,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
   const fields = deriveProviderSettingsFields(definition, value, resolve);
-  const isLocalAcp =
-    definition.driverKind === "acpRegistry" &&
-    readProviderConfigString(value, "source") === "local";
-
   if (fields.length === 0) {
     return null;
   }
@@ -1020,16 +836,10 @@ export function ProviderSettingsForm({
           onChange={onChange}
           managedReason={managed?.keys.has(field.key) ? managed.reason : undefined}
           environmentId={environmentId}
+          resolvedBinaryPath={resolvedBinaryPath}
           detectedExecutables={detectedExecutables}
         />
       ))}
-      {isLocalAcp ? (
-        <ProviderCommandArguments
-          value={value}
-          onChange={onChange}
-          managedReason={managed?.keys.has("commandArgs") ? managed.reason : undefined}
-        />
-      ) : null}
     </>
   );
 }

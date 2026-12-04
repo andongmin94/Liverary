@@ -10,7 +10,6 @@ import {
   AuthProvidersManageScope,
   AuthTerminalOperateScope,
   isManagedDriverAllowed,
-  ProviderDriverKind,
   ThreadId,
 } from "@t3tools/contracts";
 import { Link, useBlocker } from "@tanstack/react-router";
@@ -46,11 +45,9 @@ import { terminalEnvironment } from "../../state/terminal";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { getProviderMessageDetail, getProviderSummary } from "../settings/providerStatus";
-import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { ACPRegistryIcon } from "../Icons";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { SidebarInset } from "../ui/sidebar";
@@ -272,8 +269,6 @@ function useWelcomeAgents(environmentId: EnvironmentId) {
   };
 }
 
-const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
-
 function AgentsSection({
   environmentId,
   label,
@@ -293,7 +288,6 @@ function AgentsSection({
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const [terminalSession, setTerminalSession] = useState<AgentTerminalSession | null>(null);
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
-  const [addingProvider, setAddingProvider] = useState(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the environment to refresh its provider list when the environment changes
   useEffect(() => {
@@ -304,7 +298,6 @@ function AgentsSection({
   // status can be wrong, so this waits for the checks, and a later check never closes it.
   if (moreOpen === null && !checking && found.length === 0) setMoreOpen(true);
   const showMore = moreOpen ?? false;
-  const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
   const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, serverConfig?.settings);
   const needsInstallOrSignIn = (provider: ServerProvider) => {
     const state = stateOf(provider);
@@ -423,7 +416,7 @@ function AgentsSection({
       ? gt("This connection cannot control terminals.")
       : null,
     !canManageProviders &&
-    (acpAllowed || [...found, ...available].some((provider) => stateOf(provider) === "disabled"))
+    [...found, ...available].some((provider) => stateOf(provider) === "disabled")
       ? gt("This connection cannot manage agents.")
       : null,
   ].filter((note) => note !== null);
@@ -463,7 +456,7 @@ function AgentsSection({
           >
             {found.length > 0 ? gt("Add more agents") : gt("Set up an agent")}
           </span>
-          {showMore ? null : <AgentLogoStack providers={available} acp={acpAllowed} />}
+          {showMore ? null : <AgentLogoStack providers={available} />}
           <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
         </CollapsibleTrigger>
         <CollapsiblePanel>
@@ -478,24 +471,6 @@ function AgentsSection({
               />
             ))}
           </div>
-          {acpAllowed ? (
-            <div className="flex min-h-9 items-center gap-3">
-              <RowIcon>
-                <ACPRegistryIcon className="size-4" />
-              </RowIcon>
-              <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-                <T>More agents in the ACP Registry</T>
-              </span>
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={!canManageProviders}
-                onClick={() => setAddingProvider(true)}
-              >
-                <T>Browse</T>
-              </Button>
-            </div>
-          ) : null}
         </CollapsiblePanel>
       </Collapsible>
       {isPrimary ? <CliPathSetup /> : null}
@@ -515,31 +490,13 @@ function AgentsSection({
           }}
         />
       ) : null}
-      {addingProvider ? (
-        <AddProviderInstanceDialog
-          open
-          environmentId={environmentId}
-          environmentLabel={label}
-          showMoreProviders
-          onOpenChange={setAddingProvider}
-          onCreated={() => {
-            void refreshProviders({ environmentId, input: {} });
-          }}
-        />
-      ) : null}
     </WelcomeSection>
   );
 }
 
 // A quiet preview of what the fold holds; the names are inside it.
-function AgentLogoStack({
-  providers,
-  acp,
-}: {
-  readonly providers: ReadonlyArray<ServerProvider>;
-  readonly acp: boolean;
-}) {
-  if (providers.length === 0 && !acp) return null;
+function AgentLogoStack({ providers }: { readonly providers: ReadonlyArray<ServerProvider> }) {
+  if (providers.length === 0) return null;
   return (
     <span className="flex items-center gap-2 opacity-60 grayscale" aria-hidden>
       {providers.slice(0, 6).map((provider) => (
@@ -550,7 +507,6 @@ function AgentLogoStack({
           iconClassName="size-3.5"
         />
       ))}
-      {acp ? <ACPRegistryIcon className="size-3.5" /> : null}
     </span>
   );
 }

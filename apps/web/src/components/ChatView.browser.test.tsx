@@ -158,7 +158,7 @@ vi.mock(import("./chat/draftHeroTransition"), async (original) => {
   ]);
 }
 
-it("opens a linked Linear issue from an inactive thread's sidebar badge", async () => {
+it("opens a linked GitHub issue from an inactive thread's sidebar badge", async () => {
   const style = document.createElement("style");
   style.textContent = stylesheet;
   document.head.append(style);
@@ -167,14 +167,14 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   const linked = threadWithHistory("issue-linked", 1);
   const issueRef = {
     projectId: PROJECT_ID,
-    tracker: IssueTrackerKind.make("linear"),
-    host: "linear.app",
-    scope: "WEB",
-    key: "WEB-123",
+    tracker: IssueTrackerKind.make("github"),
+    host: "github.com",
+    scope: "acme/web",
+    key: "123",
   } satisfies IssueRef;
   const issue: ThreadIssueLink = {
     ...issueRef,
-    url: "https://linear.app/example/issue/WEB-123/add-keyboard-support",
+    url: "https://github.com/acme/web/issues/123",
     source: "manual",
     linkedAt: "2026-01-01T00:00:00.000Z",
     displayKey: "#123",
@@ -182,9 +182,9 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
   };
   const completed = {
     ...issue,
-    key: "WEB-124",
-    displayKey: "WEB-124",
-    url: "https://linear.app/example/issue/WEB-124/keep-tabs-visible",
+    key: "124",
+    displayKey: "#124",
+    url: "https://github.com/acme/web/issues/124",
     title: "Keep tabs visible",
   };
   const grouped = threadWithHistory("issue-grouped", 1);
@@ -329,7 +329,7 @@ it("opens a linked Linear issue from an inactive thread's sidebar badge", async 
       }),
     )
     .toBeVisible();
-  await expect.element(issueRow.getByRole("img", { name: "Linear" })).toBeVisible();
+  await expect.element(issueRow.getByRole("img", { name: "GitHub" })).toBeVisible();
   await expect.element(issueRow.getByText(issue.scope, { exact: true })).toBeVisible();
   await userEvent.click(issueRow);
   expect(router.history.location.pathname).toBe(`/${ENVIRONMENT_ID}/${linked.id}`);

@@ -646,7 +646,8 @@ const make = Effect.gen(function* () {
     );
     const nativeId = current.providerThreads.find((entry) => entry.id === binding.providerThreadId)
       ?.nativeThreadRef?.nativeId;
-    if (nativeId !== binding.nativeId && nativeId !== summary.nativeId) return;
+    if (nativeId == null || (nativeId !== binding.nativeId && nativeId !== summary.nativeId))
+      return;
     const thread = current.thread;
     const pending = yield* unresolvedLifecycle(binding.threadId);
     if (
@@ -666,19 +667,24 @@ const make = Effect.gen(function* () {
       pending,
     );
     if (change !== undefined) {
-      yield* orchestrator.dispatch({
-        type:
-          change === "deleted"
-            ? "thread.delete"
-            : change === "archived"
-              ? "thread.archive"
-              : "thread.unarchive",
+      const result = yield* orchestrator.dispatch({
+        ...(change === "deleted"
+          ? {
+              type: "thread.native-session.deleted" as const,
+              providerThreadId: binding.providerThreadId,
+              nativeId,
+            }
+          : {
+              type:
+                change === "archived" ? ("thread.archive" as const) : ("thread.unarchive" as const),
+            }),
         commandId: yield* ids.allocate.command({
           fixtureName: binding.threadId,
           commandName: `native-session.${change}`,
         }),
         threadId: binding.threadId,
       });
+      if (change === "deleted" && result.storedEvents.length === 0) return;
     }
     if (summary.state === "deleted") {
       yield* remember(
@@ -818,6 +824,13 @@ const make = Effect.gen(function* () {
               if (!binding) binding = (yield* createThread(instance, summary)) ?? undefined;
               if (!binding) return;
               encountered.add(binding.providerThreadId);
+              // A CLI transcript alone cannot restore a conversation archived in the Desktop catalog.
+              if (
+                !catalog.success.complete &&
+                binding.catalogId !== null &&
+                summary.catalogId === undefined
+              )
+                return;
               yield* setCatalogExcluded(binding, false, identity);
               yield* reconcile(capability, binding, summary, identity);
             }).pipe(Effect.catch(reportFailure));

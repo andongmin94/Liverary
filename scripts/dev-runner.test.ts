@@ -454,7 +454,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.provideService(FileSystem.FileSystem, {
               ...fs,
               exists: (file) =>
-                NodePath.basename(file) === "t3-resource-monitor"
+                NodePath.basename(file) === "liverary-resource-monitor"
                   ? Effect.succeed(
                       built !== undefined && NodePath.basename(NodePath.dirname(file)) === built,
                     )
@@ -866,13 +866,18 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           const [seedArgs] = yield* spawnedArgs(fixtureHome);
           assert.includeMembers([...(seedArgs ?? [])], ["--base-dir", fixtureHome]);
 
-          // Either database means the worktree already has data.
-          for (const name of ["state.sqlite", "statev2.sqlite"]) {
-            const file = path.join(root, ".t3", "userdata", name);
-            NodeFS.mkdirSync(path.dirname(file), { recursive: true });
-            NodeFS.writeFileSync(file, "");
-            assert.deepStrictEqual(yield* spawnedArgs(fixtureHome), []);
-            NodeFS.rmSync(file);
+          // Either database in an existing or migrated worktree must win over the seed.
+          for (const directory of ["userdata", "data"]) {
+            const stateDir = path.join(fixtureHome, directory);
+            NodeFS.mkdirSync(stateDir, { recursive: true });
+            assert.lengthOf(yield* spawnedArgs(fixtureHome), 1);
+            for (const name of ["state.sqlite", "statev2.sqlite"]) {
+              const file = path.join(stateDir, name);
+              NodeFS.writeFileSync(file, "");
+              assert.deepStrictEqual(yield* spawnedArgs(fixtureHome), []);
+              NodeFS.rmSync(file);
+            }
+            NodeFS.rmdirSync(stateDir);
           }
         }).pipe(Effect.scoped),
       );
@@ -939,7 +944,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             );
             assert.deepStrictEqual(spawned.at(-1), [
               "run",
-              "--filter=t3",
+              "--filter=./apps/server",
               "dev",
               ...devServerInput.runArgs,
             ]);

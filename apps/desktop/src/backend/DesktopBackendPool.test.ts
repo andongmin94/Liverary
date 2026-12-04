@@ -227,7 +227,7 @@ function layerPool(
 }
 
 const markerPath = "/test-home/runtime/desktop-update-in-progress";
-const runtimePath = "/test-home/userdata/server-runtime.json";
+const runtimePath = "/test-home/data/server-runtime.json";
 
 const makeUpdateMarkerFixture = () =>
   Effect.gen(function* () {

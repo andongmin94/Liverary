@@ -22,7 +22,6 @@ import {
   getProviderOptionCurrentLabel,
   getProviderOptionDescriptors,
   isClaudeUltrathinkPrompt,
-  normalizeModelSlug,
 } from "@t3tools/shared/model";
 import { msg, T, useMessages } from "gt-react";
 import { memo } from "react";
@@ -37,8 +36,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
-import { getProviderModelCapabilities, keepsUnavailableModelOptions } from "../../providerModels";
-import { m, type MessageResolver } from "~/i18n/messages";
+import { getProviderModelCapabilities } from "../../providerModels";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -56,44 +54,6 @@ export type PromptUltrathink = "none" | "prefix" | "body";
 export function readPromptUltrathink(prompt: string): PromptUltrathink {
   if (!isClaudeUltrathinkPrompt(prompt)) return "none";
   return isClaudeUltrathinkPrompt(prompt.replace(/^Ultrathink:\s*/i, "")) ? "body" : "prefix";
-}
-
-const SAVED_OPTION_LABELS: Readonly<Record<string, string>> = {
-  agent: msg("Agent", { $context: "model option name" }),
-  effort: msg("Effort", { $context: "model option name" }),
-  reasoningEffort: msg("Reasoning effort"),
-  variant: msg("Reasoning", { $context: "model option name" }),
-};
-
-function savedOptionLabel(id: string, resolve: MessageResolver): string {
-  const saved = SAVED_OPTION_LABELS[id];
-  return saved !== undefined
-    ? resolve(saved)
-    : id
-        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-        .replace(/^./, (character) => character.toUpperCase());
-}
-
-function buildUnavailableModelOptionDescriptors(
-  selections: ProviderOptions | null | undefined,
-  resolve: MessageResolver,
-): ReadonlyArray<ProviderOptionDescriptor> {
-  return (selections ?? []).map((selection) =>
-    typeof selection.value === "boolean"
-      ? {
-          id: selection.id,
-          label: savedOptionLabel(selection.id, resolve),
-          type: "boolean" as const,
-          currentValue: selection.value,
-        }
-      : {
-          id: selection.id,
-          label: savedOptionLabel(selection.id, resolve),
-          type: "select" as const,
-          options: [{ id: selection.value, label: selection.value }],
-          currentValue: selection.value,
-        },
-  );
 }
 
 type TraitsPersistence =
@@ -141,30 +101,19 @@ function getSelectedTraits(
   modelOptions: ProviderOptions | null | undefined,
   allowPromptInjectedEffort: boolean,
   includePlanAgent: boolean | undefined,
-  resolve: MessageResolver = m,
 ) {
   const caps = getProviderModelCapabilities(models, model, provider, includePlanAgent);
-  const modelIsUnavailable =
-    keepsUnavailableModelOptions(provider, model) &&
-    !models.some((candidate) => candidate.slug === normalizeModelSlug(model, provider));
-  const descriptors = modelIsUnavailable
-    ? buildUnavailableModelOptionDescriptors(
-        includePlanAgent
-          ? modelOptions
-          : modelOptions?.filter((option) => option.id !== "agent" || option.value !== "plan"),
-        resolve,
-      )
-    : getProviderOptionDescriptors({
-        caps,
-        selections: modelOptions,
-      }).map((descriptor) =>
-        descriptor.type === "boolean"
-          ? displayModelOption(descriptor)
-          : {
-              ...displayModelOption(descriptor),
-              options: descriptor.options.map(displayModelOption),
-            },
-      );
+  const descriptors: ReadonlyArray<ProviderOptionDescriptor> = getProviderOptionDescriptors({
+    caps,
+    selections: modelOptions,
+  }).map((descriptor) =>
+    descriptor.type === "boolean"
+      ? displayModelOption(descriptor)
+      : {
+          ...displayModelOption(descriptor),
+          options: descriptor.options.map(displayModelOption),
+        },
+  );
   const selectDescriptors = descriptors.filter(
     (descriptor): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> =>
       descriptor.type === "select",
@@ -216,7 +165,6 @@ function getSelectedTraits(
     ultrathinkInBodyText,
     selectedAgent,
     selectedAgentLabel,
-    modelIsUnavailable,
   };
 }
 
@@ -228,7 +176,6 @@ export function getTraitsSectionVisibility(input: {
   modelOptions?: ProviderOptions | null | undefined;
   allowPromptInjectedEffort?: boolean;
   includePlanAgent?: boolean | undefined;
-  resolve?: MessageResolver;
 }) {
   const selected = getSelectedTraits(
     input.provider,
@@ -238,7 +185,6 @@ export function getTraitsSectionVisibility(input: {
     input.modelOptions,
     input.allowPromptInjectedEffort ?? true,
     input.includePlanAgent,
-    input.resolve,
   );
 
   const showEffort = selected.primarySelectDescriptor !== null;
@@ -254,13 +200,7 @@ export function getTraitsSectionVisibility(input: {
     showFastMode,
     showContextWindow,
     showAgent,
-    hasAnyControls:
-      showEffort ||
-      showThinking ||
-      showFastMode ||
-      showContextWindow ||
-      showAgent ||
-      (selected.modelIsUnavailable && selected.descriptors.length > 0),
+    hasAnyControls: showEffort || showThinking || showFastMode || showContextWindow || showAgent,
   };
 }
 
@@ -289,7 +229,7 @@ export function getReasoningTraitStep(input: {
     true,
     input.includePlanAgent,
   );
-  if (selected.modelIsUnavailable || selected.ultrathinkInBodyText) return null;
+  if (selected.ultrathinkInBodyText) return null;
   const descriptor = selected.selectDescriptors.find(isReasoningSelect);
   const choices = descriptor ? selectableProviderOptionChoices(descriptor) : [];
   if (!descriptor || choices.length < 2) return null;
@@ -350,7 +290,6 @@ export function useTraitsSelection({
   const modelSelection =
     instanceId && model ? { instanceId, model, options: modelOptions ?? [] } : null;
   const setProviderModelOptions = useComposerDraftStore((store) => store.setProviderModelOptions);
-  const resolve = useMessages();
   const updateModelOptions = (nextOptions: ProviderOptions | undefined) => {
     if ("onModelOptionsChange" in persistence) {
       persistence.onModelOptionsChange(nextOptions);
@@ -375,7 +314,6 @@ export function useTraitsSelection({
     modelOptions,
     allowPromptInjectedEffort,
     includePlanAgent,
-    resolve,
   });
   return {
     ...selected,
@@ -384,13 +322,6 @@ export function useTraitsSelection({
       selected.ultrathinkPromptControlled && descriptor.id === selected.primarySelectDescriptor?.id
         ? "ultrathink"
         : (getDescriptorStringValue(descriptor, modelSelection, reportedModelSelection) ?? ""),
-    currentLabel: (descriptor: ProviderOptionDescriptor) =>
-      getProviderOptionCurrentLabel(
-        descriptor,
-        modelSelection,
-        reportedModelSelection,
-        modelOptionStateLabels,
-      ),
     changeSelect: (
       descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
       value: string,
@@ -421,39 +352,15 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl(props: TraitsSelec
   const traits = useTraitsSelection(props);
   const resolve = useMessages();
   const {
-    descriptors,
     selectDescriptors,
     booleanDescriptors,
     primarySelectDescriptor,
     ultrathinkInBodyText,
     hasAnyControls,
-    modelIsUnavailable,
   } = traits;
 
   if (!hasAnyControls) {
     return null;
-  }
-
-  if (modelIsUnavailable) {
-    return (
-      <>
-        {descriptors.map((descriptor, index) => {
-          const value = traits.currentLabel(descriptor);
-          if (!value) return null;
-          return (
-            <div key={descriptor.id}>
-              {index > 0 ? <MenuDivider /> : null}
-              <MenuGroup>
-                <div className="px-2 pt-1.5 pb-1 font-medium text-muted-foreground text-xs">
-                  {descriptor.label}
-                </div>
-                <div className="px-2 pb-1.5 text-muted-foreground/80 text-xs">{value}</div>
-              </MenuGroup>
-            </div>
-          );
-        })}
-      </>
-    );
   }
 
   return (

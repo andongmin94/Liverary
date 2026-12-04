@@ -71,15 +71,18 @@ describe("usageProgress", () => {
   });
 
   it("names a slow source without dimming once its environment answers from cache", () => {
-    const partway = environment("a", { isPending: true, summary: summary(["cursor"]) });
-    expect(usageEnvironmentProgress(partway)).toEqual({ phase: "partway", providers: ["cursor"] });
+    const partway = environment("a", { isPending: true, summary: summary(["claude"]) });
+    expect(usageEnvironmentProgress(partway)).toEqual({ phase: "partway", providers: ["claude"] });
     expect(usageProgress([partway, environment("b")], options)).toEqual({
       dimmed: false,
-      label: "Updating cursor label…",
+      label: "Updating claude label…",
     });
     expect(
       usageProgress(
-        [partway, environment("b", { isPending: true, summary: summary(["cursor", "grok"]) })],
+        [
+          partway,
+          environment("b", { isPending: true, summary: summary(["claude", "antigravity"]) }),
+        ],
         options,
       ),
     ).toEqual({ dimmed: false, label: "Updating 2 providers…" });

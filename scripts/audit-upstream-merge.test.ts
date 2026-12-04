@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  auditBranding,
+  auditMigrationRegistrations,
   brandingMatches,
   excludedTreeOf,
   isTestPath,
@@ -8,6 +10,9 @@ import {
   parseAddedLines,
   parseMigrationEntries,
   restrictedDependencies,
+  restrictedWorkspaceDependencies,
+  readWorkspaceConfig,
+  workspaceManifests,
   upstreamKoreanDifferences,
   uiLiterals,
 } from "./audit-upstream-merge.ts";
@@ -73,6 +78,12 @@ it.each([
   ['const scheme = "t3code://app";', ["t3code"]],
   ['appId: "com.t3tools.t3code"', ["t3code", "com.t3tools"]],
   ['install: "t3 service install",', ["t3 CLI hint"]],
+  ['hint: "Run t3 workflow list"', ["t3 CLI hint"]],
+  ['msg("Send to a T3 thread")', ["T3 name"]],
+  ['msg("Open t-3")', ["T3 name"]],
+  ["const branch = `t3code/pr-${number}`;", ["t3code"]],
+  ["const branch = `t3/${slug}`;", ["t3 branch prefix"]],
+  ["<code>t3.json</code>", ["legacy config example"]],
   ["process.env.T3CODE_HOME ?? T3CODE_DEV_AUTH_TOKEN", []],
   ['import { x } from "@t3tools/contracts";', []],
   ['name: "t3_thread_create",', []],
@@ -84,6 +95,72 @@ it.each([
   ['link: "https://t3.chat", dir: "st3/x"', []],
 ])("branding in %s", (line, expected) => {
   expect(brandingMatches(line)).toEqual(expected);
+});
+
+it("blocks newly added fork-owned names and leaves upstream or compatibility references for review", () => {
+  const required = [
+    ["apps/web/src/components/settings/Example.tsx", "<T>Welcome to T3 Code</T>"],
+    ["apps/desktop/src/dialog.ts", 'msg("T3 Code will restart after the update.")'],
+    ["apps/web/src/i18n/translations/ko.json", '"key": "T3 Code에 오신 것을 환영합니다."'],
+    ["apps/desktop/src/i18n/translations/ko.json", '"key": "T3 Code가 다시 시작됩니다."'],
+    ["apps/desktop/package.json", '"productName": "T3 Code"'],
+    ["apps/server/package.json", '"t3": "./dist/bin.mjs"'],
+    ["apps/server/src/binCli.ts", 'Command.make("t3", flags)'],
+    [
+      "apps/web/src/components/onboarding/WelcomePage.tsx",
+      'Run <code className="font-mono">t3</code>',
+    ],
+    ["apps/server/src/cloud/bootService.ts", 'restart: "t3 service restart",'],
+    ["apps/web/src/i18n/translations/ko.json", '"key": "t3@{version} 업데이트가 적용되었습니다."'],
+    ["apps/web/src/state/desktopCliCommand.ts", 'return m(msg("The t3 command is unavailable."));'],
+    [
+      "apps/web/src/components/workflows/WorkflowDefinitionEditor.tsx",
+      "const NEW_FILE = `const { workflow, step } = T3;",
+    ],
+    [
+      "packages/provider-core/src/server/runtimeInstructions.ts",
+      "return `you are running in T3 Code through the ${harness} harness`;",
+    ],
+    ["apps/web/src/components/settings/Example.tsx", "<code>t3 workflow list</code>"],
+    ["apps/web/src/components/settings/Example.tsx", 'gt("Run `t3 triage` from this terminal.")'],
+    ["skills/liverary-workflows/SKILL.md", "t3 workflow list --tag pull-request"],
+    ["skills/liverary-workflows/SKILL.md", "Run `t3 workflow list`."],
+  ] as const;
+  const allowed = [
+    ["apps/web/src/components/settings/Example.tsx", 'gt("Welcome to T3 Code for GitHub")'],
+    ["apps/web/src/i18n/translations/ko.json", '"key": "이 앱에 포함된 T3 Code 버전"'],
+    ["apps/web/src/i18n/translations/en.json", '"key": "The latest stable T3 Code release"'],
+    [
+      "apps/web/src/state/desktopCliCommand.test.ts",
+      'expect(message).toBe("The t3 command is unavailable.")',
+    ],
+    ["apps/server/package.json", '"name": "t3"'],
+    ["apps/server/src/provider/CodexProvider.ts", 'const CODEX_CLIENT_NAME = "T3 Code";'],
+    ["apps/server/src/workflows/WorkflowRuntime.ts", "T3: liverary,"],
+    ["apps/server/src/binCli.ts", '// Command.make("t3", flags) was the old entry point.'],
+    [".github/ISSUE_TEMPLATE/via-triage.yml", "placeholder: claude via t3 triage"],
+    [
+      "apps/web/src/components/settings/Example.tsx",
+      'gt("With upstream T3 Code, run `t3 triage`.")',
+    ],
+    [
+      "apps/web/src/components/settings/Example.tsx",
+      "The legacy command was <code>t3 workflow list</code>.",
+    ],
+    [
+      "apps/web/src/components/settings/Example.tsx",
+      'gt("Run `liverary triage` from this terminal.")',
+    ],
+    ["apps/web/src/i18n/translations/en.json", '"key": "Upstream package t3@{version}"'],
+  ] as const;
+  const added = [...required, ...allowed].map(([path, text], i) => ({ path, line: i + 1, text }));
+  const report = auditBranding(added);
+  expect(report.required.map(({ at }) => at)).toEqual(
+    required.map(([path], i) => path + ":" + (i + 1)),
+  );
+  expect(
+    report.source.some(({ at }) => at.startsWith(".github/ISSUE_TEMPLATE/via-triage.yml:")),
+  ).toBe(true);
 });
 
 it("classifies paths", () => {
@@ -104,8 +181,34 @@ it("classifies paths", () => {
       "apps/mobile/src/app.tsx",
       "apps/web/src/components/clerk/A.tsx",
       "apps/docs/x",
+      ".task-cache.json",
+      "scripts/npm-launcher/t3.mjs",
+      ".github/workflows/deploy-relay.yml",
+      "apps/server/src/mobileDevice/DeviceControl.ts",
+      "scripts/mobile-device-control.ts",
+      ".github/workflows/mobile-simulator-controls.yml",
+      ".github/workflows/mobile-eas-production.yml",
+      "packages/provider-opencode/src/server/driver.ts",
+      "packages/issue-tracker-new-host/src/driver.ts",
+      "packages/source-control-gitlab/src/server/driver.ts",
     ].map(excludedTreeOf),
-  ).toEqual(["docs/", undefined, "apps/mobile/", "apps/web/src/components/clerk/", undefined]);
+  ).toEqual([
+    "docs/",
+    undefined,
+    "apps/mobile/",
+    "apps/web/src/components/clerk/",
+    undefined,
+    ".task-cache.json",
+    "scripts/npm-launcher/",
+    ".github/workflows/deploy-relay.yml",
+    undefined,
+    undefined,
+    undefined,
+    ".github/workflows/mobile-eas-production.yml",
+    "packages/provider-opencode/",
+    "packages/issue-tracker-new-host/",
+    undefined,
+  ]);
   expect(
     [
       "apps/web/src/components/A.tsx",
@@ -143,11 +246,13 @@ it("reads migration entries and newly added restricted dependencies", () => {
     "const migrationEntries = [",
     '  [81, "ProjectionMessageSearchText", Migration0081],',
     '  [82, "NativeSessionSync", Migration0082],',
+    '  [\n    82, "NewSessionIndex", Migration0082b],',
     "] as const;",
   ].join("\n");
   expect([...parseMigrationEntries(source)]).toEqual([
     ["ProjectionMessageSearchText", 81],
     ["NativeSessionSync", 82],
+    ["NewSessionIndex", 82],
   ]);
 
   const base = JSON.stringify({ dependencies: { "@clerk/shared": "1", react: "19" } });
@@ -159,10 +264,71 @@ it("reads migration entries and newly added restricted dependencies", () => {
       "gt-react": "1",
       "react-native": "1",
     },
-    devDependencies: { generaltranslation: "1", "gt-reactive": "1" },
+    devDependencies: {
+      generaltranslation: "1",
+      "gt-reactive": "1",
+      cache: "npm:@t3tools/task-cache@1",
+      legacyProvider: "npm:@t3tools/provider-opencode@1",
+      "@cursor/sdk": "1",
+      "@t3tools/provider-acp": "workspace:*",
+    },
   });
-  expect(restrictedDependencies(base, head)).toEqual(["@clerk/react", "react-native"]);
+  expect(restrictedDependencies(base, head)).toEqual([
+    "@clerk/react",
+    "react-native",
+    "cache",
+    "legacyProvider",
+    "@cursor/sdk",
+  ]);
   expect(restrictedDependencies("", JSON.stringify({ dependencies: { "@clerk/x": "1" } }))).toEqual(
     ["@clerk/x"],
   );
+});
+
+it("checks dependency changes in the root and candidate workspaces, including new packages", () => {
+  const workspace = "packages:\n  - apps/*\n  - packages/*\n  - scripts\ncatalog:\n  other: 1";
+  const paths = [
+    "package.json",
+    "apps/server/package.json",
+    "packages/new/package.json",
+    "scripts/package.json",
+    "apps/web/test/fixtures/package.json",
+    "examples/package.json",
+  ];
+  expect(workspaceManifests(paths, readWorkspaceConfig(workspace))).toEqual(paths.slice(0, 4));
+  const before = 'overrides:\n  "sdk>@clerk/backend": "-"\n';
+  const after = before + '  "sdk>expo-audio@1": 1.2.0\ncatalog:\n  "@clerk/react": 6.19.6\n';
+  expect(
+    restrictedWorkspaceDependencies(readWorkspaceConfig(before), readWorkspaceConfig(after)),
+  ).toEqual(["catalog @clerk/react", "overrides sdk>expo-audio@1"]);
+});
+
+it("preserves registered migration pairs and assigns fresh IDs to conflicting upstream entries", () => {
+  const entries = (...rows: Array<[number, string]>) =>
+    parseMigrationEntries(rows.map(([id, name]) => `[${id}, "${name}", Migration],`).join("\n"));
+  const before = entries([4, "Shared"]);
+  const base = entries([4, "Shared"], [6, "Local"]);
+  const upstream = entries([4, "Shared"], [5, "Excluded"], [6, "Incoming"]);
+  const broken = entries(
+    [4, "Shared"],
+    [5, "Incoming"],
+    [6, "Replacement"],
+    [6, "Another"],
+    [7, "Shared"],
+  );
+  const report = auditMigrationRegistrations(before, base, upstream, broken);
+  expect(report.required.join("\n")).toContain("6 Local");
+  expect(report.required.join("\n")).toContain("5 Incoming");
+  expect(report.required.join("\n")).toContain("Duplicate ID 6");
+  expect(report.required.join("\n")).toContain("Duplicate name Shared");
+  expect(report.upstreamAdded.find((row) => row.name === "Incoming")?.suggestedId).toBeGreaterThan(
+    7,
+  );
+  const corrected = entries([4, "Shared"], [6, "Local"], [8, "Incoming"]);
+  expect(auditMigrationRegistrations(before, base, upstream, corrected).required).toEqual([]);
+  const twoIncoming = entries([4, "Shared"], [6, "Incoming"], [7, "DependsOnIncoming"]);
+  const reversed = entries([4, "Shared"], [6, "Local"], [8, "DependsOnIncoming"], [9, "Incoming"]);
+  const reordered = auditMigrationRegistrations(before, base, twoIncoming, reversed);
+  expect(reordered.required.join("\n")).toContain("8 DependsOnIncoming");
+  expect(reordered.upstreamAdded[1]?.suggestedId).toBe(10);
 });

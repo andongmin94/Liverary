@@ -28,25 +28,12 @@ const REPLAY = { instanceId: "devReplay", model: "showcase" };
 // first enabled real provider, else its default, Codex. So every provider it could fall back to
 // is off and Codex is a command that only fails: no run reaches a paid model.
 // Mirror of TEXT_GENERATION_FALLBACK_DRIVERS in shared/serverSettings.
-const REAL_PROVIDERS = [
-  "codex",
-  "claudeAgent",
-  "cursor",
-  "grok",
-  "muse",
-  "pi",
-  "opencode",
-  "antigravity",
-];
+const REAL_PROVIDERS = ["codex", "claudeAgent", "antigravity"];
 
 /** Captures must not depend on, or show, the machine that made them. */
-/** Where a scenario serves a fake Linear API; nothing listens there unless one does. */
-export const SCENARIO_LINEAR_PORT = 13_997;
-
 export const SCENARIO_MACHINE_ENV = {
   T3CODE_ENVIRONMENT_LABEL: "Scenario",
   T3CODE_ENVIRONMENT_MACHINE_KIND: "laptop",
-  T3CODE_LINEAR_API_URL: `http://127.0.0.1:${SCENARIO_LINEAR_PORT}/graphql`,
 };
 
 const encodeSettings = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
@@ -55,7 +42,7 @@ export const prepareHome = Effect.fn("startApp.prepareHome")(function* (home: st
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.remove(home, { recursive: true, force: true });
-  yield* fs.makeDirectory(path.join(home, "userdata"), { recursive: true });
+  yield* fs.makeDirectory(path.join(home, "data"), { recursive: true });
   yield* fs.makeDirectory(path.join(home, "bin"));
   // Editor discovery is cached, so the recording shim must exist before the server starts.
   writeFakeCli({
@@ -73,7 +60,7 @@ export const prepareHome = Effect.fn("startApp.prepareHome")(function* (home: st
     source: 'process.stderr.write("scenarios run no model\\n");\nprocess.exit(1);',
   });
   yield* fs.writeFileString(
-    path.join(home, "userdata/settings.json"),
+    path.join(home, "data/settings.json"),
     yield* encodeSettings({
       defaultModelSelection: REPLAY,
       providerInstances: Object.fromEntries(

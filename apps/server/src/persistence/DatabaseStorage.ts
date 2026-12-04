@@ -61,10 +61,10 @@ const make = Effect.gen(function* () {
     "--base-dir",
     config.baseDir,
   ]);
-  // doctor --base-dir targets userdata, not implicit dev homes; suppress status to avoid touching the live install.
+  // doctor --base-dir targets data, not implicit dev homes; suppress status to avoid touching the live install.
   const doctorTargetsThisDatabase =
     path.resolve(config.dbPath) ===
-    path.resolve(config.baseDir, "userdata", path.basename(config.dbPath));
+    path.resolve(config.baseDir, "data", path.basename(config.dbPath));
   // Only VACUUM changes these, and doctor refuses to VACUUM while a server has the database open.
   let layout:
     | {

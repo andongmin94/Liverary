@@ -4,13 +4,9 @@ import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 const ENTRY = "diff --git ";
 const QUOTE = '"';
 
-interface Entry {
+interface FilePaths {
   oldPath: string | null;
   newPath: string | null;
-  deleted: boolean;
-  revision: string | null;
-  /** After the first hunk, content can resemble file headers. */
-  inBody: boolean;
 }
 
 function quotedEnd(rest: string): number {
@@ -60,74 +56,30 @@ function headerPaths(rest: string): readonly [string | null, string | null] {
   return chosen === undefined ? [null, null] : [rest.slice(2, chosen), rest.slice(chosen + 3)];
 }
 
-function headRevision(rest: string): string | null {
-  const gap = rest.indexOf("..");
-  if (gap === -1) return null;
-  const after = rest.slice(gap + 2);
-  const end = after.indexOf(" ");
-  const head = end === -1 ? after : after.slice(0, end);
-  return head.length === 0 ? null : head;
-}
-
-function parseEntries(patch: string): ReadonlyArray<Omit<Entry, "inBody">> {
-  const entries: Array<Omit<Entry, "inBody">> = [];
-  let entry: Entry | null = null;
-
-  const close = () => {
-    if (entry === null) return;
-    const { inBody: _inBody, ...closed } = entry;
-    entries.push(closed);
-    entry = null;
-  };
-
+export function parseDiffFilePaths(patch: string): ReadonlyArray<FilePaths> {
+  const files: FilePaths[] = [];
+  let file: FilePaths | null = null;
   for (const line of patch.split("\n")) {
     if (line.startsWith(ENTRY)) {
-      close();
       const [oldPath, newPath] = headerPaths(line.slice(ENTRY.length));
-      entry = { oldPath, newPath, deleted: false, revision: null, inBody: false };
-      continue;
-    }
-    if (entry === null || entry.inBody) continue;
-    if (line.startsWith("@@")) {
-      entry.inBody = true;
-    } else if (line.startsWith("index ")) {
-      entry.revision = headRevision(line.slice("index ".length));
-    } else if (line.startsWith("deleted file mode")) {
-      entry.deleted = true;
-    } else if (line.startsWith("rename from ")) {
-      entry.oldPath = unquoteGitPatchPath(line.slice("rename from ".length));
-    } else if (line.startsWith("rename to ")) {
-      entry.newPath = unquoteGitPatchPath(line.slice("rename to ".length));
-    } else if (line.startsWith("--- ")) {
-      entry.oldPath = sidePath(line.slice(4), "a/");
-    } else if (line.startsWith("+++ ")) {
-      const side = sidePath(line.slice(4), "b/");
-      entry.newPath = side;
-      if (side === null) entry.deleted = true;
+      file = { oldPath, newPath };
+      files.push(file);
+    } else if (file !== null) {
+      if (line.startsWith("@@")) {
+        // Hunk contents can resemble file headers.
+        file = null;
+      } else if (line.startsWith("rename from ")) {
+        file.oldPath = unquoteGitPatchPath(line.slice("rename from ".length));
+      } else if (line.startsWith("rename to ")) {
+        file.newPath = unquoteGitPatchPath(line.slice("rename to ".length));
+      } else if (line.startsWith("--- ")) {
+        file.oldPath = sidePath(line.slice(4), "a/");
+      } else if (line.startsWith("+++ ")) {
+        file.newPath = sidePath(line.slice(4), "b/");
+      }
     }
   }
-  close();
-  return entries;
-}
-
-/** Head blob IDs by head path (old path for deletions); omit files without index lines. */
-export function parseDiffFileRevisions(patch: string): ReadonlyMap<string, string> {
-  const revisions = new Map<string, string>();
-  for (const entry of parseEntries(patch)) {
-    const path = entry.deleted ? entry.oldPath : (entry.newPath ?? entry.oldPath);
-    if (path !== null && path.length > 0 && entry.revision !== null) {
-      revisions.set(path, entry.revision);
-    }
-  }
-  return revisions;
-}
-
-export function parseDiffFilePaths(
-  patch: string,
-): ReadonlyArray<{ readonly oldPath: string | null; readonly newPath: string | null }> {
-  return parseEntries(patch).flatMap(({ oldPath, newPath }) =>
-    (oldPath ?? newPath) === null ? [] : [{ oldPath, newPath }],
-  );
+  return files.filter(({ oldPath, newPath }) => oldPath !== null || newPath !== null);
 }
 
 function nextEntry(patch: string, from: number): number {
@@ -143,7 +95,7 @@ export function diffFileSection(patch: string, path: string): string | null {
     const section = end === -1 ? patch.slice(start) : patch.slice(start, end);
     // Only the header names the file; hunks can be megabytes.
     const hunk = section.indexOf("\n@@");
-    const [entry] = parseEntries(hunk === -1 ? section : section.slice(0, hunk));
+    const [entry] = parseDiffFilePaths(hunk === -1 ? section : section.slice(0, hunk));
     if (entry !== undefined && (entry.newPath ?? entry.oldPath) === path) return section;
     start = end;
   }

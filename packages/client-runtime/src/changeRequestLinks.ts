@@ -23,7 +23,7 @@ export function findProjectForChangeRequest<Project extends ChangeRequestProject
     const identity = project.repositoryIdentity;
     return (
       identity?.provider !== undefined &&
-      sourceControlClients.get(identity.provider).isChangeRequestInRepository(identity, link)
+      sourceControlClients.find(identity.provider)?.isChangeRequestInRepository(identity, link)
     );
   });
 }
@@ -39,7 +39,7 @@ export function findProjectOnChangeRequestHost<Project extends ChangeRequestProj
       const identity = project.repositoryIdentity;
       return (
         identity?.provider !== undefined &&
-        sourceControlClients.get(identity.provider).canReadChangeRequestOnHost(identity, link)
+        sourceControlClients.find(identity.provider)?.canReadChangeRequestOnHost(identity, link)
       );
     })
   );
@@ -139,8 +139,6 @@ export function projectChangeRequestUrl(
   if (identity?.provider === undefined) return null;
   const [host, ...path] = identity.canonicalKey.split("/");
   if (!host) return null;
-  // The RPC selector can be shorter than the browser path (Azure's `web` for
-  // `org/project/_git/web`), so the project's own repository uses its full key.
   const ownRepository = sourceControlClients.repositorySelector(identity) === repository;
   return sourceControlClients.get(identity.provider).changeRequestUrl({
     host,

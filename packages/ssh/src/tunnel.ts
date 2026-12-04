@@ -649,7 +649,6 @@ LAUNCHER_ID="\${2:-}"
 ${REMOTE_LAUNCH_STATE_ROOT}
 STATE_DIR="$LAUNCH_STATE_ROOT/$STATE_KEY"
 DEFAULT_SERVER_HOME="\${T3CODE_HOME:-$HOME/.liverary}"
-DEFAULT_RUNTIME_FILE="$DEFAULT_SERVER_HOME/userdata/server-runtime.json"
 PORT_FILE="$STATE_DIR/port"
 PID_FILE="$STATE_DIR/pid"
 MANAGED_FILE="$STATE_DIR/managed"
@@ -685,7 +684,6 @@ if [ "$T3_ARCHIVE_MODE" = "1" ]; then
   # archive before the port and readiness probes rely on it.
   "$RUNNER_NEXT" --version >/dev/null
   DEFAULT_SERVER_HOME="$("$RUNNER_NEXT" __liverary-runtime-home)"
-  DEFAULT_RUNTIME_FILE="$DEFAULT_SERVER_HOME/userdata/server-runtime.json"
 elif ! ensure_remote_node_path; then
   if ! command -v node >/dev/null 2>&1; then
     printf 'Remote host is missing node on PATH. Install Node or configure a supported version manager for non-interactive shells.\\n' >&2
@@ -783,10 +781,17 @@ server_running() {
     *Z*) return 1 ;;
   esac
 }
+default_runtime_file() {
+  if [ ! -d "$DEFAULT_SERVER_HOME/data" ] && [ -f "$DEFAULT_SERVER_HOME/userdata/server-runtime.json" ]; then
+    printf '%s\\n' "$DEFAULT_SERVER_HOME/userdata/server-runtime.json"
+  else
+    printf '%s\\n' "$DEFAULT_SERVER_HOME/data/server-runtime.json"
+  fi
+}
 # An older client replacing a same-or-newer server would run below the database's migrations.
 keeps_running_server() {
   [ "$T3_ARCHIVE_MODE" = "1" ] &&
-    "$RUNNER_FILE" __ssh-helper keep-server "$DEFAULT_RUNTIME_FILE" "$REMOTE_PID" >/dev/null 2>&1
+    "$RUNNER_FILE" __ssh-helper keep-server "$(default_runtime_file)" "$REMOTE_PID" >/dev/null 2>&1
 }
 @@T3_MANAGED_SERVER_RUNNING_SCRIPT@@
 # The server publishes its runtime record only after it answers, so one that
@@ -826,6 +831,7 @@ const held = (file) => {
 const home = process.argv[2];
 process.exitCode =
   held(path.join(home, "runtime", "service-serving.lock")) ||
+  held(path.join(home, "data", "server-owner.sqlite")) ||
   held(path.join(home, "userdata", "server-owner.sqlite"))
     ? 0
     : 1;
@@ -833,10 +839,10 @@ NODE
 }
 resolve_default_runtime_port() {
   if [ "$T3_ARCHIVE_MODE" = "1" ]; then
-    "$RUNNER_FILE" __ssh-helper runtime-port "$DEFAULT_RUNTIME_FILE"
+    "$RUNNER_FILE" __ssh-helper runtime-port "$(default_runtime_file)"
     return
   fi
-  node - "$DEFAULT_RUNTIME_FILE" <<'NODE'
+  node - "$(default_runtime_file)" <<'NODE'
 const fs = require("node:fs");
 const runtimePath = process.argv[2] ?? "";
 try {
@@ -972,7 +978,7 @@ elif [ -n "$REMOTE_PORT" ] && managed_server_running "$REMOTE_PID"; then
   elif managed_server_stopping; then
     wait_for_pid_exit "$REMOTE_PID"
     if managed_server_running "$REMOTE_PID"; then
-      printf 'The previous remote T3 server (PID %s) is still shutting down. Retry once it has exited.\\n' "$REMOTE_PID" >&2
+      printf 'The previous remote Liverary server (PID %s) is still shutting down. Retry once it has exited.\\n' "$REMOTE_PID" >&2
       exit 1
     fi
     REMOTE_PID=""
@@ -1026,7 +1032,7 @@ if [ -z "$REMOTE_PORT" ]; then
   done
   # The desktop clears the marker after publishing runtime, possibly before the first marker read,
   # so refresh once more before falling back. A cleanly stopped server leaves no runtime file.
-  if { [ "$UPDATE_SAW_MARKER" -eq 1 ] || [ -f "$DEFAULT_RUNTIME_FILE" ]; } && [ -z "$REMOTE_PORT" ] && ! adopt_default_server; then
+  if { [ "$UPDATE_SAW_MARKER" -eq 1 ] || [ -f "$(default_runtime_file)" ]; } && [ -z "$REMOTE_PORT" ] && ! adopt_default_server; then
     REMOTE_PID=""
     REMOTE_PORT=""
     REMOTE_MANAGED=""
@@ -1045,7 +1051,7 @@ while [ -z "$REMOTE_PORT" ] && ! managed_server_running "$(cat "$PID_FILE" 2>/de
   REMOTE_PORT=""
   REMOTE_MANAGED=""
   if [ "$OWNER_WAITED" -ge @@T3_READY_TIMEOUT_SECONDS@@ ] || [ "$(date +%s)" -ge "$OWNER_DEADLINE" ]; then
-    printf 'A T3 server or boot service holds %s but did not become ready, so no second server was started. Retry once it has started.\\n' "$DEFAULT_SERVER_HOME" >&2
+    printf 'A Liverary server or boot service holds %s but did not become ready, so no second server was started. Retry once it has started.\\n' "$DEFAULT_SERVER_HOME" >&2
     exit 1
   fi
   sleep 1

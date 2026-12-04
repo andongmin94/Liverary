@@ -123,6 +123,10 @@ describe("runMigrations", () => {
       assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(yield* history, migrationManifest);
       assert.isAbove(yield* v2TableCount, 0);
+      assert.deepEqual(
+        yield* sql`SELECT name FROM sqlite_master WHERE name IN ('issue_tracker_bindings', 'issue_tracker_accounts')`,
+        [],
+      );
 
       // query_only rejects BEGIN IMMEDIATE, which CLI startup would otherwise take on the live database.
       yield* sql`PRAGMA query_only = ON`;

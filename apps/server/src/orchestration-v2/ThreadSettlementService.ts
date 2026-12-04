@@ -332,7 +332,7 @@ export const make = Effect.gen(function* () {
   // A shell merge or close sends no event, and the branch lookup caches an open pull request for
   // a minute, so these threads' next lookup reads the host fresh.
   const shellClosedThreads = new Set<ThreadId>();
-  // Each summary read can be a host CLI process (one `az` per read on Azure DevOps), so a quiet
+  // Each summary read can start a host CLI process, so a quiet
   // open pull request is read on the sync reactor's quiet cadence rather than every sweep.
   const quietOpenReadAt = new Map<string, number>();
   const quietReadKey = (reference: {

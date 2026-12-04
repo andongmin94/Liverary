@@ -47,16 +47,15 @@ describe("getProviderSummary", () => {
       headline: "인증되지 않음",
       detail: "Run codex login.",
     });
-    const loginHint = "Grok CLI is installed but not logged in. Run `grok login`.";
+    const loginHint = "Unavailable";
     const signedOut = {
       ...provider,
-      driver: ProviderDriverKind.make("grok"),
       auth: { status: "unauthenticated" as const },
       message: loginHint,
     };
     expect(getProviderSummary(signedOut).detail).toBe(loginHint);
     expect(getProviderSummary({ ...signedOut, messageSource: "app" }).detail).toBe(
-      "Grok CLI 로그인이 필요합니다. `grok login`을 실행하세요.",
+      "사용할 수 없음",
     );
   });
 });

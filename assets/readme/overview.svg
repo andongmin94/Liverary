@@ -48,7 +48,7 @@ text{font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans K
 <text x="40" y="136" class="tag">화면</text>
 <rect x="40" y="150" width="190" height="92" rx="14" class="card c-desktop"/>
 <text x="58" y="184" class="title">데스크톱 앱</text>
-<text x="58" y="206" class="sub">Windows 설치판</text>
+<text x="58" y="206" class="sub">Windows 포터블 앱</text>
 <text x="58" y="223" class="sub">창·트레이·로컬 서버 관리</text>
 <rect x="40" y="262" width="190" height="92" rx="14" class="card c-web"/>
 <text x="58" y="296" class="title">웹 브라우저</text>

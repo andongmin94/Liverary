@@ -9,6 +9,7 @@ import {
   type ProviderInstanceMutation,
   defaultInstanceIdForDriver,
   isProviderDriverKind,
+  isSupportedProviderDriver,
   ProviderDriverKind,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
@@ -22,6 +23,7 @@ import {
   type SecretReference,
   withIdleCompaction,
 } from "@t3tools/contracts";
+import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -47,7 +49,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import * as ServerConfig from "./config.ts";
-import { withNewProviderEnvironmentHome } from "./provider/providerEnvironmentHome.ts";
 import { type DeepPartial, deepMerge } from "@t3tools/shared/Struct";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
@@ -126,7 +127,6 @@ function withNewProviderHomes(
       directoryName,
     );
     if (!isCodex && instance.driver !== "claudeAgent") {
-      providerInstances[instanceId] = withNewProviderEnvironmentHome(instance, homePath, platform);
       continue;
     }
     const config = instance.config === undefined ? {} : instance.config;
@@ -212,6 +212,14 @@ export interface SettingsClient {
   readonly httpUsageLimitSources?: boolean;
 }
 
+function supportedSourceControlEntries<A>(entries: Readonly<Record<string, A>>) {
+  return Object.fromEntries(
+    Object.entries(entries).filter(
+      ([kind]) => builtInSourceControlDefinitions.find(kind) !== undefined,
+    ),
+  );
+}
+
 export function redactServerSettingsForClient(
   settings: ServerSettings,
   client: SettingsClient,
@@ -229,6 +237,15 @@ export function redactServerSettingsForClient(
       );
   return {
     ...shaped,
+    sourceControlHosts: supportedSourceControlEntries(shaped.sourceControlHosts),
+    offeredSourceControlProviders: supportedSourceControlEntries(
+      shaped.offeredSourceControlProviders,
+    ),
+    providerInstances: Object.fromEntries(
+      Object.entries(shaped.providerInstances).filter(([, instance]) =>
+        isSupportedProviderDriver(instance.driver),
+      ),
+    ),
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
     // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
     usageLimitSources: client.httpUsageLimitSources
@@ -406,7 +423,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
         const normalized = yield* normalizeServerSettings(
           withNewProviderHomes(
             next,
-            (provider, id) => `/test/userdata/providers/${provider}/${id}`,
+            (provider, id) => `/test/data/providers/${provider}/${id}`,
             platform,
             current,
           ),
@@ -487,7 +504,6 @@ const decodePersistedServerSettingsExit = Schema.decodeUnknownExit(PersistedServ
 const LegacyProviderSettingsJson = fromLenientJson(
   Schema.Struct({
     providers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-    bitbucket: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
     github: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   }),
 );
@@ -526,17 +542,12 @@ function decodeSettingsFile(
   return { settings, legacy: Exit.isSuccess(legacy) ? legacy.value : undefined, failure };
 }
 
-const LEGACY_BITBUCKET_SECRET_NAMES: Readonly<Record<string, string>> = {
-  accessToken: "bitbucket-access-token",
-  apiToken: "bitbucket-api-token",
-};
 const legacyGitHubTokenSecretName = (host: string) =>
   `github-token-${Buffer.from(host.trim().toLowerCase(), "utf8").toString("base64url")}`;
 
 function migrateLegacySourceControlSettings(
   settings: ServerSettings,
   legacy: {
-    readonly bitbucket?: Readonly<Record<string, unknown>> | undefined;
     readonly github?: Readonly<Record<string, unknown>> | undefined;
   },
 ): {
@@ -545,16 +556,6 @@ function migrateLegacySourceControlSettings(
 } {
   const sourceControlHosts = { ...settings.sourceControlHosts };
   const secretMoves: Array<{ readonly from: string; readonly to: string }> = [];
-  if (legacy.bitbucket !== undefined && sourceControlHosts.bitbucket === undefined) {
-    sourceControlHosts.bitbucket = legacy.bitbucket;
-    for (const [field, from] of Object.entries(LEGACY_BITBUCKET_SECRET_NAMES)) {
-      if (legacy.bitbucket[field] !== SECRET_REDACTED) continue;
-      secretMoves.push({
-        from,
-        to: sourceControlHostSecretName({ kind: "bitbucket", field, serverHost: null }),
-      });
-    }
-  }
   if (legacy.github !== undefined && sourceControlHosts.github === undefined) {
     sourceControlHosts.github = legacy.github;
     for (const [serverHost, value] of readSecretFieldValues(legacy.github.tokens)) {
@@ -568,53 +569,26 @@ function migrateLegacySourceControlSettings(
   return { settings: { ...settings, sourceControlHosts }, secretMoves };
 }
 
-const HISTORY_RESTORED_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
-  ["cursor", "grok", "opencode"].map((driver) => ProviderDriverKind.make(driver)),
-);
-
 function migrateLegacyProviderSettings(
   settings: ServerSettings,
   legacyProviders: Readonly<Record<string, unknown>>,
-  providerHistory: ReadonlyArray<{
-    readonly providerName: string;
-    readonly providerInstanceId: string | null;
-  }>,
 ): ServerSettings {
-  const usedProviders = new Set<string>(providerHistory.map(({ providerName }) => providerName));
-  const usedProviderInstances = new Set<string>(
-    providerHistory.map(
-      ({ providerName, providerInstanceId }) => providerInstanceId ?? providerName,
-    ),
-  );
-
-  const providerInstances: Record<ProviderInstanceId, ProviderInstanceConfig> = {};
-  for (const [instanceId, instance] of Object.entries(settings.providerInstances) as Array<
-    [ProviderInstanceId, ProviderInstanceConfig]
-  >) {
-    providerInstances[instanceId] =
-      instance.enabled === undefined &&
-      HISTORY_RESTORED_DRIVERS.has(instance.driver) &&
-      usedProviderInstances.has(instanceId)
-        ? { ...instance, enabled: true }
-        : instance;
-  }
-
-  const legacyEntries = new Map(Object.entries(legacyProviders));
-  for (const driver of HISTORY_RESTORED_DRIVERS) {
-    if (!legacyEntries.has(driver)) legacyEntries.set(driver, {});
-  }
-  for (const [kind, blob] of legacyEntries) {
-    if (!isProviderDriverKind(kind) || blob === null || typeof blob !== "object") continue;
+  const providerInstances = { ...settings.providerInstances };
+  for (const [kind, blob] of Object.entries(legacyProviders)) {
+    if (
+      !isProviderDriverKind(kind) ||
+      !isSupportedProviderDriver(kind) ||
+      blob === null ||
+      typeof blob !== "object"
+    )
+      continue;
     if (Array.isArray(blob)) continue;
     const driver = kind;
     const instanceId = defaultInstanceIdForDriver(driver);
     if (Object.hasOwn(providerInstances, instanceId)) continue;
 
     const { enabled: rawEnabled, ...config } = blob as Record<string, unknown>;
-    const explicitEnabled = typeof rawEnabled === "boolean" ? rawEnabled : undefined;
-    const enabled =
-      explicitEnabled ??
-      (HISTORY_RESTORED_DRIVERS.has(driver) && usedProviders.has(driver) ? true : undefined);
+    const enabled = typeof rawEnabled === "boolean" ? rawEnabled : undefined;
     const driverDefault = resolveProviderInstanceEnabled({ driver, config: {} });
     if (Object.keys(config).length === 0 && (enabled === undefined || enabled === driverDefault)) {
       continue;
@@ -633,11 +607,10 @@ function migrateLegacyProviderSettings(
 }
 
 type DriverAllowed = (driver: ProviderDriverKind) => boolean;
-const anyDriver: DriverAllowed = () => true;
 
 function resolveTextGenerationProvider(
   settings: ServerSettings,
-  isDriverAllowed: DriverAllowed = anyDriver,
+  isDriverAllowed: DriverAllowed = isSupportedProviderDriver,
 ): ServerSettings {
   const selection = settings.textGenerationModelSelection;
   return isModelSelectionProviderEnabled(settings, selection) &&
@@ -812,7 +785,7 @@ const make = Effect.gen(function* () {
   const toEffective = (settings: ServerSettings) =>
     resolveTextGenerationProvider(
       managedProviders.applyLimits(managed.applyLocks(settings)),
-      managedProviders.isDriverAllowed,
+      (driver) => isSupportedProviderDriver(driver) && managedProviders.isDriverAllowed(driver),
     );
   const writeSemaphore = yield* Semaphore.make(1);
   const cacheKey = "settings" as const;
@@ -924,7 +897,7 @@ const make = Effect.gen(function* () {
       const file = decodeSettingsFile(yield* readRawConfig, managed);
       if (file.legacy !== undefined) {
         legacyProviders = file.legacy.providers;
-        legacySourceControl = { bitbucket: file.legacy.bitbucket, github: file.legacy.github };
+        legacySourceControl = { github: file.legacy.github };
       }
       settings = file.settings;
       if (file.failure !== undefined) {
@@ -955,33 +928,6 @@ const make = Effect.gen(function* () {
 
     // A file that failed to decode must stay on disk for the user to repair.
     const settingsFileTrusted = Option.isNone(parseFailure);
-    const providerHistory = yield* sql<{
-      readonly providerName: string;
-      readonly providerInstanceId: string | null;
-    }>`
-      SELECT DISTINCT
-        provider_name AS "providerName",
-        provider_instance_id AS "providerInstanceId"
-      FROM projection_thread_sessions
-      WHERE provider_name IN ('cursor', 'grok', 'opencode')
-      UNION
-      SELECT DISTINCT
-        provider_name AS "providerName",
-        provider_instance_id AS "providerInstanceId"
-      FROM provider_session_runtime
-      WHERE provider_name IN ('cursor', 'grok', 'opencode')
-    `.pipe(
-      NodeSqliteClient.readOnly,
-      Effect.mapError(
-        (cause) =>
-          new ServerSettingsError({
-            settingsPath,
-            operation: "read-provider-history",
-            cause,
-          }),
-      ),
-    );
-
     const legacyProjectRows =
       settings.projectSettingsFolded || !settingsFileTrusted
         ? []
@@ -1009,7 +955,7 @@ const make = Effect.gen(function* () {
     const loaded = foldProviderInstanceEnabledFlags(
       legacyProviders === undefined
         ? settings
-        : migrateLegacyProviderSettings(settings, legacyProviders, providerHistory),
+        : migrateLegacyProviderSettings(settings, legacyProviders),
     );
     const folded = useCodexCli(
       settingsFileTrusted ? foldLegacyProjectSettings(loaded, legacyProjectRows) : loaded,
@@ -1033,9 +979,7 @@ const make = Effect.gen(function* () {
         ),
     ).pipe(Effect.map((copied) => copied.every(Boolean)));
     const hasLegacySourceControl =
-      settingsFileTrusted &&
-      legacySecretsCopied &&
-      (legacySourceControl.bitbucket !== undefined || legacySourceControl.github !== undefined);
+      settingsFileTrusted && legacySecretsCopied && legacySourceControl.github !== undefined;
     const sourceControlMigration = hasLegacySourceControl
       ? migrateLegacySourceControlSettings(folded, legacySourceControl)
       : { settings: folded, secretMoves: [] };
@@ -1316,8 +1260,19 @@ const make = Effect.gen(function* () {
           typeof input === "function"
             ? toEffective(yield* materializeSettingsSecrets(current))
             : current;
-        const patch = typeof input === "function" ? input(visibleCurrent) : input;
-        if (patch === undefined) return visibleCurrent;
+        const requested = typeof input === "function" ? input(visibleCurrent) : input;
+        if (requested === undefined) return visibleCurrent;
+        const patch = {
+          ...requested,
+          ...(requested.sourceControlHosts && {
+            sourceControlHosts: supportedSourceControlEntries(requested.sourceControlHosts),
+          }),
+          ...(requested.offeredSourceControlProviders && {
+            offeredSourceControlProviders: supportedSourceControlEntries(
+              requested.offeredSourceControlProviders,
+            ),
+          }),
+        };
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
         const updated = withoutRedirectedSimlockTokens(
@@ -1329,6 +1284,17 @@ const make = Effect.gen(function* () {
             current,
           ),
         );
+        for (const [id, instance] of Object.entries(updated.providerInstances)) {
+          const previous = current.providerInstances[ProviderInstanceId.make(id)];
+          if (!isSupportedProviderDriver(instance.driver) && !Equal.equals(instance, previous)) {
+            return yield* new ServerSettingsError({
+              settingsPath,
+              operation: "use-disallowed-provider",
+              providerInstanceId: ProviderInstanceId.make(id),
+              providerLabel: instance.driver,
+            });
+          }
+        }
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
         const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
         if (vetted._tag === "Locked") {

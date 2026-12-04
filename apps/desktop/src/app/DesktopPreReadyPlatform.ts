@@ -23,25 +23,22 @@ import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopUserData from "./DesktopUserData.ts";
 
-function migrateDesktopHome(environment: DesktopEnvironment.DesktopEnvironment["Service"]): void {
-  const canonical = NodePath.resolve(environment.baseDir);
-  const defaultHome = NodePath.join(environment.homeDirectory, ".liverary");
-  const developmentHome = NodePath.join(environment.rootDir, ".liverary-dev");
-  const legacy =
-    canonical === defaultHome
-      ? NodePath.join(environment.homeDirectory, ".t3-custom")
-      : canonical === developmentHome
-        ? NodePath.join(environment.rootDir, ".t3-custom-dev")
-        : undefined;
-  if (legacy === undefined || !NodeFS.existsSync(legacy)) return;
+function migrateDesktopDirectory(
+  backendEntryPath: string,
+  legacy: string,
+  canonical: string,
+): void {
+  const source = NodeFS.lstatSync(legacy, { throwIfNoEntry: false });
+  if (!source) return;
   if (
+    source.isSymbolicLink() &&
     NodeFS.existsSync(canonical) &&
     NodeFS.realpathSync(legacy) === NodeFS.realpathSync(canonical)
   )
     return;
   const result = NodeChildProcess.spawnSync(
     process.execPath,
-    [environment.backendEntryPath, "__migrate-home", legacy, canonical],
+    [backendEntryPath, "__migrate-home", legacy, canonical],
     {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
       encoding: "utf8",
@@ -55,6 +52,30 @@ function migrateDesktopHome(environment: DesktopEnvironment.DesktopEnvironment["
         result.stderr?.trim() ||
         `Migration process exited with ${result.status}.`,
       { cause: result.error },
+    );
+  }
+}
+
+function migrateDesktopHome(environment: DesktopEnvironment.DesktopEnvironment["Service"]): void {
+  const base = NodePath.resolve(environment.baseDir);
+  if (base === NodePath.join(environment.homeDirectory, ".liverary")) {
+    migrateDesktopDirectory(
+      environment.backendEntryPath,
+      NodePath.join(environment.homeDirectory, ".t3-custom"),
+      base,
+    );
+  } else if (base === NodePath.join(environment.rootDir, ".liverary-dev")) {
+    migrateDesktopDirectory(
+      environment.backendEntryPath,
+      NodePath.join(environment.rootDir, ".t3-custom-dev"),
+      base,
+    );
+  }
+  if (NodePath.basename(environment.stateDir) === "data") {
+    migrateDesktopDirectory(
+      environment.backendEntryPath,
+      NodePath.join(base, "userdata"),
+      NodePath.join(base, "data"),
     );
   }
 }

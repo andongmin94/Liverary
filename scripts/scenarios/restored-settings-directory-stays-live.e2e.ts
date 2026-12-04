@@ -15,7 +15,7 @@ test(
   WEB,
   async ({ t3, app, screen }) => {
     await t3.project("settings-restore");
-    const settingsPath = `${T3_HOME}/userdata/settings.json`;
+    const settingsPath = `${T3_HOME}/data/settings.json`;
     const active = `${T3_HOME}/active-settings`;
     const previous = `${T3_HOME}/old-settings`;
     const restored = `${T3_HOME}/restored-settings`;

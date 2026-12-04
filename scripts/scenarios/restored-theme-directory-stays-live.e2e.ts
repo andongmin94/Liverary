@@ -10,7 +10,7 @@ test(
   WEB,
   async ({ t3, app, screen }) => {
     await t3.project("theme-directory");
-    const themes = `${T3_HOME}/userdata/themes`;
+    const themes = `${T3_HOME}/data/themes`;
     const previous = `${T3_HOME}/themes-before-restore`;
     const restored = `${T3_HOME}/themes-to-restore`;
     const file = "restore-fixture.json";

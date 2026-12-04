@@ -27,7 +27,7 @@ import {
   deriveProviderInstanceConfigMap,
   layerSettingsWatcher,
   providerHostLayer,
-  seedDevReplayInstance,
+  resolveDevReplayDriver,
 } from "./ProviderInstanceRegistryHydration.ts";
 import * as ProviderHostLive from "./ProviderHostLive.ts";
 import { ProviderInstanceRegistryMutator } from "./ProviderInstanceRegistryMutator.ts";
@@ -85,9 +85,14 @@ describe("deriveProviderInstanceConfigMap", () => {
       },
     });
 
-    const merged = deriveProviderInstanceConfigMap(settings);
+    const retired = ProviderInstanceId.make("old-registry");
+    const merged = deriveProviderInstanceConfigMap({
+      ...settings,
+      providerInstances: { [retired]: { driver: ProviderDriverKind.make("acpRegistry") } },
+    });
 
     expect(merged[instanceId]).toBeUndefined();
+    expect(merged[retired]).toBeUndefined();
   });
 
   it("ignores a project override that disables an instance, leaving the machine's config in charge", () => {
@@ -106,15 +111,17 @@ describe("deriveProviderInstanceConfigMap", () => {
   });
 });
 
-describe("seedDevReplayInstance", () => {
+describe("resolveDevReplayDriver", () => {
   const seed = (devUrl: URL | undefined) =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
-      yield* seedDevReplayInstance().pipe(
+      const driver = yield* resolveDevReplayDriver().pipe(
         Effect.provideService(ServerConfig.ServerConfig, { ...config, devUrl }),
       );
-      const settings = yield* ServerSettingsService;
-      return (yield* settings.getSettings).providerInstances[DEV_REPLAY_INSTANCE_ID];
+      const settings = yield* (yield* ServerSettingsService).getSettings;
+      return deriveProviderInstanceConfigMap(settings, driver !== undefined)[
+        DEV_REPLAY_INSTANCE_ID
+      ];
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -133,12 +140,8 @@ describe("seedDevReplayInstance", () => {
       ),
     );
 
-  effectIt.effect("leaves settings alone outside dev", () =>
-    seed(undefined).pipe(
-      Effect.map((instance) =>
-        expect(instance?.config).toEqual({ source: "local", commandPath: "/old/node" }),
-      ),
-    ),
+  effectIt.effect("omits the replay instance outside dev", () =>
+    seed(undefined).pipe(Effect.map((instance) => expect(instance).toBeUndefined())),
   );
 
   effectIt.effect("points a dev server at the replay agent and keeps user edits", () =>
@@ -146,10 +149,8 @@ describe("seedDevReplayInstance", () => {
       Effect.map((instance) => {
         expect(instance?.displayName).toBe("My replay");
         expect(instance?.enabled).toBe(false);
-        expect(instance?.config).toMatchObject({
-          source: "local",
-          commandArgs: [expect.stringMatching(/scripts[/\\]dev-replay-agent\.ts$/)],
-        });
+        expect(instance?.driver).toBe("devReplay");
+        expect(instance?.config).toBeUndefined();
       }),
     ),
   );
@@ -242,7 +243,7 @@ describe("providerHostLayer", () => {
               seen.set(label, host);
             }),
           );
-        // Like server.ts: the ACP registry builds ProviderHostLive.layer before PortDiscovery exists.
+        // Prepare the first host without PortDiscovery.
         const early = capture("early").pipe(
           Layer.provide(ProviderHostLive.layer),
           Layer.provide(layerHostDeps),

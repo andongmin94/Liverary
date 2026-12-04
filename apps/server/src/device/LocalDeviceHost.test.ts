@@ -58,7 +58,7 @@ const agentFixture = Effect.fn("agentFixture")(function* (
     spawnedArgs: [] as Array<ReadonlyArray<unknown>>,
   };
   const daemonStopRequested = yield* Deferred.make<ReadonlyArray<string>>();
-  const stateDir = agentDeviceStateDir(path, path.join(baseDir, "userdata"));
+  const stateDir = agentDeviceStateDir(path, path.join(baseDir, "data"));
   const daemonHealthy = yield* Ref.make(true);
   const runs: Array<ProcessRunner.ProcessRunInput> = [];
   for (const [name, version, entry] of [
@@ -470,7 +470,7 @@ describe("AgentDevice startup", () => {
       const { host, hub, baseDir } = yield* agentFixture(() => Effect.succeed(processOutput(0)));
       expect(hub.spawnedArgs[0]).toContain("--require-token");
       expect(hub.spawnedEnvironments[0]?.EXPO_DEVICE_HUB_STATE_DIR).toBe(
-        path.join(baseDir, "userdata", "device", "hub"),
+        path.join(baseDir, "data", "device", "hub"),
       );
       expect((yield* host.current)?.hub.token).toBe("hub-token");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

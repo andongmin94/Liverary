@@ -263,6 +263,82 @@ const expectPreviousRelease = Effect.fn("test.expectPreviousAntigravityRelease")
   expect((yield* installation.state).installedVersion).toBe(previousVersion);
 });
 
+it.live("selects the newest compatible managed or PATH CLI for probes and sessions", () =>
+  Effect.gen(function* () {
+    const realSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    let probes = 0;
+    const { installation, fs, path, baseDir } = yield* makeHarness({
+      previous: true,
+      spawner: ChildProcessSpawner.make((command) => {
+        probes++;
+        return realSpawner.spawn(command);
+      }),
+      manifest: Effect.succeed({
+        ...ModelManifest.BUNDLED_MODEL_MANIFEST,
+        compatibility: [
+          {
+            driver: "antigravity",
+            t3CodeRange: ">=0.0.42",
+            ranges: [{ range: ">=2.0.0", status: "broken" }],
+          },
+        ],
+      }),
+    });
+    const folders: string[] = [];
+    const externalName = hostPlatform === "win32" ? "agy.CMD" : "agy";
+    for (const version of ["2.0.0", "1.5.4", "1.5.12"]) {
+      const folder = path.join(baseDir, version);
+      yield* fs.makeDirectory(folder);
+      const script =
+        hostPlatform === "win32"
+          ? `@echo off\r\nif not "%~1"=="--version" exit /b 1\r\necho ${version}\r\n`
+          : `#!/bin/sh\n[ "$1" = "--version" ] && echo ${version}\n`;
+      yield* fs.writeFileString(path.join(folder, externalName), script, { mode: 0o755 });
+      folders.push(folder);
+    }
+    const env = { PATH: folders.join(hostPlatform === "win32" ? ";" : ":") };
+    const newest = {
+      source: "path",
+      executablePath: path.join(baseDir, "1.5.12", externalName),
+      version: "1.5.12",
+      managedVersionDirectory: null,
+    };
+    expect(yield* installation.resolve(undefined, env)).toMatchObject(newest);
+    expect(yield* installation.acquire(undefined, { ...env })).toMatchObject(newest);
+    expect(probes).toBe(3);
+    expect(
+      yield* installation.resolve(path.join(baseDir, "1.5.4", externalName), env),
+    ).toMatchObject({
+      source: "override",
+      executablePath: path.join(baseDir, "1.5.4", externalName),
+    });
+    expect(yield* installation.state).toMatchObject({ installedVersion: previousVersion });
+    yield* installation.remove();
+    expect(yield* installation.resolve(undefined, env)).toMatchObject(newest);
+    const updated = path.join(baseDir, "1.5.4", externalName);
+    const original = yield* fs.readFileString(updated);
+    yield* fs.writeFileString(updated, original.replace("1.5.4", "1.5.20"));
+    expect(yield* installation.resolve(undefined, env)).toMatchObject({
+      source: "path",
+      executablePath: updated,
+      version: "1.5.20",
+    });
+    expect(probes).toBe(4);
+    yield* fs.makeDirectory(installation.managedDirectory, { recursive: true });
+    yield* fs.writeFileString(path.join(installation.managedDirectory, "active.json"), "{");
+    expect(yield* installation.resolve(undefined, env).pipe(Effect.flip)).toMatchObject({
+      operation: "resolve",
+    });
+    yield* fs.remove(path.join(installation.managedDirectory, "active.json"));
+    yield* fs.remove(updated);
+    yield* fs.remove(newest.executablePath);
+    expect(yield* installation.resolve(undefined, env).pipe(Effect.flip)).toMatchObject({
+      detail: expect.stringContaining("Antigravity 2.0.0"),
+    });
+    expect(probes).toBe(4);
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity installation", (it) => {
   it.effect.each([...new Set(["win32", hostPlatform])] as NodeJS.Platform[])(
     "replaces a managed runtime from before the Antigravity CLI on %s",

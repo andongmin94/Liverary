@@ -11,15 +11,15 @@ import * as Result from "effect/Result";
 
 import { foldLatinDiacritics } from "./path.ts";
 
-export const WORKTREE_BRANCH_PREFIX = "t3";
+export const WORKTREE_BRANCH_PREFIX = "liverary";
 const TEMP_WORKTREE_HEX_TOKEN = "[0-9a-f]{8}";
 const TEMP_WORKTREE_UUID_V4_TOKEN =
   "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const TEMP_WORKTREE_BRANCH_PATTERN = new RegExp(
-  `^(?:${WORKTREE_BRANCH_PREFIX}[-/]${TEMP_WORKTREE_HEX_TOKEN}|t3code(?:[-/]${TEMP_WORKTREE_HEX_TOKEN}|\\/${TEMP_WORKTREE_UUID_V4_TOKEN}))$`,
+  `^(?:(?:${WORKTREE_BRANCH_PREFIX}|t3)[-/]${TEMP_WORKTREE_HEX_TOKEN}|t3code(?:[-/]${TEMP_WORKTREE_HEX_TOKEN}|\\/${TEMP_WORKTREE_UUID_V4_TOKEN}))$`,
 );
 
-export function sanitizeBranchFragment(raw: string): string {
+function sanitizeBranchFragment(raw: string): string {
   const normalized = foldLatinDiacritics(raw)
     .trim()
     .toLowerCase()
@@ -35,6 +35,39 @@ export function sanitizeBranchFragment(raw: string): string {
     .replace(/[./_-]+$/g, "");
 
   return branchFragment.length > 0 ? branchFragment : "update";
+}
+
+export function resolvePullRequestWorktreeBranch(
+  number: number,
+  headBranch: string,
+  localBranches: ReadonlySet<string>,
+): string {
+  const suffix = `pr-${number}/${sanitizeBranchFragment(headBranch)}`;
+  const flatSuffix = suffix.replaceAll("/", "-");
+  const branches = Array.from(localBranches);
+  for (const prefix of [WORKTREE_BRANCH_PREFIX, "t3code"]) {
+    const nested = `${prefix}/${suffix}`;
+    const flat = `${prefix}-${flatSuffix}`;
+    if (localBranches.has(nested)) return nested;
+    if (localBranches.has(flat)) return flat;
+    const numbered = branches.find(
+      (name) =>
+        name.startsWith(`${flat}-`) && /^(?:[2-9]|[1-9]\d+)$/.test(name.slice(flat.length + 1)),
+    );
+    if (numbered) return numbered;
+  }
+  // Git refuses a ref when another branch owns a parent or child of its path.
+  const isCreatable = (candidate: string) =>
+    !branches.some(
+      (branch) => candidate.startsWith(`${branch}/`) || branch.startsWith(`${candidate}/`),
+    );
+  const nested = `${WORKTREE_BRANCH_PREFIX}/${suffix}`;
+  if (isCreatable(nested)) return nested;
+  const flat = `${WORKTREE_BRANCH_PREFIX}-${flatSuffix}`;
+  for (let attempt = 1; ; attempt++) {
+    const candidate = attempt === 1 ? flat : `${flat}-${attempt}`;
+    if (isCreatable(candidate)) return candidate;
+  }
 }
 
 export function formatGeneratedBranchName(raw: string, naming?: BranchNamingOptions): string {
@@ -117,7 +150,7 @@ export function buildTemporaryWorktreeBranchName(
   return `${WORKTREE_BRANCH_PREFIX}/${token}`;
 }
 
-/** Flatten temporary t3/<hex> refs because an existing t3 branch blocks nested refs. */
+/** Flatten a nested temporary ref when a local branch already owns its prefix. */
 export function flattenTemporaryWorktreeBranchName(refName: string): string {
   const normalized = refName.trim().toLowerCase();
   const tokenStart = normalized.search(/[-/]/) + 1;
@@ -148,27 +181,21 @@ export function canonicalRepositoryPath(path: string): string {
   return path.split("/").map(canonicalPathSegment).join("/");
 }
 
-function lowerCaseRemote(value: string, dropSuffix = stripGitSuffix): string {
-  return dropSuffix(value.trim().replace(/\/+$/g, "")).toLowerCase();
+function lowerCaseRemote(value: string): string {
+  return stripGitSuffix(value.trim().replace(/\/+$/g, "")).toLowerCase();
 }
 
-/**
- * The host and repository path a remote names, lower case and without a port, or null for a
- * remote that names no host, such as a local path. Most hosts serve `name.git` as `name`, so the
- * path drops that suffix unless `keepGitSuffix` asks for the name as written.
- */
+/** The lowercase host and repository path, without the port or .git suffix. */
 export function parseGitRemoteRepository(
   value: string,
-  options?: { readonly keepGitSuffix?: boolean },
 ): { readonly host: string; readonly path: string } | null {
-  const dropSuffix = options?.keepGitSuffix ? (path: string) => path : stripGitSuffix;
-  const normalized = lowerCaseRemote(value, dropSuffix);
+  const normalized = lowerCaseRemote(value);
 
   if (/^(?:ssh|https?|git):\/\//i.test(normalized)) {
     try {
-      // Apply suffix policy to the path: `.git` may sit before a query or fragment.
+      // The .git suffix may sit before a query or fragment.
       const url = new URL(value.trim().toLowerCase());
-      const repositorySegments = dropSuffix(url.pathname.replace(/\/+$/, ""))
+      const repositorySegments = stripGitSuffix(url.pathname.replace(/\/+$/, ""))
         .split("/")
         .filter((segment) => segment.length > 0);
       if (url.hostname && repositorySegments.length > 1) {
@@ -198,11 +225,7 @@ export function parseGitRemoteRepository(
   }
 }
 
-/**
- * `host/path` for a remote that names a host, otherwise the remote itself, lower case. A host that
- * spells repositories differently over SSH or treats `.git` literally has its source control registry's
- * `repositoryKeyFromRemote` rewrite this, so persisted keys come from that, not from here.
- */
+/** Lowercase host/path for a network remote or the normalized local path. */
 export function normalizeGitRemoteUrl(value: string): string {
   const repository = parseGitRemoteRepository(value);
   if (repository !== null) return `${repository.host}/${repository.path}`;

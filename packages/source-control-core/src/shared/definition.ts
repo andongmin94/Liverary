@@ -1,6 +1,5 @@
 import {
   type PullRequestAction,
-  type PullRequestReviewVerdict,
   type RepositoryIdentity,
   secretSetting,
   SettingsSecretValue,
@@ -9,11 +8,7 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "@t3tools/contracts";
-import {
-  canonicalRepositoryPath,
-  normalizeGitRemoteUrl,
-  parseGitRemoteRepository,
-} from "@t3tools/shared/git";
+import { canonicalRepositoryPath, normalizeGitRemoteUrl } from "@t3tools/shared/git";
 import { userlessScpRemoteHost } from "@t3tools/shared/sourceControl";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -95,9 +90,6 @@ export type RepositorySelectorIdentity = Pick<
   RepositoryIdentity,
   "provider" | "displayName" | "owner" | "name"
 >;
-
-export type IssueScopeIdentity = RepositorySelectorIdentity &
-  Partial<Pick<RepositoryIdentity, "canonicalKey">>;
 
 /** A git-host tracker a project's issues are read from and filed in. */
 export interface IssueBinding {
@@ -335,9 +327,7 @@ export interface SourceControlDefinition {
    * repository.
    */
   readonly changeRequestListScope?: "host" | "repository";
-  readonly reviewSummaryRequired: (verdict: PullRequestReviewVerdict) => boolean;
   readonly checkoutCommandArgument: (input: string) => string | null;
-  readonly isChangeRequestReference: (url: string) => boolean;
   readonly isChangeRequestInRepository: (
     identity: ChangeRequestProjectIdentity,
     link: ChangeRequestLink | CommitLink,
@@ -356,27 +346,6 @@ export interface SourceControlDefinition {
   readonly recognizeRemote: (remote: GitRemoteHost) => SourceControlProviderInfo | null;
   /** The host change requests in the project are listed and keyed under. */
   readonly changeRequestHost?: (identity: ChangeRequestHostIdentity) => string;
-  /**
-   * What the host's tools take to select the project's repository. Absent means the repository
-   * path, `owner/name`.
-   */
-  readonly repositorySelector?: (identity: RepositorySelectorIdentity) => string | null;
-  /**
-   * The container the project's issues live in, where that is not its repository: Azure DevOps
-   * keeps work items per project. Null when the repository cannot be placed.
-   */
-  readonly issueScope?: (identity: IssueScopeIdentity) => string | null;
-  /**
-   * The key of a remote's lower case `host/path`, `.git` suffix kept, for a host that spells it
-   * apart from `normalizeGitRemoteUrl`: over SSH and the web, or with `.git` as part of the name.
-   * Null when the key is not this host's. Persisted keys are built with it: output must not change.
-   */
-  readonly repositoryKeyFromRemote?: (key: string) => string | null;
-  /**
-   * For a host with more than one spelling of a repository key: the one every spelling compares
-   * equal under. Null when the key is not this host's.
-   */
-  readonly canonicalRepositoryKey?: (key: string) => string | null;
   /**
    * Null when `url` is not media this host keeps behind a credential. A client cannot load such
    * media itself, so it asks the server, whose driver for this host fetches it.
@@ -503,7 +472,7 @@ export function defineSourceControl<const Definition extends SourceControlDefini
   return definition;
 }
 
-export function isChangeRequestAuthorityOfProject(
+function isChangeRequestAuthorityOfProject(
   identity: ChangeRequestProjectIdentity,
   link: ChangeRequestLink | CommitLink,
 ): boolean {
@@ -604,7 +573,7 @@ export function recognizeRemoteWith(
   return remote === null ? null : definition.recognizeRemote(remote);
 }
 
-function defaultRepositorySelector(
+function repositorySelector(
   identity: RepositorySelectorIdentity | null | undefined,
 ): string | null {
   if (!identity) return null;
@@ -635,9 +604,7 @@ export const UNKNOWN_SOURCE_CONTROL_CLIENT: SourceControlDefinition = {
   changeRequestActions: new Set(),
   checkoutCommand: () => null,
   authorProfileUrl: () => null,
-  reviewSummaryRequired: () => false,
   checkoutCommandArgument: () => null,
-  isChangeRequestReference: () => false,
   checkoutChangeRequestHost: () => null,
   recognizeRemote: () => null,
   isChangeRequestInRepository: (identity, link) =>
@@ -693,16 +660,11 @@ export interface SourceControlDefinitionRegistry {
    * unknown host. Null when the remote names no host.
    */
   readonly recognizeRemote: (remoteUrl: string) => SourceControlProviderInfo | null;
-  /** `normalizeGitRemoteUrl`, in the spelling the remote's host uses on the web. */
   readonly repositoryKeyFromRemote: (remoteUrl: string) => string;
   readonly canonicalRepositoryKey: (key: string) => string;
-  /** The host that has more than one spelling of `key`, if any does. */
-  readonly findByRepositoryKey: (key: string) => SourceControlDefinition | undefined;
   readonly repositorySelector: (
     identity: RepositorySelectorIdentity | null | undefined,
   ) => string | null;
-  /** Where the project's issues live: the host's `issueScope`, else its repository. */
-  readonly issueScope: (identity: IssueScopeIdentity | null | undefined) => string | null;
   /**
    * Every repository whose issues are the project's own: its primary one, then the fork its
    * `origin` remote names when that is on the same host. Empty for a project with no host.
@@ -765,20 +727,8 @@ export function makeSourceControlDefinitionRegistry(
       ? key
       : `${key.slice(0, slash)}/${canonicalRepositoryPath(key.slice(slash + 1))}`;
   };
-  const repositoryKeyOwner = (written: string) => {
-    const key = canonicalKeyPath(written);
-    for (const definition of definitions) {
-      const canonical = definition.canonicalRepositoryKey?.(key);
-      if (canonical != null) return { definition, canonical };
-    }
-    return undefined;
-  };
   const remoteOwner = (remote: GitRemoteHost) =>
     recognitionOrder.find((definition) => definition.recognizeRemote(remote) !== null);
-  const repositorySelector = (identity: RepositorySelectorIdentity | null | undefined) =>
-    identity?.provider === undefined
-      ? defaultRepositorySelector(identity)
-      : (byKind.get(identity.provider)?.repositorySelector ?? defaultRepositorySelector)(identity);
   const parseChangeRequestUrl = (value: string): ParsedChangeRequest | null => {
     const url = httpUrl(value);
     if (url === null) return null;
@@ -788,13 +738,6 @@ export function makeSourceControlDefinitionRegistry(
     }
     return null;
   };
-  const issueScope = (identity: IssueScopeIdentity | null | undefined) => {
-    const scopeOf =
-      identity?.provider === undefined ? undefined : byKind.get(identity.provider)?.issueScope;
-    return scopeOf === undefined || identity == null
-      ? repositorySelector(identity)
-      : scopeOf(identity);
-  };
   const changeRequestHost = <const Kind extends string | undefined>(
     identity: ChangeRequestHostIdentity,
     kind: Kind,
@@ -803,8 +746,8 @@ export function makeSourceControlDefinitionRegistry(
     projectChangeRequestHost(identity, kind);
   const issueBindings = (identity: RepositoryIdentity | null | undefined) => {
     const tracker = identity?.provider;
-    if (!identity || tracker === undefined || tracker === "unknown") return [];
-    const scope = issueScope(identity);
+    if (!identity || tracker === undefined || !byKind.has(tracker)) return [];
+    const scope = repositorySelector(identity);
     if (scope === null) return [];
     const host = changeRequestHost(identity, tracker);
     const primary = { tracker, host, scope };
@@ -824,12 +767,8 @@ export function makeSourceControlDefinitionRegistry(
         (primaryUrl === null ? originUrl.host !== host : originUrl.origin !== primaryUrl.origin))
     )
       return [primary];
-    const originScope = issueScope({
-      provider: tracker,
-      canonicalKey: origin.canonicalKey,
-      displayName: origin.displayName ?? origin.canonicalKey.split("/").slice(1).join("/"),
-    });
-    if (originScope === null || originScope.toLowerCase() === scope.toLowerCase()) return [primary];
+    const originScope = origin.displayName || origin.canonicalKey.split("/").slice(1).join("/");
+    if (!originScope || originScope.toLowerCase() === scope.toLowerCase()) return [primary];
     return [primary, { tracker, host, scope: originScope }];
   };
   return {
@@ -921,20 +860,9 @@ export function makeSourceControlDefinitionRegistry(
       }
       return unknownRemoteProvider(remote);
     },
-    repositoryKeyFromRemote: (remoteUrl) => {
-      const key = normalizeGitRemoteUrl(remoteUrl);
-      const written = parseGitRemoteRepository(remoteUrl, { keepGitSuffix: true });
-      if (written === null) return key;
-      for (const definition of definitions) {
-        const spelled = definition.repositoryKeyFromRemote?.(`${written.host}/${written.path}`);
-        if (spelled != null) return spelled;
-      }
-      return key;
-    },
-    canonicalRepositoryKey: (key) => repositoryKeyOwner(key)?.canonical ?? canonicalKeyPath(key),
-    findByRepositoryKey: (key) => repositoryKeyOwner(key)?.definition,
+    repositoryKeyFromRemote: normalizeGitRemoteUrl,
+    canonicalRepositoryKey: canonicalKeyPath,
     repositorySelector,
-    issueScope,
     issueBindings,
     changeRequestHost,
     mediaUrl: (value) => {

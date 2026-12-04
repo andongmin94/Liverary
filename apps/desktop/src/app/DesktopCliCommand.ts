@@ -97,7 +97,7 @@ export const make = Effect.gen(function* () {
   const fail = (message: string) => new DesktopCliCommandError({ message });
   const exists = (target: string) => fs.exists(target).pipe(Effect.orElseSucceed(() => false));
   // Read before this launch writes either one: an app that ran before left its launcher or
-  // settings. Its user may have removed t3 or chosen another, so only Settings installs there.
+  // settings. Its user may have removed liverary or chosen another, so only Settings installs there.
   const freshInstall =
     !(yield* exists(launcher)) && !(yield* exists(environment.desktopSettingsPath));
   const writableDirectory = (directory: string) =>
@@ -109,7 +109,7 @@ export const make = Effect.gen(function* () {
   const isOurLink = Effect.fn("DesktopCliCommand.isOurLink")(
     function* (link: string) {
       yield* fs.readLink(link);
-      // The launcher is a few KB; never read a large binary another `t3` links to.
+      // The launcher is a few KB; never read a large binary another `liverary` links to.
       const info = yield* fs.stat(link);
       if (info.type !== "File" || Number(info.size) > 16_384) return false;
       const content = yield* fs.readFileString(link);
@@ -120,7 +120,7 @@ export const make = Effect.gen(function* () {
 
   // PATH can reach the regular launcher directly; removal still requires isOurLink.
   const runsOurLauncher = Effect.fn("DesktopCliCommand.runsOurLauncher")(
-    // Another T3 home's link is marked too, so compare where it leads, not the marker alone.
+    // Another Liverary home's link is marked too, so compare where it leads, not the marker alone.
     function* (candidate: string) {
       const [resolved, ours] = yield* Effect.all([fs.realPath(candidate), fs.realPath(launcher)]);
       if (resolved !== ours) return false;
@@ -243,7 +243,7 @@ export const make = Effect.gen(function* () {
     }
     const launcherPath = (yield* exists(launcher)) ? launcher : null;
     const found = yield* installedAt;
-    // Our link into another T3 home is not this app's command; Install updates it in place.
+    // Our link into another Liverary home is not this app's command; Install updates it in place.
     const installed =
       windows || (Option.isSome(found) && (yield* leadsHere(found.value)))
         ? found
@@ -256,8 +256,8 @@ export const make = Effect.gen(function* () {
     const onPath = windows
       ? Option.isSome(installed)
       : Option.isSome(first) && (yield* runsOurLauncher(first.value));
-    // Only a folder missing from PATH, with no other t3 first: with one, the added folder (last
-    // on PATH) would still not run this t3.
+    // Only a folder missing from PATH, with no other liverary first: with one, the added folder (last
+    // on PATH) would still not run this liverary.
     const setup =
       onPath ||
       Option.isSome(shadowedBy) ||
@@ -291,7 +291,13 @@ export const make = Effect.gen(function* () {
       Option.match({
         onNone: () =>
           Effect.fail(
-            fail(m(msg("Could not set up the t3 launcher at {path}.", { path: String(launcher) }))),
+            fail(
+              m(
+                msg("Could not set up the liverary launcher at {path}.", {
+                  path: String(launcher),
+                }),
+              ),
+            ),
           ),
         onSome: () => Effect.void,
       }),
@@ -310,7 +316,7 @@ export const make = Effect.gen(function* () {
 
   const install: DesktopCliCommand["Service"]["install"] = Effect.gen(function* () {
     if (!environment.isPackaged)
-      return yield* fail(m(msg("The t3 command needs an installed app.")));
+      return yield* fail(m(msg("The liverary command needs an installed app.")));
     yield* removeLegacyLinks.pipe(
       Effect.mapError(() =>
         fail(m(msg("Could not remove {path}.", { path: String(legacyLauncher) }))),
@@ -323,7 +329,7 @@ export const make = Effect.gen(function* () {
         return yield* fail(
           m(
             msg(
-              'T3 Code cannot put {directory} on PATH because it has a ";". Run {launcher} directly.',
+              'Liverary cannot put {directory} on PATH because it has a ";". Run {launcher} directly.',
               { directory: String(binDirectory), launcher: String(launcher) },
             ),
           ),
@@ -342,7 +348,9 @@ export const make = Effect.gen(function* () {
         yield* fs
           .writeFileString(ownedPathMarker, `${binDirectory}\n`)
           .pipe(
-            Effect.mapError(() => fail(m(msg("Added t3 to your PATH but could not record it.")))),
+            Effect.mapError(() =>
+              fail(m(msg("Added liverary to your PATH but could not record it."))),
+            ),
           );
       } else if (Option.isSome(previousOwned)) {
         yield* fs.remove(ownedPathMarker).pipe(Effect.ignore);
@@ -358,18 +366,18 @@ export const make = Effect.gen(function* () {
       }
     }
     const shadowedBy = yield* foreignFirstOnPath;
-    // Our own link into another T3 home runs first too; it is the one this install updates.
+    // Our own link into another Liverary home runs first too; it is the one this install updates.
     if (Option.isSome(shadowedBy) && shadowedBy.value !== replaced) {
       return yield* fail(
         m(
           msg(
-            "Another t3 at {shadow} runs first in a new terminal. Remove it, or run the launcher directly at {launcher}.",
+            "Another liverary at {shadow} runs first in a new terminal. Remove it, or run the launcher directly at {launcher}.",
             { shadow: String(shadowedBy.value), launcher: String(launcher) },
           ),
         ),
       );
     }
-    // An old link of ours is updated where it is, so a t3 that works now keeps working. It is
+    // An old link of ours is updated where it is, so a liverary that works now keeps working. It is
     // removed only once a new link exists elsewhere.
     const onPath = pathEntries(env.PATH, ":").map((entry) => entry.replace(/\/+$/, ""));
     for (const directory of new Set([
@@ -412,7 +420,7 @@ export const make = Effect.gen(function* () {
     return yield* fail(
       m(
         msg(
-          "Another t3 command is already in ~/.local/bin and ~/bin, or neither is writable. Run the launcher directly at {launcher}.",
+          "Another liverary command is already in ~/.local/bin and ~/bin, or neither is writable. Run the launcher directly at {launcher}.",
           { launcher: String(launcher) },
         ),
       ),
@@ -465,7 +473,7 @@ export const make = Effect.gen(function* () {
     if (Option.isSome(shadowedBy)) {
       return yield* fail(
         m(
-          msg("Another t3 at {path} runs first; T3 Code leaves it in place.", {
+          msg("Another liverary at {path} runs first; Liverary leaves it in place.", {
             path: String(shadowedBy.value),
           }),
         ),
@@ -477,7 +485,7 @@ export const make = Effect.gen(function* () {
           fs.writeFileString(setup.path, `\n# Added by Liverary\n${setup.line}\n`, { flag: "a" }),
         ),
         Effect.mapError(() =>
-          fail(m(msg("Could not add t3 to {file}.", { file: String(setup.file) }))),
+          fail(m(msg("Could not add liverary to {file}.", { file: String(setup.file) }))),
         ),
       );
     }
@@ -492,32 +500,34 @@ export const make = Effect.gen(function* () {
       // Mark first so a failed or removed install is never retried behind the user's back.
       yield* fs.writeFileString(firstLaunchMarker, "");
       if (!freshInstall) {
-        return yield* logInfo("left the t3 command to Settings on an existing install");
+        return yield* logInfo("left the liverary command to Settings on an existing install");
       }
-      // Another T3 home's app owns the existing link; only Install in Settings may take it over.
+      // Another Liverary home's app owns the existing link; only Install in Settings may take it over.
       const existing = Option.getOrUndefined(yield* installedAt);
       if (existing !== undefined) {
         const target = yield* fs.readLink(existing).pipe(Effect.option);
         if (Option.getOrUndefined(target) !== launcher) {
-          return yield* logInfo("left another T3 Code app's t3 command in place", {
+          return yield* logInfo("left another Liverary app's liverary command in place", {
             existing,
           });
         }
       }
-      // A t3 that is not ours in these folders, even off PATH, means the user has one already. On
-      // Windows the app never writes there, so any t3 there is someone else's.
+      // A liverary that is not ours in these folders, even off PATH, means the user has one already. On
+      // Windows the app never writes there, so any liverary there is someone else's.
       for (const directory of userCandidates(environment.homeDirectory)) {
         for (const name of windows ? ["liverary.cmd", "liverary.exe"] : ["liverary"]) {
           const other = path.join(directory, name);
           const present =
             (yield* exists(other)) || Option.isSome(yield* fs.readLink(other).pipe(Effect.option));
           if (present && (windows || !(yield* isOurLink(other)))) {
-            return yield* logInfo("left the t3 command to Settings beside another t3", { other });
+            return yield* logInfo("left the liverary command to Settings beside another liverary", {
+              other,
+            });
           }
         }
       }
       const installed = yield* install;
-      yield* logInfo("installed the t3 command on first launch", {
+      yield* logInfo("installed the liverary command on first launch", {
         installedPath: installed.installedPath,
         onPath: installed.onPath,
       });
@@ -525,7 +535,7 @@ export const make = Effect.gen(function* () {
   ).pipe(
     // Our own messages are short and name only paths; anything else is logged as a category.
     Effect.catch((error) =>
-      logWarning("did not install the t3 command on first launch", {
+      logWarning("did not install the liverary command on first launch", {
         reason: error._tag === "DesktopCliCommandError" ? error.message : "state-write-failed",
       }),
     ),

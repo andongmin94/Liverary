@@ -7,6 +7,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
+// Native CLI startup on Windows can exceed the shared probe deadline.
+export const CLAUDE_VERSION_CHECK_TIMEOUT_MS = 20_000;
+
 export const claudeDesktopProfilePaths = Effect.gen(function* () {
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
@@ -38,6 +41,7 @@ export const findClaudeDesktopExecutable = Effect.fn("ClaudeDesktop.findExecutab
   const names =
     platform === "darwin" ? ["claude.app/Contents/MacOS/claude", "claude"] : ["claude.exe"];
 
+  let selected: { executable: string; version: string; modified: number } | undefined;
   for (const profile of yield* claudeDesktopProfilePaths) {
     const cache = path.join(profile, "claude-code");
     const entries = yield* fs.readDirectory(cache).pipe(Effect.orElseSucceed(() => []));
@@ -45,31 +49,30 @@ export const findClaudeDesktopExecutable = Effect.fn("ClaudeDesktop.findExecutab
       .filter((name) => /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(name))
       .sort((a, b) => compareSemverVersions(b, a));
     for (const version of versions) {
+      if (selected && compareSemverVersions(version, selected.version) < 0) break;
       const directory = path.join(cache, version);
       const builds = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
       // Desktop publishes each completed build with .verified and prefers the newest marker within a version.
-      let selected: { executable: string; modified: number } | undefined;
       for (const build of builds) {
         if (!/^[0-9a-f]{12}$/.test(build)) continue;
         const root = path.join(directory, build);
         const marker = yield* fs.stat(path.join(root, ".verified")).pipe(Effect.option);
         if (Option.isNone(marker) || marker.value.type !== "File") continue;
         const modified = Option.getOrUndefined(marker.value.mtime)?.getTime() ?? 0;
-        if (selected && modified <= selected.modified) continue;
+        if (selected?.version === version && modified <= selected.modified) continue;
         for (const name of names) {
           const executable = yield* Effect.promise(async () =>
             resolveExecutable(path.join(root, name), platform, env),
           );
           if (executable) {
-            selected = { executable, modified };
+            selected = { executable, version, modified };
             break;
           }
         }
       }
-      if (selected) return selected.executable;
     }
   }
-  return undefined;
+  return selected?.executable;
 });
 
 export const runClaudeDesktopCommand = Effect.fn("ClaudeDesktop.runCommand")(function* (input: {

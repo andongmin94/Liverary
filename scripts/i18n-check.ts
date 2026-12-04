@@ -51,7 +51,10 @@ for (const [app, [command, ...args]] of Object.entries(GENERATE)) {
       encoding: "utf8",
     });
     if (gt.status !== 0) {
-      problems.push(`${app}: gt generate failed\n${gt.stdout}${gt.stderr}`);
+      const detail =
+        gt.error?.message ??
+        (`${gt.stdout ?? ""}${gt.stderr ?? ""}`.trim() || `exit ${gt.signal ?? gt.status}`);
+      problems.push(`${app}: gt generate failed\n${detail}`);
       continue;
     }
     const generated: Catalog = readJson(NodePath.join(tmp, `${config.defaultLocale}.json`));

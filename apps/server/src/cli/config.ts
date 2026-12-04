@@ -45,7 +45,7 @@ const hostFlag = Flag.String("host").pipe(
 );
 export const baseDirFlag = Flag.String("base-dir").pipe(
   Flag.withDescription(
-    "Explicit Liverary data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME).",
+    "Liverary home directory (equivalent to T3CODE_HOME). Runtime state is stored in its data subdirectory.",
   ),
   Flag.optional,
 );
@@ -325,6 +325,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     Option.getOrUndefined(
       resolveOptionPrecedence(explicitBaseDir, Option.fromUndefinedOr(bootstrap?.t3Home)),
     ),
+    devUrl !== undefined && Option.isNone(explicitBaseDir) ? "dev" : "data",
   );
   const rawCwd = Option.getOrElse(normalizedFlags.cwd, () => process.cwd());
   const cwd = path.resolve(yield* expandHomePath(rawCwd.trim()));
@@ -345,7 +346,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
       (runtime.value.ownerId === undefined ||
         isServerOwnershipHeld(derivedPaths.serverRuntimeStatePath))
     ) {
-      // Bare `t3 pair` prefers a linked worktree's `.t3`, so always name this home.
+      // Bare `liverary pair` prefers a linked worktree's `.t3`, so always name this home.
       const { command: pairCommand } = yield* resolveHostCliCommand("pair", [
         "--base-dir",
         baseDir,

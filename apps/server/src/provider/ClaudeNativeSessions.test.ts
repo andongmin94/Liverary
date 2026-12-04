@@ -231,18 +231,36 @@ describe("ClaudeNativeSessions", () => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.live("does not reinterpret an unreadable desktop catalog as active or deleted history", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture();
-      yield* f.writeSession(1);
-      yield* f.writeDesktop(1, { isArchived: true });
-      const sessions = yield* f.make();
-      yield* f.fs.writeFileString(f.path.join(f.catalogDir, "archived-sessions.idx"), "{");
-      expect(yield* sessions.list({})).toEqual({ sessions: [], complete: false });
-      yield* f.fs.remove(f.path.join(f.profile, "config.json"));
-      expect(yield* sessions.list({})).toEqual({ sessions: [], complete: false });
-      expect(yield* f.fs.exists(f.path.join(f.projectDir, `${nativeId(1)}.jsonl`))).toBe(true);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  it.live.each(["multiple organizations", "invalid archive", "missing config", "partial metadata"])(
+    "continues sharing confirmed CLI sessions when Desktop has %s",
+    (mode) =>
+      Effect.gen(function* () {
+        const f = yield* fixture();
+        yield* f.writeSession(1);
+        yield* f.writeDesktop(1, { isArchived: true });
+        yield* f.writeSession(2, { entrypoint: "cli" });
+        yield* f.writeSession(3, { entrypoint: "claude-desktop" });
+        yield* f.writeSession(4, { entrypoint: "t3-code" });
+        yield* f.fs.writeFileString(f.path.join(f.catalogDir, `deleted_${nativeId(5)}`), "");
+        if (mode === "multiple organizations") {
+          yield* f.fs.makeDirectory(f.path.join(f.path.dirname(f.catalogDir), nativeId(6)));
+        } else if (mode === "invalid archive") {
+          yield* f.fs.writeFileString(f.path.join(f.catalogDir, "archived-sessions.idx"), "{");
+        } else if (mode === "partial metadata") {
+          yield* f.writeSession(7, { entrypoint: "cli" });
+          yield* f.writeDesktop(1, { isArchived: true, priorCliSessionIds: [nativeId(7)] });
+          yield* f.fs.writeFileString(f.path.join(f.catalogDir, `${desktopId(6)}.json`), "{");
+        } else {
+          yield* f.fs.remove(f.path.join(f.profile, "config.json"));
+        }
+        const sessions = yield* f.make();
+        const listed = yield* sessions.list({});
+        expect(listed.sessions.map((session) => [session.nativeId, session.state])).toEqual([
+          [nativeId(2), "active"],
+        ]);
+        expect(listed.excludedNativeIds ?? []).toEqual([]);
+        expect(listed.complete).toBe(false);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.live(

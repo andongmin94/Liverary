@@ -9,7 +9,6 @@ import {
 } from "./providerInstanceDisplay.ts";
 
 const codex = ProviderDriverKind.make("codex");
-const acpRegistry = ProviderDriverKind.make("acpRegistry");
 
 describe("providerInstanceInitials", () => {
   it("treats punctuation and camel-case humps as word breaks but keeps apostrophes between letters", () => {
@@ -50,15 +49,8 @@ describe("providerAccentForegroundColor", () => {
 });
 
 describe("shouldShowInstanceBadge", () => {
-  it("hides badges for distinct ACP agents sharing the registry driver", () => {
-    const mistral = { driverKind: acpRegistry, acpRegistryAgentId: "mistral-vibe", enabled: true };
-    const devin = { driverKind: acpRegistry, acpRegistryAgentId: "devin", enabled: true };
-    expect(shouldShowInstanceBadge(mistral, [mistral, devin])).toBe(false);
-    expect(shouldShowInstanceBadge(devin, [mistral, devin])).toBe(false);
-  });
-
   it("distinguishes registry instances whose agent identity is unavailable", () => {
-    const entry = { driverKind: acpRegistry, enabled: true };
+    const entry = { driverKind: ProviderDriverKind.make("claudeAgent"), enabled: true };
     expect(shouldShowInstanceBadge(entry, [entry, { ...entry }])).toBe(true);
   });
 

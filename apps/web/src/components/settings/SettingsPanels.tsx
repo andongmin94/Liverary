@@ -371,9 +371,7 @@ function AboutVersionSection() {
           hasDesktopBridge
             ? (getDesktopUpdateDisabledReason(updateState, updatesDenial) ??
               gt("Check, download, and install a newly published Liverary."))
-            : gt(
-                "In a browser, download the app from the release page. Run automatic updates for the installed app on the desktop.",
-              )
+            : gt("Download the Windows portable ZIP from the Liverary release page.")
         }
         status={
           <>
@@ -398,7 +396,7 @@ function AboutVersionSection() {
         }
         managed={updatesDenial}
         control={
-          hasDesktopBridge ? (
+          hasDesktopBridge && (!updateState?.manualDownload || updatesDenial !== undefined) ? (
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -2527,7 +2525,7 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt("Notices for dependencies, assets, and optional tools used by T3 Code.")}
+          description={gt("Notices for dependencies, assets, and optional tools used by Liverary.")}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

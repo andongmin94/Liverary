@@ -10,7 +10,7 @@ test(
   WEB,
   async ({ t3, app, screen }) => {
     await t3.project("inherited-shortcuts");
-    const keybindingsPath = `${T3_HOME}/userdata/keybindings.json`;
+    const keybindingsPath = `${T3_HOME}/data/keybindings.json`;
     const original = await runPromise(
       Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(keybindingsPath)),
     );

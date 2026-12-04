@@ -185,15 +185,15 @@ const resolveThemePaths = Effect.fn(function* (explicitBaseDir: Option.Option<st
   const envHome = Option.filter(yield* envT3Home, (value) => value.trim().length > 0);
   const configuredBaseDir = Option.orElse(explicitBaseDir, () => envHome);
   const baseDir = yield* resolveBaseDir(Option.getOrUndefined(configuredBaseDir));
-  const userdataPaths = yield* ServerConfig.deriveServerPaths(baseDir, undefined, {
+  const dataPaths = yield* ServerConfig.deriveServerPaths(baseDir, undefined, {
     baseDirIsExplicit: Option.isSome(configuredBaseDir),
   });
   // A dev server with an implicit home keeps its state in `dev`; follow it unless a
-  // `userdata` server is running too, the same order `t3 pair` checks.
-  let derivedPaths = userdataPaths;
+  // `data` server is running too, the same order `liverary pair` checks.
+  let derivedPaths = dataPaths;
   if (
     Option.isNone(configuredBaseDir) &&
-    !(yield* hasLiveServer(userdataPaths.serverRuntimeStatePath))
+    !(yield* hasLiveServer(dataPaths.serverRuntimeStatePath))
   ) {
     const devPaths = yield* ServerConfig.deriveServerPaths(baseDir, DEV_STATE_PLACEHOLDER_URL);
     if (yield* hasLiveServer(devPaths.serverRuntimeStatePath)) derivedPaths = devPaths;

@@ -33,9 +33,9 @@ const artifactsDir = NodePath.resolve(values["artifacts-dir"] ?? "desktop-launch
 
 const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-desktop-launch-"));
 const t3Home = NodePath.join(home, "t3");
-NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
-NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
-NodeFS.writeFileSync(NodePath.join(t3Home, "userdata/cli-command-first-launch"), "");
+NodeFS.mkdirSync(NodePath.join(t3Home, "data"), { recursive: true });
+NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "data/statev2.sqlite"));
+NodeFS.writeFileSync(NodePath.join(t3Home, "data/cli-command-first-launch"), "");
 
 let step = "launching the app";
 let app: ElectronApplication | undefined;
@@ -79,7 +79,7 @@ try {
   console.error(`Desktop launch check failed while ${step}.`);
   NodeFS.mkdirSync(artifactsDir, { recursive: true });
   console.error(error instanceof Error ? error.message : error);
-  const logs = NodePath.join(t3Home, "userdata/logs");
+  const logs = NodePath.join(t3Home, "data/logs");
   if (NodeFS.existsSync(logs)) {
     NodeFS.cpSync(logs, NodePath.join(artifactsDir, "logs"), { recursive: true });
     const serverLog = NodePath.join(logs, "server-child.log");

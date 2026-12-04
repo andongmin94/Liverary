@@ -16,13 +16,17 @@ import { Command, Flag } from "effect/cli";
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import { resolveBaseDir } from "../os-jank.ts";
-import { findClaudeDesktopExecutable } from "../provider/ClaudeDesktopExecutable.ts";
+import {
+  CLAUDE_VERSION_CHECK_TIMEOUT_MS,
+  findClaudeDesktopExecutable,
+} from "../provider/ClaudeDesktopExecutable.ts";
 import { findCodexDesktopExecutable } from "../provider/CodexDesktopExecutable.ts";
+import { resolveProviderExecutables } from "@t3tools/provider-core/server/providerExecutables";
 import { buildTriageLaunchPrompt } from "../triage/triagePrompt.ts";
 import { describeServerProcess, writeTriageSession } from "../triage/triageSession.ts";
 import { baseDirFlag } from "./config.ts";
 import { interactiveStdin } from "./consoleStdin.ts";
-import { resolveCliCommand } from "./invocation.ts";
+import { resolveHostCliCommand } from "./invocation.ts";
 
 interface TriageAgent {
   readonly id: "claude" | "codex" | "antigravity";
@@ -58,17 +62,30 @@ const TRIAGE_AGENTS: ReadonlyArray<TriageAgent> = [
   },
 ];
 
-export const findTriageAgents = Effect.fn("triage.findTriageAgents")(function* () {
+export const findTriageAgents = Effect.fn("triage.findTriageAgents")(function* (
+  cwd?: string,
+  requested?: TriageAgent["id"],
+) {
   const installed: Array<TriageAgent> = [];
+  const env = yield* HostProcess.Environment;
   for (const agent of TRIAGE_AGENTS) {
-    const desktopExecutable =
+    if (requested && requested !== agent.id) continue;
+    const desktopPath =
       agent.id === "claude"
         ? yield* findClaudeDesktopExecutable()
         : agent.id === "codex"
           ? yield* findCodexDesktopExecutable()
           : undefined;
-    const command = desktopExecutable ?? (yield* resolveCommandPath(agent.command));
-    if (command) installed.push({ ...agent, command });
+    const { resolvedBinaryPath } = yield* resolveProviderExecutables({
+      command: agent.command,
+      configuredPath: agent.command,
+      desktopPaths: [desktopPath],
+      env: agent.id === "antigravity" ? { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: "true" } : env,
+      cwd,
+      enabled: true,
+      ...(agent.id === "claude" ? { timeoutMs: CLAUDE_VERSION_CHECK_TIMEOUT_MS } : {}),
+    });
+    if (resolvedBinaryPath) installed.push({ ...agent, command: resolvedBinaryPath });
   }
   return installed;
 });
@@ -190,7 +207,7 @@ export const triageCommand = Command.make("triage", {
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
-      // Triage is a user-facing feature: always the userdata state, never dev.
+      // Triage reads the production state directory.
       const explicitBaseDir = Option.getOrUndefined(flags.baseDir);
       const envHome = yield* Config.String("T3CODE_HOME").pipe(Config.option);
       const baseDir = yield* resolveBaseDir(explicitBaseDir ?? Option.getOrUndefined(envHome));
@@ -202,14 +219,13 @@ export const triageCommand = Command.make("triage", {
         entry: {
           kind: "cli",
           cliVersion: packageJson.version,
-          launchedAs: yield* resolveCliCommand("triage"),
+          launchedAs: (yield* resolveHostCliCommand("triage")).command,
         },
         server: yield* describeServerProcess(paths.serverRuntimeStatePath),
       });
 
-      const installed = yield* findTriageAgents();
-
       const requested = Option.getOrUndefined(flags.agent);
+      const installed = yield* findTriageAgents(session.sessionDir, requested);
       let selected: TriageAgent | undefined;
       if (requested !== undefined) {
         selected = installed.find((agent) => agent.id === requested);

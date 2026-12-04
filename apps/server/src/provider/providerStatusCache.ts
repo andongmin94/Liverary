@@ -1,5 +1,6 @@
 import {
   type ProviderInstanceId,
+  SUPPORTED_PROVIDER_DRIVERS,
   type ServerProvider,
   ServerProvider as ServerProviderSchema,
 } from "@t3tools/contracts";
@@ -27,16 +28,7 @@ const mergeProviderModels = (
   ];
 };
 
-const BUILT_IN_DRIVER_ORDER: ReadonlyArray<string> = [
-  "codex",
-  "claudeAgent",
-  "cursor",
-  "grok",
-  "opencode",
-  "antigravity",
-  "fx",
-  "kiro",
-];
+const BUILT_IN_DRIVER_ORDER: readonly string[] = SUPPORTED_PROVIDER_DRIVERS;
 
 const driverRank = (driver: string): number => {
   const index = BUILT_IN_DRIVER_ORDER.indexOf(driver);

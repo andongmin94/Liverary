@@ -38,7 +38,6 @@ import * as ModelManifest from "./ModelManifest.ts";
 import * as ProviderMaintenanceRunner from "./providerMaintenanceRunner.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import {
-  enrichProviderSnapshotWithVersionAdvisory,
   makeProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
@@ -46,10 +45,10 @@ const isServerProviderUpdateError = Schema.is(ServerProviderUpdateError);
 
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 const NATIVE_CLI_DRIVER = ProviderDriverKind.make("nativeCli");
-const OPENCODE_DRIVER = ProviderDriverKind.make("opencode");
+const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
 const CODEX_INSTANCE_ID = ProviderInstanceId.make("codex");
 const NATIVE_CLI_INSTANCE_ID = ProviderInstanceId.make("nativeCli");
-const OPENCODE_INSTANCE_ID = ProviderInstanceId.make("opencode");
+const CLAUDE_INSTANCE_ID = ProviderInstanceId.make("claudeAgent");
 const encoder = new TextEncoder();
 
 // Pin Linux so raw command/args assertions bypass Windows shim resolution.
@@ -67,11 +66,11 @@ function lifecycleFor(provider: ProviderDriverKind): ProviderMaintenanceCapabili
   }
   return makeProviderMaintenanceCapabilities({
     provider,
-    packageName: provider === OPENCODE_DRIVER ? "opencode-ai" : "@openai/codex",
+    packageName: provider === CLAUDE_DRIVER ? "@anthropic-ai/claude-code" : "@openai/codex",
     updateExecutable: "npm",
     updateArgs:
-      provider === OPENCODE_DRIVER
-        ? ["install", "-g", "opencode-ai@latest"]
+      provider === CLAUDE_DRIVER
+        ? ["install", "-g", "@anthropic-ai/claude-code@latest"]
         : ["install", "-g", "@openai/codex@latest"],
     updateLockKey: "npm-global",
   });
@@ -97,10 +96,10 @@ const baseNativeCliProvider: ServerProvider = {
   driver: NATIVE_CLI_DRIVER,
 };
 
-const baseOpenCodeProvider: ServerProvider = {
+const baseClaudeProvider: ServerProvider = {
   ...baseProvider,
-  instanceId: OPENCODE_INSTANCE_ID,
-  driver: OPENCODE_DRIVER,
+  instanceId: CLAUDE_INSTANCE_ID,
+  driver: CLAUDE_DRIVER,
 };
 
 const layerLatestVersionHttpClient = (version: string) =>
@@ -246,7 +245,7 @@ const makeTestRunner = (
   manifest: ModelManifest.ModelManifestData = {
     version: 1,
     currentModels: {},
-    compatibility: [CODEX_DRIVER, OPENCODE_DRIVER].map((driver) => ({
+    compatibility: [CODEX_DRIVER, CLAUDE_DRIVER].map((driver) => ({
       driver,
       t3CodeRange: ">=0.0.42",
       ranges: [],
@@ -1101,14 +1100,10 @@ describe("providerMaintenanceRunner", () => {
     const log: Array<string> = [];
     return Effect.gen(function* () {
       const { registry } = yield* makeRegistry(
-        [
-          baseProvider,
-          { ...baseProvider, instanceId: CODEX_WORK_INSTANCE_ID },
-          baseOpenCodeProvider,
-        ],
+        [baseProvider, { ...baseProvider, instanceId: CODEX_WORK_INSTANCE_ID }, baseClaudeProvider],
         { installedVersionAfterUpdate: "1.0.0" },
       );
-      // OpenCode installs into the same npm prefix, so it shares the lock key but not the package.
+      // Both test instances install into the same npm prefix, so it shares the lock key but not the package.
       const updater = yield* makeTestRunner(registry);
       const gate = yield* ProviderInstallationGate.ProviderInstallationGate;
 
@@ -1122,7 +1117,7 @@ describe("providerMaintenanceRunner", () => {
         .pipe(Effect.forkScoped);
       const other = yield* gate
         .execute(
-          OPENCODE_INSTANCE_ID,
+          CLAUDE_INSTANCE_ID,
           Effect.sync(() => log.push("other driver ran")),
         )
         .pipe(Effect.forkScoped);
@@ -1234,7 +1229,7 @@ describe("providerMaintenanceRunner", () => {
         );
 
         yield* Effect.gen(function* () {
-          const { registry } = yield* makeRegistry(baseOpenCodeProvider);
+          const { registry } = yield* makeRegistry(baseClaudeProvider);
           const updater = yield* makeTestRunner({
             ...registry,
             setProviderMaintenanceActionState: Effect.fn(
@@ -1249,7 +1244,7 @@ describe("providerMaintenanceRunner", () => {
             }),
           });
 
-          const caller = yield* updater.updateProvider(OPENCODE_DRIVER).pipe(Effect.forkChild);
+          const caller = yield* updater.updateProvider(CLAUDE_DRIVER).pipe(Effect.forkChild);
           yield* Deferred.await(spawned);
           yield* Fiber.interrupt(caller);
 
@@ -1304,9 +1299,9 @@ describe("providerMaintenanceRunner", () => {
       );
 
       yield* Effect.gen(function* () {
-        const { registry } = yield* makeRegistry(baseOpenCodeProvider);
+        const { registry } = yield* makeRegistry(baseClaudeProvider);
         const updater = yield* makeTestRunner(registry);
-        yield* updater.updateProvider(OPENCODE_DRIVER).pipe(Effect.forkScoped);
+        yield* updater.updateProvider(CLAUDE_DRIVER).pipe(Effect.forkScoped);
         yield* Deferred.await(spawned);
         yield* TestClock.adjust("31 minutes");
 
@@ -1318,7 +1313,7 @@ describe("providerMaintenanceRunner", () => {
         // npm is still replacing the install, so a retry must not start a second installer.
         yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
         const retry = yield* Effect.raceFirst(
-          updater.updateProvider(OPENCODE_DRIVER).pipe(
+          updater.updateProvider(CLAUDE_DRIVER).pipe(
             Effect.flip,
             Effect.map((error) => error.reason),
           ),
@@ -1416,143 +1411,6 @@ describe("providerMaintenanceRunner", () => {
     );
   });
 });
-
-it.effect.each([
-  {
-    mode: "default-precurrent",
-    version: "1.14.19",
-    installation: { installedVersion: "1.14.20" },
-    status: "succeeded",
-  },
-  {
-    mode: "default",
-    version: "1.14.19",
-    installation: { installedVersion: "1.14.20" },
-    status: "succeeded",
-  },
-  {
-    mode: "targeted",
-    version: "1.14.19",
-    installation: { installedVersion: "1.14.20" },
-    status: "succeeded",
-  },
-  {
-    mode: "targeted-current",
-    version: "1.14.20",
-    installation: { installedVersion: "1.14.20" },
-    status: "succeeded",
-  },
-  {
-    mode: "unknown",
-    version: "1.14.19",
-    installation: { installedVersion: null },
-    status: "unchanged",
-  },
-  { mode: "legacy", version: "1.14.20", installation: {}, status: "succeeded" },
-] as const)(
-  "verifies the $mode OpenCode update using the refreshed installation",
-  ({ mode, version, installation, status }) => {
-    const calls: string[] = [];
-    const capabilities = lifecycleFor(OPENCODE_DRIVER);
-    const pinnedCapabilities = {
-      ...capabilities,
-      update: { ...capabilities.update!, lockKey: "npm-global:/fixture" },
-    };
-    const manifest: ModelManifest.ModelManifestData = {
-      version: 1,
-      currentModels: {},
-      compatibility: [
-        {
-          driver: OPENCODE_DRIVER,
-          t3CodeRange: ">=0.0.42",
-          recommendedVersion: "1.14.20",
-          ranges: [{ range: "=1.14.20", status: "supported" }],
-        },
-      ],
-    };
-    return Effect.gen(function* () {
-      const { registry, providersRef } = yield* makeRegistry({ ...baseOpenCodeProvider, version });
-      const httpClient = yield* HttpClient.HttpClient;
-      const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
-      const updater = yield* makeTestRunner(
-        {
-          ...registry,
-          refreshInstance: () =>
-            Ref.updateAndGet(providersRef, (providers) =>
-              providers.map((provider) => ({
-                ...provider,
-                ...(mode === "default-precurrent" ? installation : {}),
-                checkedAt: "2026-04-10T00:00:01.000Z",
-              })),
-            ),
-          getProviderMaintenanceCapabilitiesForInstance: () => Effect.succeed(pinnedCapabilities),
-          refreshAfterUpdate: () =>
-            Effect.gen(function* () {
-              assert.strictEqual(calls.length, 1);
-              const refreshed = yield* enrichProviderSnapshotWithVersionAdvisory(
-                { ...baseOpenCodeProvider, version, ...installation },
-                pinnedCapabilities,
-              ).pipe(
-                Effect.provideService(HttpClient.HttpClient, httpClient),
-                Effect.provideService(
-                  ProviderLatestVersions.ProviderLatestVersions,
-                  latestVersions,
-                ),
-              );
-              return yield* Ref.updateAndGet(providersRef, (providers) =>
-                providers.map((provider) => ({ ...provider, ...refreshed })),
-              );
-            }),
-        },
-        manifest,
-      );
-
-      const result = yield* updater.updateProvider({
-        provider: OPENCODE_DRIVER,
-        ...(mode.startsWith("default") ? {} : { targetVersion: "1.14.20" }),
-      });
-
-      assert.deepStrictEqual(
-        calls,
-        mode === "default-precurrent"
-          ? []
-          : [`npm install -g opencode-ai@${mode.startsWith("default") ? "latest" : "1.14.20"}`],
-      );
-      const provider = result.providers[0];
-      assert.ok(provider);
-      assert.strictEqual(provider.updateState?.status, status);
-      if (mode === "default" || mode === "default-precurrent" || mode === "targeted") {
-        assert.strictEqual(
-          provider.updateState?.message,
-          "OpenCode CLI updated. Restart the configured local OpenCode server to use the new version.",
-        );
-      }
-      assert.strictEqual(provider.version, version);
-      assert.strictEqual("installedVersion" in provider, mode !== "legacy");
-      if (mode === "default-precurrent") return;
-      assert.strictEqual(
-        provider.versionAdvisory?.status,
-        mode === "unknown" ? "unknown" : "current",
-      );
-      assert.strictEqual(
-        provider.versionAdvisory?.currentVersion,
-        mode === "unknown" ? null : "1.14.20",
-      );
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          layerNonWindowsPlatform,
-          ProviderLatestVersions.layer,
-          layerLatestVersionHttpClient("1.14.20"),
-          layerMockSpawner((command, args) => {
-            calls.push([command, ...args].join(" "));
-            return { stdout: "installed" };
-          }),
-        ),
-      ),
-    );
-  },
-);
 
 it.effect(
   "uses fresh installer versions for post-update verification and compatibility checks",

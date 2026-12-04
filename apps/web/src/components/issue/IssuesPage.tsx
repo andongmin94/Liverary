@@ -8,7 +8,6 @@ import {
   issueTrackerKey,
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
-import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
 import type {
   EnvironmentId,
@@ -137,6 +136,12 @@ const PAGE_SIZE = 50;
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_RECORD = {} as const;
 const EMPTY_MAP = new Map<string, string>();
+
+function issueTrackerDetailText(detail: string, resolve: MessageResolver) {
+  return detail === "Issues cannot be browsed for this host yet."
+    ? resolve(msg("Issues cannot be browsed for this host yet."))
+    : detail;
+}
 
 function getShortcutContext() {
   return {
@@ -510,7 +515,7 @@ export function IssuesPage() {
   const listBody: ReactNode = !issuesSupported ? (
     <PullRequestsUnavailableState
       title={gt("Issues unavailable")}
-      error={gt("Update this environment's T3 Code server to browse issues.")}
+      error={gt("Update this environment's Liverary server to browse issues.")}
     />
   ) : noneAnswered && list.isPending ? (
     <PullRequestListGhost />

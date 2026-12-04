@@ -47,7 +47,7 @@ test(
   async ({ t3, app, screen }) => {
     const project = await t3.project("demo");
     const script = NodePath.join(project, "compaction-acp.mjs");
-    const settingsPath = NodePath.join(T3_HOME, "userdata/settings.json");
+    const settingsPath = NodePath.join(T3_HOME, "data/settings.json");
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     await NodeFSP.writeFile(script, ACP);

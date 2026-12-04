@@ -367,7 +367,6 @@ export interface SupportedProject {
   readonly host: string;
   /** Unlike Azure repository names, remotes are unique across an organization. */
   readonly remote: string;
-  readonly repositoryKey: string | null;
 }
 
 interface WorkspaceProjects {
@@ -563,7 +562,6 @@ function withRateLimitBackoff(
     ...(api.unavailableRequirement === undefined
       ? {}
       : { unavailableRequirement: api.unavailableRequirement }),
-    ...(api.repositoryKey === undefined ? {} : { repositoryKey: api.repositoryKey }),
     ...(api.servesHost === undefined ? {} : { servesHost: api.servesHost }),
     ...(api.readsPublicHostWithoutCheckout === undefined
       ? {}
@@ -853,39 +851,27 @@ export const make = Effect.gen(function* () {
       else candidates.push(candidate);
     }
 
-    const resolveContext = (input: {
-      readonly cwd: string;
-      readonly context: SourceControlProviderContext;
-    }) => sourceControlProviders.resolveHandle(input).pipe(Effect.map((handle) => handle.context));
     type RemoteHost = { readonly kind: SourceControlProviderKind; readonly host: string | null };
     const resolveCandidate = ({ project, context }: Candidate) =>
       (context.provider.kind === "unknown"
-        ? resolveContext({ cwd: project.workspaceRoot, context }).pipe(
-            Effect.map((resolved) =>
-              resolved === null || resolved.provider.kind === "unknown"
-                ? null
-                : { context: resolved, discovered: true },
-            ),
-          )
-        : Effect.succeed({ context, discovered: false })
+        ? sourceControlProviders
+            .resolveHandle({ cwd: project.workspaceRoot, context })
+            .pipe(Effect.map((handle) => handle.context))
+        : Effect.succeed(context)
       ).pipe(
-        Effect.flatMap((found) =>
-          found === null
+        Effect.flatMap((resolved) =>
+          resolved === null || resolved.provider.kind === "unknown"
             ? Effect.succeed(null)
-            : sourceControlProviders.get(found.context.provider.kind).pipe(
+            : sourceControlProviders.get(resolved.provider.kind).pipe(
                 Effect.flatMap(
                   (provider) =>
                     provider.resolveRemoteWebHost?.({
                       cwd: project.workspaceRoot,
-                      context: found.context,
-                      // A remote discovery just placed is not looked up a second time.
-                      resolveContext: found.discovered
-                        ? () => Effect.succeed(found.context)
-                        : resolveContext,
+                      context: resolved,
                     }) ?? Effect.succeed(null),
                 ),
                 Effect.orElseSucceed(() => null),
-                Effect.map((host): RemoteHost => ({ kind: found.context.provider.kind, host })),
+                Effect.map((host): RemoteHost => ({ kind: resolved.provider.kind, host })),
               ),
         ),
         Effect.orElseSucceed(() => null),
@@ -1002,6 +988,7 @@ export const make = Effect.gen(function* () {
               ? undefined
               : remoteHosts.get(remoteHostKey(recognized, identity.locator.remoteUrl));
           kind = remote?.kind ?? kind;
+          if (!sourceControlDefinitions.find(kind)) continue;
           const host = remote?.host ?? sourceControlDefinitions.changeRequestHost(identity, kind);
           if (filter.host !== undefined && host !== filter.host.toLowerCase()) {
             continue;
@@ -1018,9 +1005,7 @@ export const make = Effect.gen(function* () {
             if (roots === undefined) viewerRoots.set(host, [project.workspaceRoot]);
             else if (!roots.includes(project.workspaceRoot)) roots.push(project.workspaceRoot);
           }
-          const repositoryKey =
-            api?.repositoryKey?.({ canonicalKey: identity.canonicalKey }) ?? null;
-          const key = listCursorKey(host, repositoryKey ?? repository);
+          const key = listCursorKey(host, repository);
           if (seen.has(key)) continue;
           seen.add(key);
           if (api === null) {
@@ -1036,20 +1021,15 @@ export const make = Effect.gen(function* () {
             kind,
             repository,
             host,
-            remote:
-              repositoryKey ??
-              sourceControlDefinitions.repositoryKeyFromRemote(`https://${host}/${repository}`),
-            repositoryKey:
-              repositoryKey === null
-                ? null
-                : sourceControlDefinitions.canonicalRepositoryKey(repositoryKey.toLowerCase()),
+            remote: sourceControlDefinitions.repositoryKeyFromRemote(
+              `https://${host}/${repository}`,
+            ),
           });
         }
         return { projects, supported, unimplemented, viewerRoots, refinedProjectIdsByHost };
       }),
     );
 
-  // Azure derives organization from the checkout; require the matching repository.
   const requireProject = (ref: PullRequestRef): Effect.Effect<SupportedProject, PullRequestError> =>
     listWorkspaceProjects({ projectId: ref.projectId }).pipe(
       Effect.flatMap(({ supported }): Effect.Effect<SupportedProject, PullRequestError> => {
@@ -1070,27 +1050,12 @@ export const make = Effect.gen(function* () {
             }),
           );
         }
-        const referenceKey = `${host}/${repository}`.toLowerCase();
-        const repositoryKey = sourceControlDefinitions.canonicalRepositoryKey(referenceKey);
-        // A host that spells one repository several ways (Azure's SSH and legacy clone hosts)
-        // can differ from the browser URL's host. Compare the complete repository identity
-        // before narrowing those checkouts by host.
-        return listWorkspaceProjects(
-          sourceControlDefinitions.findByRepositoryKey(referenceKey) ? {} : { host },
-        ).pipe(
+        return listWorkspaceProjects({ host }).pipe(
           Effect.flatMap(({ supported }) => {
-            const onHost = supported.filter((candidate) => candidate.host === host);
             const route =
               supported.find(
-                (candidate) =>
-                  candidate.repositoryKey !== null && candidate.repositoryKey === repositoryKey,
-              ) ??
-              onHost.find(
-                (candidate) =>
-                  candidate.repositoryKey === null &&
-                  candidate.repository.toLowerCase() === repository.toLowerCase(),
-              ) ??
-              onHost.find((candidate) => candidate.repositoryKey === null);
+                (candidate) => candidate.repository.toLowerCase() === repository.toLowerCase(),
+              ) ?? supported[0];
             if (route === undefined) {
               return Effect.gen(function* () {
                 const publicHost = sourceControlDefinitions.findByPublicHost(host);
@@ -1117,31 +1082,24 @@ export const make = Effect.gen(function* () {
                       remote: sourceControlDefinitions.repositoryKeyFromRemote(
                         `https://${host}/${repository}`,
                       ),
-                      repositoryKey: null,
                     };
                   }
                 }
-                const owner =
-                  publicHost ?? sourceControlDefinitions.findByRepositoryKey(referenceKey);
-                const readable = owner === undefined ? null : registry.get(owner.kind);
                 if (
-                  readable !== null &&
-                  !readable.readsPublicHostWithoutCheckout &&
-                  readable.servesHost?.(host) !== false
+                  api &&
+                  !api.readsPublicHostWithoutCheckout &&
+                  api.servesHost?.(host) !== false
                 ) {
-                  // Without repository keys, any checkout on the host routes the read.
-                  return yield* new PullRequestUnavailableError(
-                    readable.repositoryKey === undefined
-                      ? { reason: "repository-without-project", host }
-                      : { reason: "repository-without-project", repository },
-                  );
+                  return yield* new PullRequestUnavailableError({
+                    reason: "repository-without-project",
+                    host,
+                  });
                 }
                 return yield* new PullRequestUnavailableError({ reason: "provider-unsupported" });
               });
             }
             return Effect.succeed(
-              route.repositoryKey !== null ||
-                route.repository.toLowerCase() === repository.toLowerCase()
+              route.repository.toLowerCase() === repository.toLowerCase()
                 ? route
                 : {
                     ...route,
@@ -2355,10 +2313,7 @@ export const make = Effect.gen(function* () {
                     Effect.mapError(toPullRequestError("runAction")),
                     observeRead,
                     Effect.map(({ value, observedAt }) => ({
-                      repository:
-                        project.repositoryKey !== null
-                          ? input.repository.trim()
-                          : project.repository,
+                      repository: project.repository,
                       summary:
                         value === undefined || input.stackNumber !== undefined
                           ? undefined
@@ -3421,11 +3376,8 @@ export const make = Effect.gen(function* () {
       return detailUncached(refOfCacheKey(key)).pipe(
         Effect.tap(
           Effect.fn("PullRequestService.recordDetailStats")(function* (value: PullRequestDetail) {
-            // GitHub and Azure detail include the same checks; the checks TTL counts from their observation.
-            // Azure detail answers a failed policy read with no checks, which must not be cached.
             if (
-              (value.provider === "github" ||
-                (value.provider === "azure-devops" && value.checks.length > 0)) &&
+              value.provider === "github" &&
               value.observedAt !== undefined &&
               !(yield* Cache.has(checksCache, key))
             ) {

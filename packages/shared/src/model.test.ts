@@ -194,7 +194,7 @@ describe("readCustomModelEntries", () => {
 });
 
 describe("provider-reported option display", () => {
-  const selection = createModelSelection(ProviderInstanceId.make("opencode"), "ling");
+  const selection = createModelSelection(ProviderInstanceId.make("my-codex"), "custom-model");
   const reported = { ...selection, options: [{ id: "variant", value: "default" }] };
   const descriptor = {
     id: "variant",

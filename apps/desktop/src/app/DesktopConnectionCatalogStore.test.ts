@@ -200,14 +200,14 @@ describe("DesktopConnectionCatalogStore", () => {
         DesktopConnectionCatalogStore.DesktopConnectionCatalogStoreProtectionError,
       );
       assert.equal(error.operation, "decrypt-catalog");
-      assert.equal(error.catalogPath, path.join(baseDir, "userdata", "liverary-connections.json"));
+      assert.equal(error.catalogPath, path.join(baseDir, "data", "liverary-connections.json"));
       assert.instanceOf(error.cause, ElectronSafeStorage.ElectronSafeStorageDecryptError);
       const decryptError = error.cause as ElectronSafeStorage.ElectronSafeStorageDecryptError;
       assert.instanceOf(decryptError.cause, Error);
       assert.equal(decryptError.cause.message, "invalid encrypted catalog");
       assert.equal(
         error.message,
-        `Desktop connection catalog protection failed during decrypt-catalog at ${path.join(baseDir, "userdata", "liverary-connections.json")}.`,
+        `Desktop connection catalog protection failed during decrypt-catalog at ${path.join(baseDir, "data", "liverary-connections.json")}.`,
       );
       assert.notEqual(error.message, decryptError.message);
       yield* Ref.set(failDecrypt, false);
@@ -263,7 +263,7 @@ describe("DesktopConnectionCatalogStore", () => {
       const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore.pipe(
         Effect.provide(layerFor(baseDir, true, failDecrypt)),
       );
-      const stateDir = path.join(baseDir, "userdata");
+      const stateDir = path.join(baseDir, "data");
       assert.isTrue(yield* store.set('{"schemaVersion":1,"targets":[]}'));
       const original = yield* fileSystem.readFileString(
         path.join(stateDir, "liverary-connections.json"),

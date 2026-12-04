@@ -291,6 +291,7 @@ export interface DesktopUpdateState {
   message: string | null;
   errorContext: "check" | "download" | "install" | null;
   canRetry: boolean;
+  manualDownload?: boolean;
   notAppliedVersion?: string;
 }
 
@@ -333,6 +334,7 @@ export const DesktopUpdateStateSchema = Schema.Struct({
   message: Schema.NullOr(Schema.String),
   errorContext: Schema.NullOr(Schema.Literals(["check", "download", "install"])),
   canRetry: Schema.Boolean,
+  manualDownload: Schema.optionalKey(Schema.Boolean),
   notAppliedVersion: Schema.optionalKey(Schema.String),
 });
 

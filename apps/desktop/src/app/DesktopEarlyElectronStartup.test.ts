@@ -15,12 +15,12 @@ describe("DesktopEarlyElectronStartup", () => {
     {
       name: "explicit legacy path",
       env: { T3CODE_HOME: "/home/user/.t3-test" },
-      expected: "/home/user/.t3-test/userdata/desktop-settings.json",
+      expected: "/home/user/.t3-test/data/desktop-settings.json",
     },
     {
       name: "implicit production home",
       env: {},
-      expected: "/home/user/.liverary/userdata/desktop-settings.json",
+      expected: "/home/user/.liverary/data/desktop-settings.json",
     },
     {
       name: "implicit development home",

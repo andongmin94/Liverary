@@ -6,10 +6,12 @@ import * as Schema from "effect/Schema";
 
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
+import { LIVERARY_RELEASES_URL } from "@t3tools/shared/cliRelease";
 
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
@@ -37,6 +39,7 @@ export class DesktopApplicationMenu extends Context.Service<
 type DesktopApplicationMenuRuntimeServices =
   | DesktopUpdates.DesktopUpdates
   | DesktopWindow.DesktopWindow
+  | ElectronShell.ElectronShell
   | ElectronDialog.ElectronDialog;
 
 const { logInfo: logUpdaterInfo } = makeComponentLogger("desktop-updater");
@@ -143,6 +146,10 @@ const handleCheckForUpdatesMenuClick = Effect.gen(function* () {
   const electronDialog = yield* ElectronDialog.ElectronDialog;
   const disabledReason = yield* updates.disabledReason;
   if (Option.isSome(disabledReason)) {
+    if ((yield* updates.getState).manualDownload) {
+      const shell = yield* ElectronShell.ElectronShell;
+      if (yield* shell.openExternal(LIVERARY_RELEASES_URL)) return;
+    }
     yield* logUpdaterInfo("manual update check requested, but updates are disabled", {
       disabledReason: disabledReason.value,
     });

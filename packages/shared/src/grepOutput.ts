@@ -12,16 +12,15 @@ const NOTE_MAX_CHARS = 500;
 const SUMMARY_LINE = /^(?:Found \d+ (?:match|file)|No (?:files|matches) found)/i;
 const NOTE_LINE = /^\(.*\)$/;
 const FILE_HEADING = /^File: (.+)$/;
-// OpenCode and Gemini put a space after the colon; ripgrep's `--heading` lines start right after it.
-const NUMBERED_LINE = /^\s*(?:(?:Line |L)(\d+): ?|(\d+):)(.*)$/;
+// Gemini puts a space after the colon; ripgrep's `--heading` lines start right after it.
+const NUMBERED_LINE = /^\s*(?:L(\d+): ?|(\d+):)(.*)$/;
 const CONTEXT_LINE = /^\s*\d+-/;
 const PATH_LINE_TEXT = /^(\S.*?):(\d+):(.*)$/;
-const COLON_HEADING = /^(\S.*):$/;
 
 /**
  * Grep tool text as one result per matched line, from ripgrep's `path:line:text` and `--heading`
- * forms, OpenCode's `path:` / `Line N: text`, and Gemini's `File: path` / `LN: text`. Returns
- * undefined unless every line fits, so listings, errors, and prose stay as the provider wrote them.
+ * forms and Gemini's `File: path` / `LN: text`. Returns undefined unless every line fits,
+ * so listings, errors, and prose stay as the provider wrote them.
  * Parenthesized notes such as truncation warnings stay, as one line-less result on `root`.
  */
 export function parseGrepOutput(
@@ -50,11 +49,6 @@ export function parseGrepOutput(
     const inline = PATH_LINE_TEXT.exec(line);
     if (inline) {
       matches.push({ fileName: inline[1] ?? "", line: Number(inline[2]), text: inline[3] ?? "" });
-      continue;
-    }
-    const colonHeading = COLON_HEADING.exec(line.trimEnd());
-    if (colonHeading) {
-      file = colonHeading[1];
       continue;
     }
     if (NOTE_LINE.test(trimmed)) {

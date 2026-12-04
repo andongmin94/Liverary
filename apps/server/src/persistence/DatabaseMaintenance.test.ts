@@ -36,9 +36,9 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const maintenance = yield* DatabaseMaintenance.DatabaseMaintenance;
-        const userdata = yield* fs.makeTempDirectoryScoped({ prefix: "t3-legacy-" });
-        const dbPath = path.join(userdata, "statev2.sqlite");
-        const legacy = path.join(userdata, "state.sqlite");
+        const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-legacy-" });
+        const dbPath = path.join(stateDir, "statev2.sqlite");
+        const legacy = path.join(stateDir, "state.sqlite");
         yield* Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
           yield* sql`CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY)`;
@@ -130,7 +130,7 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-requested-reclaim-" });
-        const dbPath = path.join(baseDir, "userdata", "statev2.sqlite");
+        const dbPath = path.join(baseDir, "data", "statev2.sqlite");
         const files = DatabaseMaintenance.reclaimFiles(path, dbPath);
         yield* Effect.void.pipe(Effect.provide(Sqlite.layerFromPath(dbPath)));
         const autoVacuum = Effect.flatMap(
@@ -202,7 +202,7 @@ it.layer(DatabaseMaintenance.layer.pipe(Layer.provideMerge(NodeServices.layer)))
         const path = yield* Path.Path;
         const maintenance = yield* DatabaseMaintenance.DatabaseMaintenance;
         const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-compact-" });
-        const dbPath = path.join(baseDir, "userdata", "statev2.sqlite");
+        const dbPath = path.join(baseDir, "data", "statev2.sqlite");
         // Opening the database migrates it.
         yield* Effect.void.pipe(Effect.provide(Sqlite.layerFromPath(dbPath)));
         yield* Effect.gen(function* () {

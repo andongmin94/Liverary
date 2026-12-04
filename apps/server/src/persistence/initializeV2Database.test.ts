@@ -161,7 +161,7 @@ it.effect("includes committed WAL data and does not publish a failed snapshot", 
 
 it.effect("starts fresh without V1 and never imports over existing V2 state", () => {
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-fresh-"));
-  const destinationPath = NodePath.join(directory, "userdata", "statev2.sqlite");
+  const destinationPath = NodePath.join(directory, "data", "statev2.sqlite");
   return Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const layerDatabase = SqlitePersistence.layerConfig.pipe(

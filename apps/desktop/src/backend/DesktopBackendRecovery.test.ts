@@ -160,7 +160,7 @@ describe.runIf(NodeProcess.platform === "darwin" || NodeProcess.platform === "li
       );
       cleanup.defer(() => NodeFSP.rm(appDataDirectory, { recursive: true, force: true }));
       // The first launcher records ownership before the home exists.
-      const stateDir = NodePath.join(appDataDirectory, "home", "userdata");
+      const stateDir = NodePath.join(appDataDirectory, "home", "data");
       const orphan = await spawnTrackedBackend(appDataDirectory, stateDir, cleanup);
       await NodeFSP.mkdir(stateDir, { recursive: true });
       const live = await spawnTrackedBackend(appDataDirectory, stateDir, cleanup);

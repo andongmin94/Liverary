@@ -98,16 +98,34 @@ function publish(update: DesktopUpdateState | null) {
 const releaseNotes = () => document.querySelector('[aria-label="업데이트 릴리스 노트"]');
 
 describe("SidebarUpdatePill app updates", () => {
-  it("checks installer updates without opening source maintenance", async () => {
-    const update = { ...availableUpdate([]), status: "idle" as const, availableVersion: null };
-    setup(update);
-    const checkForUpdate = vi.fn().mockResolvedValue({ checked: true, state: update });
-    using _bridge = stubGlobal("desktopBridge", { checkForUpdate });
-    await using screen = await render(<SidebarUpdatePill />);
-    await screen.getByRole("button").click();
-    expect(checkForUpdate).toHaveBeenCalledOnce();
-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  });
+  it.each([false, true])(
+    "checks releases without opening source maintenance (portable: %s)",
+    async (portable) => {
+      const update: DesktopUpdateState = {
+        ...availableUpdate([]),
+        enabled: !portable,
+        status: portable ? "disabled" : "idle",
+        manualDownload: portable,
+        availableVersion: null,
+      };
+      setup(update);
+      const checkForUpdate = vi.fn().mockResolvedValue({ checked: true, state: update });
+      const openExternal = vi.fn().mockResolvedValue(true);
+      using _bridge = stubGlobal("desktopBridge", { checkForUpdate, openExternal });
+      await using screen = await render(<SidebarUpdatePill />);
+      await screen.getByRole("button").click();
+      if (portable) {
+        expect(openExternal).toHaveBeenCalledWith(
+          "https://github.com/andongmin94/Liverary/releases",
+        );
+        expect(checkForUpdate).not.toHaveBeenCalled();
+      } else {
+        expect(checkForUpdate).toHaveBeenCalledOnce();
+        expect(openExternal).not.toHaveBeenCalled();
+      }
+      await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("SidebarUpdatePill release notes", () => {

@@ -47,6 +47,7 @@ import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
+import { planThreadDeletion } from "../orchestration-v2/ThreadDeletion.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -329,6 +330,33 @@ const makeHarness = Effect.fn("NativeSessionSync.test.makeHarness")(function* (
           Layer.mock(Orchestrator.OrchestratorV2)({
             dispatch: (command) =>
               Effect.gen(function* () {
+                if (command.type === "thread.native-session.deleted") {
+                  commands.push(command.type);
+                  const records = yield* projection.getThreadRecords(command.threadId, [
+                    "providerThreads",
+                    "providerSessions",
+                    "runs",
+                    "attempts",
+                    "nodes",
+                    "runtimeRequests",
+                    "subagents",
+                  ]);
+                  const plan = yield* planThreadDeletion({
+                    command,
+                    projection: records,
+                    providerThreads: records.providerThreads,
+                    hasSideChats: false,
+                    now,
+                    idAllocator: ids,
+                  });
+                  const storedEvents = yield* sink.write({ events: plan.events });
+                  expect(
+                    plan.effects.some(
+                      (effect) => effect.request.type === "native-session.lifecycle",
+                    ),
+                  ).toBe(false);
+                  return { storedEvents, sequence: storedEvents.at(-1)?.sequence ?? 0 };
+                }
                 if (
                   command.type !== "thread.archive" &&
                   command.type !== "thread.unarchive" &&
@@ -746,6 +774,31 @@ it.effect(
       ]);
       expect(resynced.messages).toEqual(repeated.messages);
       expect(resynced.turnItems).toEqual(repeated.turnItems);
+      codexNative.state.sessions = [];
+      codexNative.readErrors.set(
+        "native-codex",
+        new NativeSessionError({ operation: "read", detail: "session deleted", notFound: true }),
+      );
+      yield* f.service.sync;
+      const surviving = yield* f.projection.getThreadRecords(owner.threadId, [
+        "providerThreads",
+        "messages",
+      ]);
+      expect(surviving.thread.deletedAt).toBeNull();
+      expect(surviving.thread.activeProviderThreadId).toBe(resynced.thread.activeProviderThreadId);
+      expect(surviving.messages).toEqual(repeated.messages);
+      expect(
+        surviving.providerThreads.find((p) => p.id === owner.providerThreads[0]!.id)
+          ?.nativeThreadRef,
+      ).toBeNull();
+      expect(
+        surviving.providerThreads.find((p) => p.id === providerThread.id)?.nativeThreadRef
+          ?.nativeId,
+      ).toBe("native-claude");
+      yield* f.updateState(owner.threadId, "deleted");
+      yield* f.service.lifecycle({ threadId: owner.threadId, state: "deleted" });
+      expect(codexNative.operations).toEqual([]);
+      expect(claude.operations).toEqual(["native-claude:deleted"]);
     }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
@@ -757,6 +810,10 @@ it.effect("remembers desktop archive, restore, rewinds, and catalog-only deletio
     const f = yield* makeHarness([provider]);
     yield* f.service.sync;
     native.state.sessions = [summary("native", { catalogId: "local_desktop", state: "archived" })];
+    yield* f.service.sync;
+    expect((yield* f.projection.getThread(owner.threadId)).archivedAt).not.toBeNull();
+    native.state.sessions = [summary("native")];
+    native.state.complete = false;
     yield* f.service.sync;
     expect((yield* f.projection.getThread(owner.threadId)).archivedAt).not.toBeNull();
     native.state.sessions = [summary("native", { catalogId: "local_desktop" })];
@@ -778,7 +835,11 @@ it.effect("remembers desktop archive, restore, rewinds, and catalog-only deletio
     ];
     yield* f.service.sync;
     expect((yield* f.projection.getThread(owner.threadId)).deletedAt).not.toBeNull();
-    expect(f.commands).toEqual(["thread.archive", "thread.unarchive", "thread.delete"]);
+    expect(f.commands).toEqual([
+      "thread.archive",
+      "thread.unarchive",
+      "thread.native-session.deleted",
+    ]);
     expect(
       yield* f.sql`SELECT native_id AS id, native_state AS state FROM native_session_sync`,
     ).toEqual([{ id: "rewound", state: "deleted" }]);
@@ -884,7 +945,7 @@ it.effect("confirms missing sessions through read even when the catalog is incom
     yield* f.service.sync;
     expect((yield* f.projection.getThread(owner.threadId)).deletedAt).toBeNull();
     expect((yield* f.projection.getThread(other.threadId)).deletedAt).not.toBeNull();
-    expect(f.commands).toEqual(["thread.delete"]);
+    expect(f.commands).toEqual(["thread.native-session.deleted"]);
     expect(f.errors.get(provider.instanceId)).toContain("temporarily unavailable");
     native.readErrors.set(
       "native",
@@ -893,7 +954,7 @@ it.effect("confirms missing sessions through read even when the catalog is incom
     native.state.complete = false;
     yield* f.service.sync;
     expect((yield* f.projection.getThread(owner.threadId)).deletedAt).not.toBeNull();
-    expect(f.commands).toEqual(["thread.delete", "thread.delete"]);
+    expect(f.commands).toEqual(["thread.native-session.deleted", "thread.native-session.deleted"]);
     expect(f.errors.get(provider.instanceId)).toBeNull();
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
@@ -1227,7 +1288,7 @@ it.effect.each([
         });
         yield* f.service.sync;
         expect((yield* f.projection.getThread(owner.threadId)).deletedAt).not.toBeNull();
-        expect(f.commands).toEqual(["thread.delete"]);
+        expect(f.commands).toEqual(["thread.native-session.deleted"]);
         return;
       }
       native.state.sessions = [summary("replacement")];

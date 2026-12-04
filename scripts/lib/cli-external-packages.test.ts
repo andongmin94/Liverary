@@ -30,7 +30,7 @@ type PackageManifest = typeof PackageManifest.Type;
 const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(PackageManifest));
 
 describe("shouldBundleCliDependency", () => {
-  it("leaves native addons and their dlopen wrappers external", () => {
+  it("leaves runtime-loaded packages external", () => {
     for (const id of [
       "node-pty",
       "ffi-rs",
@@ -41,6 +41,7 @@ describe("shouldBundleCliDependency", () => {
       "@transcribe-cpp/win32-x64-cpu-vulkan",
       "koffi",
       "node-addon-api",
+      "undici",
     ]) {
       assert.strictEqual(shouldBundleCliDependency(id), false, id);
     }

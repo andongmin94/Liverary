@@ -24,8 +24,8 @@ test(
         const path = yield* Path.Path;
         return {
           fakeCodex: path.join(T3_HOME, "bin/fake-codex"),
-          settingsPath: path.join(T3_HOME, "userdata/settings.json"),
-          originalSettings: yield* fs.readFileString(path.join(T3_HOME, "userdata/settings.json")),
+          settingsPath: path.join(T3_HOME, "data/settings.json"),
+          originalSettings: yield* fs.readFileString(path.join(T3_HOME, "data/settings.json")),
         };
       }),
     );

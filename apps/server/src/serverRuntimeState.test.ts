@@ -42,7 +42,7 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   const t3Home = path.join(root, ".t3");
   const serviceHome = input.unitServesOtherHome ? path.join(root, "other") : t3Home;
   for (const home of [t3Home, serviceHome]) {
-    yield* fs.makeDirectory(path.join(home, "userdata"), { recursive: true });
+    yield* fs.makeDirectory(path.join(home, "data"), { recursive: true });
   }
   yield* fs.makeDirectory(path.join(serviceHome, "runtime"));
   const activeVersion = input.activeVersion ?? "0.0.42";
@@ -114,7 +114,7 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
       }),
   });
   const result = yield* Effect.scoped(
-    ServerOwnership.acquireServerOwnership(path.join(t3Home, "userdata", "server-runtime.json")),
+    ServerOwnership.acquireServerOwnership(path.join(t3Home, "data", "server-runtime.json")),
   ).pipe(
     Effect.provideService(ProcessRunner.ProcessRunner, runner),
     Effect.provideService(HostProcess.Platform, input.platform),
@@ -194,7 +194,13 @@ describe("server ownership", () => {
           assert.equal(yield* fs.readFileString(statePath), before);
           const migration = yield* migrateServerHome(legacy, canonical).pipe(Effect.flip);
           assert.equal(migration._tag, "ServerHomeMigrationError");
-          assert.include(migration.message, 'liverary --base-dir "');
+          assert.include(migration.message, "stop its server");
+          const stateMigration = yield* migrateServerHome(
+            path.dirname(statePath),
+            path.join(legacy, "data"),
+          ).pipe(Effect.flip);
+          assert.equal(stateMigration._tag, "ServerHomeMigrationError");
+          assert.isFalse(yield* fs.exists(path.join(legacy, "data")));
           assert.isFalse(yield* fs.exists(canonical));
           assert.equal(yield* fs.readFileString(statePath), before);
         }),

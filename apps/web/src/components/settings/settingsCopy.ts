@@ -197,10 +197,10 @@ const settingsSourceMessages = {
       ),
     ),
   "Suggest next prompt": m(msg("Suggest next prompt")),
-  "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.":
+  "On a Mac, clone new worktrees from a checkout cached in the Liverary home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.":
     m(
       msg(
-        "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
+        "On a Mac, clone new worktrees from a checkout cached in the Liverary home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
       ),
     ),
   "Fast worktree checkout": m(msg("Fast worktree checkout")),
@@ -520,45 +520,6 @@ const settingsSourceMessages = {
         },
       ),
     ),
-  "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.":
-    m(
-      msg(
-        "Install the Azure command-line tools ({cli}), then enable Azure DevOps support with {command}.",
-        {
-          cli: "`az`",
-          command: "`az extension add --name azure-devops`",
-        },
-      ),
-    ),
-  "Add a Bitbucket token in Settings → Source Control.": m(
-    msg("Add a Bitbucket token in Settings → Source Control."),
-  ),
-  "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `tea` 0.16 or later from https://gitea.com/gitea/tea and run `tea login add` for each Forgejo or Gitea server.":
-    m(
-      msg(
-        "Install {fj} 0.6 or later from {fjUrl} and run {fjLogin}, or install {tea} 0.16 or later from {teaUrl} and run {teaLogin} for each Forgejo or Gitea server.",
-        {
-          fj: "`fj`",
-          fjUrl: "https://codeberg.org/forgejo-contrib/forgejo-cli",
-          fjLogin: "`fj --host '<server-url>' auth add-token`",
-          tea: "`tea`",
-          teaUrl: "https://gitea.com/gitea/tea",
-          teaLogin: "`tea login add`",
-        },
-      ),
-    ),
-  "Run `tea login add` to authenticate a Forgejo or Gitea server.": m(
-    msg("Run `tea login add` to authenticate a Forgejo or Gitea server."),
-  ),
-  "Could not read fj authentication storage. Authenticate again with fj.": m(
-    msg("Could not read fj authentication storage. Authenticate again with fj."),
-  ),
-  "Authenticate this server with `fj --host <server-url> auth add-token`. For a server under a URL subpath, such as `https://example.com/forgejo`, use `tea login add` instead.":
-    m(
-      msg(
-        "Authenticate this server with `fj --host '<server-url>' auth add-token`. For a server under a URL subpath, such as `https://example.com/forgejo`, use `tea login add` instead.",
-      ),
-    ),
   "Every GitHub host gh is signed in to is turned off in Settings → Source Control.": m(
     msg("Every GitHub host gh is signed in to is turned off in Settings → Source Control."),
   ),
@@ -583,18 +544,6 @@ const settingsSourceMessages = {
   "GitLab CLI auth status could not be parsed.": m(
     msg("GitLab CLI auth status could not be parsed."),
   ),
-  "Run `az login` to authenticate Azure CLI.": m(msg("Run `az login` to authenticate Azure CLI.")),
-  "Azure CLI account status could not be parsed.": m(
-    msg("Azure CLI account status could not be parsed."),
-  ),
-  "An access token is configured.": m(msg("An access token is configured.")),
-  "An API token is configured.": m(msg("An API token is configured.")),
-  "Add a Bitbucket token in Settings → Source Control, or set the T3CODE_BITBUCKET_* environment variables on the server.":
-    m(
-      msg(
-        "Add a Bitbucket token in Settings → Source Control, or set the T3CODE_BITBUCKET_* environment variables on the server.",
-      ),
-    ),
   "The hosting service did not answer in time. Refresh to try again.": m(
     msg("The hosting service did not answer in time. Refresh to try again."),
   ),
@@ -617,17 +566,6 @@ const settingsSourceMessages = {
   "Prompt font preview": m(msg("Prompt font preview")),
   "Signed-in GitHub account": m(msg("Signed-in GitHub account")),
   "Toggle source control account visibility": m(msg("Toggle source control account visibility")),
-  "ACP Registry": m(msg("ACP Registry")),
-  Downloading: m(msg("Downloading")),
-  Preparing: m(msg("Preparing")),
-  Identity: m(msg("Identity")),
-  Config: m(msg("Config")),
-  Subprocess: m(msg("Subprocess")),
-  Agent: m(msg("Agent")),
-  Cause: m(msg("Cause")),
-  Duration: m(msg("Duration", { $context: "settingsCopy.ts" })),
-  Ended: m(msg("Ended")),
-  Max: m(msg("Max")),
   "Connection failed": m(msg("Connection failed")),
   "Switched off": m(msg("Switched off")),
   "Opened window": m(msg("Opened window")),
@@ -710,18 +648,10 @@ const settingsSourceMessages = {
   "Select a project to choose one of its checkouts.": m(
     msg("Select a project to choose one of its checkouts."),
   ),
-  "The ACP could not be prepared.": m(msg("The ACP could not be prepared.")),
   "Headers must be valid JSON.": m(msg("Headers must be valid JSON.")),
   "Headers must be a JSON object with string values.": m(
     msg("Headers must be a JSON object with string values."),
   ),
-  "Could not list ACP sessions": m(msg("Could not list ACP sessions")),
-  "Could not import ACP session": m(msg("Could not import ACP session")),
-  "Could not delete ACP session": m(msg("Could not delete ACP session")),
-  "Could not list ACP providers": m(msg("Could not list ACP providers")),
-  "Could not configure ACP provider": m(msg("Could not configure ACP provider")),
-  "Could not disable ACP provider": m(msg("Could not disable ACP provider")),
-  "Could not log out of ACP agent": m(msg("Could not log out of ACP agent")),
   "Failed to add backend.": m(msg("Failed to add backend.")),
   "Could not add the route.": m(msg("Could not add the route.")),
   "Not connected yet.": m(msg("Not connected yet.")),
@@ -949,40 +879,18 @@ const settingsSourceMessages = {
     msg("Add a letter, number, or function key to your shortcut."),
   ),
   "Settings content": m(msg("Settings content")),
-  "Choose an agent": m(msg("Choose an agent")),
-  "Search ACP Registry": m(msg("Search ACP Registry")),
-  "Search agents…": m(msg("Search agents…")),
-  "Searching the ACP Registry.": m(msg("Searching the ACP Registry.")),
-  "Refreshing ACP Registry results.": m(msg("Refreshing ACP Registry results.")),
-  "Searching the registry...": m(msg("Searching the registry...")),
-  "No compatible agents found": m(msg("No compatible agents found")),
   "Try a broader search.": m(msg("Try a broader search.")),
   Added: m(msg("Added")),
-  "The ACP operation failed.": m(msg("The ACP operation failed.")),
-  "ACP session imported": m(msg("ACP session imported")),
-  "ACP session already imported": m(msg("ACP session already imported")),
-  "Invalid provider headers": m(msg("Invalid provider headers")),
-  "Resume agent-owned conversations as Liverary threads.": m(
-    msg("Resume agent-owned conversations as Liverary threads."),
-  ),
-  "Add a project before importing sessions.": m(msg("Add a project before importing sessions.")),
   "Logging out": m(msg("Logging out")),
   "Log out": m(msg("Log out")),
-  "Project for ACP sessions": m(msg("Project for ACP sessions")),
   Loading: m(msg("Loading")),
-  "List sessions": m(msg("List sessions")),
   Imported: m(msg("Imported")),
   Importing: m(msg("Importing")),
   Import: m(msg("Import")),
   Deleting: m(msg("Deleting")),
   Delete: m(msg("Delete")),
   "Load more": m(msg("Load more")),
-  "Agent providers": m(msg("Agent providers")),
-  "Configure non-secret routing. Headers are write-only.": m(
-    msg("Configure non-secret routing. Headers are write-only."),
-  ),
   "List providers": m(msg("List providers")),
-  "Project for ACP providers": m(msg("Project for ACP providers")),
   Configured: m(msg("Configured")),
   Disable: m(msg("Disable")),
   "Finish later": m(msg("Finish later")),
@@ -2244,12 +2152,6 @@ const settingsSourceMessages = {
   "Keep titles to a few words. Lead with the main subject.": m(
     msg("Keep titles to a few words. Lead with the main subject."),
   ),
-  "Read your existing Cursor CLI login from macOS Keychain to show account history and monthly limits. macOS may ask you to allow access.":
-    m(
-      msg(
-        "Read your existing Cursor CLI login from macOS Keychain to show account history and monthly limits. macOS may ask you to allow access.",
-      ),
-    ),
   "No hubs configured.": m(msg("No hubs configured.")),
   "CLI Proxy": m(msg("CLI Proxy")),
   "The hub's management key is deleted from this server. Its accounts leave the Limits view; the hub itself is untouched. Add it again with the URL and key to bring them back.":
@@ -2429,48 +2331,13 @@ const settingsSourceMessages = {
   "Custom search URL": m(msg("Custom search URL")),
   "Native sessions": m(msg("Native sessions")),
   "Early Access": m(msg("Early Access")),
-  "Kiro API key": m(msg("Kiro API key")),
-  "Cursor API key": m(msg("Cursor API key")),
-  "Paste API key": m(msg("Paste API key")),
-  "Optional. Signs in without `kiro-cli login` (Kiro Pro and above).": m(
-    msg("Optional. Signs in without `kiro-cli login` (Kiro Pro and above)."),
-  ),
-  "Optional. Overrides browser sign-in for this provider.": m(
-    msg("Optional. Overrides browser sign-in for this provider."),
-  ),
   "Access token": m(msg("Access token")),
-  "Atlassian account email": m(msg("Atlassian account email")),
-  "With an API token instead of an access token.": m(
-    msg("With an API token instead of an access token."),
-  ),
   "API token": m(msg("API token")),
-  "Scoped to one repository, project, or workspace. Create it in that item's Bitbucket settings.":
-    m(
-      msg(
-        "Scoped to one repository, project, or workspace. Create it in that item's Bitbucket settings.",
-      ),
-    ),
-  "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.":
-    m(
-      msg(
-        "Reaches every repository your Atlassian account can. Give it read and write access to repositories and pull requests, plus read:user:bitbucket and read:workspace:bitbucket.",
-      ),
-    ),
   Token: m(msg("Token")),
-  "A git.cafe token, used before CAFE_TOKEN and the cafe login, so GitCafe works without the CLI signed in.":
-    m(
-      msg(
-        "A git.cafe token, used before CAFE_TOKEN and the cafe login, so GitCafe works without the CLI signed in.",
-      ),
-    ),
   "API key": m(msg("API key")),
   Optional: m(msg("Optional")),
   "When you return": m(msg("When you return")),
   "Before the cache expires (beta)": m(msg("Before the cache expires (beta)")),
-  "Path to the Kiro CLI binary.": m(msg("Path to the Kiro CLI binary.")),
-  "Claude Desktop is preferred by default. Select an installed CLI or enter its full path.": m(
-    msg("Claude Desktop is preferred by default. Select an installed CLI or enter its full path."),
-  ),
   "CLAUDE_CONFIG_DIR path": m(msg("CLAUDE_CONFIG_DIR path")),
   "The default account uses the Claude Code config directory. New additional accounts get a folder in Liverary's server data directory.":
     m(
@@ -2510,63 +2377,7 @@ const settingsSourceMessages = {
   "Custom ACP executable. Leave empty to select automatically.": m(
     msg("Custom ACP executable. Leave empty to select automatically."),
   ),
-  "Path to the Pi coding agent binary.": m(msg("Path to the Pi coding agent binary.")),
-  "Run `pi` in a terminal and use /login, or configure an API key in ~/.pi/agent.": m(
-    msg("Run `pi` in a terminal and use /login, or configure an API key in ~/.pi/agent."),
-  ),
-  "Set PI_CODING_AGENT_DIR to the value for this instance, then run `pi` and use /login or configure an API key there.":
-    m(
-      msg(
-        "Set PI_CODING_AGENT_DIR to the value for this instance, then run `pi` and use /login or configure an API key there.",
-      ),
-    ),
-  "Grok CLI is not logged in. Set GROK_HOME to the value for this instance, then run `grok login`.":
-    m(
-      msg(
-        "Grok CLI is not logged in. Set GROK_HOME to the value for this instance, then run `grok login`.",
-      ),
-    ),
-  "Grok CLI is installed but not logged in. Run `grok login`.": m(
-    msg("Grok CLI is installed but not logged in. Run `grok login`."),
-  ),
-  "Additional CLI arguments passed to pi --mode rpc on session start.": m(
-    msg("Additional CLI arguments passed to pi --mode rpc on session start."),
-  ),
-  "Path to the fx binary.": m(msg("Path to the fx binary.")),
-  "Run `fx login` in a terminal using this instance's FX_HOME if set.": m(
-    msg("Run `fx login` in a terminal using this instance's FX_HOME if set."),
-  ),
-  "Path to the Muse Code binary on this environment. Sign in with muse login on that host.": m(
-    msg("Path to the Muse Code binary on this environment. Sign in with muse login on that host."),
-  ),
-  "Path to the Grok CLI binary.": m(msg("Path to the Grok CLI binary.")),
-  "ACP source": m(msg("ACP source")),
-  "Local command": m(msg("Local command")),
-  "Registry agent ID": m(msg("Registry agent ID")),
-  "Agent identifier from the official ACP Registry, for example 'devin'.": m(
-    msg("Agent identifier from the official ACP Registry, for example 'devin'."),
-  ),
-  "Executable override": m(msg("Executable override")),
-  "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.":
-    m(
-      msg(
-        "Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.",
-      ),
-    ),
-  "Registry default": m(msg("Registry default")),
-  "Authentication method": m(msg("Authentication method")),
-  "Optional ACP authentication method ID. By default, the first agent-managed method is selected.":
-    m(
-      msg(
-        "Optional ACP authentication method ID. By default, the first agent-managed method is selected.",
-      ),
-    ),
-  "Path to the OpenCode binary.": m(msg("Path to the OpenCode binary.")),
   "Server URL": m(msg("Server URL")),
-  "Leave blank to let Liverary spawn the server when needed.": m(
-    msg("Leave blank to let Liverary spawn the server when needed."),
-  ),
-  "Server password": m(msg("Server password")),
   "Stored separately on the host.": m(msg("Stored separately on the host.")),
   "For example, liverary or liverary/ produces liverary/add-search. Leave empty for no prefix.": m(
     msg(
@@ -2574,12 +2385,7 @@ const settingsSourceMessages = {
     ),
   ),
   Executable: m(msg("Executable")),
-  "Codex Desktop is preferred by default. Select an installed CLI or enter its full path.": m(
-    msg("Codex Desktop is preferred by default. Select an installed CLI or enter its full path."),
-  ),
   "Standalone CLI": m(msg("Standalone CLI")),
-  "Desktop app (automatic)": m(msg("Desktop app (automatic)")),
-  "Automatic selection": m(msg("Automatic selection")),
   "Terminal search path (PATH)": m(msg("Terminal search path (PATH)")),
   "Show install command": m(msg("Show install command")),
   "Run this command in the environment's terminal. Enter the installed CLI's full path or restart Liverary in that environment to select it from the list.":
@@ -2651,10 +2457,10 @@ const settingsSourceMessages = {
         "Run a prompt automatically on an interval, at a fixed time, once at a set date, or when a webhook arrives.",
       ),
     ),
-  "This environment runs an older T3 Code. Update it to schedule a one-time task, or pick another schedule.":
+  "This environment runs an older Liverary. Update it to schedule a one-time task, or pick another schedule.":
     m(
       msg(
-        "This environment runs an older T3 Code. Update it to schedule a one-time task, or pick another schedule.",
+        "This environment runs an older Liverary. Update it to schedule a one-time task, or pick another schedule.",
       ),
     ),
   "Once is not available here": m(msg("Once is not available here")),
@@ -2932,8 +2738,6 @@ const settingsSourceMessages = {
   "Couldn’t save theme selection": m(msg("Couldn’t save theme selection")),
   "Create theme": m(msg("Create theme")),
   "Created at": m(msg("Created at")),
-  "Cursor account": m(msg("Cursor account")),
-  Custom: m(msg("Custom")),
   "Custom hex accent color": m(msg("Custom hex accent color")),
   "Custom instructions": m(msg("Custom instructions")),
   "Custom models are always shown in the picker": m(
@@ -3004,9 +2808,6 @@ const settingsSourceMessages = {
   "Enable Antigravity": m(msg("Enable Antigravity")),
   "Enable all": m(msg("Enable all")),
   "Enter a model slug.": m(msg("Enter a model slug.")),
-  "Enter an official registry ID and any local executable or auth override.": m(
-    msg("Enter an official registry ID and any local executable or auth override."),
-  ),
   "Enter manually": m(msg("Enter manually")),
   "Enter your credentials below.": m(msg("Enter your credentials below.")),
   Environment: m(msg("Environment")),
@@ -3077,8 +2878,8 @@ const settingsSourceMessages = {
     ),
   ),
 
-  "If sign-in doesn't return to T3 Code, paste the URL from the final localhost page.": m(
-    msg("If sign-in doesn't return to T3 Code, paste the URL from the final localhost page."),
+  "If sign-in doesn't return to Liverary, paste the URL from the final localhost page.": m(
+    msg("If sign-in doesn't return to Liverary, paste the URL from the final localhost page."),
   ),
   "If the final localhost page does not load, paste its full URL here.": m(
     msg("If the final localhost page does not load, paste its full URL here."),
@@ -3160,8 +2961,6 @@ const settingsSourceMessages = {
   "Loading devices": m(msg("Loading devices")),
   "Loading provider settings": m(msg("Loading provider settings")),
   "Loading sign-in terminal…": m(msg("Loading sign-in terminal…")),
-  "Local ACP": m(msg("Local ACP")),
-  "Local ACP command": m(msg("Local ACP command")),
   "Local device": m(msg("Local device")),
   "Local environment": m(msg("Local environment")),
   "Local simulators": m(msg("Local simulators")),
@@ -3216,8 +3015,8 @@ const settingsSourceMessages = {
   "Not installed": m(msg("Not installed")),
   "Not installed.": m(msg("Not installed.")),
   "Not set": m(msg("Not set")),
-  "Notices for dependencies, assets, and optional tools used by T3 Code.": m(
-    msg("Notices for dependencies, assets, and optional tools used by T3 Code."),
+  "Notices for dependencies, assets, and optional tools used by Liverary.": m(
+    msg("Notices for dependencies, assets, and optional tools used by Liverary."),
   ),
   Notifications: m(msg("Notifications")),
   "Notifications are unavailable in this browser. Sound only is still available.": m(
@@ -3247,7 +3046,6 @@ const settingsSourceMessages = {
       ),
     ),
   "Open links in": m(msg("Open links in")),
-  "Open pull requests in T3 Code": m(msg("Open pull requests in T3 Code")),
   "Open source licenses": m(msg("Open source licenses")),
   "OpenTelemetry export": m(msg("OpenTelemetry export")),
   Option: m(msg("Option")),
@@ -3256,7 +3054,6 @@ const settingsSourceMessages = {
   "Option type": m(msg("Option type")),
   "Optional marker shown in the picker.": m(msg("Optional marker shown in the picker.")),
   "Options shown in the composer": m(msg("Options shown in the composer")),
-  "Or choose from ACP Registry": m(msg("Or choose from ACP Registry")),
   "Order of projects in the sidebar project picker and command palette.": m(
     msg("Order of projects in the sidebar project picker and command palette."),
   ),
@@ -3381,11 +3178,11 @@ const settingsSourceMessages = {
   "Review guide model": m(msg("Review guide model")),
   "Review guides (beta)": m(msg("Review guides (beta)")),
   "Rich text composer": m(msg("Rich text composer")),
-  "Run T3 Code's CLI as `t3` from any terminal.": m(
-    msg("Run T3 Code's CLI as `t3` from any terminal."),
+  "Run Liverary's CLI as `liverary` from any terminal.": m(
+    msg("Run Liverary's CLI as `liverary` from any terminal."),
   ),
-  "Run agents on this computer. Turn off to use T3 Code only with remote environments.": m(
-    msg("Run agents on this computer. Turn off to use T3 Code only with remote environments."),
+  "Run agents on this computer. Turn off to use Liverary only with remote environments.": m(
+    msg("Run agents on this computer. Turn off to use Liverary only with remote environments."),
   ),
   "Run it in a terminal when you are ready to update.": m(
     msg("Run it in a terminal when you are ready to update."),
@@ -3399,17 +3196,9 @@ const settingsSourceMessages = {
   "Search engine": m(msg("Search engine")),
   "Search fonts…": m(msg("Search fonts…")),
   "Search keybindings": m(msg("Search keybindings")),
-  "Search registry": m(msg("Search registry")),
   "Search settings": m(msg("Search settings")),
   "Secret providers": m(msg("Secret providers")),
   Secrets: m(msg("Secrets")),
-  "Select an ACP or configure one manually.": m(msg("Select an ACP or configure one manually.")),
-  "Select the variants you want to remove. You can restore them by importing the extension again.":
-    m(
-      msg(
-        "Select the variants you want to remove. You can restore them by importing the extension again.",
-      ),
-    ),
   "Send shortcut": m(msg("Send shortcut")),
   "Sensitive values are stored separately and never returned to the app.": m(
     msg("Sensitive values are stored separately and never returned to the app."),
@@ -3504,27 +3293,27 @@ const settingsSourceMessages = {
   ),
   Submodules: m(msg("Submodules")),
   System: m(msg("System")),
-  "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while T3 Code is open.":
+  "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Liverary is open.":
     m(
       msg(
-        "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while T3 Code is open.",
+        "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Liverary is open.",
       ),
     ),
   "System default": m(msg("System default")),
   "System monospace": m(msg("System monospace")),
-  "T3 Code does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.":
+  "Liverary does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.":
     m(
       msg(
-        "T3 Code does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.",
+        "Liverary does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.",
       ),
     ),
-  "T3 Code will restart and start running a server on this computer again.": m(
-    msg("T3 Code will restart and start running a server on this computer again."),
+  "Liverary will restart and start running a server on this computer again.": m(
+    msg("Liverary will restart and start running a server on this computer again."),
   ),
-  "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.":
+  "Liverary will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.":
     m(
       msg(
-        "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
+        "Liverary will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
       ),
     ),
 
@@ -3590,8 +3379,8 @@ const settingsSourceMessages = {
   "This provider instance is no longer available on this device.": m(
     msg("This provider instance is no longer available on this device."),
   ),
-  "This provider is installed but disabled for new sessions in T3 Code.": m(
-    msg("This provider is installed but disabled for new sessions in T3 Code."),
+  "This provider is installed but disabled for new sessions in Liverary.": m(
+    msg("This provider is installed but disabled for new sessions in Liverary."),
   ),
   "Thread details": m(msg("Thread details", { $context: "settingsCopy.ts" })),
   "Thread notifications": m(msg("Thread notifications")),
@@ -3656,11 +3445,6 @@ const settingsSourceMessages = {
   "Uses the custom binary path below. Installation keeps that path.": m(
     msg("Uses the custom binary path below. Installation keeps that path."),
   ),
-  "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.": m(
-    msg("Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in."),
-  ),
-  Variables: m(msg("Variables")),
-  Version: m(msg("Version")),
   "Version pill": m(msg("Version pill")),
   "View diagnostics": m(msg("View diagnostics")),
   "View licenses": m(msg("View licenses")),
@@ -3745,7 +3529,7 @@ const settingsSourceMessages = {
   "rich text composer": m(msg("rich text composer")),
   seconds: m(msg("seconds")),
   "send shortcut": m(msg("send shortcut")),
-  "t3 command": "Liverary CLI",
+  "liverary command": "Liverary CLI",
   "text generation model": m(msg("text generation model")),
   "time format": m(msg("time format")),
   "unpin confirmation": m(msg("unpin confirmation")),
@@ -3812,10 +3596,10 @@ const settingsSourceMessages = {
   "Could not load linked environments": m(msg("Could not load linked environments")),
   "Loading linked environments…": m(msg("Loading linked environments…")),
   "No linked environments": m(msg("No linked environments")),
-  "Link another machine running T3 Code, such as a VPS, so agents here can launch and drive threads there.":
+  "Link another machine running Liverary, such as a VPS, so agents here can launch and drive threads there.":
     m(
       msg(
-        "Link another machine running T3 Code, such as a VPS, so agents here can launch and drive threads there.",
+        "Link another machine running Liverary, such as a VPS, so agents here can launch and drive threads there.",
       ),
     ),
   "Could not forget the link": m(msg("Could not forget the link")),
@@ -3947,8 +3731,8 @@ const settingsSourceMessages = {
   ),
   " (default)": m(msg(" (default)")),
   "WSL only": m(msg("WSL only")),
-  "Run only the WSL backend. T3 Code restarts when this changes.": m(
-    msg("Run only the WSL backend. T3 Code restarts when this changes."),
+  "Run only the WSL backend. Liverary restarts when this changes.": m(
+    msg("Run only the WSL backend. Liverary restarts when this changes."),
   ),
   "Run WSL only": m(msg("Run WSL only")),
   "Use Tailscale Serve to expose this backend through a MagicDNS HTTPS URL.": m(
@@ -3985,10 +3769,10 @@ const settingsSourceMessages = {
   ),
   "Enable network access?": m(msg("Enable network access?")),
   "Disable network access?": m(msg("Disable network access?")),
-  "Let your other devices connect to T3 Code over the network. Pair devices to give them access. T3 Code will restart.":
+  "Let your other devices connect to Liverary over the network. Pair devices to give them access. Liverary will restart.":
     m(
       msg(
-        "Let your other devices connect to T3 Code over the network. Pair devices to give them access. T3 Code will restart.",
+        "Let your other devices connect to Liverary over the network. Pair devices to give them access. Liverary will restart.",
       ),
     ),
   "Devices connected over your local network will disconnect. Existing tunnels, such as Tailscale HTTPS, keep working. Liverary will restart.":
@@ -4005,22 +3789,22 @@ const settingsSourceMessages = {
   "Start the WSL backend": m(msg("Start the WSL backend")),
   "Run only the WSL backend?": m(msg("Run only the WSL backend?")),
   "Re-enable the Windows backend?": m(msg("Re-enable the Windows backend?")),
-  "T3 Code will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.":
+  "Liverary will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.":
     m(
       msg(
-        "T3 Code will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.",
+        "Liverary will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.",
       ),
     ),
-  "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in T3 Code until you re-enable WSL.":
+  "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in Liverary until you re-enable WSL.":
     m(
       msg(
-        "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in T3 Code until you re-enable WSL.",
+        "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in Liverary until you re-enable WSL.",
       ),
     ),
-  "T3 Code will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.":
+  "Liverary will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.":
     m(
       msg(
-        "T3 Code will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.",
+        "Liverary will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.",
       ),
     ),
   "Run the WSL backend alongside the Windows one, or stop the Windows backend and use only WSL? You can change this later from Settings.":
@@ -4029,14 +3813,14 @@ const settingsSourceMessages = {
         "Run the WSL backend alongside the Windows one, or stop the Windows backend and use only WSL? You can change this later from Settings.",
       ),
     ),
-  "T3 Code will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.":
+  "Liverary will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.":
     m(
       msg(
-        "T3 Code will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.",
+        "Liverary will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.",
       ),
     ),
-  "T3 Code will restart and bring the Windows backend back up alongside WSL.": m(
-    msg("T3 Code will restart and bring the Windows backend back up alongside WSL."),
+  "Liverary will restart and bring the Windows backend back up alongside WSL.": m(
+    msg("Liverary will restart and bring the Windows backend back up alongside WSL."),
   ),
   "Applying…": m(msg("Applying…")),
   "Use only WSL": m(msg("Use only WSL")),
@@ -4044,14 +3828,14 @@ const settingsSourceMessages = {
   "Disable WSL": m(msg("Disable WSL")),
   "Switch distro": m(msg("Switch distro")),
   "Disable Tailscale HTTPS?": m(msg("Disable Tailscale HTTPS?")),
-  "T3 Code will restart the local backend without Tailscale Serve.": m(
-    msg("T3 Code will restart the local backend without Tailscale Serve."),
+  "Liverary will restart the local backend without Tailscale Serve.": m(
+    msg("Liverary will restart the local backend without Tailscale Serve."),
   ),
   "Set up Tailscale HTTPS?": m(msg("Set up Tailscale HTTPS?")),
-  "T3 Code will restart the local backend with Tailscale Serve enabled and ask Tailscale to proxy HTTPS traffic to this backend.":
+  "Liverary will restart the local backend with Tailscale Serve enabled and ask Tailscale to proxy HTTPS traffic to this backend.":
     m(
       msg(
-        "T3 Code will restart the local backend with Tailscale Serve enabled and ask Tailscale to proxy HTTPS traffic to this backend.",
+        "Liverary will restart the local backend with Tailscale Serve enabled and ask Tailscale to proxy HTTPS traffic to this backend.",
       ),
     ),
   "HTTPS port": m(msg("HTTPS port")),
@@ -4288,28 +4072,6 @@ export function localizeSourceControlGuidance(text: string): string {
       msg(
         "Using {value0} from the server environment; it overrides the account chosen in Settings.",
         { value0: String(environmentToken[1]) },
-      ),
-    );
-  const gitCafeAuth = /^GitCafe authentication status could not be read\. Run `(.+)`\.$/.exec(text);
-  if (gitCafeAuth)
-    return m(
-      msg("GitCafe authentication status could not be read. Run `{value0}`.", {
-        value0: String(gitCafeAuth[1]),
-      }),
-    );
-  const gitCafeInstall =
-    /^Install the GitCafe CLI with `(.+)`, then run `(.+)`, save a token in Settings, or set CAFE_TOKEN on the server\.$/.exec(
-      text,
-    );
-  if (gitCafeInstall)
-    return m(
-      msg(
-        "Install the GitCafe CLI with {install}, then run {login}, save a token in Settings, or set {variable} on the server.",
-        {
-          install: `\`${gitCafeInstall[1]}\``,
-          login: `\`${gitCafeInstall[2]}\``,
-          variable: "CAFE_TOKEN",
-        },
       ),
     );
   const architecture =

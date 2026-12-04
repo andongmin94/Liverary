@@ -119,6 +119,7 @@ export function groupIssues(
   const needle = query.toLowerCase();
   for (const [environmentId, page] of held) {
     for (const tracker of page.answer.trackers) {
+      if (!sourceControlClients.find(tracker.tracker)) continue;
       const key = issueTrackerKey(tracker);
       if (!byTracker.has(key)) byTracker.set(key, { tracker, rows: [], errors: [], more: [] });
       const group = byTracker.get(key)!;
@@ -170,9 +171,6 @@ export function issueFilterScopes(
 ) {
   const scopes: Array<{ readonly environmentId: EnvironmentId; readonly input: IssueScopeRef }> =
     [];
-  // A repository's scope is the same scope on every server. A bound tracker's scope is not: two
-  // accounts, or two servers, may both have an ENG team, so those are deduplicated per server only.
-  const fromRepository = new Set<IssueScopeRef>();
   for (const [environmentId, page] of held) {
     for (const project of projects) {
       if (project.environmentId !== environmentId) continue;
@@ -190,12 +188,9 @@ export function issueFilterScopes(
         )
           continue;
         const input = { projectId: project.id, tracker: tracker.tracker, host, scope };
-        fromRepository.add(input);
         scopes.push({ environmentId, input });
       }
     }
-    // A tracker bound in settings (a Linear team) is no repository's; the answer names its scope,
-    // matched or not. Older servers do not, so their rows stand in.
     const covered: ReadonlyArray<IssueScopeRef> =
       page.answer.scopes ??
       page.entries.map(({ projectId, tracker, host, scope }) => ({
@@ -205,18 +200,16 @@ export function issueFilterScopes(
         scope,
       }));
     for (const input of covered) {
+      if (!sourceControlClients.find(input.tracker)) continue;
       const host = input.host?.toLowerCase();
       const tracker = page.answer.trackers.find(
         (t) => t.tracker === input.tracker && t.host.toLowerCase() === host,
       );
       if (!tracker?.configured) continue;
       if (!tracker.capabilities?.labels && !tracker.capabilities?.assignees) continue;
-      // An answer names each scope once per account; rows standing in for one repeat.
       if (
         scopes.some(
           (s) =>
-            (fromRepository.has(s.input) ||
-              (page.answer.scopes === undefined && s.environmentId === environmentId)) &&
             s.input.scope.toLowerCase() === input.scope.toLowerCase() &&
             s.input.host?.toLowerCase() === host,
         )

@@ -124,7 +124,9 @@ const olderBootServiceHome = Effect.fn("olderBootServiceHome")(
     const baseDir = bootServiceBaseDirOf(yield* fs.readFileString(unitPath));
     if (
       baseDir === undefined ||
-      (yield* fs.realPath(NodePath.join(baseDir, "userdata"))) !== (yield* fs.realPath(stateDir))
+      (yield* fs.realPath(
+        NodePath.join(baseDir, NodePath.basename(stateDir) === "userdata" ? "userdata" : "data"),
+      )) !== (yield* fs.realPath(stateDir))
     ) {
       return undefined;
     }

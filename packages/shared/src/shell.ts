@@ -817,6 +817,7 @@ const findOnPath = Effect.fnUntraced(function* (
   isLast: (match: string) => boolean,
   // The caller's snapshot, so a cache key and the search it stores agree on the directory.
   cwd: string | null | undefined,
+  allExtensions = false,
 ): Effect.fn.Return<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> {
   const path = yield* Path.Path;
   const pathEntries = pathEntriesForPlatform(pathValue, platform);
@@ -839,8 +840,10 @@ const findOnPath = Effect.fnUntraced(function* (
       yield* Cache.invalidate(listings, pathEntry);
       listing = yield* Cache.get(listings, pathEntry);
     }
+    let matchedName: string | undefined;
     for (const candidate of commandCandidates) {
-      if (isAbsentFromListing(listing?.names, candidate)) continue;
+      if (matchedName === candidate.toLowerCase() || isAbsentFromListing(listing?.names, candidate))
+        continue;
       // Probe what is returned: other relative entries stay relative, since the cached cwd
       // spelling goes stale when the directory is renamed.
       const match =
@@ -850,7 +853,8 @@ const findOnPath = Effect.fnUntraced(function* (
       if (yield* isExecutableFile(match, platform, windowsPathExtensions)) {
         matches.push(match);
         if (isLast(match)) return matches;
-        break;
+        if (!allExtensions) break;
+        matchedName = candidate.toLowerCase();
       }
     }
   }
@@ -926,7 +930,10 @@ export const resolveCommandPath = Effect.fn("shell.resolveCommandPath")(function
 // Matches for a bare command in PATH order, up to the first one `until` accepts; not cached.
 export const resolveCommandPaths = Effect.fn("shell.resolveCommandPaths")(function* (
   command: string,
-  options: CommandAvailabilityOptions & { readonly until: (match: string) => boolean },
+  options: CommandAvailabilityOptions & {
+    readonly until: (match: string) => boolean;
+    readonly allExtensions?: boolean;
+  },
 ) {
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
@@ -940,6 +947,7 @@ export const resolveCommandPaths = Effect.fn("shell.resolveCommandPaths")(functi
     windowsPathExtensions,
     options.until,
     pathSearchCwd(pathValue, platform),
+    options.allExtensions,
   );
 });
 

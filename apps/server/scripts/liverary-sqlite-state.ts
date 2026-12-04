@@ -186,7 +186,7 @@ export const runSqliteState = Effect.fn("runSqliteState")(function* (
     options.sharedHome === undefined
       ? [".t3", ".t3-custom", ".liverary"].map((directory) => path.join(homeDirectory, directory))
       : [path.resolve(options.sharedHome)];
-  const databasePath = path.join(baseDir, "userdata", "statev2.sqlite");
+  const databasePath = path.join(baseDir, "data", "statev2.sqlite");
   const source = yield* resolveSqlSource(input.sql, input.file);
 
   if (!(yield* fs.exists(databasePath))) {
@@ -260,7 +260,7 @@ const liverarySqliteStateCommand = Command.make(
       Argument.withDescription("Run a read-only query or a backed-up fixture mutation."),
     ),
     baseDir: Flag.String("base-dir").pipe(
-      Flag.withDescription("Explicit Liverary base directory containing userdata/statev2.sqlite."),
+      Flag.withDescription("Explicit Liverary base directory containing data/statev2.sqlite."),
     ),
     sql: Flag.String("sql").pipe(
       Flag.optional,

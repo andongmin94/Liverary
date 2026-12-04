@@ -1,10 +1,18 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off - standalone report over local git objects.
-// Report-only audit of an upstream release merge: branding leftovers, excluded-feature
+// Audit of an upstream release merge: branding leftovers, excluded-feature
 // resurrection, migration id shifts, new English UI literals, and delete/modify cases.
 //
-//   node scripts/audit-upstream-merge.ts --base <sha> --upstream <sha> [--head <sha>] [--json]
+//   node scripts/audit-upstream-merge.ts --base <sha> --upstream <sha> [--head <tree-ish>] [--check-integration] [--json]
 import * as NodeChildProcess from "node:child_process";
+import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
+import { fromYaml } from "@t3tools/shared/schemaYaml";
+import * as Schema from "effect/Schema";
+import { auditNativeBuild } from "./audit-upstream-native.ts";
+import {
+  requiredKoreanCorrections,
+  unchangedTranslationContext,
+} from "./lib/upstream-korean-corrections.ts";
 
 export interface AddedLine {
   readonly path: string;
@@ -26,12 +34,15 @@ export const brandingPatterns: ReadonlyArray<{ readonly id: string; readonly pat
   { id: ".t3 path", pattern: /(?<![\w.-])\.t3(?![\w-])/ },
   { id: "t3 executable", pattern: /(?<=["'`/\\])t3(?:\.exe|\.cmd|\.sh)?(?=["'`]|$)/ },
   { id: "t3 script", pattern: /-t3\.(?:sh|cmd|ps1|exe)\b/ },
+  { id: "t3 version label", pattern: /\bt3@(?=\$?\{|\d)/ },
+  { id: "t3 branch prefix", pattern: /["'`]t3\/(?=\$\{|[a-f\d]{8}\b)/ },
+  { id: "legacy config example", pattern: /<code\b[^>]*>t3\.json<\/code>/ },
   { id: "versions/<v>/t3", pattern: /\bversions\/[^/\s"'`]+\/t3\b/ },
   { id: "com.t3tools", pattern: /\bcom\.t3tools\b/ },
   {
     id: "t3 CLI hint",
     pattern:
-      /(?<![\w./-])t3 (?:service|connect|pair|serve|doctor|config|project|thread|auth|update|login|browser|ssh|wsl)\b/,
+      /(?<![\w./-])t3 (?:service|connect|pair|serve|doctor|config|project|thread|auth|update|login|browser|ssh|wsl|up|workflow|triage|environment|--[\w-]+)\b/,
   },
 ];
 
@@ -42,13 +53,33 @@ export const brandingAllowlist: ReadonlyArray<{
   { pattern: /\bT3CODE_\w*/g, reason: "environment variable kept for compatibility" },
   { pattern: /@t3tools\/[\w.-]*/g, reason: "workspace package scope" },
   { pattern: /\bt3_\w+/g, reason: "MCP tool name (model-facing protocol id)" },
-  { pattern: /\bt3code\/[\w-]+/g, reason: "lint rule id" },
+  { pattern: /\bt3code\/(?:no-|require-|prefer-|max-)[\w-]+/g, reason: "lint rule id" },
   { pattern: /\boxlint-plugin-t3code\b/g, reason: "lint plugin package" },
   { pattern: /\.t3code\/vcs\.json/g, reason: "legacy VCS selection reader" },
-  { pattern: /\bt3\.json\b/g, reason: "legacy project config reader" },
+  { pattern: /\bT3 (?:Code for GitHub|Chat)\b/g, reason: "external product name" },
   { pattern: /\bpingdotgg\/t3code[\w./#-]*/g, reason: "upstream repository attribution" },
   { pattern: /[\w.@-]*\bt3\.codes\b[\w./#-]*/g, reason: "upstream schema/service URL" },
 ];
+
+const integrationWorkspace = /^(?:provider|source-control|issue-tracker)-/;
+const supportedIntegrationWorkspaces = new Set([
+  "provider-acp",
+  "provider-core",
+  "provider-testing",
+  "provider-antigravity",
+  "provider-claude",
+  "provider-codex",
+  "source-control-core",
+  "source-control-definitions",
+  "source-control-testing",
+  "source-control-github",
+  "source-control-gitlab",
+  "issue-tracker-github",
+  "issue-tracker-gitlab",
+]);
+
+const isExcludedIntegration = (name: string) =>
+  integrationWorkspace.test(name) && !supportedIntegrationWorkspaces.has(name);
 
 export const excludedTrees = [
   "docs/",
@@ -58,7 +89,15 @@ export const excludedTrees = [
   "apps/web/vercel.ts",
   "apps/web/public/.well-known/assetlinks.json",
   "apps/web/public/.well-known/apple-app-site-association.json",
-  "scripts/mobile-",
+  "scripts/npm-launcher/",
+  "scripts/build-npm-launcher.",
+  "scripts/sync-reference-repos.",
+  ".github/actions/eas-local-build/",
+  ".github/workflows/relay-preview",
+  ".github/workflows/desktop-macos-preview",
+  ".github/scripts/check-nightly-release.",
+  "assets/nightly/",
+  "apps/desktop/src/app/DesktopClerk.",
   "apps/server/src/relay/",
   "apps/server/src/guest/",
   "apps/server/src/cloud/CloudLink",
@@ -69,6 +108,7 @@ export const excludedTrees = [
   "apps/server/src/telemetry/FeatureUsage",
   "apps/server/src/telemetry/Identify",
   "apps/server/src/telemetry/ProviderUsageAnalytics",
+  "apps/server/src/telemetry/ProviderDimensions.",
   "apps/server/src/telemetry/DelegatedTaskAnalytics",
   "packages/client-runtime/src/relay/",
   "packages/client-runtime/src/state/relay",
@@ -82,7 +122,21 @@ export const excludedTrees = [
   "apps/web/src/components/clerk/",
 ];
 
-const RESTRICTED_DEPENDENCY = /^(?:@clerk\/|expo$|expo-|@expo\/|react-native$|@react-native\/)/;
+const EXCLUDED_FILES = new Set([
+  ".task-cache.json",
+  ".github/workflows/deploy-relay.yml",
+  ".github/workflows/publish-aur.yml",
+  ".github/scripts/set-mobile-version.cjs",
+  ".github/scripts/relay-state-output.test.cjs",
+  "scripts/lib/reference-repos.ts",
+  "scripts/resolve-nightly-release.ts",
+  "apps/desktop/resources/dmg/dmg-background-nightly.svg",
+]);
+const MOBILE_TOOL = /^(?:scripts|\.github\/(?:scripts|workflows))\/mobile-/;
+const MOBILE_CLIENT_TOOL =
+  /^(?:scripts\/mobile-(?:audit|behavior|e2e|native-client|native-static-check|showcase)|\.github\/workflows\/mobile-(?:android-apk|dev-client|eas|fingerprint|showcase)|\.github\/scripts\/mobile-(?:ios-preview|preview-comment))[./-]/;
+const RESTRICTED_DEPENDENCY =
+  /^(?:@clerk\/|expo(?:$|-)|@expo(?:\/|-)|react-native(?:$|-)|@react-native(?:\/|-)|@t3tools\/task-cache$|t3code-relay$)/;
 const TEST_PATH =
   /(?:^|\/)(?:test|tests|__tests__|testkit|fixtures|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|TestHarness\.[cm]?[jt]sx?$/i;
 const MIGRATIONS_FILE = "apps/server/src/persistence/Migrations.ts";
@@ -95,7 +149,6 @@ export const brandingSkippedPaths: ReadonlyArray<{
     prefix: ".github/",
     reason: "fork automation and release request kept from the pre-merge fork",
   },
-  { prefix: "README.md", reason: "fork-owned; names its upstream base" },
   { prefix: "AGENTS.md", reason: "fork-owned maintenance rules" },
   { prefix: "CLAUDE.md", reason: "fork-owned maintenance rules" },
   { prefix: "patches/", reason: "dependency patch attribution comments" },
@@ -104,9 +157,15 @@ export const brandingSkippedPaths: ReadonlyArray<{
 export const isTestPath = (path: string) => TEST_PATH.test(path);
 
 const isBrandingSkipped = (path: string) =>
+  !/^\.github\/(?:ISSUE_TEMPLATE|triage)\//.test(path) &&
   brandingSkippedPaths.some(({ prefix }) => path.startsWith(prefix));
 
-export const excludedTreeOf = (path: string) => excludedTrees.find((tree) => path.startsWith(tree));
+export function excludedTreeOf(path: string) {
+  if (EXCLUDED_FILES.has(path) || MOBILE_CLIENT_TOOL.test(path)) return path;
+  const workspace = /^packages\/([^/]+)\//.exec(path);
+  if (workspace && isExcludedIntegration(workspace[1]!)) return workspace[0];
+  return excludedTrees.find((tree) => path.startsWith(tree));
+}
 
 export function parseAddedLines(diff: string): AddedLine[] {
   const added: AddedLine[] = [];
@@ -134,7 +193,58 @@ export function parseAddedLines(diff: string): AddedLine[] {
 export function brandingMatches(text: string): string[] {
   let stripped = text;
   for (const { pattern } of brandingAllowlist) stripped = stripped.replace(pattern, " ");
-  return brandingPatterns.filter(({ pattern }) => pattern.test(stripped)).map(({ id }) => id);
+  const matches = brandingPatterns
+    .filter(({ pattern }) => pattern.test(stripped))
+    .map(({ id }) => id);
+  if (!matches.length && /(?<![\w./-])(?:t3|t-3)(?![\w./-])/i.test(stripped))
+    matches.push("T3 name");
+  return matches;
+}
+
+const FORK_DEFAULTS: Readonly<Record<string, RegExp>> = {
+  "apps/desktop/package.json": /"productName"\s*:\s*"(?:t3|t3 code)"/i,
+  "apps/server/package.json": /"t3"\s*:\s*"\.\/dist\/bin\.mjs"/,
+  "apps/server/src/binCli.ts": /\bCommand\.make\(["']t3["']/,
+  "apps/web/src/branding.ts": /\bAPP_BASE_NAME\b.*["'](?:T3|T3 Code)["']/,
+  "apps/server/src/cloud/bootService.ts": /^\s*(?:install|restart):\s*["']t3 service\b/,
+  "apps/web/src/components/workflows/WorkflowDefinitionEditor.tsx":
+    /\bNEW_FILE\s*=.*\bworkflow\b.*\}\s*=\s*T3\b/,
+  "packages/provider-core/src/server/runtimeInstructions.ts":
+    /you are running in T3(?: Code)? through the /i,
+};
+
+const INSTRUCTION_SURFACE =
+  /^(?:apps\/(?:web|desktop)\/src\/(?:.*\.[jt]sx?|i18n\/translations\/(?:en|ko)\.json)|skills\/[^/]+\/SKILL\.md)$/;
+const REFERENCE_CONTEXT =
+  /\b(?:upstream|legacy|compatibility|formerly|deprecated)\b|원본|업스트림|레거시|호환|이전 버전/i;
+const CLI_EXAMPLE =
+  /<code\b[^>]*>\s*t3(?:\s+[^<]+)?\s*<\/code>|\b(?:[Rr]un|[Uu]se|[Tt]ype|[Ee]nter) (?:\\?`t3(?:\\?`|\s)|t3 (?=[a-z-]))|^\s*(?:\$ )?t3 (?:[a-z][\w-]*|--[\w-]+)\b/;
+const APP_COPY =
+  /\bWelcome to T3 Code\b(?! for GitHub)|\bT3 Code will restart\b|T3 Code(?:에 오신 것을 환영|가 (?:다시 시작|재시작))|\bt3@\{version\}|\b(?:The t3 command is unavailable|Failed to load the t3 command state)\./;
+
+function requiresBrandingFix({ path, text }: AddedLine): boolean {
+  if (FORK_DEFAULTS[path]?.test(text)) return true;
+  if (!INSTRUCTION_SURFACE.test(path) || REFERENCE_CONTEXT.test(text)) return false;
+  return CLI_EXAMPLE.test(text) || APP_COPY.test(text);
+}
+
+export function auditBranding(added: ReadonlyArray<AddedLine>) {
+  const source: BrandingFinding[] = [];
+  const test: BrandingFinding[] = [];
+  const required: BrandingFinding[] = [];
+  for (const entry of added) {
+    if (excludedTreeOf(entry.path) || isBrandingSkipped(entry.path)) continue;
+    const patterns = brandingMatches(entry.text);
+    if (!patterns.length) continue;
+    const at = `${entry.path}:${entry.line}`;
+    const text = entry.text.trim();
+    const comment = /^(?:\/\/|\/\*|\{\/\*|\*|#)/.test(text);
+    const isTest = isTestPath(entry.path);
+    const finding = { at, patterns, comment, text };
+    (isTest ? test : source).push(finding);
+    if (!comment && !isTest && requiresBrandingFix(entry)) required.push(finding);
+  }
+  return { required, source, test };
 }
 
 const UI_ATTRIBUTE =
@@ -171,12 +281,90 @@ export const isUiSourcePath = (path: string) =>
   ((path.startsWith("apps/web/src/") && path.endsWith(".tsx")) ||
     (path.startsWith("apps/desktop/src/") && /\.tsx?$/.test(path)));
 
-export function parseMigrationEntries(source: string): Map<string, number> {
-  const entries = new Map<string, number>();
-  for (const match of source.matchAll(/^\s*\[(\d+),\s*"([^"]+)"/gm)) {
-    entries.set(match[2] ?? "", Number(match[1]));
+type MigrationEntry = readonly [name: string, id: number];
+
+export function parseMigrationEntries(source: string): MigrationEntry[] {
+  return Array.from(
+    source.matchAll(/^\s*\[\s*(\d+),\s*["']([^"']+)["']/gm),
+    (match) => [match[2]!, Number(match[1])] as const,
+  );
+}
+
+export function auditMigrationRegistrations(
+  before: MigrationEntry[],
+  base: MigrationEntry[],
+  upstream: MigrationEntry[],
+  head: MigrationEntry[],
+) {
+  const required: string[] = [];
+  const baseByName = new Map(base);
+  const headByName = new Map<string, number>();
+  const headById = new Map<number, string>();
+  const duplicateIds = new Set<number>();
+  const highestRecorded = Math.max(0, ...baseByName.values());
+  for (const [name, id] of head) {
+    if (headById.has(id)) {
+      duplicateIds.add(id);
+      required.push(`Duplicate ID ${id}: ${headById.get(id)}, ${name}`);
+    }
+    if (headByName.has(name))
+      required.push(`Duplicate name ${name}: ${headByName.get(name)}, ${id}`);
+    if (id <= highestRecorded && !baseByName.has(name)) {
+      required.push(
+        `New registration ${id} ${name} must follow the pre-merge maximum ${highestRecorded}`,
+      );
+    }
+    headById.set(id, name);
+    headByName.set(name, id);
   }
-  return entries;
+  for (const [name, id] of base) {
+    if (!head.some(([headName, headId]) => headName === name && headId === id)) {
+      required.push(`Restore the pre-merge registration ${id} ${name}`);
+    }
+  }
+  const beforeByName = new Map(before);
+  const upstreamByName = new Map(upstream);
+  let nextId = Math.max(highestRecorded, ...headById.keys()) + 1;
+  let precedingNewId = highestRecorded;
+  const upstreamAdded = upstream
+    .filter(([name]) => !beforeByName.has(name))
+    .sort(([, left], [, right]) => left - right)
+    .map(([name, upstreamId]) => {
+      const headId = headByName.get(name) ?? null;
+      let suggestedId = null;
+      if (!baseByName.has(name)) {
+        if (headId !== null && headId > highestRecorded && headId < precedingNewId) {
+          required.push(
+            `Move ${headId} ${name} after ${precedingNewId} to keep upstream migration order`,
+          );
+        }
+        if (headId === null || headId <= precedingNewId || duplicateIds.has(headId)) {
+          suggestedId = Math.max(nextId, upstreamId);
+          nextId = suggestedId + 1;
+        }
+        if (headId !== null) precedingNewId = suggestedId ?? headId;
+      }
+      return { name, upstreamId, headId, suggestedId };
+    });
+  const forkOnly = head
+    .filter(([name]) => !upstreamByName.has(name))
+    .map(([name, id]) => ({ name, id }));
+  return { required, upstreamAdded, forkOnly };
+}
+
+export function workspaceManifests(changed: string[], config: typeof Workspace.Type) {
+  const patterns = config.packages ?? [];
+  const included = patterns.filter((pattern) => !pattern.startsWith("!"));
+  const excluded = patterns
+    .filter((pattern) => pattern.startsWith("!"))
+    .map((pattern) => pattern.slice(1));
+  return changed.filter((file) => {
+    if (file === "package.json") return true;
+    if (NodePath.posix.basename(file) !== "package.json") return false;
+    const matches = (pattern: string) =>
+      NodePath.posix.matchesGlob(NodePath.posix.dirname(file), pattern);
+    return included.some(matches) && !excluded.some(matches);
+  });
 }
 
 export function restrictedDependencies(basePackage: string, headPackage: string): string[] {
@@ -184,21 +372,90 @@ export function restrictedDependencies(basePackage: string, headPackage: string)
     if (source === "") return new Set<string>();
     const manifest = JSON.parse(source) as Record<string, Record<string, string> | undefined>;
     const fields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
-    return new Set(fields.flatMap((field) => Object.keys(manifest[field] ?? {})));
+    return new Set(
+      fields.flatMap((field) =>
+        Object.entries(manifest[field] ?? {})
+          .filter(([name, spec]) => isRestrictedDependency(name, spec))
+          .map(([name]) => name),
+      ),
+    );
   };
   const base = names(basePackage);
-  return [...names(headPackage)].filter(
-    (name) => !base.has(name) && RESTRICTED_DEPENDENCY.test(name),
+  return [...names(headPackage)].filter((name) => !base.has(name));
+}
+
+const excludedProviderSdks = new Set([
+  "@cursor/sdk",
+  "@muse-code/sdk",
+  "@opencode-ai/sdk",
+  "@opencode/client",
+  "@opencode/protocol",
+  "@opencode/schema",
+]);
+
+function isRestrictedPackage(name: string) {
+  return (
+    RESTRICTED_DEPENDENCY.test(name) ||
+    excludedProviderSdks.has(name) ||
+    (name.startsWith("@t3tools/") && isExcludedIntegration(name.slice("@t3tools/".length)))
   );
 }
 
-function git(args: ReadonlyArray<string>, allowFailure = false): string {
+function isRestrictedDependency(name: string, version: unknown) {
+  return (
+    isRestrictedPackage(name) ||
+    (typeof version === "string" &&
+      version.startsWith("npm:") &&
+      isRestrictedPackage(version.slice(4).replace(/@[^@/]*$/, "")))
+  );
+}
+
+const WorkspaceVersions = Schema.optional(Schema.Record(Schema.String, Schema.Unknown));
+const Workspace = Schema.Struct({
+  packages: Schema.optional(Schema.Array(Schema.String)),
+  catalog: WorkspaceVersions,
+  overrides: WorkspaceVersions,
+});
+export const readWorkspaceConfig = Schema.decodeUnknownSync(fromYaml(Workspace));
+
+export function restrictedWorkspaceDependencies(
+  base: typeof Workspace.Type,
+  candidate: typeof Workspace.Type,
+) {
+  const declarations = (config: typeof Workspace.Type) => {
+    const entries = new Set<string>();
+    for (const section of ["catalog", "overrides"] as const) {
+      for (const [selector, version] of Object.entries(config[section] ?? {})) {
+        const name = selector
+          .split(">")
+          .at(-1)!
+          .replace(/@[^@/]+$/, "");
+        if (version !== "-" && isRestrictedDependency(name, version))
+          entries.add(`${section} ${selector}`);
+      }
+    }
+    return entries;
+  };
+  const previous = declarations(base);
+  return [...declarations(candidate)].filter((entry) => !previous.has(entry));
+}
+
+function git(args: ReadonlyArray<string>, allowMissing = false): string {
   const result = NodeChildProcess.spawnSync("git", ["-c", "core.quotePath=false", ...args], {
     encoding: "utf8",
+    env: { ...process.env, LC_ALL: "C" },
     maxBuffer: 1024 * 1024 * 1024,
   });
   if (result.status !== 0) {
-    if (allowFailure) return "";
+    if (allowMissing && args[0] === "grep" && result.status === 1) return "";
+    if (
+      allowMissing &&
+      args[0] === "show" &&
+      /^fatal: path '.+' (?:does not exist in|exists on disk, but not in) '.+'\s*$/.test(
+        result.stderr,
+      )
+    )
+      return "";
     throw new Error(`git ${args.join(" ")} failed: ${result.stderr || result.error?.message}`);
   }
   return result.stdout;
@@ -208,6 +465,15 @@ const listTree = (rev: string) =>
   new Set(git(["ls-tree", "-r", "--name-only", "-z", rev]).split("\0").filter(Boolean));
 
 const showFile = (rev: string, path: string) => git(["show", `${rev}:${path}`], true);
+
+function changedFiles(from: string, to: string) {
+  const fields = git(["diff", "--name-status", "--no-renames", "-z", from, to]).split("\0");
+  const changed = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    changed.push({ status: fields[i]!, path: fields[i + 1]! });
+  }
+  return changed;
+}
 
 interface Catalogs {
   en: Record<string, unknown>;
@@ -247,32 +513,33 @@ export function audit(options: { base: string; upstream: string; head: string })
   const added = parseAddedLines(git(["diff", "--no-color", "--no-ext-diff", "-U0", base, head]));
   const at = ({ path, line }: AddedLine) => `${path}:${line}`;
 
-  const branding = { source: [] as BrandingFinding[], test: [] as BrandingFinding[] };
-  for (const entry of added) {
-    if (excludedTreeOf(entry.path) || isBrandingSkipped(entry.path)) continue;
-    const patterns = brandingMatches(entry.text);
-    if (patterns.length === 0) continue;
-    const text = entry.text.trim();
-    (isTestPath(entry.path) ? branding.test : branding.source).push({
-      at: at(entry),
-      patterns,
-      comment: /^(?:\/\/|\/\*|\*|#)/.test(text),
-      text,
-    });
-  }
+  const branding = auditBranding(added);
 
-  const excludedPaths = git(["diff", "--name-status", "--diff-filter=d", base, head])
-    .split("\n")
-    .filter(Boolean)
-    .map((row) => row.split("\t"))
-    .map((columns) => ({ status: columns[0] ?? "", path: columns.at(-1) ?? "" }))
-    .filter(({ path }) => excludedTreeOf(path));
-  const dependencies = ["apps/web/package.json", "apps/desktop/package.json"].flatMap((file) =>
+  const changed = changedFiles(base, head);
+  const present = changed.filter(({ status }) => status !== "D");
+  const excludedPaths = present.filter(({ path }) => excludedTreeOf(path));
+  const mobileTooling = present.filter(
+    ({ path }) => MOBILE_TOOL.test(path) && !MOBILE_CLIENT_TOOL.test(path),
+  );
+  const workspacePath = "pnpm-workspace.yaml";
+  const workspace = readWorkspaceConfig(showFile(head, workspacePath) || "{}");
+  const manifests = workspaceManifests(
+    present.map(({ path }) => path),
+    workspace,
+  );
+  const dependencies = manifests.flatMap((file) =>
     restrictedDependencies(showFile(base, file), showFile(head, file)).map((name) => ({
       file,
       name,
     })),
   );
+  if (present.some(({ path }) => path === workspacePath)) {
+    const names = restrictedWorkspaceDependencies(
+      readWorkspaceConfig(showFile(base, workspacePath) || "{}"),
+      workspace,
+    );
+    dependencies.push(...names.map((name) => ({ file: workspacePath, name })));
+  }
   const nightly = added
     .filter(
       ({ path, text }) =>
@@ -280,19 +547,17 @@ export function audit(options: { base: string; upstream: string; head: string })
     )
     .map((entry) => ({ at: at(entry), text: entry.text.trim() }));
 
-  const before = parseMigrationEntries(showFile(mergeBase, MIGRATIONS_FILE));
   const upstreamMigrations = parseMigrationEntries(showFile(upstream, MIGRATIONS_FILE));
   const headMigrations = parseMigrationEntries(showFile(head, MIGRATIONS_FILE));
-  const nameById = (entries: Map<string, number>) =>
-    new Map([...entries].map(([name, id]) => [id, name]));
+  const registrations = auditMigrationRegistrations(
+    parseMigrationEntries(showFile(mergeBase, MIGRATIONS_FILE)),
+    parseMigrationEntries(showFile(base, MIGRATIONS_FILE)),
+    upstreamMigrations,
+    headMigrations,
+  );
+  const nameById = (entries: MigrationEntry[]) => new Map(entries.map(([name, id]) => [id, name]));
   const upstreamNameById = nameById(upstreamMigrations);
   const headNameById = nameById(headMigrations);
-  const upstreamAdded = [...upstreamMigrations]
-    .filter(([name]) => !before.has(name))
-    .map(([name, upstreamId]) => ({ name, upstreamId, headId: headMigrations.get(name) ?? null }));
-  const forkOnly = [...headMigrations]
-    .filter(([name]) => !upstreamMigrations.has(name))
-    .map(([name, id]) => ({ name, id }));
   const literalPattern = /toMigrationInclusive:\s*(\d+)/;
   const allLiterals = git(["grep", "-n", "-E", "toMigrationInclusive:\\s*[0-9]+", head], true)
     .split("\n")
@@ -327,19 +592,24 @@ export function audit(options: { base: string; upstream: string; head: string })
   });
 
   const headTree = listTree(head);
+  const upstreamChanges = changedFiles(mergeBase, upstream);
+  const native = auditNativeBuild(
+    [...changed, ...upstreamChanges].map(({ path }) => path),
+    headTree,
+    (file) => showFile(head, file),
+    (file) => showFile(upstream, file),
+  );
+  const catalogs = ["web", "desktop"].map((app) => ({
+    app,
+    candidate: readCatalogs(head, app),
+    upstreamCatalog: readCatalogs(upstream, app),
+    baseCatalog: readCatalogs(base, app),
+    previousUpstream: readCatalogs(mergeBase, app),
+  }));
   const baseTree = listTree(base);
-  const deleteModify = git([
-    "diff",
-    "--name-status",
-    "--no-renames",
-    "--diff-filter=d",
-    mergeBase,
-    upstream,
-  ])
-    .split("\n")
-    .map((row) => row.split("\t"))
-    .filter(([status, path]) => status !== "" && path !== undefined && !headTree.has(path))
-    .map(([status, path = ""]) => ({
+  const deleteModify = upstreamChanges
+    .filter(({ status, path }) => status !== "D" && !headTree.has(path))
+    .map(({ status, path }) => ({
       path,
       upstreamChange: status === "A" ? "added" : "modified",
       deletedByMerge: baseTree.has(path),
@@ -349,23 +619,31 @@ export function audit(options: { base: string; upstream: string; head: string })
   return {
     revisions: { base, upstream, head, mergeBase },
     branding,
-    excluded: { paths: excludedPaths, dependencies, nightly },
+    excluded: { paths: excludedPaths, dependencies, nightly, mobileTooling },
     migrations: {
-      upstreamAdded,
-      forkOnly,
+      ...registrations,
       literalCount: allLiterals.length,
       allLiterals,
       addedLiterals,
     },
     uiText,
-    korean: ["web", "desktop"].flatMap((app) =>
-      upstreamKoreanDifferences(readCatalogs(head, app), readCatalogs(upstream, app)).map(
-        (row) => ({
-          app,
-          ...row,
-        }),
-      ),
+    korean: catalogs.flatMap(({ app, candidate, upstreamCatalog }) =>
+      upstreamKoreanDifferences(candidate, upstreamCatalog).map((row) => ({
+        app,
+        ...row,
+      })),
     ),
+    requiredKorean: catalogs.flatMap(
+      ({ app, previousUpstream, upstreamCatalog, baseCatalog, candidate }) =>
+        requiredKoreanCorrections(
+          previousUpstream,
+          upstreamCatalog,
+          baseCatalog,
+          candidate,
+          unchangedTranslationContext(app, upstream, head, git),
+        ).map((row) => ({ app, ...row })),
+    ),
+    native,
     deleteModify,
   };
 }
@@ -378,12 +656,26 @@ function formatReport(report: Report): string {
     out.push(`\n== ${title} (${rows.length})`);
     out.push(...rows.map((row) => `  ${row}`));
   };
-  const { revisions, branding, excluded, migrations, uiText, korean, deleteModify } = report;
+  const {
+    revisions,
+    branding,
+    excluded,
+    migrations,
+    uiText,
+    korean,
+    requiredKorean,
+    native,
+    deleteModify,
+  } = report;
   out.push(
     `base ${revisions.base}  upstream ${revisions.upstream}  head ${revisions.head}  merge-base ${revisions.mergeBase}`,
   );
   const brandingRow = ({ at, patterns, comment, text }: BrandingFinding) =>
     `${at}  [${patterns.join(", ")}]${comment ? " (comment)" : ""}  ${text}`;
+  section(
+    "1. Required fixes: use Liverary for product names and liverary for the CLI",
+    branding.required.map(brandingRow),
+  );
   section("1. Branding leftovers: source", branding.source.map(brandingRow));
   section("1. Branding leftovers: tests", branding.test.map(brandingRow));
   section(
@@ -399,10 +691,15 @@ function formatReport(report: Report): string {
     excluded.nightly.map(({ at, text }) => `${at}  ${text}`),
   );
   section(
+    "2. Mobile tooling (review desktop device control vs. mobile client)",
+    excluded.mobileTooling.map(({ status, path }) => `${status}\t${path}`),
+  );
+  section("3. Required migration registration fixes", migrations.required);
+  section(
     "3. Upstream migrations added (best-effort, by name)",
     migrations.upstreamAdded.map(
-      ({ name, upstreamId, headId }) =>
-        `${name}: upstream ${upstreamId} -> head ${headId ?? "missing"}`,
+      ({ name, upstreamId, headId, suggestedId }) =>
+        `${name}: upstream ${upstreamId} -> head ${headId ?? "missing"}${suggestedId === null ? "" : `, available ID if retained: ${suggestedId}`}`,
     ),
   );
   section(
@@ -426,6 +723,13 @@ function formatReport(report: Report): string {
     ),
   );
   section(
+    "4. Required upstream Korean corrections",
+    requiredKorean.map(
+      ({ app, key, expected, actual }) =>
+        `apps/${app}/src/i18n/translations/ko.json [${key}]: ${JSON.stringify(actual)} -> ${JSON.stringify(expected)}`,
+    ),
+  );
+  section(
     "4. Korean differences for matching English (review UI context)",
     korean.map(
       ({ app, key, english, local, upstream }) =>
@@ -441,19 +745,35 @@ function formatReport(report: Report): string {
         })`,
     ),
   );
+  if (native.changed.length > 0) {
+    section("6. Changed native build inputs", native.changed);
+    section("6. Upstream platform runners", native.upstreamRunners);
+    section("6. Fork platform runners", native.forkRunners);
+    section("6. macOS deployment targets", native.macTargets);
+    section("6. Required native build fixes", native.required);
+  }
   return out.join("\n");
 }
 
 if (import.meta.main) {
   const usage =
-    "Usage: node scripts/audit-upstream-merge.ts --base <sha> --upstream <sha> [--head <sha>] [--json]";
-  let values: { base?: string; upstream?: string; head?: string; json?: boolean };
+    "Usage: node scripts/audit-upstream-merge.ts --base <sha> --upstream <sha> [--head <tree-ish>] [--check-integration | --check-branding] [--json]";
+  let values: {
+    base?: string;
+    upstream?: string;
+    head?: string;
+    json?: boolean;
+    "check-branding"?: boolean;
+    "check-integration"?: boolean;
+  };
   try {
     values = NodeUtil.parseArgs({
       options: {
         base: { type: "string" },
         upstream: { type: "string" },
         head: { type: "string", default: "HEAD" },
+        "check-branding": { type: "boolean", default: false },
+        "check-integration": { type: "boolean", default: false },
         json: { type: "boolean", default: false },
       },
     }).values;
@@ -472,6 +792,20 @@ if (import.meta.main) {
       head: values.head ?? "HEAD",
     });
     console.log(values.json ? JSON.stringify(report, null, 2) : formatReport(report));
+    if (
+      (values["check-branding"] || values["check-integration"]) &&
+      report.branding.required.length
+    )
+      process.exitCode = 1;
+    if (
+      values["check-integration"] &&
+      (report.excluded.paths.length ||
+        report.excluded.dependencies.length ||
+        report.migrations.required.length ||
+        report.requiredKorean.length ||
+        report.native.required.length)
+    )
+      process.exitCode = 1;
   } catch (error) {
     console.error((error as Error).message);
     process.exit(1);

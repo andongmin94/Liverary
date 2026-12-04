@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/andongmin94/Liverary/releases/latest"><b>최신 설치 파일 받기</b></a>
+  <a href="https://github.com/andongmin94/Liverary/releases/latest"><b>Windows 포터블 ZIP 받기</b></a>
   ·
   <a href="#빠른-시작">빠른 시작</a>
   ·
@@ -32,10 +32,10 @@ Liverary는 [T3 Code](https://github.com/pingdotgg/t3code)를 기반으로 한 �
 ## 빠른 시작
 
 <p align="center">
-  <img src="assets/readme/quickstart.svg" width="960" alt="빠른 시작 4단계: 설치, 에이전트 연결, 프로젝트 추가, 대화 시작">
+  <img src="assets/readme/quickstart.svg" width="960" alt="빠른 시작 4단계: 포터블 앱 실행, 에이전트 연결, 프로젝트 추가, 대화 시작">
 </p>
 
-1. **설치** — [최신 릴리스](https://github.com/andongmin94/Liverary/releases/latest)에서 Windows 설치 파일을 받아 실행합니다. 설치 파일은 별도 코드 서명 인증서 없이 배포되므로 Windows가 확인 창을 띄울 수 있습니다. 릴리스 페이지와 파일 이름을 확인한 뒤 실행하세요.
+1. **포터블 앱 실행** — [최신 릴리스](https://github.com/andongmin94/Liverary/releases/latest)에서 `Liverary-<버전>-x64-portable.zip`을 받아 원하는 폴더에 전부 푼 뒤 `Liverary.exe`를 실행합니다.
 2. **에이전트 연결** — 처음 실행하면 **시작하기** 화면이 열립니다. 이 컴퓨터에 Codex·Claude Code 등이 이미 로그인되어 있으면 **켜기**만 누르면 됩니다. CLI가 없으면 같은 화면에서 설치하거나, 에이전트 없이 시작한 뒤 나중에 **설정 → AI 제공자**에서 추가할 수 있습니다.
 3. **프로젝트 추가** — 사이드바에서 작업할 폴더나 Git 저장소를 프로젝트로 추가합니다. 원래 Codex·Claude 앱에서 쓰던 활성 대화는 별도 가져오기 없이 함께 표시됩니다.
 4. **대화 시작** — 모델을 고르고 요청을 보냅니다. 에이전트가 파일을 바꾸면 턴마다 변경 비교와 체크포인트가 남아, 필요하면 이전 상태로 되돌릴 수 있습니다.
@@ -45,24 +45,24 @@ Liverary는 [T3 Code](https://github.com/pingdotgg/t3code)를 기반으로 한 �
 
 ## 주요 기능
 
-| 기능              | 할 수 있는 일                                                                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AI 제공자·모델    | Codex, Claude, Cursor, Grok, fx, OpenCode, Antigravity, Kiro, Pi, Muse Code, ACP Registry 드라이버와 여러 제공자 인스턴스. 인증·모델·도구 지원은 제공자별로 다릅니다. |
-| 프로젝트·대화     | 프로젝트 폴더·저장소 등록, 대화 검색·보관·분기, 실행 중단과 이어가기, 대화 제목 다시 생성, 프로젝트별 설정.                                                           |
-| 음성 입력         | 입력창 받아쓰기와 단축키, 받아쓰기 모델 선택, 마이크 우선순위와 입력 테스트. **설정 → 음성**에서 설정합니다.                                                          |
-| 코드 변경 관리    | Git 상태·브랜치·worktree·PR 작업, 턴별 변경 비교와 체크포인트 복원. 체크포인트는 앱 데이터 전체 백업과 범위가 다릅니다.                                               |
-| Pull Request 검토 | PR 변경 내용 확인과 검토 제출. **검토 가이드** 기능(베타)에서는 에이전트가 변경 내용을 설명하고 먼저 확인할 결정을 정리합니다.                                        |
-| 파일·터미널       | 파일 탐색·내용 검색·텍스트 편집, 실제 OS 터미널과 프로젝트 스크립트 실행. 선택한 환경의 파일과 셸을 사용합니다.                                                       |
-| 문서 미리보기     | 코드·이미지·PDF와 Word·PowerPoint·Excel 문서를 앱 안에서 미리봅니다. 복잡한 문서는 미리보기 범위가 제한될 수 있습니다.                                                |
-| 미리보기·브라우저 | 개발 서버 미리보기, 브라우저 조작·화면 스트리밍·업로드·다운로드. 호스트 런타임과 권한이 필요합니다.                                                                   |
-| 컴퓨터 제어       | Windows 앱 화면 읽기와 마우스·키보드 조작을 에이전트에 허용합니다. 아래 [Windows 컴퓨터 제어](#windows-컴퓨터-제어)를 참고하세요.                                     |
-| 모바일 기기 제어  | Android·iOS 기기와 시뮬레이터의 연결·화면 확인·조작. 휴대폰에서 접속하는 별도 Liverary 모바일 클라이언트는 제공하지 않습니다.                                         |
-| 에이전트 확장     | 하위 에이전트 작업 위임, 제공자 스킬·슬래시 명령, Liverary 기능을 호출하는 MCP 도구.                                                                                  |
-| 예약 실행         | 일회·간격·지정 시각·웹훅 작업과 활성화·중지·즉시 실행. 실행할 환경과 제공자가 사용 가능한 상태여야 합니다.                                                            |
-| 여러 실행 환경    | 데스크톱·로컬 웹의 로컬·주소 페어링·SSH·WSL 연결. 다른 환경의 파일·세션은 해당 환경 서버가 관리합니다.                                                                |
-| 사용량·진단       | 토큰·비용 추정·제공자 사용량 제한, 호스트·프로세스 자원 상태. 제공자 보고값과 단가 계산값을 구분하며 실제 청구액을 확정하지 않습니다.                                 |
-| 권한·인증         | 서버 접속 인증, 파일·터미널·제공자 관리 권한, 작업 승인과 관리 정책. AI 제공자 로그인·GitHub 로그인은 별개입니다.                                                     |
-| 업데이트          | Liverary 설치본 업데이트와 T3 Code 소스 통합을 구분합니다. 앱·CLI는 정식 `X.Y.Z` 버전만 조회·설치하며 Nightly·미리보기 릴리스 채널은 지원하지 않습니다.               |
+| 기능              | 할 수 있는 일                                                                                                                                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AI 제공자·모델    | Claude Code, Codex, Antigravity(`agy`)의 모델과 제공자 인스턴스. 인증·모델·도구 지원은 제공자별로 다릅니다.                                                                                                    |
+| 프로젝트·대화     | 프로젝트 폴더·저장소 등록, 대화 검색·보관·분기, 실행 중단과 이어가기, 대화 제목 다시 생성, 프로젝트별 설정.                                                                                                    |
+| 음성 입력         | 입력창 받아쓰기와 단축키, 받아쓰기 모델 선택, 마이크 우선순위와 입력 테스트. **설정 → 음성**에서 설정합니다.                                                                                                   |
+| 코드 변경 관리    | Git 상태·브랜치·worktree·PR 작업, 턴별 변경 비교와 체크포인트 복원. 체크포인트는 앱 데이터 전체 백업과 범위가 다릅니다.                                                                                        |
+| Pull Request 검토 | GitHub PR과 GitLab 병합 요청(MR)의 변경 내용 확인과 검토 제출. 이슈도 GitHub와 GitLab에서 조회하고 관리합니다. **검토 가이드** 기능(베타)에서는 에이전트가 변경 내용을 설명하고 먼저 확인할 결정을 정리합니다. |
+| 파일·터미널       | 파일 탐색·내용 검색·텍스트 편집, 실제 OS 터미널과 프로젝트 스크립트 실행. 선택한 환경의 파일과 셸을 사용합니다.                                                                                                |
+| 문서 미리보기     | 코드·이미지·PDF와 Word·PowerPoint·Excel 문서를 앱 안에서 미리봅니다. 복잡한 문서는 미리보기 범위가 제한될 수 있습니다.                                                                                         |
+| 미리보기·브라우저 | 개발 서버 미리보기, 브라우저 조작·화면 스트리밍·업로드·다운로드. 호스트 런타임과 권한이 필요합니다.                                                                                                            |
+| 컴퓨터 제어       | Windows 앱 화면 읽기와 마우스·키보드 조작을 에이전트에 허용합니다. 아래 [Windows 컴퓨터 제어](#windows-컴퓨터-제어)를 참고하세요.                                                                              |
+| 모바일 기기 제어  | Android·iOS 기기와 시뮬레이터의 연결·화면 확인·조작. 휴대폰에서 접속하는 별도 Liverary 모바일 클라이언트는 제공하지 않습니다.                                                                                  |
+| 에이전트 확장     | 하위 에이전트 작업 위임, 제공자 스킬·슬래시 명령, Liverary 기능을 호출하는 MCP 도구.                                                                                                                           |
+| 예약 실행         | 일회·간격·지정 시각·웹훅 작업과 활성화·중지·즉시 실행. 실행할 환경과 제공자가 사용 가능한 상태여야 합니다.                                                                                                     |
+| 여러 실행 환경    | 데스크톱·로컬 웹의 로컬·주소 페어링·SSH·WSL 연결. 다른 환경의 파일·세션은 해당 환경 서버가 관리합니다.                                                                                                         |
+| 사용량·진단       | 토큰·비용 추정·제공자 사용량 제한, 호스트·프로세스 자원 상태. 제공자 보고값과 단가 계산값을 구분하며 실제 청구액을 확정하지 않습니다.                                                                          |
+| 권한·인증         | 서버 접속 인증, 파일·터미널·제공자 관리 권한, 작업 승인과 관리 정책. AI 제공자 로그인·GitHub 로그인은 별개입니다.                                                                                              |
+| 업데이트          | 새 Windows 포터블 ZIP과 연결 환경·AI 제공자의 업데이트를 확인합니다. Liverary 앱·CLI는 정식 `X.Y.Z` 버전을 사용합니다.                                                                                         |
 
 ## 자주 묻는 질문
 
@@ -76,7 +76,7 @@ Liverary는 [T3 Code](https://github.com/pingdotgg/t3code)를 기반으로 한 �
 <details>
 <summary><b>앱은 어떻게 업데이트하나요?</b></summary>
 
-새 Liverary가 발행되면 앱이 알려 줍니다. **설정 → 정보 → Liverary 앱 업데이트**에서 확인·다운로드·적용할 수 있고, 적용하면 앱이 다시 실행됩니다. 사이드바의 업데이트 버튼은 앱과 연결 환경·AI 제공자의 업데이트를 함께 보여 줍니다. **T3 Code 기능 반영**은 소스를 통합하는 관리자용 작업이므로 일반 업데이트에는 필요하지 않습니다.
+**설정 → 정보 → Liverary 앱 업데이트**에서 릴리스 페이지를 열어 새 포터블 ZIP을 받으세요. 트레이 메뉴의 **종료**로 기존 앱을 완전히 끈 뒤 새 ZIP을 빈 폴더에 전부 풀고 `Liverary.exe`를 실행하세요. 기존 설치판에서 처음 전환할 때도 절차는 같습니다. 같은 Windows 계정에서는 대화와 설정을 그대로 이어 씁니다. 앱 폴더만 다른 PC로 복사하면 그 PC의 데이터와 제공자 로그인을 사용합니다.
 
 </details>
 
@@ -90,14 +90,14 @@ Liverary는 [T3 Code](https://github.com/pingdotgg/t3code)를 기반으로 한 �
 <details>
 <summary><b>대화와 설정은 어디에 저장되나요? 인터넷 없이도 되나요?</b></summary>
 
-대화·작업 상태와 설정은 내 컴퓨터의 `~/.liverary/userdata/`에 저장됩니다([데이터 저장 위치](#데이터-저장-위치)). 다만 AI 요청과 사용자가 연결한 원격 환경·외부 도구는 네트워크를 사용하므로 오프라인 전용 앱은 아닙니다. T3 사용 통계 수집·전송 코드는 제거했습니다([개인정보 및 외부 연결](#개인정보-및-외부-연결)).
+대화·작업 상태와 설정은 내 컴퓨터의 `~/.liverary/data/`에 저장됩니다([데이터 저장 위치](#데이터-저장-위치)). 다만 AI 요청과 사용자가 연결한 원격 환경·외부 도구는 네트워크를 사용하므로 오프라인 전용 앱은 아닙니다. T3 사용 통계 수집·전송 코드는 제거했습니다([개인정보 및 외부 연결](#개인정보-및-외부-연결)).
 
 </details>
 
 <details>
 <summary><b>macOS나 Linux에서도 쓸 수 있나요?</b></summary>
 
-공개 릴리스는 Windows x64 설치 파일과 Windows·Linux x64 CLI 압축 파일을 제공합니다. macOS 빌드는 검증용으로만 만들고 공개하지 않습니다. 다른 환경에서는 [소스에서 실행](#source)하거나, Linux CLI로 서버를 띄운 뒤 Windows 앱에서 SSH·WSL·주소 페어링으로 연결할 수 있습니다.
+공개 릴리스는 Windows x64 포터블 ZIP과 Windows·Linux x64 CLI 압축 파일을 제공합니다. macOS 빌드는 검증용으로만 만들고 공개하지 않습니다. 다른 환경에서는 [소스에서 실행](#source)하거나, Linux CLI로 서버를 띄운 뒤 Windows 앱에서 SSH·WSL·주소 페어링으로 연결할 수 있습니다.
 
 </details>
 
@@ -120,22 +120,26 @@ Liverary는 [T3 Code](https://github.com/pingdotgg/t3code)를 기반으로 한 �
 
 기본 로컬 환경의 주요 저장 위치는 다음과 같습니다. `T3CODE_HOME`이나 `--home-dir`을 지정하면 Liverary의 데이터 폴더가 바뀝니다. Codex와 Claude Code의 세션 경로는 각 공급자의 홈 설정을 따릅니다.
 
-| 데이터                       | 기본 위치                                                                |
-| ---------------------------- | ------------------------------------------------------------------------ |
-| 대화·작업 상태               | `~/.liverary/userdata/statev2.sqlite`                                    |
-| 첨부·로그·서버 설정          | `~/.liverary/userdata/` 아래 `attachments/`, `logs/`, `settings.json` 등 |
-| 기본 Codex 계정의 세션       | `~/.codex/`                                                              |
-| 기본 Claude Code 계정의 세션 | `~/.claude/projects/`                                                    |
-| 자동 생성한 작업 트리        | `~/.liverary/worktrees/`                                                 |
-| 원래 프로젝트 파일           | 사용자가 선택한 프로젝트 폴더                                            |
-| Git 체크포인트               | 해당 프로젝트 Git 저장소의 `refs/t3/orchestration-v2/checkpoints/` 아래  |
-| 데스크톱 프로필              | OS 앱 데이터 폴더의 `liverary`                                           |
+| 데이터                       | 기본 위치                                                               |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| 대화·작업 상태               | `~/.liverary/data/statev2.sqlite`                                       |
+| 첨부·로그·서버 설정          | `~/.liverary/data/` 아래 `attachments/`, `logs/`, `settings.json` 등    |
+| 기본 Codex 계정의 세션       | `~/.codex/`                                                             |
+| 기본 Claude Code 계정의 세션 | `~/.claude/projects/`                                                   |
+| 자동 생성한 작업 트리        | `~/.liverary/worktrees/`                                                |
+| 원래 프로젝트 파일           | 사용자가 선택한 프로젝트 폴더                                           |
+| Git 체크포인트               | 해당 프로젝트 Git 저장소의 `refs/t3/orchestration-v2/checkpoints/` 아래 |
+| 데스크톱 프로필              | OS 앱 데이터 폴더의 `liverary`                                          |
 
-기본 Codex와 Claude Code 계정은 해당 컴퓨터의 CLI 로그인과 대화를 그대로 사용합니다. 기본 경로는 각각 `~/.codex`와 `~/.claude`입니다. 두 번째 계정은 **설정 → AI 제공자 추가**에서 추가하세요. 홈 경로를 비워 두면 Liverary가 `~/.liverary/userdata/providers/codex/` 또는 `~/.liverary/userdata/providers/claude/` 아래에 계정별 경로를 배정합니다. 이미 다른 폴더에 로그인한 계정을 연결하려면 그 폴더를 직접 지정하세요.
+기존 설치를 처음 열면 Liverary가 `userdata`를 `data`로 옮기고, 저장된 절대 경로를 위해 이전 이름에 디렉터리 링크를 남깁니다. 두 경로에 이미 별개의 폴더가 있으면 이전을 중단합니다.
 
-Grok, Pi, 로컬 OpenCode, fx도 추가 계정의 파일을 같은 서버의 `providers/` 아래에 보관합니다. 외부 터미널에서 추가 계정에 로그인할 때는 해당 제공자 설정에 표시된 환경 변수(`GROK_HOME`, `PI_CODING_AGENT_DIR`, `XDG_DATA_HOME`, `FX_HOME`)를 같은 값으로 지정하세요. macOS의 fx는 Vercel 로그인과 저장된 AI Gateway 키에 시스템 키체인을 사용합니다. Kiro는 추가 계정의 설정과 세션을 `KIRO_HOME`으로 분리하며, 브라우저 로그인은 Kiro CLI가 관리합니다. 원격 환경에서는 이 경로들이 해당 서버에 있습니다.
+기본 Codex와 Claude Code 계정은 해당 컴퓨터의 CLI 로그인과 대화를 그대로 사용합니다. 기본 경로는 각각 `~/.codex`와 `~/.claude`입니다. 두 번째 계정은 **설정 → AI 제공자 추가**에서 추가하세요. 홈 경로를 비워 두면 Liverary가 `~/.liverary/data/providers/codex/` 또는 `~/.liverary/data/providers/claude/` 아래에 계정별 경로를 배정합니다. 이미 다른 폴더에 로그인한 계정을 연결하려면 그 폴더를 직접 지정하세요.
 
-Codex와 Claude Code는 기본적으로 해당 컴퓨터의 데스크톱 앱이 설치한 CLI를 사용합니다. 데스크톱 CLI가 없으면 터미널의 `PATH`에서 `codex` 또는 `claude`를 찾습니다. 제공자 설정의 **실행 파일 경로**에서 발견된 CLI를 선택하거나 다른 실행 파일의 전체 경로를 직접 입력할 수 있습니다. 둘 다 없으면 시작 화면에서 설치를 선택하세요. 별도로 설치하려면 제공자 설정의 **별도 CLI 설치 → 설치 명령 보기**에서 명령을 확인할 수 있습니다.
+Codex와 Claude Code는 해당 환경의 `PATH`에서 찾은 CLI와 데스크톱 앱에 포함된 CLI를 비교해 최신 버전을 사용합니다. 버전이 같으면 데스크톱 CLI를 사용합니다.
+
+제공자 설정의 **바이너리 경로**에서 자동으로 선택된 경로를 확인할 수 있습니다. 특정 실행 파일을 계속 사용하려면 목록에서 선택하거나 전체 경로를 직접 입력하세요. **설치된 최신 버전 (자동)**을 선택하면 경로 고정이 해제됩니다. Codex 또는 Claude Code가 설치되지 않았다면 시작 화면에서 설치하거나 제공자 설정의 **별도 CLI 설치 → 설치 명령 보기**를 이용하세요.
+
+Antigravity는 Liverary가 설치한 ACP 런타임과 `PATH`에서 찾은 `agy` CLI 중 호환되는 최신 버전을 사용합니다. 특정 버전을 사용하려면 제공자 설정에서 해당 실행 파일의 전체 경로를 지정하세요.
 
 자동 공유를 지원하는 제공자의 세션은 별도 가져오기 없이 Liverary에 표시됩니다. 같은 실행 환경과 제공자 계정·저장소를 사용해야 하며, 원래 앱에서 추가한 메시지도 같은 Liverary 대화에 반영합니다. Liverary에서 시작한 Codex 대화는 첫 메시지가 저장되면 같은 세션 ID로 Codex에서도 이어갈 수 있습니다. 실행 중인 세션은 한 앱에서 작업을 마친 뒤 다른 앱에서 이어 쓰세요.
 
@@ -163,17 +167,13 @@ Windows·Linux에서는 창의 **X**를 눌러도 앱이 트레이에 남아 현
 
 수동 대화 가져오기 화면은 사용하지 않습니다. 제공자의 세션 목록과 기록을 자동 조회하되, 새로 가져오는 대화는 원래 앱에서 활성 상태인 세션뿐입니다. 이미 공유된 대화에는 원래 앱에서 확인한 보관·복원·삭제 상태를 반영합니다. Claude Code는 같은 계정에서 사용자가 터미널로 직접 진행한 대화와 Claude 데스크톱의 Code 탭에서 진행한 대화를 함께 표시합니다. 자동 실행 세션과 Liverary 에이전트가 실행한 `claude` 세션은 제외합니다. 목록에서 사라졌다는 이유만으로 삭제하지 않으며, 명시적인 삭제 상태나 해당 세션을 더 이상 찾을 수 없다는 제공자 응답을 확인합니다. Liverary에서 보관·복원·삭제하면 참여한 제공자 중 해당 동작을 지원하는 세션에도 반영합니다.
 
-| 제공자                          | 자동 연결 범위                                         | Liverary에서 원래 저장소로 반영                                                  |
-| ------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Codex                           | 같은 Codex 저장소의 세션·대화 기록                     | 보관·복원·삭제                                                                   |
-| Claude Code / Desktop Code      | 로컬 Claude 기록과 Desktop Code 세션 연결              | 로컬 대화 기록 삭제. Desktop·클라우드 목록의 보관·복원·삭제는 Claude 앱에서 처리 |
-| Cursor SDK                      | SDK 연동 저장소의 세션. Cursor IDE·CLI 저장소와는 별개 | SDK 세션 보관·복원·삭제                                                          |
-| Pi / OpenCode                   | 해당 제공자 저장소의 세션·대화 기록                    | 삭제. 보관·복원은 Liverary에만 적용                                              |
-| Muse                            | 제공자가 조회할 수 있는 세션·대화 기록                 | 보관·삭제는 Liverary에만 적용                                                    |
-| Grok / fx / Kiro / ACP Registry | 연결한 ACP 에이전트가 목록·이력 조회를 지원하는 범위   | 에이전트가 지원하는 경우 삭제                                                    |
-| Antigravity                     | 원래 IDE의 세션 자동 공유 미지원                       | Liverary 대화에만 적용                                                           |
+| 제공자                     | 자동 연결 범위                            | Liverary에서 원래 저장소로 반영                                                  |
+| -------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------- |
+| Codex                      | 같은 Codex 저장소의 세션·대화 기록        | 보관·복원·삭제                                                                   |
+| Claude Code / Desktop Code | 로컬 Claude 기록과 Desktop Code 세션 연결 | 로컬 대화 기록 삭제. Desktop·클라우드 목록의 보관·복원·삭제는 Claude 앱에서 처리 |
+| Antigravity                | 원래 IDE의 세션 자동 공유 미지원          | Liverary 대화에만 적용                                                           |
 
-한 Liverary 대화에서 여러 제공자를 사용하면 각 제공자의 원래 세션 ID를 따로 유지하고, 전환할 때 아직 전달하지 않은 대화 맥락을 전달합니다. 같은 저장소 공유를 지원하는 원래 앱에는 그 제공자의 세션이 표시되며, 서로 다른 제공자의 전체 기록 형식을 하나로 바꾸지는 않습니다. 지원 범위와 최근 동기화 오류는 **설정 → AI 제공자 → 세션 공유**에서 확인할 수 있습니다. 원격 환경의 세션은 그 환경의 저장소를 사용합니다.
+한 Liverary 대화에서 여러 제공자를 사용하면 각 제공자의 원래 세션 ID를 따로 유지하고, 전환할 때 아직 전달하지 않은 대화 맥락을 전달합니다. 원래 앱에서 그중 한 세션을 삭제하면 해당 세션 연결만 해제되고, Liverary 대화와 다른 제공자의 기록은 보존됩니다. 같은 저장소 공유를 지원하는 원래 앱에는 그 제공자의 세션이 표시되며, 서로 다른 제공자의 전체 기록 형식을 하나로 바꾸지는 않습니다. 지원 범위와 최근 동기화 오류는 **설정 → AI 제공자 → 세션 공유**에서 확인할 수 있습니다. 원격 환경의 세션은 그 환경의 저장소를 사용합니다.
 
 Codex·Claude의 저장 폴더를 바꿔 Liverary가 해당 세션을 확인했던 저장소와 달라지면, 이전 대화에 다른 저장소의 상태를 적용하거나 그곳으로 보관·삭제 명령을 보내지 않습니다. 이전 대화의 상태 공유를 계속하려면 제공자의 저장 폴더 설정을 원래대로 돌리세요. 저장소를 아직 확인하지 못한 세션도 목록 조회 실패나 `notFound` 응답만으로 삭제하지 않습니다.
 
@@ -216,7 +216,7 @@ Codex·Claude의 저장 폴더를 바꿔 Liverary가 해당 세션을 확인했�
 | 환경 서버        | [`apps/server`](apps/server)                                                                                               | 요청 권한 검사, 작업 순서, 대화 저장, 터미널·Git   |
 | 에이전트 연결    | [`packages/provider-core`](packages/provider-core), `packages/provider-*`                                                  | 제공자별 프로토콜을 공통 세션·이벤트로 연결        |
 | 공통 연결·계약   | [`packages/client-runtime`](packages/client-runtime), [`packages/contracts`](packages/contracts)                           | 환경별 연결과 화면 상태, 요청·이벤트 형식          |
-| 설치 파일·배포   | [`.github/workflows`](.github/workflows), [`scripts/build-desktop-artifact.ts`](scripts/build-desktop-artifact.ts)         | 패키징, 검증, GitHub 릴리스 발행                   |
+| 패키징·배포      | [`.github/workflows`](.github/workflows), [`scripts/build-desktop-artifact.ts`](scripts/build-desktop-artifact.ts)         | 패키징, 검증, GitHub 릴리스 발행                   |
 
 ### 메시지 처리 순서
 
@@ -238,7 +238,7 @@ Codex·Claude의 저장 폴더를 바꿔 Liverary가 해당 세션을 확인했�
 - 앱 계정·프로필, T3 Connect 관리형 클라우드/relay·기기 승인·모바일 push·게스트 공유와 별도 모바일 클라이언트를 제거했습니다. 로컬 실행·직접 주소 페어링·SSH·WSL 연결과 제공자 로그인은 유지합니다.
 - 표시 이름·정식 CLI 명령·기본 데이터와 프로필·앱 식별자는 Liverary를 사용합니다. 다운로드와 앱 업데이트는 `andongmin94/Liverary` 릴리스를 사용합니다. 서버 데이터는 `~/.liverary`, Electron 프로필은 OS 앱 데이터 폴더의 `liverary`를 사용합니다.
 - 이전 `~/.t3-custom`과 `t3-custom` 프로필은 사용 중인 앱·서버를 종료한 뒤 처음 실행할 때 이전합니다. 기존 워크트리와 실행기의 절대 경로가 계속 작동하도록 이전 폴더 이름에는 연결을 남깁니다. 새 폴더와 이전 폴더에 각각 데이터가 있으면 자동 병합하지 않고 중단합니다. 명시적으로 지정한 데이터 폴더와 원본 T3 Code의 프로필·대화 기록은 자동으로 가져오지 않습니다.
-- 소스 실행기와 설치판은 같은 Electron 프로필과 화면 주소(`liverary://app`)를 사용합니다. 둘을 번갈아 실행하려면 먼저 열려 있는 앱을 종료하세요. 기존 `liverary-dev` 프로필만 있으면 다음 실행에서 `liverary`로 이전하고, 작성 중인 초안과 화면 설정도 새 주소에서 이어집니다. 두 프로필이 독립된 폴더로 존재하면 앱의 안내에 따라 하나를 별도 위치에 보관한 뒤 다시 실행하세요.
+- 소스 실행기와 포터블 앱은 같은 Electron 프로필과 화면 주소(`liverary://app`)를 사용합니다. 둘을 번갈아 실행하려면 먼저 열려 있는 앱을 종료하세요. 기존 `liverary-dev` 프로필만 있으면 다음 실행에서 `liverary`로 이전하고, 작성 중인 초안과 화면 설정도 새 주소에서 이어집니다. 두 프로필이 독립된 폴더로 존재하면 앱의 안내에 따라 하나를 별도 위치에 보관한 뒤 다시 실행하세요.
 - 데스크톱 연결은 `liverary-connections.json`에 저장하고 공용 OS 키링 이름은 `Liverary`를 사용합니다. 이전 이름의 암호화 연결 파일은 가져오지 않습니다. 서버의 대화·프로젝트 DB와 AI 제공자 인증 정보는 별도로 유지됩니다.
 - T3 사용 통계의 수집·전송 구현과 설정을 제거했으며, 원본 저장소 별표 요청을 표시하지 않습니다. 재설치와 오류 신고 링크도 커스텀 저장소를 사용합니다.
 - 앱 정보의 공식 T3 모바일 앱 설치 안내를 제거했습니다. AI 제공자와 실제 외부 GitHub App의 이름·권한 표시는 그대로 유지합니다.
@@ -249,7 +249,7 @@ Codex·Claude의 저장 폴더를 바꿔 Liverary가 해당 세션을 확인했�
 
 `Liverary Beta` 키링을 사용했던 macOS·일부 Linux 환경에서는 이름 변경 후 기존 연결 목록을 복호화하지 못할 수 있습니다. 실제로 복호화 오류가 발생하면 앱을 완전히 종료하고 해당 `liverary-connections.json`만 별도 위치로 옮겨 보관한 뒤, 앱을 다시 실행해 원격 연결을 등록하세요. Windows는 같은 사용자의 DPAPI를 사용하므로 이름 변경만으로 이 조치가 필요한 것은 아닙니다.
 
-기본 파일 경로는 `~/.liverary/userdata/liverary-connections.json`입니다. `T3CODE_HOME`을 지정했다면 그 폴더 아래 `userdata/liverary-connections.json`을 사용합니다. `T3CODE_HOME` 없이 `VITE_DEV_SERVER_URL`로 직접 개발 모드를 실행했다면 `~/.liverary/dev/liverary-connections.json`입니다. 프로젝트·대화 DB와 제공자 인증 파일은 옮기거나 삭제하지 않습니다.
+기본 파일 경로는 `~/.liverary/data/liverary-connections.json`입니다. `T3CODE_HOME`을 지정했다면 그 폴더 아래 `data/liverary-connections.json`을 사용합니다. `T3CODE_HOME` 없이 `VITE_DEV_SERVER_URL`로 직접 개발 모드를 실행했다면 `~/.liverary/dev/liverary-connections.json`입니다. 프로젝트·대화 DB와 제공자 인증 파일은 옮기거나 삭제하지 않습니다.
 
 #### 제외한 원본 구성
 
@@ -276,7 +276,7 @@ vp install --frozen-lockfile
 Windows에서는 저장소 루트의 `실행기.cmd`를 더블클릭하면 현재 소스에 맞게 패키지를 설치한 뒤 서버·데스크톱 소스를 빌드해 개발 모드로 실행합니다. 처음에는 빌드가 끝날 때까지 기다리고, 사용 중에는 실행기 창을 열어 둡니다. 실행 중 서버 소스를 수정했다면 실행기를 재시작합니다. 오류가 나면 창에 표시된 내용을 확인할 수 있습니다.
 
 ```bash
-# 설치판과 같은 로컬 데이터(~/.liverary/userdata)로 데스크톱 실행
+# 포터블 앱과 같은 로컬 데이터(~/.liverary/data)로 데스크톱 실행
 vp run dev:desktop
 
 # 브라우저에서 로컬 개발 화면 실행
@@ -289,31 +289,31 @@ vp run dev --home-dir ./.t3
 vp run build:desktop
 ```
 
-Linux에서 네이티브 자격 증명 도우미를 빌드하려면 `libsecret-1-dev`와 `pkg-config`가 필요합니다. 설치 파일은 아래 배포 워크플로에서 만듭니다.
+Linux에서 네이티브 자격 증명 도우미를 빌드하려면 `libsecret-1-dev`와 `pkg-config`가 필요합니다. 배포 파일은 아래 워크플로에서 만듭니다.
 
 ### 로컬 패키징 준비
 
 <a id="linux-appimage-prerequisites"></a>
 
-Linux 설치 파일은 Linux에서 빌드합니다. Rust, C/C++ 빌드 도구, libsecret 개발 헤더, pkg-config, ImageMagick이 필요합니다. Ubuntu·Debian에서는 다음 패키지를 설치합니다.
+Linux AppImage는 Linux에서 빌드합니다. Rust, C/C++ 빌드 도구, libsecret 개발 헤더, pkg-config, ImageMagick이 필요합니다. Ubuntu·Debian에서는 다음 패키지를 설치합니다.
 
 ```bash
 sudo apt-get install cargo rustc build-essential libsecret-1-dev pkg-config imagemagick
 vp run dist:desktop:linux
 ```
 
-<a id="windows-installer-prerequisites"></a>
+<a id="windows-portable-prerequisites"></a>
 
-Windows 설치 파일은 Rust, Python 3, Visual Studio Build Tools의 **C++를 사용한 데스크톱 개발** 워크로드가 필요합니다. 대상 아키텍처의 Windows SDK, MSVC 도구와 Spectre 완화 라이브러리를 포함합니다.
+Windows 포터블 ZIP을 빌드하려면 Rust, Python 3, Visual Studio Build Tools의 **C++를 사용한 데스크톱 개발** 워크로드가 필요합니다. Windows SDK와 대상 아키텍처의 MSVC 도구를 설치하세요.
 
 ```powershell
 rustup target add x86_64-pc-windows-msvc
 vp run dist:desktop:win:x64
 ```
 
-NSIS는 electron-builder가 내려받습니다. WSL 지원을 포함하려면 Linux CLI 압축 파일을 패키징 명령의 `--wsl-runtime`으로 전달합니다. 자동 배포는 아래 워크플로가 처리합니다.
+WSL 지원을 포함하려면 Linux CLI 압축 파일을 패키징 명령의 `--wsl-runtime`으로 전달합니다. 자동 배포는 아래 워크플로가 처리합니다.
 
-## 설치 파일 빌드·발행하기
+## 배포 파일 빌드·발행하기
 
 ### 앱 정보와 업데이트 구분
 
@@ -325,17 +325,17 @@ NSIS는 electron-builder가 내려받습니다. WSL 지원을 포함하려면 Li
 | 현재 앱의 T3 Code 기반 버전 | 지금 실행 중인 Liverary에 실제 통합한 원본 버전. 빌드할 때 고정됩니다. |
 | 현재 Liverary 버전          | 지금 실행 중인 앱의 버전                                               |
 
-**Liverary 앱 업데이트**는 이미 발행된 새 Liverary를 확인하고 다운로드·설치합니다. T3 Code 기반이 같아도 Liverary 자체 수정이 배포되면 이 업데이트가 필요할 수 있습니다. 웹에서는 공개 릴리스 페이지로 이동합니다.
+**Liverary 앱 업데이트**로 Windows 포터블 ZIP을 제공하는 릴리스 페이지를 엽니다. T3 Code 기반이 같아도 Liverary 자체 수정이 배포되면 앱 버전은 달라질 수 있습니다.
 
-**T3 Code 기능 반영**은 새 원본 릴리스를 Liverary 소스에 통합·한국어화하고 새 설치본을 발행하는 에이전트 작업입니다. 최신 공개 Liverary에 이미 반영되어 있다면 소스 작업을 다시 시작할 필요 없이 앱 설치본을 업데이트하면 됩니다. 사이드바의 업데이트 버튼은 설치된 앱·연결 환경·AI 제공자의 업데이트에 사용합니다.
+**T3 Code 기능 반영**은 새 원본 릴리스를 Liverary 소스에 통합·한국어화하고 새 버전을 발행하는 에이전트 작업입니다. 최신 공개 Liverary에 이미 반영되어 있다면 소스 작업을 다시 시작할 필요 없이 새 포터블 ZIP을 받으면 됩니다. 사이드바의 업데이트 버튼은 설치된 앱·연결 환경·AI 제공자의 업데이트에 사용합니다.
 
 ### 버전과 배포 기준
 
 2026년 11월 14일에 기존 공개본을 철회하고 현재 소스를 **Liverary 1.0.0**의 새 배포 기준으로 삼습니다. 이전 T3 Custom·Ondam·Liverary의 공개 릴리스와 버전 태그는 정리하지만 소스 커밋 이력은 유지합니다. 새 1.0.0은 이전 T3 Custom 1.0.0과 다른 빌드입니다.
 
-이전 1.0.x·1.1.x·1.2.x 설치본에서 전환할 때는 [최신 설치 파일](https://github.com/andongmin94/Liverary/releases/latest)을 직접 내려받아 앱을 종료한 뒤 실행하세요. 버전 번호를 다시 시작했으므로 이전 설치본의 자동 업데이트를 이용할 수 없습니다. 기존 데이터 폴더를 삭제할 필요는 없습니다. 새 1.0.0 설치 후부터는 다시 정상적인 버전 증가와 앱 업데이트를 사용합니다.
+이전 1.0.x·1.1.x·1.2.x 설치본에서 전환할 때는 [최신 릴리스](https://github.com/andongmin94/Liverary/releases/latest)를 열어 안내된 Windows 배포본을 받아 실행하세요. 버전 번호를 다시 시작했으므로 이전 설치본의 자동 업데이트를 이용할 수 없습니다. 기존 데이터 폴더를 삭제할 필요는 없습니다. 1.0.0 이후에는 새 배포 기준 안에서 버전을 비교합니다.
 
-독립 CLI를 사용했다면 새 CLI 압축 파일을 새 폴더에 풀어 실행 경로를 교체하세요. 백그라운드 서비스를 사용했다면 먼저 기존 서비스를 종료하고, 해당 Liverary 홈의 과거 `runtime/versions/1.0.0` 캐시를 제거하세요. 설치 스크립트와 서비스 설치 명령은 같은 번호의 구 캐시를 재사용할 수 있습니다. Linux/macOS의 기존 서비스는 새 CLI에서 `liverary service install --allow-downgrade`로 다시 등록하세요. `up`만 실행하면 더 높은 번호인 이전 1.2.x 서비스가 유지될 수 있습니다. `userdata`는 삭제하지 않습니다. Windows 설치판이 제공하는 `liverary` 명령은 새 앱의 내장 CLI를 사용합니다.
+독립 CLI를 사용했다면 새 CLI 압축 파일을 새 폴더에 풀어 실행 경로를 교체하세요. 백그라운드 서비스를 사용했다면 먼저 기존 서비스를 종료하고, 해당 Liverary 홈의 과거 `runtime/versions/1.0.0` 캐시를 제거하세요. 설치 스크립트와 서비스 설치 명령은 같은 번호의 구 캐시를 재사용할 수 있습니다. Linux/macOS의 기존 서비스는 새 CLI에서 `liverary service install --allow-downgrade`로 다시 등록하세요. `up`만 실행하면 더 높은 번호인 이전 1.2.x 서비스가 유지될 수 있습니다. 이전 버전의 `userdata`와 현재 `data`는 보존하세요. Windows 앱이 제공하는 `liverary` 명령은 새 앱의 내장 CLI를 사용합니다.
 
 일반 수정·검증·원격 push에서는 패키지 버전과 릴리스 요청을 바꾸지 않습니다. 미배포 소스는 Git 커밋으로 구분하고, 배포를 결정했을 때 마지막 공개본 이후의 변경을 묶어 한 번만 버전을 올립니다. 앱과 CLI는 같은 정식 `X.Y.Z`를 사용합니다.
 
@@ -349,21 +349,21 @@ NSIS는 electron-builder가 내려받습니다. WSL 지원을 포함하려면 Li
 
 ### 빌드와 발행 흐름
 
-원본 업데이트를 가져오는 일과 사용자에게 설치 파일을 배포하는 일은 다음처럼 이어집니다.
+원본 업데이트를 가져오는 일과 사용자에게 포터블 ZIP을 배포하는 일은 다음처럼 이어집니다.
 
 <p align="center">
-  <img src="assets/readme/release-flow.svg" width="960" alt="원본 기능 반영과 배포 흐름: T3 Code 정식 릴리스를 에이전트가 통합·한국어화하고 병합 감사와 Linux 전체 검사를 통과하면 릴리스 요청과 함께 main에 반영합니다. GitHub Actions의 Build가 설치 파일을 검증하고 Publish가 같은 파일을 공개하면 설치된 앱이 업데이트를 안내합니다. 검사나 빌드가 실패하면 발행을 중단합니다.">
+  <img src="assets/readme/release-flow.svg" width="960" alt="원본 기능 반영과 배포 흐름: T3 Code 정식 릴리스를 에이전트가 통합·한국어화하고 병합 감사와 Linux 전체 검사를 통과하면 릴리스 요청과 함께 main에 반영합니다. GitHub Actions의 Build가 포터블 ZIP을 검증하면 Publish가 같은 파일을 공개합니다. 검사나 빌드가 실패하면 발행을 중단합니다.">
 </p>
 
 **T3 Code 기능 반영에서 최신 원본과 소스 반영·발행 상태를 확인합니다.** 소스 작업이 필요하면 프로젝트를 선택합니다. 같은 프로젝트에서 이번 작업을 이미 시작했다면, AI 제공자의 현재 연결 상태와 관계없이 기존 대화를 열어 진행 상황을 확인할 수 있습니다.
 
-새 작업은 구독으로 로그인한 Codex 또는 Claude Code의 모델을 골라 시작합니다. 에이전트가 소스 통합·한국어화·검사를 수행하고 릴리스 요청을 push하면 GitHub Actions가 설치 파일을 빌드·발행합니다. 검사는 세 가지입니다. `vp run audit:upstream-merge`가 병합으로 들어온 `T3` 이름, 되살아난 제외 기능, 마이그레이션 번호 조정 대상과 번역되지 않은 문구를 보고하고, `vp run i18n:check`가 GT 원문·한국어 카탈로그와 메시지 연결을 검사합니다. 마지막으로 `vp run check:linux --base <변경 전 커밋>`이 Windows에서도 WSL을 통해 릴리스 CI와 같은 Linux 전체 검사와 포크가 추가한 테스트를 실행합니다. Windows에서 직접 실행한 테스트 결과는 Linux 전용 테스트가 건너뛰어지므로 통과 근거로 쓰지 않습니다.
+새 작업은 구독으로 로그인한 Codex 또는 Claude Code의 모델을 골라 시작합니다. 에이전트가 원본 기능을 통합하면서 앱 이름과 명령, 제외 기능·전용 의존성, 기존 DB의 이관 번호, 한국어 번역, 네이티브 빌드 환경을 확인하고 필요한 수정을 반영합니다. 스테이징된 결과에 통합 감사와 `vp run i18n:check`를 수행합니다. Windows에서는 `vp run check:linux --base <변경 전 커밋>`으로 릴리스 CI와 같은 Linux 검사와 포크가 추가한 테스트를 실행합니다. 릴리스 요청을 푸시하면 GitHub Actions가 포터블 ZIP을 검증한 뒤 발행합니다.
 
-별도 AI API 키는 필요하지 않습니다. 최신 원본 릴리스를 포함한 설치 파일이 이미 공개되어 있고 미발행 릴리스 요청도 없으면 변경 없이 종료합니다.
+별도 AI API 키는 필요하지 않습니다. 최신 원본 릴리스를 포함한 앱이 이미 공개되어 있고 미발행 릴리스 요청도 없으면 변경 없이 종료합니다.
 
 배포할 변경 묶음을 확정하면 남은 소스 수정, 패키지 버전, [.github/liverary-release.json](.github/liverary-release.json)을 같은 커밋으로 `main`에 반영합니다. 이 파일은 문자열 필드 다섯 개만 사용합니다. `version`은 위 기준으로 정한 새 버전, `changes`는 이미 `main`에 반영한 수정까지 포함한 배포 묶음의 한국어 요약, `base_sha`는 반영 직전 원격 `main`, `upstream_tag`와 `upstream_sha`는 실제 통합한 원본 정식 릴리스의 태그와 커밋입니다. 기반 태그는 앱 정보에 고정되며, CI가 태그와 커밋의 일치를 확인합니다. `node scripts/update-release-package-versions.ts <version>`으로 웹·데스크톱·서버의 기존 패키지 버전도 함께 갱신합니다. 작업 중 `main`이 바뀌면 새 기준으로 변경과 요청을 다시 준비하고 검사합니다. 요청 파일 변경이 Build를 시작하며, 소스만 push할 때는 새 릴리스를 만들지 않습니다.
 
-Build는 공통 CI를 재사용해 변경 범위 검사, 데스크톱 번들 빌드, 빌드된 웹 시작 검사, 운영체제별 설치 파일 검증을 수행합니다. Publish는 그 실행이 모두 성공한 경우에만 같은 소스·버전의 아티팩트를 발행하며 다시 빌드하지 않습니다. 검사나 AI 통합이 실패하면 기존 공개 버전이 유지됩니다. 소스만 합쳐지고 배포가 실패한 상태도 미완료로 추적합니다.
+Build는 공통 CI를 재사용해 변경 범위 검사, 데스크톱 번들 빌드, 빌드된 웹 시작 검사, 운영체제별 배포 패키지 실행 검증을 수행합니다. Publish는 그 실행이 모두 성공한 경우에만 같은 소스·버전의 아티팩트를 발행하며 다시 빌드하지 않습니다. 검사나 AI 통합이 실패하면 기존 공개 버전이 유지됩니다. 소스만 합쳐지고 배포가 실패한 상태도 미완료로 추적합니다.
 
 새 정식 릴리스가 공개되면 이전 정식 릴리스의 제목에 `[사용 중단]`을 붙이고, 본문에 최신 릴리스 안내를 추가하며 GitHub의 Pre-release로 전환합니다. 기존 태그와 첨부 파일은 보관합니다. 이 처리는 발행 뒤 별도 작업으로 실행되므로 실패하면 해당 작업만 재실행할 수 있습니다.
 
@@ -371,15 +371,13 @@ Build는 공통 CI를 재사용해 변경 범위 검사, 데스크톱 번들 빌
 
 원본 업데이트 외의 변경도 [Build Liverary desktop](https://github.com/andongmin94/Liverary/actions/workflows/release.yml)에서 배포할 수 있습니다. `main`, 아직 사용하지 않은 새 `version`, 한국어 `changes`를 입력하고 `publish`를 선택하면 검사·빌드 성공 뒤 자동 발행합니다. `base_sha`에 변경 전 커밋을 지정하면 검사 범위를 해당 변경 묶음으로 한정할 수 있습니다. 이미 사용한 버전과 자동 작업이 지정한 소스 커밋의 불일치는 설치·빌드 전에 거부합니다.
 
-설치 파일만 먼저 만들려면 `publish`를 끕니다. 이후 [Publish Liverary release](https://github.com/andongmin94/Liverary/actions/workflows/publish-release.yml)에 성공한 빌드의 run ID, 같은 버전, 한국어 변경 요약을 넣어 발행합니다. 자동 발행 중 실패한 경우에는 해당 발행 실행의 실패한 작업을 재실행할 수 있습니다. 같은 빌드·소스의 초안은 이어서 발행하며, 다른 소스나 이미 공개된 버전을 덮어쓰지 않습니다.
+배포 파일만 먼저 만들려면 `publish`를 끕니다. 이후 [Publish Liverary release](https://github.com/andongmin94/Liverary/actions/workflows/publish-release.yml)에 성공한 빌드의 run ID, 같은 버전, 한국어 변경 요약을 넣어 발행합니다. 자동 발행 중 실패한 경우에는 해당 발행 실행의 실패한 작업을 재실행할 수 있습니다. 같은 빌드·소스의 초안은 이어서 발행하며, 다른 소스나 이미 공개된 버전을 덮어쓰지 않습니다.
 
-워크플로는 Windows x64 설치 파일, Windows·Linux x64 CLI 압축 파일과 업데이트 메타데이터를 `liverary-<버전>` 아티팩트로 묶습니다. 아티팩트 보관 기간은 7일입니다. Linux CLI는 Windows의 WSL 실행에도 사용합니다. CLI 압축 파일은 `liverary-<버전>-<플랫폼>-<아키텍처>` 이름으로만 제공하며 `liverary` 실행 파일을 포함합니다. Linux 데스크톱 설치 파일은 자동 배포 대상에서 제외했습니다.
+워크플로는 Windows x64 포터블 ZIP과 Windows·Linux x64 CLI 압축 파일을 `liverary-<버전>` 아티팩트로 묶습니다. 아티팩트 보관 기간은 7일입니다. Linux CLI는 Windows의 WSL 실행에도 사용합니다. CLI 압축 파일은 `liverary-<버전>-<플랫폼>-<아키텍처>` 이름으로만 제공하며 `liverary` 실행 파일을 포함합니다. Linux 데스크톱 AppImage는 로컬에서 빌드할 수 있습니다.
 
 macOS는 Apple Silicon(`macos-26`, arm64)에서 DMG를 만들고 패키징된 앱의 실행과 저장된 대화 표시를 확인합니다. 이 파일은 검증용 Actions 아티팩트로만 보관하며 공개 릴리스에는 포함하지 않습니다. 공통 JavaScript 검사·번들 빌드는 Ubuntu에서 한 번 수행하고, Windows와 macOS가 그 번들을 재사용합니다.
 
-발행 워크플로는 설치 파일과 함께 자동 업데이트에 필요한 `latest.yml`, blockmap, CLI 압축 파일과 `SHA256SUMS`를 첨부합니다. 자체 서명 인증서를 설정하지 않은 설치 파일은 운영체제에서 확인을 요구할 수 있습니다.
-
-사용자는 [최신 릴리스](https://github.com/andongmin94/Liverary/releases/latest)에서 설치 파일을 받습니다. 설치된 앱도 **이 저장소에 발행한 커스텀 릴리스**를 자동으로 확인합니다. 다운로드와 적용은 사용자가 시작하고, 적용 확인 뒤 앱이 다시 실행됩니다.
+릴리스에는 세 압축 파일의 SHA-256 체크섬을 담은 `SHA256SUMS`가 함께 올라갑니다.
 
 ## 원본 신기능 반영하기
 
@@ -395,13 +393,13 @@ macOS는 Apple Silicon(`macos-26`, arm64)에서 DMG를 만들고 패키징된 �
 
 진행 상황과 필요한 승인은 해당 대화에서 확인합니다. 이미 최신이고 미발행 요청도 없으면 변경 없이 종료하며, 진행 중인 빌드·발행은 중복 요청하지 않습니다. 실패한 실행은 같은 소스에서 재개하거나 수정된 소스와 새 버전으로 다시 요청합니다. 새 대화의 시작만으로 발행이 완료된 것은 아니며, 최종 결과는 GitHub의 빌드·발행 실행과 공개 릴리스로 확인합니다.
 
-설치 파일의 다운로드·적용은 **Liverary 앱 업데이트**, 원본 기능 통합은 **T3 Code 기능 반영**에서 각각 진행합니다. 소스와 릴리스 요청을 push한 뒤에는 GitHub Actions가 검사·빌드·발행을 이어가고, 설치된 Liverary가 새 버전을 안내합니다.
+Windows 포터블 ZIP 다운로드는 **Liverary 앱 업데이트**, 원본 기능 통합은 **T3 Code 기능 반영**에서 진행합니다. 소스와 릴리스 요청을 push하면 GitHub Actions가 검사·빌드·발행을 이어갑니다.
 
 [Check T3 Code releases](https://github.com/andongmin94/Liverary/actions/workflows/check-upstream.yml)는 **Run workflow**로 직접 실행하는 보조 확인 기능입니다. 최신 정식 릴리스와 발행 상태를 확인해 관리 이슈를 갱신하며, 소스 병합·번역은 수행하지 않습니다. 앱의 업데이트 기능은 이 워크플로의 실행을 기다리지 않습니다.
 
 ### 정식 릴리스를 직접 통합해야 할 때
 
-기존 데스크톱·로컬 웹 앱은 `main`에서 유지하고, Rust·GPUI 마이그레이션은 `mig-rust`에서 진행합니다. 원본 정식 릴리스 업데이트는 `main`에 통합하며, `mig-rust`의 병합이나 삭제는 사용자가 요청할 때만 진행합니다. 별도의 작업·업데이트 브랜치는 유지하지 않습니다.
+데스크톱·로컬 웹 앱과 원본 정식 릴리스 통합은 `main`에서 유지합니다.
 
 업데이트는 **원본 정식 릴리스 태그 단위**로 통합합니다. 개발 중인 `main`의 커밋을 하나씩 따라가지 않습니다. 해당 릴리스의 변경을 통합한 뒤 Liverary 브랜딩·로컬 실행 설정과 한국어화를 맞춥니다.
 
@@ -418,28 +416,28 @@ git fetch --filter=blob:none upstream 'refs/tags/*:refs/tags/upstream/*'
 git switch main
 git pull --ff-only origin main
 git fetch --filter=blob:none upstream 'refs/tags/*:refs/tags/upstream/*'
-git merge upstream/v0.1.12
+BASE_SHA=$(git rev-parse HEAD)
+UPSTREAM_SHA=$(git rev-parse 'refs/tags/upstream/v0.1.12^{commit}')
+git merge --no-commit --no-ff "$UPSTREAM_SHA"
 ```
 
 충돌이 생기면 한국어 고정·앱 식별자·업데이트 저장소·로컬 실행 설정과 모바일·관리형 연결·T3 사용 통계의 제외 상태를 유지하면서 원본 변경을 반영합니다. 원본 워크플로와 전용 의존성이 다시 추가되었는지도 확인합니다. 원본의 GT 메시지를 통합한 뒤 같은 뜻의 한국어를 대상 정식 태그에서 가져옵니다. 한국어만 바뀐 항목도 확인합니다. 번역 후보의 문맥을 판단하는 절차는 [업스트림 반영 지침](.github/upstream-maintenance.md)을 따릅니다. `assets/custom/`의 사용자 로고를 보존하고 원본에서 바뀐 자산 연결을 함께 맞춥니다. 앱 소스 전체를 기존 버전으로 덮어쓰거나 일괄 `merge=ours`로 처리하지 않습니다. 충돌 없이 병합된 화면도 확인하고 관련 표시 문구·테스트를 갱신합니다.
 
 앱 아이콘과 로고의 원본은 `assets/custom/liverary-app-icon.svg`입니다. 변경 후 `vp run icons:export --brand production`으로 필요한 크기와 웹 자산을 생성하고, `vp run icons:check --brand production`으로 원본과 생성물이 일치하는지 확인합니다. 개발 모드와 배포본 모두 이 Liverary 자산을 사용합니다. 자세한 자산 생성 절차는 [assets/README.md](assets/README.md)를 참고하세요.
 
-통합한 변경을 기준으로 변경 범위 검사와 데스크톱 빌드를 한 번 수행합니다.
+유지보수 지침에 따라 README의 원본 버전과 릴리스 요청을 갱신하고, `node scripts/update-release-package-versions.ts <새 버전>`으로 패키지 버전을 맞춥니다. 충돌을 해결한 뒤 이번 릴리스에 포함할 파일을 스테이징하고 검사합니다.
 
 ```bash
 vp install --frozen-lockfile
-vp run audit:upstream-merge --base <병합-전-main> --upstream <원본-릴리스-커밋>
+vp run audit:upstream-merge --base "$BASE_SHA" --upstream "$UPSTREAM_SHA" --head "$(git write-tree)" --check-integration
 vp run i18n:check
-node scripts/update-release-package-versions.ts <새-Liverary-버전>
-vp run check:changed origin/main
+vp run check:changed "$BASE_SHA"
 vp run build:desktop
-git push origin main
 ```
 
-`audit:upstream-merge`는 새로 들어온 `T3` 이름·경로, 제외 기능의 부활, 번역되지 않은 UI 문구 등을 검토 목록으로 보여 줍니다. 변경 범위 검사는 release CI와 같은 Linux에서 실행합니다. Windows에서는 `vp run check:linux --base <병합-전-main>`이 WSL에서 같은 검사를 실행합니다. Windows에서 직접 실행하면 Linux 전용 테스트가 건너뛰어지므로 통과 근거로 삼지 않습니다.
+통합 감사가 발견한 오류를 수정한 뒤 수정분을 다시 스테이징해 같은 명령으로 확인합니다. 릴리스 CI는 빌드 전에 커밋된 소스를 같은 기준으로 검사합니다. 변경 범위 검사는 Linux에서 실행하며, Windows에서는 `vp run check:linux --base "$BASE_SHA"`로 실행합니다.
 
-README의 기반 버전을 갱신하고 커스텀 버전을 올려 설치 파일을 다시 빌드·발행합니다. 원본 설치 파일을 그대로 받아서는 이 저장소의 한국어화와 커스텀 설정이 포함되지 않습니다.
+검사를 통과하면 병합과 릴리스 요청을 함께 커밋합니다. 원격 `main`이 여전히 `BASE_SHA`인지 확인한 뒤 푸시하면 릴리스 빌드가 시작됩니다.
 
 ## 개발 및 라이선스
 
@@ -449,7 +447,7 @@ CI는 변경 파일의 포맷·lint·미사용 코드 검사, 영향을 받는 �
 
 릴리스 발행 워크플로와 구버전 사용 중단 스크립트·테스트만 바뀌면 관련 검사를 실행하고 네이티브 도구·Electron·Chromium 설치를 생략합니다. 커밋할 때는 포맷·lint를 마친 뒤 Knip을 확인합니다. `vp run check:changed` 또는 `vp run knip:check`에서 통과한 Knip 검사와 입력이 같으면 그 결과를 재사용합니다.
 
-릴리스 요청에서는 일반 CI의 중복 빌드를 건너뛰고 Build 워크플로가 검사를 호출합니다. JS 번들을 한 번 빌드한 뒤 Windows·macOS arm64 패키지 실행과 Windows·Linux CLI를 검증하고, Publish는 통과한 Windows 설치본·Windows/Linux CLI를 재빌드 없이 발행합니다. macOS 산출물은 검증용입니다. 사용하지 않는 별도 `release:smoke` 스크립트는 제거했으며 현재 배포에 필요한 실제 패키지 실행 검사는 유지합니다.
+릴리스 요청에서는 일반 CI의 중복 빌드를 건너뛰고 Build 워크플로가 검사를 호출합니다. JS 번들을 한 번 빌드한 뒤 Windows·macOS arm64 패키지 실행과 Windows·Linux CLI를 검증하고, Publish는 통과한 Windows 포터블 ZIP과 Windows·Linux CLI를 재빌드 없이 발행합니다. macOS 산출물은 검증용입니다. 사용하지 않는 별도 `release:smoke` 스크립트는 제거했으며 현재 배포에 필요한 실제 패키지 실행 검사는 유지합니다.
 
 원본 운영 서비스 배포, 모바일 발행, 예약 작업은 이 저장소의 CI에서 실행하지 않습니다. 앱 안의 사용자 예약 작업 기능은 유지됩니다.
 

@@ -140,7 +140,7 @@ const policies = (): ReadonlyArray<Policy> => [
   {
     id: "Updates",
     title: "Updates",
-    help: "Off stops Liverary from checking for updates, for machines that receive Liverary through device management.\n\nA feed URL makes the desktop app update from your own mirror of the release feed instead of GitHub; it must be https.\n\nDisabled or Not Configured: no restriction.",
+    help: "Off stops Liverary from checking for updates.\n\nSet an HTTPS feed URL to serve CLI updates from your organization's mirror. With a feed URL set, distribute the Windows desktop app to users as a portable ZIP through device management.\n\nWhen this policy is disabled or not configured, the default update behavior applies.",
     elements: [
       {
         kind: "enum",

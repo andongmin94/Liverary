@@ -824,7 +824,7 @@ it.layer(NodeServices.layer)("liverary update checks the database before switchi
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
-      const databasePath = path.join(baseDir, "userdata", "statev2.sqlite");
+      const databasePath = path.join(baseDir, "data", "statev2.sqlite");
       const runtime = pinnedRuntimePaths(path, baseDir, targetVersion, "linux");
       yield* fs.makeDirectory(runtime.versionDir, { recursive: true });
       yield* fs.writeFileString(runtime.entryPath, "");

@@ -1,6 +1,7 @@
 import type {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
+  OrchestrationV2InternalCommand,
   OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
 import type * as DateTime from "effect/DateTime";
@@ -14,15 +15,32 @@ export interface ThreadDeletionPlan {
   readonly effects: ReadonlyArray<PendingOrchestrationEffectV2>;
 }
 
-export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")(function* (input: {
-  readonly command: Extract<OrchestrationV2Command, { readonly type: "thread.delete" }>;
+type DeletionCommand = Extract<OrchestrationV2Command, { readonly type: "thread.delete" }>;
+type ObservedDeletionCommand = Extract<
+  OrchestrationV2InternalCommand,
+  { readonly type: "thread.native-session.deleted" }
+>;
+
+type DeletionInput = {
   readonly projection: Pick<
     OrchestrationV2ThreadProjection,
     "thread" | "runs" | "attempts" | "nodes" | "runtimeRequests" | "subagents" | "providerSessions"
   >;
   readonly now: DateTime.Utc;
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
-}): Effect.fn.Return<ThreadDeletionPlan, IdAllocator.IdAllocatorV2Error> {
+};
+
+export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")(function* (
+  input: DeletionInput &
+    (
+      | { readonly command: DeletionCommand }
+      | {
+          readonly command: ObservedDeletionCommand;
+          readonly providerThreads: OrchestrationV2ThreadProjection["providerThreads"];
+          readonly hasSideChats: boolean;
+        }
+    ),
+): Effect.fn.Return<ThreadDeletionPlan, IdAllocator.IdAllocatorV2Error> {
   const { command, projection, now, idAllocator } = input;
   const events: Array<OrchestrationV2DomainEvent> = [];
   const effects: Array<PendingOrchestrationEffectV2> = [];
@@ -51,6 +69,82 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
       };
     }
   });
+
+  const detachSession = Effect.fn("ThreadDeletion.detachSession")(function* (
+    session: OrchestrationV2ThreadProjection["providerSessions"][number],
+    reason: string,
+  ) {
+    yield* emitEvent({
+      type: "provider-session.detached",
+      threadId: command.threadId,
+      driver: session.driver,
+      providerInstanceId: session.providerInstanceId,
+      occurredAt: now,
+      payload: { providerSessionId: session.id, detachedAt: now, reason },
+    });
+    effects.push({
+      id: `effect:${command.commandId}:provider-session.detach:${session.id}`,
+      commandId: command.commandId,
+      threadId: command.threadId,
+      request: {
+        type: "provider-session.detach",
+        providerSessionId: session.id,
+        detail: reason,
+        revokeMcpCredential: true,
+      },
+    });
+  });
+
+  if ("providerThreads" in input) {
+    const observed = input.command;
+    const source = input.providerThreads.find((thread) => thread.id === observed.providerThreadId);
+    if (
+      source?.nativeThreadRef?.nativeId !== observed.nativeId ||
+      projection.thread.deletedAt !== null ||
+      projection.runs.some((run) =>
+        ["preparing", "queued", "starting", "running", "waiting"].includes(run.status),
+      ) ||
+      projection.runtimeRequests.some((request) => request.status === "pending")
+    )
+      return { events, effects };
+    if (
+      input.hasSideChats ||
+      input.providerThreads.some((thread) => thread.ownerNodeId === null && thread.id !== source.id)
+    ) {
+      yield* emitEvent({
+        type: "provider-thread.updated",
+        threadId: command.threadId,
+        driver: source.driver,
+        providerInstanceId: source.providerInstanceId,
+        occurredAt: now,
+        payload: {
+          ...source,
+          nativeThreadRef: null,
+          nativeConversationHeadRef: null,
+          providerSessionId: null,
+          status: "closed",
+          updatedAt: now,
+        },
+      });
+      if (projection.thread.activeProviderThreadId !== source.id) {
+        // Projecting a provider-thread update selects it; keep the user's other conversation active.
+        yield* emitEvent({
+          type: "thread.metadata-updated",
+          threadId: command.threadId,
+          occurredAt: now,
+          payload: { ...projection.thread, updatedAt: now },
+        });
+      }
+      if (source.providerSessionId !== null) {
+        const session = projection.providerSessions.find(
+          (entry) => entry.id === source.providerSessionId,
+        );
+        if (session && session.status !== "stopped")
+          yield* detachSession(session, "Native session deleted.");
+      }
+      return { events, effects };
+    }
+  }
 
   yield* emitEvent({
     type: "thread.deleted",
@@ -183,30 +277,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
 
   for (const session of projection.providerSessions) {
     // An errored session can still own a reusable live runtime.
-    if (session.status === "stopped") continue;
-    yield* emitEvent({
-      type: "provider-session.detached",
-      threadId: command.threadId,
-      driver: session.driver,
-      providerInstanceId: session.providerInstanceId,
-      occurredAt: now,
-      payload: {
-        providerSessionId: session.id,
-        detachedAt: now,
-        reason: "Thread deleted.",
-      },
-    });
-    effects.push({
-      id: `effect:${command.commandId}:provider-session.detach:${session.id}`,
-      commandId: command.commandId,
-      threadId: command.threadId,
-      request: {
-        type: "provider-session.detach",
-        providerSessionId: session.id,
-        detail: "Thread deleted.",
-        revokeMcpCredential: true,
-      },
-    });
+    if (session.status !== "stopped") yield* detachSession(session, "Thread deleted.");
   }
   effects.push({
     id: `effect:${command.commandId}:scheduled-tasks.cleanup`,
@@ -214,12 +285,13 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     threadId: command.threadId,
     request: { type: "scheduled-tasks.cleanup" },
   });
-  effects.push({
-    id: `effect:${command.commandId}:native-session.lifecycle`,
-    commandId: command.commandId,
-    threadId: command.threadId,
-    request: { type: "native-session.lifecycle", state: "deleted" },
-  });
+  if (command.type === "thread.delete")
+    effects.push({
+      id: `effect:${command.commandId}:native-session.lifecycle`,
+      commandId: command.commandId,
+      threadId: command.threadId,
+      request: { type: "native-session.lifecycle", state: "deleted" },
+    });
   effects.push({
     id: `effect:${command.commandId}:terminal.cleanup`,
     commandId: command.commandId,

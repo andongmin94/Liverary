@@ -56,7 +56,7 @@ const PAIR_PROBE_TIMEOUT = Duration.millis(2_500);
 const TAILSCALE_PROBE_ATTEMPTS = 5;
 const TAILSCALE_PROBE_RETRY_DELAY = Duration.seconds(1);
 
-export type PairStateVariant = "userdata" | "dev";
+export type PairStateVariant = "data" | "dev";
 
 // Only devUrl's presence selects dev state; its value is unused.
 const DEV_VARIANT_PLACEHOLDER_URL = new URL("http://localhost");
@@ -281,7 +281,7 @@ const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
     // environment with --base-dir so its migrations run only when selected.
     const worktreeHome = yield* resolveWorktreeT3Home(yield* HostProcess.WorkingDirectory);
     if (worktreeHome !== undefined) {
-      bases.push(worktreeHome);
+      bases.push(yield* resolveBaseDir(worktreeHome));
       inLinkedWorktree = true;
     } else {
       const envHome = yield* Config.String("T3CODE_HOME").pipe(Config.option);
@@ -291,7 +291,7 @@ const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
 
   const checkedStatePaths: Array<string> = [];
   for (const baseDir of new Set(bases)) {
-    for (const variant of ["userdata", "dev"] as const) {
+    for (const variant of ["data", "dev"] as const) {
       const derivedPaths = yield* ServerConfig.deriveServerPaths(
         baseDir,
         variant === "dev" ? DEV_VARIANT_PLACEHOLDER_URL : undefined,
@@ -333,7 +333,7 @@ const makePairServerConfig = Effect.fn(function* (input: {
   readonly logLevel: ServerConfig.ServerConfig["Service"]["logLevel"];
 }) {
   const { baseDir, variant, state } = input.target;
-  // Worktree dev servers can use `userdata`; only the recorded devUrl marks a dev server.
+  // Worktree dev servers can use `data`; only the recorded devUrl marks a dev server.
   const devUrl = state.devUrl !== undefined ? new URL(state.devUrl) : undefined;
   const derivedPaths = yield* ServerConfig.deriveServerPaths(
     baseDir,

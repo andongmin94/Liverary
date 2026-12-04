@@ -49,7 +49,7 @@ const runCliIn = (cwd: string, args: ReadonlyArray<string>) =>
 
 const makeBaseDir = () => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3code-theme-cli-"));
 
-const settingsPathFor = (baseDir: string) => NodePath.join(baseDir, "userdata", "settings.json");
+const settingsPathFor = (baseDir: string) => NodePath.join(baseDir, "data", "settings.json");
 
 const NIGHTFALL_THEME_JSON = `${JSON.stringify({
   name: "Nightfall",
@@ -125,7 +125,7 @@ describe("t3 theme", () => {
       );
 
       assert.equal(
-        NodeFS.existsSync(NodePath.join(home, ".liverary", "userdata", "settings.json")),
+        NodeFS.existsSync(NodePath.join(home, ".liverary", "data", "settings.json")),
         false,
       );
       if (result._tag === "Success") {
@@ -143,7 +143,7 @@ describe("t3 theme", () => {
 
       yield* runCli(["theme", "set", themeFile, "--base-dir", baseDir]);
 
-      const published = NodePath.join(baseDir, "userdata", "themes", "nightfall.json");
+      const published = NodePath.join(baseDir, "data", "themes", "nightfall.json");
       assert.equal(NodeFS.existsSync(published), true);
       assert.equal(readSettings(baseDir).defaultTheme, "nightfall");
       const residue = NodeFS.readdirSync(NodePath.dirname(published)).filter(
@@ -166,7 +166,7 @@ describe("t3 theme", () => {
 
       yield* runCliIn(baseDir, ["theme", "set", " palettes/nightfall.json", "--base-dir", "."]);
 
-      const published = NodePath.join(baseDir, "userdata", "themes", "nightfall.json");
+      const published = NodePath.join(baseDir, "data", "themes", "nightfall.json");
       assert.equal(NodeFS.readFileSync(published, "utf8"), NIGHTFALL_THEME_JSON);
       assert.equal(readSettings(baseDir).defaultTheme, "nightfall");
     }),
@@ -189,7 +189,7 @@ describe("t3 theme", () => {
         ".",
       ]);
 
-      const published = NodePath.join(baseDir, "userdata", "themes", "nightfall.json");
+      const published = NodePath.join(baseDir, "data", "themes", "nightfall.json");
       assert.equal(NodeFS.readFileSync(published, "utf8"), NIGHTFALL_THEME_JSON);
     }),
   );
@@ -206,7 +206,7 @@ describe("t3 theme", () => {
         Effect.provideService(HostProcess.Platform, "win32"),
       );
 
-      const published = NodePath.join(baseDir, "userdata", "themes", "nightfall.json");
+      const published = NodePath.join(baseDir, "data", "themes", "nightfall.json");
       assert.equal(NodeFS.readFileSync(published, "utf8"), NIGHTFALL_THEME_JSON);
     }),
   );
@@ -227,7 +227,7 @@ describe("t3 theme", () => {
   it.effect("refuses to publish over a directory with the theme's file name", () =>
     Effect.gen(function* () {
       const baseDir = makeBaseDir();
-      const taken = NodePath.join(baseDir, "userdata", "themes", "nightfall.json");
+      const taken = NodePath.join(baseDir, "data", "themes", "nightfall.json");
       NodeFS.mkdirSync(taken, { recursive: true });
       NodeFS.writeFileSync(NodePath.join(taken, "notes.txt"), "notes");
       const themeFile = NodePath.join(baseDir, "nightfall.json");
@@ -249,7 +249,7 @@ describe("t3 theme", () => {
       const baseDir = makeBaseDir();
       const themeFile = NodePath.join(baseDir, "nightfall.json");
       NodeFS.writeFileSync(themeFile, NIGHTFALL_THEME_JSON);
-      const themesDir = NodePath.join(baseDir, "userdata", "themes");
+      const themesDir = NodePath.join(baseDir, "data", "themes");
       const destination = NodePath.join(themesDir, "nightfall.json");
       const notes = NodePath.join(destination, "notes.txt");
       const { renameSync } = yield* Effect.promise(() => vi.importActual<typeof NodeFS>("node:fs"));
@@ -275,7 +275,7 @@ describe("t3 theme", () => {
       const baseDir = makeBaseDir();
       const themeFile = NodePath.join(baseDir, "nightfall.json");
       NodeFS.writeFileSync(themeFile, NIGHTFALL_THEME_JSON);
-      const themesDir = NodePath.join(baseDir, "userdata", "themes");
+      const themesDir = NodePath.join(baseDir, "data", "themes");
       const destination = NodePath.join(themesDir, "nightfall.json");
       const staleBackup = `${destination}.rollback-${process.pid}`;
       NodeFS.mkdirSync(themesDir, { recursive: true });
@@ -304,7 +304,7 @@ describe("t3 theme", () => {
       );
 
       assert.include(String(failure), "not a valid theme file");
-      assert.equal(NodeFS.existsSync(NodePath.join(baseDir, "userdata", "themes")), false);
+      assert.equal(NodeFS.existsSync(NodePath.join(baseDir, "data", "themes")), false);
       assert.equal(NodeFS.existsSync(settingsPathFor(baseDir)), false);
     }),
   );
@@ -312,7 +312,7 @@ describe("t3 theme", () => {
   it.effect.skipIf(!symlinksSupported)("never writes through a symlink at the staging path", () =>
     Effect.gen(function* () {
       const baseDir = makeBaseDir();
-      const themesDir = NodePath.join(baseDir, "userdata", "themes");
+      const themesDir = NodePath.join(baseDir, "data", "themes");
       NodeFS.mkdirSync(themesDir, { recursive: true });
       const victim = NodePath.join(baseDir, "victim.txt");
       NodeFS.writeFileSync(victim, "precious");
@@ -331,8 +331,8 @@ describe("t3 theme", () => {
     Effect.gen(function* () {
       const baseDir = makeBaseDir();
       writeSettings(baseDir, {});
-      const userdataDir = NodePath.dirname(settingsPathFor(baseDir));
-      const themesDir = NodePath.join(userdataDir, "themes");
+      const dataDir = NodePath.dirname(settingsPathFor(baseDir));
+      const themesDir = NodePath.join(dataDir, "themes");
       NodeFS.mkdirSync(themesDir, { recursive: true });
       const publishedPath = NodePath.join(themesDir, "nightfall.json");
       const previous =
@@ -347,13 +347,13 @@ describe("t3 theme", () => {
         (fileSystem) => ({
           ...fileSystem,
           makeTempDirectory: (options) =>
-            options?.directory === userdataDir
+            options?.directory === dataDir
               ? Effect.fail(
                   PlatformError.systemError({
                     _tag: "PermissionDenied",
                     module: "FileSystem",
                     method: "makeTempDirectory",
-                    pathOrDescriptor: userdataDir,
+                    pathOrDescriptor: dataDir,
                   }),
                 )
               : fileSystem.makeTempDirectory(options),

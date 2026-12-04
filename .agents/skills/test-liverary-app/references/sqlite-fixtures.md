@@ -4,7 +4,7 @@ Load this reference only when inspecting or seeding local Liverary state directl
 
 ## Select the correct database
 
-Start with `vp run dev --home-dir ./.t3` for fixtures. The database path is `.t3/userdata/statev2.sqlite`. With another explicit base directory, use `<base-dir>/userdata/statev2.sqlite`. An ordinary `vp run dev` shares the installed app's data.
+Start with `vp run dev --home-dir ./.t3` for fixtures. The database path is `.t3/data/statev2.sqlite`. With another explicit base directory, use `<base-dir>/data/statev2.sqlite`. An ordinary `vp run dev` shares the installed app's data.
 
 The server copies the V1 `state.sqlite` into `statev2.sqlite` only when `statev2.sqlite` is missing. After the first start, edits to `state.sqlite` change nothing.
 

@@ -1232,6 +1232,16 @@ describe("server state projection", () => {
         initial,
       ),
     ).toBe(live);
+    const providers = [
+      { driver: "codex", instanceId: "work" },
+      { driver: "cursor", instanceId: "retired" },
+      { driver: "devReplay", instanceId: "custom" },
+      { driver: "devReplay", instanceId: "devReplay" },
+    ] as unknown as ServerConfig["providers"];
+    expect(resolveServerConfigValue(null, { ...initial, providers })?.providers).toEqual([
+      providers[0],
+      providers[3],
+    ]);
   });
 
   it("merges fetched workspace snapshots only from servers that omit them", () => {

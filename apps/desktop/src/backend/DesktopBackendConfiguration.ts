@@ -174,7 +174,7 @@ const logBackendObservabilitySettingsReadFailure = (
 };
 
 function resourceMonitorBinaryName(platform: NodeJS.Platform): string {
-  return platform === "win32" ? "t3-resource-monitor.exe" : "t3-resource-monitor";
+  return platform === "win32" ? "liverary-resource-monitor.exe" : "liverary-resource-monitor";
 }
 
 const resolveResourceMonitorPath = Effect.fn(
@@ -737,7 +737,7 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
     ...(runningDistro !== null ? { runningDistro } : {}),
   };
 
-  // Explicit --dev-url keeps WSL state in dev/ rather than userdata/.
+  // Explicit --dev-url keeps WSL state in dev/ rather than data/.
   const devUrlArgs = Option.match(environment.devServerUrl, {
     onNone: () => [] as ReadonlyArray<string>,
     onSome: (url) => ["--dev-url", url.href],

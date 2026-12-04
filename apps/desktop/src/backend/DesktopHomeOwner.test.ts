@@ -16,7 +16,7 @@ import * as DesktopHomeOwner from "./DesktopHomeOwner.ts";
 
 const withTempHome = <A, E>(
   run: (
-    userdata: string,
+    data: string,
   ) => Effect.Effect<
     A,
     E,
@@ -26,8 +26,8 @@ const withTempHome = <A, E>(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-desktop-home-owner-" });
-    yield* fs.makeDirectory(`${home}/userdata`, { recursive: true });
-    return yield* run(`${home}/userdata`).pipe(
+    yield* fs.makeDirectory(`${home}/data`, { recursive: true });
+    return yield* run(`${home}/data`).pipe(
       Effect.provide(
         DesktopEnvironment.layer({
           dirname: "/repo/apps/desktop/src",
@@ -49,11 +49,11 @@ const withTempHome = <A, E>(
   }).pipe(Effect.provide(NodeServices.layer));
 
 const readOwnerWithRuntimeFile = (contents: string | undefined) =>
-  withTempHome((userdata) =>
+  withTempHome((data) =>
     Effect.gen(function* () {
       if (contents !== undefined) {
         yield* (yield* FileSystem.FileSystem).writeFileString(
-          `${userdata}/server-runtime.json`,
+          `${data}/server-runtime.json`,
           contents,
         );
       }
@@ -98,11 +98,11 @@ describe("DesktopHomeOwner.readLiveHomeOwner", () => {
 
 describe("DesktopHomeOwner.awaitHomeOwnershipRelease", () => {
   it.effect("waits for a shutting-down owner to release the lock, then gives up", () =>
-    withTempHome((userdata) =>
+    withTempHome((data) =>
       Effect.gen(function* () {
         assert.isTrue(yield* DesktopHomeOwner.awaitHomeOwnershipRelease());
 
-        const lock = new NodeSqlite.DatabaseSync(`${userdata}/server-owner.sqlite`);
+        const lock = new NodeSqlite.DatabaseSync(`${data}/server-owner.sqlite`);
         lock.exec("BEGIN EXCLUSIVE;");
         const released = yield* Effect.forkChild(DesktopHomeOwner.awaitHomeOwnershipRelease());
         yield* TestClock.adjust("5 seconds");
@@ -110,7 +110,7 @@ describe("DesktopHomeOwner.awaitHomeOwnershipRelease", () => {
         yield* TestClock.adjust("1 second");
         assert.isTrue(yield* Fiber.join(released));
 
-        const held = new NodeSqlite.DatabaseSync(`${userdata}/server-owner.sqlite`);
+        const held = new NodeSqlite.DatabaseSync(`${data}/server-owner.sqlite`);
         held.exec("BEGIN EXCLUSIVE;");
         const owned = yield* Effect.forkChild(DesktopHomeOwner.awaitHomeOwnershipRelease());
         yield* TestClock.adjust("1 minute");

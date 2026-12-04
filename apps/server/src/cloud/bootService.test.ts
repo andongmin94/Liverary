@@ -18,7 +18,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { vi } from "vite-plus/test";
 
 import * as ProcessRunner from "../processRunner.ts";
-import { serviceLauncherLockPath } from "../serviceLauncher.ts";
+import { repointServiceUnit, serviceLauncherLockPath } from "../serviceLauncher.ts";
 import * as BootService from "./bootService.ts";
 import { pinnedRuntimePaths } from "./pinnedRuntime.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
@@ -64,7 +64,7 @@ it("reads the served T3 home and log back out of a rendered unit, plist, or task
   const plan = (baseDir: string) => ({
     program: [`${baseDir}/runtime/versions/1.2.3/t3`, "__service-launcher"],
     baseDir,
-    logPath: `${baseDir}/userdata/logs/boot-service.log`,
+    logPath: `${baseDir}/data/logs/boot-service.log`,
     unitPath: "/home/theo/.config/systemd/user/t3code.service",
   });
 
@@ -78,7 +78,7 @@ it("reads the served T3 home and log back out of a rendered unit, plist, or task
   ).toBe("/home/theo/T3 Data/100%");
   expect(
     serviceUnitLogPathOf(BootService.renderBootServiceUnit(plan("/home/theo/T3 Data/100%"))),
-  ).toBe("/home/theo/T3 Data/100%/userdata/logs/boot-service.log");
+  ).toBe("/home/theo/T3 Data/100%/data/logs/boot-service.log");
   expect(
     serviceUnitLogPathOf(
       BootService.renderBootServicePlist(plan("/Users/theo/a&b"), {
@@ -86,7 +86,7 @@ it("reads the served T3 home and log back out of a rendered unit, plist, or task
         environmentPath: "/usr/bin",
       }),
     ),
-  ).toBe("/Users/theo/a&b/userdata/logs/boot-service.log");
+  ).toBe("/Users/theo/a&b/data/logs/boot-service.log");
   expect(
     BootService.bootServiceBaseDirOf(
       BootService.renderBootServicePlist(plan("/Users/theo/a&b"), {
@@ -107,7 +107,7 @@ it("protects the server unit from agents under CPU and memory pressure", () => {
   const unit = BootService.renderBootServiceUnit({
     program: ["/home/theo/.t3/runtime/versions/1.2.3/t3", "__service-launcher"],
     baseDir: "/home/theo/.t3",
-    logPath: "/home/theo/.t3/userdata/logs/boot-service.log",
+    logPath: "/home/theo/.t3/data/logs/boot-service.log",
     unitPath: "/home/theo/.config/systemd/user/t3code.service",
   });
   const service = unit.slice(unit.indexOf("[Service]"), unit.indexOf("[Install]"));
@@ -137,12 +137,22 @@ it.each([
       BootService.renderBootServiceTask(plan, windowsTaskOptions),
   ],
 ] as const)("reads the launcher back out of %s", (_, baseDir, render) => {
-  const program = `${baseDir}/runtime/versions/1.2.3/t3`;
-  expect(
-    BootService.bootServiceProgramOf(
-      render({ program: [program, "__service-launcher"], baseDir, logPath: "/log", unitPath: "" }),
-    ),
-  ).toBe(program);
+  const extension = baseDir.startsWith("C:") ? ".exe" : "";
+  const program = (version: string, name: string) =>
+    `${baseDir}/runtime/versions/${version}/${name}${extension}`;
+  for (const installed of ["liverary", "t3"]) {
+    const contents = render({
+      program: [program("1.2.3", installed), "__service-launcher"],
+      baseDir,
+      logPath: "/log",
+      unitPath: "",
+    });
+    expect(BootService.bootServiceProgramOf(contents)).toBe(program("1.2.3", installed));
+    for (const target of ["liverary", "t3"]) {
+      const updated = repointServiceUnit(contents, "1.2.4", target);
+      expect(BootService.bootServiceProgramOf(updated)).toBe(program("1.2.4", target));
+    }
+  }
 });
 
 // systemd rejects a unit whose executable has a control character, quote or backslash, even quoted.
@@ -157,7 +167,7 @@ it.each([
     unit = BootService.renderBootServiceUnit({
       program: [`${baseDir}/runtime/versions/1.2.3/t3`, "__service-launcher"],
       baseDir,
-      logPath: `${baseDir}/userdata/logs/boot-service.log`,
+      logPath: `${baseDir}/data/logs/boot-service.log`,
       unitPath: "/home/theo/.config/systemd/user/t3code.service",
     });
   } catch {
@@ -354,7 +364,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       yield* fs.writeFileString(paths.sentinelPath, `${cliVersion}\n`);
       return yield* BootService.make({
         baseDir: serviceBaseDir,
-        logsDir: path.join(serviceBaseDir, "userdata", "logs"),
+        logsDir: path.join(serviceBaseDir, "data", "logs"),
         cliVersion,
         host: { execPath: hostExecPath },
       });

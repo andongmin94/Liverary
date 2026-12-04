@@ -502,7 +502,7 @@ export interface ViewedImageAsset {
 
 /**
  * A tool reports the literal path it read, not a markdown destination. Escape what markdown
- * resolution would decode or split off, so a name like Grok's `sessions/%2FUsers...` survives.
+ * resolution would decode or split off, so special characters in a file name survive.
  */
 function viewedImageMarkdownSource(path: string): string {
   return /^file:/i.test(path) ? path : path.replace(/[%#?]/g, encodeURIComponent);

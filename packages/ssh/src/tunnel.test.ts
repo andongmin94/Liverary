@@ -109,14 +109,14 @@ const http = require("node:http");
 const path = require("node:path");
 const args = process.argv.slice(2);
 const port = Number(args[args.indexOf("--port") + 1]);
-const userdata = path.join(args[args.indexOf("--base-dir") + 1], "userdata");
+const data = path.join(args[args.indexOf("--base-dir") + 1], "data");
 const servers = path.join(process.env.HOME, "servers");
-fs.mkdirSync(userdata, { recursive: true });
+fs.mkdirSync(data, { recursive: true });
 fs.appendFileSync(servers, process.pid + "\\n");
 try {
-  fs.writeFileSync(path.join(userdata, "server.lock"), String(process.pid), { flag: "wx" });
+  fs.writeFileSync(path.join(data, "server.lock"), String(process.pid), { flag: "wx" });
 } catch {
-  console.error("ServerAlreadyRunningError: another server owns " + userdata);
+  console.error("ServerAlreadyRunningError: another server owns " + data);
   process.exit(1);
 }
 setTimeout(() => process.exit(0), 60_000);
@@ -129,7 +129,7 @@ const serve = (tries) => {
     const origin = "http://127.0.0.1:" + port;
     ${publishDelayMs === null ? "return;" : ""}
     setTimeout(() => {
-      fs.writeFileSync(path.join(userdata, "server-runtime.json"), JSON.stringify({ pid: process.pid, port, origin }));
+      fs.writeFileSync(path.join(data, "server-runtime.json"), JSON.stringify({ pid: process.pid, port, origin }));
     }, ${publishDelayMs});
   });
 };
@@ -1387,7 +1387,7 @@ child.on("exit", (code) => process.exit(code ?? 1));`,
 
         const ownerPid = Number(
           yield* fs.readFileString(
-            path.join(serverHome ?? path.join(home, ".liverary"), "userdata", "server.lock"),
+            path.join(serverHome ?? path.join(home, ".liverary"), "data", "server.lock"),
           ),
         );
         assert.sameMembers(
@@ -1436,9 +1436,9 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
   const port = server.address().port;
   const base = flag("--base-dir");
   if (base) {
-    fs.mkdirSync(path.join(base, "userdata"), { recursive: true });
+    fs.mkdirSync(path.join(base, "data"), { recursive: true });
     fs.writeFileSync(
-      path.join(base, "userdata", "server-runtime.json"),
+      path.join(base, "data", "server-runtime.json"),
       JSON.stringify({ version: 1, pid: process.pid, port, origin: "http://127.0.0.1:" + port }),
     );
   }
@@ -1537,7 +1537,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
       // Reboot: our server is gone and its recorded PID now names something that
       // answers on the recorded port.
       process.kill(firstPid, "SIGKILL");
-      yield* fs.remove(`${home}/.liverary/userdata/server-runtime.json`);
+      yield* fs.remove(`${home}/.liverary/data/server-runtime.json`);
       yield* fs.writeFileString(`${stateDir}/pid`, `${staleId}\n`);
       yield* fs.writeFileString(`${stateDir}/port`, `${holderPort}\n`);
 
@@ -1577,7 +1577,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
       const error = yield* Effect.flip(launch);
       assert.include(
         error.message,
-        `The previous remote T3 server (PID ${pid}) is still shutting down.`,
+        `The previous remote Liverary server (PID ${pid}) is still shutting down.`,
       );
       assert.isTrue(yield* isRunning(pid), "the launcher signalled the stopping server");
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
@@ -1602,7 +1602,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
           launcherId,
         ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
       const runtimePid = fs
-        .readFileString(`${home}/.liverary/userdata/server-runtime.json`)
+        .readFileString(`${home}/.liverary/data/server-runtime.json`)
         .pipe(Effect.map((runtime) => Number(JSON.parse(runtime).pid)));
       const launchedPids: Array<number> = [];
       yield* Effect.addFinalizer(() =>
@@ -1679,7 +1679,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
             launcherId,
           ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
         const runtimePid = fs
-          .readFileString(`${home}/.liverary/userdata/server-runtime.json`)
+          .readFileString(`${home}/.liverary/data/server-runtime.json`)
           .pipe(Effect.map((runtime) => Number(JSON.parse(runtime).pid)));
 
         assert.equal((yield* launch("a".repeat(32))).remoteServerKind, "managed");
@@ -1781,10 +1781,10 @@ const canBind = (port) =>
     const server = http.createServer((_request, response) => response.end("ok"));
     server.listen(Number(flag("--port")), "127.0.0.1", () => {
       const port = server.address().port;
-      const userdata = path.join(flag("--base-dir"), "userdata");
-      fs.mkdirSync(userdata, { recursive: true });
+      const data = path.join(flag("--base-dir"), "data");
+      fs.mkdirSync(data, { recursive: true });
       fs.writeFileSync(
-        path.join(userdata, "server-runtime.json"),
+        path.join(data, "server-runtime.json"),
         JSON.stringify({
           version: 1,
           pid: process.pid,
@@ -1886,7 +1886,7 @@ const canBind = (port) =>
         .readFileString(`${stateDir}/pid`)
         .pipe(Effect.map((pid) => Number(pid.trim())));
       const readServerVersion = fs
-        .readFileString(`${home}/.liverary/userdata/server-runtime.json`)
+        .readFileString(`${home}/.liverary/data/server-runtime.json`)
         .pipe(Effect.map((raw) => (JSON.parse(raw) as { serverVersion: string }).serverVersion));
       // Launched servers outlive the script, so stop each PID it recorded.
       const launchedPids = new Set<number>();
@@ -2041,6 +2041,16 @@ describe("SSH launch during desktop update", () => {
       assert.isFalse(result.events.some((event) => event.startsWith("start ")));
       assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
     }),
+  );
+
+  it.effect.each(["data", "userdata"] as const)(
+    "reuses an existing remote server recorded under %s",
+    (existingRuntimeDir) =>
+      Effect.gen(function* () {
+        const result = runLauncher(yield* captureLauncher, { existingRuntimeDir });
+        assert.deepEqual(result.output, { remotePort: 4888, serverKind: "external" });
+        assert.isFalse(result.events.some((event) => event.startsWith("start ")));
+      }),
   );
 
   it.effect("reuses a runtime published before the first marker read", () =>

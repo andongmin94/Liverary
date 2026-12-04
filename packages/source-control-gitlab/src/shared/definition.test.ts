@@ -40,7 +40,6 @@ describe("GitLab change request URLs", () => {
       "https://gitlab.com/t3code/-/merge_requests/12",
       "https://gitlab.com/g//-/merge_requests/5",
     ]) {
-      expect(definition.isChangeRequestReference(url), url).toBe(false);
       expect(parse(url), url).toBeNull();
     }
     for (const url of [
@@ -48,7 +47,6 @@ describe("GitLab change request URLs", () => {
       "http://git.internal/a/b/c/-/merge_requests/7#note_1",
       "https://code.acme.test/a/b/c/-/merge_requests/7/diffs",
     ]) {
-      expect(definition.isChangeRequestReference(url), url).toBe(true);
       expect(parse(url), url).toMatchObject({ repository: "a/b/c", number: 7 });
     }
   });

@@ -35,7 +35,8 @@ async function fixture(commands: ReadonlyArray<string>) {
   const script = NodePath.join(root, "agent.cjs");
   await NodeFSP.writeFile(
     script,
-    `require("node:fs").writeFileSync(process.env.TRIAGE_TEST_RECORD, JSON.stringify({ command: process.argv[2], args: process.argv.slice(3), cwd: process.cwd() }));`,
+    `if (process.argv[3] === "--version") console.log("99.0.0");
+     else require("node:fs").writeFileSync(process.env.TRIAGE_TEST_RECORD, JSON.stringify({ command: process.argv[2], args: process.argv.slice(3), cwd: process.cwd() }));`,
   );
   for (const command of commands) {
     const windows = HostProcess.Platform.defaultValue() === "win32";
@@ -59,8 +60,13 @@ async function fixture(commands: ReadonlyArray<string>) {
           [cliPath, "triage", "--base-dir", NodePath.join(root, "home with spaces"), ...args],
           {
             env: {
-              ...process.env,
               PATH: bin,
+              SYSTEMROOT: root,
+              ComSpec: process.env.ComSpec,
+              HOME: root,
+              USERPROFILE: root,
+              LOCALAPPDATA: root,
+              APPDATA: root,
               TRIAGE_TEST_RECORD: record,
             },
             stdio: ["ignore", "pipe", "pipe"],
@@ -197,6 +203,7 @@ it.layer(NodeServices.layer)("liverary triage", (it) => {
         Effect.provideService(HostProcess.HomeDirectory, home),
         Effect.provideService(HostProcess.Platform, "win32"),
         Effect.provideService(HostProcess.Environment, {
+          SystemRoot: home,
           LOCALAPPDATA: home,
           APPDATA: home,
           PATH: "",
@@ -227,6 +234,8 @@ it.live("a failed agent launch points at the prompt it could not run", () =>
       // PATH holds only the fake agent, so a broken fixture can never fall through to a real codex.
       Effect.sync(() => {
         vi.stubEnv("PATH", binDir);
+        vi.stubEnv("SystemRoot", baseDir);
+        vi.stubEnv("LOCALAPPDATA", baseDir);
         vi.stubEnv("CODEX_HOME", codexHome);
       }),
       () => Effect.sync(() => vi.unstubAllEnvs()),

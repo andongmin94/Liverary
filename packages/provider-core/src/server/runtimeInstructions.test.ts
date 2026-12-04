@@ -13,7 +13,10 @@ describe("buildRuntimeInstructions", () => {
       pullRequestLinking: false,
     });
 
-    assert.include(instructions, "through the Antigravity harness, as gemini-3.8-flash.");
+    assert.include(
+      instructions,
+      "you are running in Liverary through the Antigravity harness, as gemini-3.8-flash.",
+    );
     assert.notInclude(instructions, "<pull_request_linking>");
   });
 

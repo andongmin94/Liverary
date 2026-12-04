@@ -4,15 +4,10 @@ import type {
   ThreadPullRequestKey,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
-import { canonicalRepositoryPath } from "@t3tools/shared/git";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 
+import { legacyThreadPullRequestKey } from "./legacyThreadPullRequestKey.ts";
 import type { SourceControlDefinitionRegistry } from "./definition.ts";
-
-type ThreadPullRequestKeySource = ThreadPullRequestKey & {
-  readonly authority?: string;
-  readonly url?: string;
-};
 
 function isOpen(link: ThreadPullRequestLink): boolean {
   return link.snapshot === null || link.snapshot.state === "open";
@@ -58,28 +53,12 @@ export type ThreadPullRequestBadge = {
   | { readonly kind: "pull-request"; readonly others: number }
 );
 
-/**
- * Thread pull request identity reads a link's URL through the hosts in `registry`, so each side
- * binds these once to its own registry.
- */
 export function makeThreadPullRequests(
-  registry: Pick<
-    SourceControlDefinitionRegistry,
-    "parseChangeRequestUrl" | "canonicalRepositoryKey" | "findByRepositoryKey"
-  >,
+  registry: Pick<SourceControlDefinitionRegistry, "canonicalRepositoryKey">,
 ) {
-  const parse = (url: string) => registry.parseChangeRequestUrl(url)?.link ?? null;
-
-  function normalizeThreadPullRequestKey(key: ThreadPullRequestKeySource): ThreadPullRequestKey {
-    const parsed = key.url === undefined ? null : parse(key.url);
-    const authority =
-      key.authority ??
-      (parsed?.repository === canonicalRepositoryPath(key.repository.trim()) &&
-      parsed.number === key.number
-        ? parsed.authority
-        : undefined);
+  function normalizeThreadPullRequestKey(key: ThreadPullRequestKey): ThreadPullRequestKey {
     const canonical = registry.canonicalRepositoryKey(
-      `${(authority ?? key.host).trim().toLowerCase()}/${key.repository.trim().toLowerCase()}`,
+      `${key.host.trim().toLowerCase()}/${key.repository.trim().toLowerCase()}`,
     );
     const separator = canonical.indexOf("/");
     return {
@@ -89,46 +68,17 @@ export function makeThreadPullRequests(
     };
   }
 
-  function legacyThreadPullRequestKey(
-    linked: Pick<ThreadLinkedPullRequest, "repository" | "number" | "url">,
-    fallbackHost?: string,
-  ): ThreadPullRequestKey {
-    const parsed = parse(linked.url);
-    if (parsed !== null && parsed.number === linked.number) {
-      if (
-        parsed.authority !== undefined ||
-        registry.findByRepositoryKey(`${parsed.host}/${parsed.repository}`) !== undefined
-      ) {
-        return normalizeThreadPullRequestKey(parsed);
-      }
-    }
-    let host = fallbackHost;
-    if (host === undefined) {
-      try {
-        host = new URL(linked.url).hostname;
-      } catch {
-        host = "unknown";
-      }
-    }
-    return {
-      host: host.trim().toLowerCase() || "unknown",
-      repository: linked.repository.trim().toLowerCase(),
-      number: linked.number,
-    };
-  }
-
   function threadPullRequestKeysEqual(
-    left: ThreadPullRequestKeySource,
-    right: ThreadPullRequestKeySource,
+    left: ThreadPullRequestKey,
+    right: ThreadPullRequestKey,
   ): boolean {
     return threadPullRequestKeyOf(left) === threadPullRequestKeyOf(right);
   }
 
-  // Clients re-derive chains for every link on each render, and normalizing parses the
-  // link's URL. Links are immutable and keep their identity until they change.
-  const normalizedKeys = new WeakMap<ThreadPullRequestKeySource, ThreadPullRequestKey>();
+  // Links are immutable and keep their identity across renders.
+  const normalizedKeys = new WeakMap<ThreadPullRequestKey, ThreadPullRequestKey>();
 
-  function normalizedKeyOf(key: ThreadPullRequestKeySource): ThreadPullRequestKey {
+  function normalizedKeyOf(key: ThreadPullRequestKey): ThreadPullRequestKey {
     let normalized = normalizedKeys.get(key);
     if (normalized === undefined) {
       normalized = normalizeThreadPullRequestKey(key);
@@ -137,7 +87,7 @@ export function makeThreadPullRequests(
     return normalized;
   }
 
-  function threadPullRequestKeyOf(key: ThreadPullRequestKeySource): string {
+  function threadPullRequestKeyOf(key: ThreadPullRequestKey): string {
     const normalized = normalizedKeyOf(key);
     return `${normalized.host}/${normalized.repository}#${normalized.number}`;
   }

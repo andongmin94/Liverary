@@ -16,6 +16,11 @@ import * as Schema from "effect/Schema";
 import * as ProcessRunner from "./processRunner.ts";
 import { acquireServerOwnership } from "./serverOwnership.ts";
 
+const isStateDirectoryMigration = (legacy: string, canonical: string) =>
+  NodePath.basename(legacy) === "userdata" &&
+  NodePath.basename(canonical) === "data" &&
+  NodePath.dirname(legacy) === NodePath.dirname(canonical);
+
 export class ServerHomeMigrationError extends Schema.TaggedError<ServerHomeMigrationError>()(
   "ServerHomeMigrationError",
   {
@@ -32,7 +37,7 @@ export class ServerHomeMigrationError extends Schema.TaggedError<ServerHomeMigra
       typeof this.cause.message === "string"
         ? this.cause.message
         : "Check directory access and the migration error details.";
-    return `Could not migrate Liverary data from ${this.legacyDirectory} to ${this.canonicalDirectory}. Close the old desktop app and stop its server first (liverary --base-dir "${this.legacyDirectory}" service stop), then retry. ${detail}`;
+    return `Could not migrate Liverary data from ${this.legacyDirectory} to ${this.canonicalDirectory}. Close the old desktop app and stop its server before retrying. ${detail}`;
   }
 }
 
@@ -41,7 +46,7 @@ export class ServerHomeMigrationArgumentsError extends Schema.TaggedError<Server
   {},
 ) {
   override get message(): string {
-    return "__migrate-home only accepts the legacy Liverary default or workspace development home.";
+    return "__migrate-home only accepts a legacy Liverary home or its userdata to data rename.";
   }
 }
 
@@ -49,26 +54,29 @@ export const migrateServerHome = Effect.fn("migrateServerHome")(
   function* (legacyDirectory: string, canonicalDirectory: string) {
     const fs = yield* FileSystem.FileSystem;
     const platform = yield* HostProcess.Platform;
-    const source = yield* Effect.try({
+    const needsOwnershipCheck = yield* Effect.try({
       try: () => {
-        try {
-          return NodeFS.lstatSync(legacyDirectory);
-        } catch (cause) {
-          if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
-            return undefined;
-          throw cause;
-        }
+        return (
+          NodeFS.lstatSync(legacyDirectory, { throwIfNoEntry: false })?.isDirectory() &&
+          !NodeFS.lstatSync(canonicalDirectory, { throwIfNoEntry: false })
+        );
       },
       catch: (cause) =>
         new ServerHomeMigrationError({ legacyDirectory, canonicalDirectory, cause }),
     });
-    if (source?.isDirectory() && !source.isSymbolicLink()) {
+    if (needsOwnershipCheck) {
       // Windows cannot rename the home while SQLite's ownership handles remain open.
       yield* Effect.scoped(
         Effect.gen(function* () {
-          for (const variant of ["userdata", "dev"]) {
-            const stateDirectory = NodePath.join(legacyDirectory, variant);
+          const directories = isStateDirectoryMigration(legacyDirectory, canonicalDirectory)
+            ? [legacyDirectory]
+            : ["data", "userdata", "dev"].map((variant) => NodePath.join(legacyDirectory, variant));
+          const seen = new Set<string>();
+          for (const stateDirectory of directories) {
             if (yield* fs.exists(stateDirectory)) {
+              const real = yield* fs.realPath(stateDirectory);
+              if (seen.has(real)) continue;
+              seen.add(real);
               yield* acquireServerOwnership(NodePath.join(stateDirectory, "server-runtime.json"));
             }
           }
@@ -118,7 +126,7 @@ export async function runMigrateHomeCli(args: ReadonlyArray<string>): Promise<vo
       args.length !== 2 ||
       !NodePath.isAbsolute(legacyDirectory ?? "") ||
       !NodePath.isAbsolute(canonicalDirectory ?? "") ||
-      (!defaultHome && !workspaceDevelopment)
+      (!defaultHome && !workspaceDevelopment && !isStateDirectoryMigration(legacy, canonical))
     ) {
       return yield* new ServerHomeMigrationArgumentsError({});
     }

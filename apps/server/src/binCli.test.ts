@@ -21,7 +21,7 @@ it.live("keeps migration warnings out of JSON thread output", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-json-" });
-    const stateDir = `${root}/userdata`;
+    const stateDir = `${root}/data`;
     yield* fs.makeDirectory(stateDir);
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

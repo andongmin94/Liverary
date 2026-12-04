@@ -27,7 +27,7 @@ the server process is currently running, and the exact paths for state, logs, an
 the database.
 
 Its triage CLI version (called "Installed version" in older context files) is only
-the version of the \`t3\` that ran \`t3 triage\`. It is often not the build the bug
+the version of the \`liverary\` CLI that ran \`liverary triage\`. It is often not the build the bug
 happened on: another \`t3\` on PATH may be an upstream installation, while the user
 runs Liverary's desktop app or background service. The server process line gives
 the local server's version when the server recorded one.
@@ -69,7 +69,7 @@ Diagnosis grounded in source beats guessing.
 First establish the shape of the install, because the same symptom points at
 different code depending on it:
 
-- How is Liverary running on this machine: its CLI archive's \`t3 serve\`, the
+- How is Liverary running on this machine: its CLI archive's \`liverary serve\`, the
   background service, or the desktop app?
 - Which surface is the user connecting from: the local web interface, the
   desktop app against a local server, or the desktop app against a remote server?
@@ -164,7 +164,7 @@ user's environment and evidence instead of filing a new issue. A confirmed
 duplicate with fresh evidence is more useful than a second thread.
 `;
 
-/** Where the session started: the `t3 triage` CLI, or "Triage an issue" in a client. */
+/** Where the session started: the `liverary triage` CLI, or "Triage an issue" in a client. */
 export type TriageEntry =
   | { readonly kind: "cli"; readonly cliVersion: string; readonly launchedAs: string }
   | { readonly kind: "app"; readonly client: string };
@@ -185,7 +185,7 @@ export const buildTriageSeedPrompt = (input: {
   readonly contextFilePath: string;
   readonly entry: TriageEntry;
 }) => `A Liverary user is having a problem with their install and started this \
-session ${input.entry.kind === "cli" ? "with `t3 triage`" : "from the Liverary app"}.
+session ${input.entry.kind === "cli" ? "with `liverary triage`" : "from the Liverary app"}.
 
 Machine facts (versions, OS, paths, server liveness) are in the triage context file:
 
@@ -238,8 +238,8 @@ export interface TriageContextInput {
 const entryLines = (entry: TriageEntry) =>
   entry.kind === "cli"
     ? {
-        generatedBy: "`t3 triage`",
-        before: `- Triage CLI version: ${entry.cliVersion} (the \`t3\` that ran this command; the bug may have happened on another build)`,
+        generatedBy: "`liverary triage`",
+        before: `- Triage CLI version: ${entry.cliVersion} (the \`liverary\` CLI that ran this command; the bug may have happened on another build)`,
         after: `- CLI launched as: ${entry.launchedAs}`,
       }
     : {

@@ -15,7 +15,6 @@ import { makeCodexTextGeneration } from "../../textGeneration/CodexTextGeneratio
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as ServerConfig from "../../config.ts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import {
   createCodexAdapterV2,
@@ -24,7 +23,7 @@ import {
 import { ProviderDriverError } from "../Errors.ts";
 import { findCodexDesktopExecutable } from "../CodexDesktopExecutable.ts";
 import { makeCodexNativeSessions } from "../CodexNativeSessions.ts";
-import { detectProviderExecutables } from "../providerExecutables.ts";
+import { resolveProviderExecutables } from "@t3tools/provider-core/server/providerExecutables";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
   checkCodexProviderStatus,
@@ -181,15 +180,22 @@ export const CodexDriver: ProviderDriver<
     const homeLayout = yield* resolveCodexHomeLayout(homeConfig);
     const continuationIdentity = codexContinuationIdentity(homeLayout);
     const detectedDesktop = yield* findCodexDesktopExecutable();
-    const desktopExecutable = config.binaryPath === "codex" ? detectedDesktop : undefined;
+    const { binaryPath, detectedExecutables, resolvedBinaryPath, desktopManaged } =
+      yield* resolveProviderExecutables({
+        command: "codex",
+        configuredPath: config.binaryPath,
+        desktopPaths: [detectedDesktop],
+        enabled,
+        env: processEnv,
+      });
     const stampIdentity = withInstanceIdentity({
       instanceId,
       driverKind: DRIVER_KIND,
       displayName,
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
-      resolvedBinaryPath: desktopExecutable,
-      detectedExecutables: yield* detectProviderExecutables("codex", detectedDesktop, processEnv),
+      resolvedBinaryPath,
+      detectedExecutables,
     });
     yield* Effect.gen(function* () {
       if (
@@ -215,18 +221,17 @@ export const CodexDriver: ProviderDriver<
     const effectiveConfig = {
       ...config,
       enabled,
-      binaryPath:
-        desktopExecutable ?? expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
+      binaryPath,
       homePath: homeLayout.effectiveHomePath ?? "",
       launchArgs: codexHomeLaunchArgs(pathService, homeLayout, config.launchArgs),
     } satisfies CodexSettings;
     const resolveInstallation = yield* makeCachedProviderMaintenanceResolution(
-      desktopExecutable
+      desktopManaged
         ? Effect.succeed(
             makeManualOnlyProviderMaintenanceCapabilities({
               provider: DRIVER_KIND,
               packageName: null,
-              installPath: desktopExecutable,
+              installPath: effectiveConfig.binaryPath,
             }),
           )
         : resolveProviderMaintenanceCapabilitiesEffect(

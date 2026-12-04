@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Measures a checkout's server process (CPU, wakeups, memory, time to the API) against a fake
 // Anthropic API and the real `claude` CLI. See docs/internals/16_performance-regressions.md.
-// @effect-diagnostics nodeBuiltinImport:off - NodeHttpServer takes a node:http server.
+// @effect-diagnostics nodeBuiltinImport:off - NodeHttpServer takes a node:http server, and Windows fixture links need typed junctions.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeHttp from "node:http";
 
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
@@ -651,10 +652,11 @@ const seedBaseDir = Effect.fn("serverMetrics.seedBaseDir")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const environment = yield* HostProcess.Environment;
-  const database = path.join(baseDir, "userdata/statev2.sqlite");
+  const database = path.join(baseDir, "data/statev2.sqlite");
   const reposDir = path.join(directory, "repos");
   const gone = path.join(directory, "gone");
-  yield* fs.copyFile(path.join(seed, "userdata/statev2.sqlite"), database);
+  const seedState = (yield* fs.exists(path.join(seed, "data"))) ? "data" : "userdata";
+  yield* fs.copyFile(path.join(seed, seedState, "statev2.sqlite"), database);
   // A seed made by an older checkout can still hold work startup would resume, so this checkout's
   // migrate-dev-db drops it from the copy and fails if any remains.
   const dropped = yield* run(
@@ -848,22 +850,33 @@ const startServer = Effect.fn("serverMetrics.startServer")(function* (
     // Loose refs on purpose: the soak writes them as files, which a reftable store would ignore.
     ["-c", "init.defaultRefFormat=files", "init", "-q", "-b", "main"],
     ["add", "."],
-    ["-c", "user.email=bench@t3.codes", "-c", "user.name=bench", "commit", "-qm", "init"],
+    ["-c", "user.email=bench@example.invalid", "-c", "user.name=bench", "commit", "-qm", "init"],
   ]) {
     yield* run("git", args, { cwd: project });
   }
   if (options.forge !== undefined) yield* options.forge.setupProject(project);
   const baseDir = path.join(directory, "base");
-  // Branch names come from Claude too, so a worktree launch's naming call reaches the fake API.
-  yield* fs.makeDirectory(path.join(baseDir, "userdata"), { recursive: true });
+  const stateDir = path.join(baseDir, "data");
+  yield* fs.makeDirectory(stateDir, { recursive: true });
+  // The same benchmark fixture must serve older releases that only read userdata.
+  yield* Effect.tryPromise({
+    try: () =>
+      NodeFSP.symlink(
+        stateDir,
+        path.join(baseDir, "userdata"),
+        platform === "win32" ? "junction" : "dir",
+      ),
+    catch: (cause) => new MetricsError({ message: String(cause) }),
+  });
   const seeded =
     options.seed === undefined
       ? undefined
       : yield* seedBaseDir(options.seed, baseDir, directory, environment.checkout);
   const roots = seeded?.roots ?? [];
   const largest = seeded?.largest;
+  // Branch names come from Claude too, so a worktree launch's naming call reaches the fake API.
   yield* fs.writeFileString(
-    path.join(baseDir, "userdata/settings.json"),
+    path.join(stateDir, "settings.json"),
     encodeJson({ textGenerationModelSelection: { instanceId: "claudeAgent", model: MODEL } }),
   );
   const dropped = new Set([
@@ -957,7 +970,7 @@ const startServer = Effect.fn("serverMetrics.startServer")(function* (
   );
   // The server answers HTTP before it records its runtime state, and until then the CLI
   // finds no server, tries to make changes locally, and exits 78 on the server's lock.
-  yield* fs.exists(path.join(baseDir, "userdata/server-runtime.json")).pipe(
+  yield* fs.exists(path.join(stateDir, "server-runtime.json")).pipe(
     Effect.filterOrFail((recorded) => recorded),
     Effect.retry({ schedule: Schedule.spaced(Duration.millis(100)), times: 3_000 }),
     Effect.catch(() =>
@@ -1058,7 +1071,7 @@ const startServer = Effect.fn("serverMetrics.startServer")(function* (
       }).pipe(
         Effect.provide(
           NodeSqliteClient.layer({
-            filename: path.join(baseDir, "userdata/statev2.sqlite"),
+            filename: path.join(stateDir, "statev2.sqlite"),
             readonly: true,
           }),
         ),
@@ -1568,6 +1581,7 @@ const workingWindow = Effect.fn("serverMetrics.workingWindow")(function* (
   let stopping = false;
   let sequence = 0;
   const work = Effect.fn("serverMetrics.workingThread")(function* (threadId: string) {
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- The measuring fiber sets stopping when its sample window ends.
     while (!stopping) {
       const marker = `bench-run-${firstMarker + sequence++}`;
       const messageId = `bench-message-${marker}`;

@@ -347,7 +347,8 @@ it.effect("a file that never finishes loading is given up on, and later files st
 it.effect("a file loads whatever kinds its asks name, and only a malformed `asks` is refused", () =>
   Effect.gen(function* () {
     const { at, fileSystem } = yield* setup();
-    const sorter = (asks: string) => `const { workflow, ask } = T3;
+    const sorter = (asks: string) => `const { workflow, ask } = Liverary;
+if (Liverary !== T3) throw new Error("Expected both workflow globals to share the same API.");
 workflow("sorter", { version: 1, payload: Schema.Struct({})${asks} }, () =>
   ask("sort", { kind: "feture", title: "Which way?", choices: ["Yes", "No"] }),
 );

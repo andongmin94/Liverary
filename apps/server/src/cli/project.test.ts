@@ -187,7 +187,7 @@ it.effect.each(["snapshot", "mutation"] as const)(
       const workspaceRoot = NodePath.join(root, "workspace");
       yield* fs.makeDirectory(workspaceRoot);
       yield* persistServerRuntimeState({
-        path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+        path: NodePath.join(baseDir, "data", "server-runtime.json"),
         state: yield* makePersistedServerRuntimeState({
           config: { host: "127.0.0.1", devUrl: undefined },
           port: 3_773,
@@ -249,7 +249,7 @@ it.effect("does not send a token to whatever took over a dead server's port", ()
       port: 3_773,
     });
     yield* persistServerRuntimeState({
-      path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+      path: NodePath.join(baseDir, "data", "server-runtime.json"),
       // Above Linux's PID ceiling, as in pair.test.ts: no process can hold it.
       state: { ...state, pid: 4_194_305 },
     });

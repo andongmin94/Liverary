@@ -1,6 +1,8 @@
 import type { ModelPreferences } from "@t3tools/contracts/settings";
 import {
   DEFAULT_MODEL_BY_PROVIDER,
+  SUPPORTED_PROVIDER_DRIVERS,
+  isSupportedProviderDriver,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
@@ -61,17 +63,6 @@ export function isModelSelectionProviderEnabled(
   return isUnconfiguredDefaultInstanceEnabled(selection.instanceId);
 }
 
-const TEXT_GENERATION_FALLBACK_DRIVERS = [
-  "codex",
-  "claudeAgent",
-  "cursor",
-  "grok",
-  "muse",
-  "pi",
-  "opencode",
-  "antigravity",
-].map((driver) => ProviderDriverKind.make(driver));
-
 /** Configured instances come after every default instance, so they only win when no default qualifies. */
 export function fallbackTextGenerationModelSelection(
   providerInstances: ServerSettings["providerInstances"],
@@ -91,11 +82,11 @@ export function fallbackTextGenerationModelSelection(
       : [driverDefault];
   };
   const candidates = [
-    ...TEXT_GENERATION_FALLBACK_DRIVERS.map(
+    ...SUPPORTED_PROVIDER_DRIVERS.map(
       (driver) => [defaultInstanceIdForDriver(driver), driver] as const,
     ),
     ...Object.entries(providerInstances).flatMap(([instanceId, instance]) =>
-      TEXT_GENERATION_FALLBACK_DRIVERS.includes(instance.driver)
+      isSupportedProviderDriver(instance.driver)
         ? [[ProviderInstanceId.make(instanceId), instance.driver] as const]
         : [],
     ),

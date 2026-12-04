@@ -176,7 +176,7 @@ if [ "$phase" = sync ]; then
     echo "warning: libsecret-1-dev is missing (CI installs it): sudo apt-get install -y libsecret-1-dev pkg-config"
   command -v jq >/dev/null || echo "warning: jq is missing (CI runners have it; scripts/check-upstream.test.ts needs it): sudo apt-get install -y jq"
   g cat-file -e "$upstream^{commit}" || { echo "upstream $upstream is not in the synced history"; exit 1; }
-  g diff --diff-filter=A --name-only -z "$upstream" HEAD -- '*.test.ts' '*.test.tsx' '*.test.mjs' > "$out/fork-added.list"
+  g diff --diff-filter=A --name-only -z "$upstream" HEAD -- '*.test.ts' '*.test.tsx' '*.test.mjs' '*.test.cjs' > "$out/fork-added.list"
   g ls-files -z > "$out/tracked.list"
 elif [ "$phase" = check ]; then
   cd "$repo"

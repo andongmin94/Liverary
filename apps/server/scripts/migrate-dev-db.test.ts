@@ -6,6 +6,7 @@ import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { runMigrations } from "../src/persistence/Migrations.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { dropResumableFamilies, runMigrateDevDb } from "./migrate-dev-db.ts";
 
@@ -22,10 +23,11 @@ const insertPeerLink = (sql: SqlClient.SqlClient) => sql`INSERT INTO peer_enviro
 const createFixtureSource = Effect.fn("createMigrateDevDbFixtureSource")(function* (
   baseDir: string,
   toMigrationInclusive?: number,
+  stateDirectory = "userdata",
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const stateDir = path.join(baseDir, "userdata");
+  const stateDir = path.join(baseDir, stateDirectory);
   const databasePath = path.join(stateDir, "statev2.sqlite");
   yield* fs.makeDirectory(stateDir, { recursive: true });
   yield* withDatabase(
@@ -161,14 +163,18 @@ it.layer(NodeServices.layer)("migrate-dev-db", (it) => {
       const path = yield* Path.Path;
       const sourceDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-src-" });
       const destDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-dest-" });
-      const source = yield* createFixtureSource(sourceDir);
+      yield* createFixtureSource(sourceDir);
+      yield* fs.makeDirectory(path.join(destDir, "userdata"));
+      yield* fs.writeFileString(path.join(destDir, "userdata", "settings.json"), "{}");
 
       const result = yield* runMigrateDevDb(
-        { baseDir: destDir, source, projects: 5, threadsPerProject: 2 },
+        { baseDir: destDir, projects: 5, threadsPerProject: 2 },
         { sharedHome: sourceDir },
       );
 
-      assert.equal(result.databasePath, path.join(destDir, "userdata", "statev2.sqlite"));
+      assert.equal(result.databasePath, path.join(destDir, "data", "statev2.sqlite"));
+      assert.equal(yield* fs.readFileString(path.join(destDir, "data", "settings.json")), "{}");
+      assert.equal(yield* fs.readFileString(path.join(destDir, "data", "settings.json")), "{}");
       const kept = yield* withDatabase(
         result.databasePath,
         Effect.gen(function* () {
@@ -441,7 +447,7 @@ it.layer(NodeServices.layer)("migrate-dev-db", (it) => {
 
       // A live destination connection keeps uncheckpointed rows in the WAL;
       // the rejected run must leave those bytes alone.
-      const destination = yield* createFixtureSource(destDir);
+      const destination = yield* createFixtureSource(destDir, undefined, "data");
       yield* withDatabase(
         destination,
         Effect.gen(function* () {
@@ -511,7 +517,7 @@ it.layer(NodeServices.layer)("migrate-dev-db", (it) => {
         }),
       );
 
-      const destination = yield* createFixtureSource(destDir);
+      const destination = yield* createFixtureSource(destDir, undefined, "data");
       const sourceBefore = yield* fs.readFile(source);
       const destinationBefore = yield* fs.readFile(destination);
 
@@ -600,7 +606,7 @@ it.layer(NodeServices.layer)("migrate-dev-db", (it) => {
       const sourceDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-busy-" });
       const destDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-busy-dest-" });
       const source = yield* createFixtureSource(sourceDir);
-      const stateDir = path.join(destDir, "userdata");
+      const stateDir = path.join(destDir, "data");
       yield* fs.makeDirectory(stateDir, { recursive: true });
       yield* fs.writeFileString(
         path.join(stateDir, "server-runtime.json"),
@@ -624,7 +630,7 @@ it.layer(NodeServices.layer)("migrate-dev-db", (it) => {
       const path = yield* Path.Path;
       const sharedDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-overlap-" });
       const destDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-overlap-dest-" });
-      const leftoverSnapshot = path.join(destDir, "userdata", "statev2.sqlite.migrate-dev-db-tmp");
+      const leftoverSnapshot = path.join(destDir, "data", "statev2.sqlite.migrate-dev-db-tmp");
       yield* fs.makeDirectory(path.dirname(leftoverSnapshot), { recursive: true });
       yield* fs.writeFileString(leftoverSnapshot, "not a real db");
 
@@ -640,14 +646,20 @@ it.layer(NodeServices.layer)("migrate-dev-db", (it) => {
   it.effect("refuses to rebuild the shared home", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       const sourceDir = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-shared-" });
       const source = yield* createFixtureSource(sourceDir);
-
-      const error = yield* runMigrateDevDb(
-        { baseDir: sourceDir, source, projects: 5, threadsPerProject: 10 },
-        { sharedHome: sourceDir },
-      ).pipe(Effect.flip);
-      assert.equal(error._tag, "MigrateDevDbSharedHomeError");
+      const userHome = yield* fs.makeTempDirectoryScoped({ prefix: "migrate-dev-db-user-" });
+      const liveraryHome = path.join(userHome, ".liverary");
+      yield* fs.makeDirectory(path.join(liveraryHome, "userdata"), { recursive: true });
+      for (const baseDir of [sourceDir, liveraryHome]) {
+        const error = yield* runMigrateDevDb(
+          { baseDir, source, projects: 5, threadsPerProject: 10 },
+          { sharedHome: sourceDir },
+        ).pipe(Effect.provideService(HostProcess.HomeDirectory, userHome), Effect.flip);
+        assert.equal(error._tag, "MigrateDevDbSharedHomeError");
+      }
+      assert.isFalse(yield* fs.exists(path.join(liveraryHome, "data")));
     }),
   );
 });

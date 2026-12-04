@@ -2,7 +2,8 @@
 import type * as api from "../../../apps/server/src/workflows/api.ts";
 
 declare global {
-  const T3: Omit<typeof api, "Duration" | "Effect" | "Option" | "Schedule" | "Schema">;
+  const Liverary: Omit<typeof api, "Duration" | "Effect" | "Option" | "Schedule" | "Schema">;
+  const T3: typeof Liverary;
   const Duration: typeof api.Duration;
   const Effect: typeof api.Effect;
   const Option: typeof api.Option;

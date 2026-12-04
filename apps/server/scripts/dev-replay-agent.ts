@@ -6,6 +6,9 @@
  * Each scenario is a "model"; each prompt plays the next recorded turn.
  * Unlike acp-replay-agent.ts, it does not assert the client's frames.
  */
+import { SCENARIOS } from "./dev-replay/scenarios.ts";
+export { SCENARIOS } from "./dev-replay/scenarios.ts";
+
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
@@ -37,39 +40,6 @@ export interface ReplayTurn {
   readonly frames: ReadonlyArray<{ readonly frame: LogicalFrame; readonly afterMs?: number }>;
   readonly stopReason: string;
 }
-
-const FIXTURES = "../src/orchestration-v2/testkit/fixtures";
-
-// Recorded fixtures the replay tests already pin, plus a hand-written UI showcase.
-// Use acpRegistry transcripts: vendor transcripts carry state in frames this agent drops.
-export const SCENARIOS = [
-  { id: "showcase", name: "Showcase", file: "./dev-replay/showcase_transcript.ndjson" },
-  {
-    id: "todo-list",
-    name: "Plan and reads",
-    file: `${FIXTURES}/todo_list/registry_transcript.ndjson`,
-  },
-  {
-    id: "approval",
-    name: "Write approval",
-    file: `${FIXTURES}/tool_call_read_only_on_request/registry_transcript.ndjson`,
-  },
-  {
-    id: "question",
-    name: "Question",
-    file: `${FIXTURES}/acp_elicitation/registry_transcript.ndjson`,
-  },
-  {
-    id: "multi-turn",
-    name: "Multi turn",
-    file: `${FIXTURES}/multi_turn/registry_transcript.ndjson`,
-  },
-  {
-    id: "command-output",
-    name: "Command output",
-    file: "./dev-replay/command_output_transcript.ndjson",
-  },
-] as const;
 
 // Session setup and vendor state stay out: they would replace the replay agent's own models.
 const REPLAYED_UPDATES = new Set([

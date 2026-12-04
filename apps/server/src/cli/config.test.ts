@@ -139,7 +139,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         ["serve", child.pid, "web", false],
       ] as const) {
         const baseDir = path.join(root, name);
-        const stateDir = path.join(baseDir, "userdata");
+        const stateDir = path.join(baseDir, "data");
         yield* fs.makeDirectory(stateDir, { recursive: true });
         yield* fs.writeFileString(
           path.join(stateDir, "server-runtime.json"),
@@ -178,7 +178,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
   );
 
   const acquireOwnership = (baseDir: string) =>
-    acquireServerOwnership(NodePath.join(baseDir, "userdata", "server-runtime.json")).pipe(
+    acquireServerOwnership(NodePath.join(baseDir, "data", "server-runtime.json")).pipe(
       Effect.provide(Layer.merge(ProcessRunner.layer, NodeCrypto.layer)),
       Effect.provideService(HostProcess.HomeDirectory, baseDir),
       Effect.provideService(HostProcess.Environment, {}),
@@ -226,7 +226,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-preflight-legacy-" });
       const child = yield* liveProcess;
       assert(child.pid !== undefined);
-      const stateDir = path.join(baseDir, "userdata");
+      const stateDir = path.join(baseDir, "data");
       yield* fs.makeDirectory(stateDir, { recursive: true });
       yield* fs.writeFileString(
         path.join(stateDir, "server-runtime.json"),
@@ -258,7 +258,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         // The killed server's lock file stays behind, released.
         yield* Effect.scoped(acquireOwnership(baseDir));
         yield* fs.writeFileString(
-          path.join(baseDir, "userdata", "server-runtime.json"),
+          path.join(baseDir, "data", "server-runtime.json"),
           yield* encodeUnknownJson({
             version: 1,
             pid: child.pid,
@@ -283,7 +283,7 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       for (const source of ["flag", "T3CODE_HOME", "default"] as const) {
         const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-preflight-pair-" });
         const baseDir = source === "default" ? path.join(home, ".liverary") : home;
-        const stateDir = path.join(baseDir, "userdata");
+        const stateDir = path.join(baseDir, "data");
         yield* fs.makeDirectory(stateDir, { recursive: true });
         yield* fs.writeFileString(
           path.join(stateDir, "server-runtime.json"),
