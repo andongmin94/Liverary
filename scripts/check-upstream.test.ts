@@ -143,7 +143,7 @@ it.each([
     NodeAssert.match(result.mutations, /^issue edit 7 /m);
     NodeAssert.doesNotMatch(result.mutations, /^issue close /m);
     NodeAssert.ok(result.summary.includes(`main 통합 여부: \`${integrated}\``));
-    NodeAssert.ok(result.summary.includes(`설치 파일 발행 여부: \`${published}\``));
+    NodeAssert.ok(result.summary.includes(`앱 릴리스 발행 여부: \`${published}\``));
   },
 );
 

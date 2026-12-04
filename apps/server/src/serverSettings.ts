@@ -1289,7 +1289,7 @@ const make = Effect.gen(function* () {
           if (!isSupportedProviderDriver(instance.driver) && !Equal.equals(instance, previous)) {
             return yield* new ServerSettingsError({
               settingsPath,
-              operation: "use-disallowed-provider",
+              operation: "unsupported-provider",
               providerInstanceId: ProviderInstanceId.make(id),
               providerLabel: instance.driver,
             });
