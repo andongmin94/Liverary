@@ -26,7 +26,7 @@ export function parseProviderCliVersion(output: string): string | null {
   );
 }
 
-export const readProviderCliVersion = Effect.fn("provider.readCliVersion")(function* (
+const readProviderCliVersion = Effect.fn("provider.readCliVersion")(function* (
   binaryPath: string,
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
@@ -49,7 +49,7 @@ export const readProviderCliVersion = Effect.fn("provider.readCliVersion")(funct
   );
 });
 
-export const selectLatestExecutable = Effect.fn("provider.selectLatestExecutable")(function* <A, R>(
+const selectLatestExecutable = Effect.fn("provider.selectLatestExecutable")(function* <A, R>(
   candidates: ReadonlyArray<A>,
   readVersion: (candidate: A) => Effect.Effect<string | null, never, R>,
   compareVersions = compareSemverVersions,

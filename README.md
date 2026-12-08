@@ -27,7 +27,7 @@
 
 Liverary는 [T3 Code](https://github.com/pingdotgg/t3code)를 기반으로 한 한국어 중심의 개인 작업 공간입니다. Codex, Claude Code 같은 에이전트를 이미 로그인한 계정 그대로 연결하고, 프로젝트·대화·변경 내용·터미널을 한곳에서 관리합니다. 앱 계정이나 회원 가입은 없습니다.
 
-현재 기반 버전은 **T3 Code v0.1.14** (`c0eed7328db2609e5a535be704e90638aef1c111`)입니다. 원본 Git 이력을 유지하므로 이후 안정 버전도 병합해 신기능과 수정 사항을 반영할 수 있습니다.
+현재 기반 버전은 **T3 Code v0.1.15** (`4a68c84103da3859d8b363a009216590b1b795ed`)입니다. 원본 Git 이력을 유지하므로 이후 안정 버전도 병합해 신기능과 수정 사항을 반영할 수 있습니다.
 
 ## 빠른 시작
 
@@ -410,14 +410,14 @@ git remote add upstream https://github.com/pingdotgg/t3code.git
 git fetch --filter=blob:none upstream 'refs/tags/*:refs/tags/upstream/*'
 ```
 
-원하는 안정 버전을 확인한 뒤, 작업 트리가 깨끗한 상태에서 병합합니다. 아래 `v0.1.14` 자리를 새 원본 릴리스 태그로 바꾸세요.
+원하는 안정 버전을 확인한 뒤, 작업 트리가 깨끗한 상태에서 병합합니다. 아래 `v0.1.15` 자리를 새 원본 릴리스 태그로 바꾸세요.
 
 ```bash
 git switch main
 git pull --ff-only origin main
 git fetch --filter=blob:none upstream 'refs/tags/*:refs/tags/upstream/*'
 BASE_SHA=$(git rev-parse HEAD)
-UPSTREAM_SHA=$(git rev-parse 'refs/tags/upstream/v0.1.14^{commit}')
+UPSTREAM_SHA=$(git rev-parse 'refs/tags/upstream/v0.1.15^{commit}')
 git merge --no-commit --no-ff "$UPSTREAM_SHA"
 ```
 

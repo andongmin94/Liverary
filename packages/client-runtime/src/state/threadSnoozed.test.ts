@@ -15,6 +15,7 @@ import {
   isThreadWokeUnseen,
   type ThreadSnoozeShell,
 } from "./threadSettled.ts";
+import { isExpiredSnoozeRestoreFailure, planThreadUndo } from "./threadUndo.ts";
 
 const NOW = "2026-04-10T12:00:00.000Z";
 const SNOOZED_AT = "2026-04-10T09:00:00.000Z";
@@ -249,7 +250,7 @@ describe("resolveSnoozePresets", () => {
   const formatTime = (date: Date) =>
     `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
   const menu = (now: Date, presets?: ReadonlyArray<SnoozePresetSetting>) =>
-    resolveSnoozePresets(now, { formatTime, ...(presets ? { presets } : {}) })
+    resolveSnoozePresets(now, { formatTime, locale: "ko", ...(presets ? { presets } : {}) })
       .filter((preset) => preset.id !== "indefinite")
       .map((preset) => `${preset.label} ${preset.whenLabel}`);
 
@@ -262,7 +263,7 @@ describe("resolveSnoozePresets", () => {
         { kind: "after", minutes: 360 },
         { kind: "after", minutes: 180 },
       ]),
-    ).toEqual(["In 3 hours 23:00", "In 6 hours Thu 2:00", "Tomorrow 21:00", "Next week Mon 18:00"]);
+    ).toEqual(["In 3 hours 23:00", "In 6 hours 목 2:00", "Tomorrow 21:00", "Next week 월 18:00"]);
   });
 
   it("drops a today preset once its time passes and moves a weekday on that day to next week", () => {
@@ -290,4 +291,67 @@ it("dismisses a wake at its timestamp without hiding a later wake", () => {
   expect(isThreadWokeUnseen(state)).toBe(true);
   expect(isThreadWokeUnseen({ ...state, lastVisitedAt: firstWake })).toBe(false);
   expect(isThreadWokeUnseen({ ...state, lastVisitedAt: firstWake, wokeAt: NOW })).toBe(true);
+});
+
+describe("planThreadUndo snooze restoration", () => {
+  it("unsnoozes instead of restoring snooze when a snoozed thread woke early on a question or failure", () => {
+    const newQuestion = makeShell({
+      snoozedUntil: FUTURE_WAKE,
+      snoozedAt: SNOOZED_AT,
+      pending: "user-input",
+      pendingUserInputAt: "2026-04-10T10:00:00.000Z",
+    });
+    expect(planThreadUndo("snooze", newQuestion, { now: NOW })).toEqual([{ action: "unsnooze" }]);
+    expect(planThreadUndo("unpin", newQuestion, { now: NOW })).toEqual([
+      { action: "pin", orderKey: null },
+    ]);
+
+    const sourceQuestion: ThreadSnoozeShell = {
+      ...makeShell({ snoozedUntil: FUTURE_WAKE, snoozedAt: SNOOZED_AT }),
+      source: {
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("question"),
+          kind: "user_input",
+          blocking: false,
+          createdAt: DateTime.makeUnsafe("2026-04-10T10:00:00.000Z"),
+        },
+      },
+    };
+    expect(planThreadUndo("snooze", sourceQuestion, { now: NOW })).toEqual([
+      { action: "unsnooze" },
+    ]);
+
+    const failedRun = makeShell({
+      snoozedUntil: FUTURE_WAKE,
+      snoozedAt: SNOOZED_AT,
+      sessionStatus: "error",
+    });
+    expect(planThreadUndo("snooze", failedRun, { now: NOW })).toEqual([{ action: "unsnooze" }]);
+
+    const snoozedExistingQuestion = makeShell({
+      snoozedUntil: FUTURE_WAKE,
+      snoozedAt: SNOOZED_AT,
+      pending: "user-input",
+      pendingUserInputAt: SNOOZED_AT,
+    });
+    expect(planThreadUndo("snooze", snoozedExistingQuestion, { now: NOW })).toEqual([
+      { action: "snooze", snoozedUntil: FUTURE_WAKE },
+    ]);
+
+    const expired = makeShell({ snoozedUntil: PAST_WAKE, snoozedAt: SNOOZED_AT });
+    expect(planThreadUndo("snooze", expired, { now: NOW })).toEqual([{ action: "unsnooze" }]);
+  });
+
+  it("detects expired snooze restore rejections from server errors or elapsed deadlines", () => {
+    expect(
+      isExpiredSnoozeRestoreFailure(
+        new Error("Thread t-1 snooze wake time 2099-01-01T00:00:00.000Z is not in the future."),
+        "2099-01-01T00:00:00.000Z",
+      ),
+    ).toBe(true);
+    expect(
+      isExpiredSnoozeRestoreFailure(new Error("Network error"), "2099-01-01T00:00:00.000Z"),
+    ).toBe(false);
+    expect(isExpiredSnoozeRestoreFailure(new Error("Network error"), PAST_WAKE)).toBe(true);
+  });
 });

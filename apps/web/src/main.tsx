@@ -5,6 +5,7 @@ import "@fontsource-variable/inter";
 import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
+import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
 import { I18nProvider } from "./i18n/I18nProvider";
@@ -24,8 +25,17 @@ const app = (
   </I18nProvider>
 );
 
-export const startup = i18nReady
-  .then(() => router.load())
+const initialRouteLoad = i18nReady.then(() => router.load());
+if (isElectron) {
+  // Preload the /_chat route chunk while Electron's root auth check waits on the local server.
+  const chatRoute = router.routesById["/_chat"];
+  const { matchedRoutes } = router.getMatchedRoutes(router.state.location.pathname);
+  if (matchedRoutes.includes(chatRoute)) {
+    void router.loadRouteChunk(chatRoute)?.catch(() => undefined);
+  }
+}
+
+export const startup = initialRouteLoad
   .then(() => {
     // Route chunk failures resolve router.load() and surface later through the error boundary.
     if (chunkLoadState.reloadScheduled) return;

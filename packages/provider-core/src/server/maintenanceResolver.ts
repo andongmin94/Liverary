@@ -295,7 +295,7 @@ function isMiseExecutablePath(commandPath: string): boolean {
 }
 
 /** The Nix store is read-only, so no updater can replace a CLI that lives there. */
-function isNixStoreCommandPath(commandPath: string): boolean {
+export function isNixStoreCommandPath(commandPath: string): boolean {
   return normalizeCommandPath(commandPath).startsWith("/nix/store/");
 }
 
@@ -1303,7 +1303,7 @@ const decodeNpmViewVersion = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Union([Schema.String, Schema.Tuple([Schema.String])])),
 );
 
-export function environmentCacheKey(env: NodeJS.ProcessEnv): string {
+function environmentCacheKey(env: NodeJS.ProcessEnv): string {
   return NodeCrypto.createHash("sha256")
     .update(
       JSON.stringify(Object.entries(env).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),

@@ -1,19 +1,12 @@
 import { expect, it } from "@effect/vitest";
 
-import {
-  BUILT_IN_SOURCE_CONTROL_DRIVER_LIST,
-  changeRequestsClosedBy,
-  sourceControlDefinitions,
-} from "./sourceControlDefinitions.ts";
+import { changeRequestsClosedBy, sourceControlDefinitions } from "./sourceControlDefinitions.ts";
 
-it("runs a driver for every host the server and clients read, in their order", () => {
+it("reads only the supported hosts, in their order", () => {
   expect(sourceControlDefinitions.definitions.map(({ kind }) => kind)).toEqual([
     "github",
     "gitlab",
   ]);
-  expect(BUILT_IN_SOURCE_CONTROL_DRIVER_LIST.map((driver) => driver.definition)).toEqual(
-    sourceControlDefinitions.definitions,
-  );
 });
 
 it.each([
@@ -60,6 +53,10 @@ it.each([
   ["gh pr close https://github.com/o/r/pull/19 && gh pr merge 20", [19, 20]],
   ["glab mr merge https://gitlab.com/o/r/-/merge_requests/7", [7]],
   ["gh pr merge --squash", "any"],
+  [`/bin/zsh -lc "gh pr merge --squash --body \\"Closes #19 because it's done\\""`, "any"],
+  [`/bin/bash -lc "gh pr merge --squash --body \\"Closes #19 it's done"'!"'`, "any"],
+  [`/bin/bash -lc "gh pr merge --body \\"Fix for \\"19 42"`, [42]],
+  [`/bin/zsh -lc "gh pr merge --subject \\"Revert \\\\\\"#19 fix\\\\\\": don't panic\\" 42"`, [42]],
 ] as const)("%s closes %j", (command, expected) => {
   const closed = changeRequestsClosedBy(command);
   expect(closed === "any" ? closed : [...closed]).toEqual(expected);

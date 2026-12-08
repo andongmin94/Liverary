@@ -12,7 +12,7 @@ export function UsageAccessReads({ driver }: { readonly driver: ProviderDriverKi
         </T>
       );
     case "antigravity":
-      return <T>Reads its conversation history.</T>;
+      return <T>Reads its conversation history, and its sign-in to ask Google for your limits.</T>;
     default:
       return <T>Reads its session history.</T>;
   }

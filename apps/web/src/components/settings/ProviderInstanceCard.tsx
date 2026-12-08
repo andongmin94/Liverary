@@ -36,13 +36,13 @@ import {
   readCustomModelEntries,
   toCustomModelSetting,
 } from "@t3tools/shared/model";
+import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
 import { cn } from "../../lib/utils";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import {
   isInstallableDriver,
-  resolveOnboardingProviderInstallCommand,
   type InstallableDriver,
 } from "../../onboarding/providerReadiness.logic";
 import { serverEnvironment } from "../../state/server";
@@ -114,7 +114,7 @@ function StandaloneCliInstallRow({
         <details className="text-xs">
           <summary className="cursor-pointer">{gt`Show install command`}</summary>
           <code className="mt-2 block select-text break-all">
-            {resolveOnboardingProviderInstallCommand(driver, platform)}
+            {vendorCliInstallCommand(driver, platform)}
           </code>
         </details>
       }

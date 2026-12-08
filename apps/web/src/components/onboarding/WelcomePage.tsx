@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ServerConfig, ServerProvider } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProviderInstanceId,
+  ServerConfig,
+  ServerProvider,
+} from "@t3tools/contracts";
+import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
@@ -14,8 +20,8 @@ import {
 } from "@t3tools/contracts";
 import { Link, useBlocker } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import { CheckIcon, ChevronDownIcon, PlusIcon, TerminalIcon } from "lucide-react";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { ChevronDownIcon, PlusIcon, TerminalIcon } from "lucide-react";
+import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
@@ -25,20 +31,18 @@ import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSe
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { completeOnboarding } from "../../onboarding/firstRun";
-import {
-  isInstallableDriver,
-  resolveOnboardingProviderInstallCommand,
-  resolveOnboardingProviderLoginCommand,
-  type InstallableDriver,
-} from "../../onboarding/providerReadiness.logic";
+import { resolveOnboardingProviderLoginCommand } from "../../onboarding/providerReadiness.logic";
 import {
   groupWelcomeAgents,
   isBrokenVersion,
+  isFirstClassAgentDriver,
   turnedOnInstance,
   welcomeAgentState,
 } from "../../onboarding/welcomePage.logic";
+import { openSetupAgent, welcomeSetupStep } from "../../onboarding/welcomeSetup.logic";
 import { randomUUID } from "../../lib/utils";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { terminalEnvironment } from "../../state/terminal";
@@ -48,7 +52,14 @@ import { getProviderMessageDetail, getProviderSummary } from "../settings/provid
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { Button } from "../ui/button";
+import {
+  AgentRowLayout,
+  ReadyMark,
+  RowIcon,
+  SetupAgentRow,
+  useWelcomeSetup,
+} from "./WelcomeAgentSetup";
+import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
@@ -63,9 +74,12 @@ const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
 export function WelcomePage({
   environmentId,
   onDone,
+  setupInstanceId,
 }: {
   readonly environmentId: EnvironmentId;
   readonly onDone: () => void | Promise<void>;
+  // An agent to start setting up on arrival, such as from a chat banner's Set up button.
+  readonly setupInstanceId?: ProviderInstanceId | undefined;
 }) {
   const gt = useGT();
   const { environments } = useEnvironments();
@@ -151,20 +165,12 @@ export function WelcomePage({
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              <T>Welcome to Liverary</T>
-            </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              <T>
-                Setting up{" "}
-                <span className="text-foreground">
-                  <Var>{label}</Var>
-                </span>
-                .
-              </T>
-            </p>
-            <div className="mt-10 border-t border-border/60">
-              <AgentsSection environmentId={environmentId} label={label} isPrimary={isPrimary} />
+            <AgentsSection
+              environmentId={environmentId}
+              label={label}
+              isPrimary={isPrimary}
+              setupInstanceId={setupInstanceId}
+            >
               <WelcomeSection title={gt`Shared conversations`}>
                 <p className="py-2 text-sm text-foreground">
                   {gt`Projects and conversations from connected agents appear automatically.`}
@@ -173,31 +179,63 @@ export function WelcomePage({
                   {gt`Supported conversations can continue in the original app and Liverary. Check each agent’s resume, archive, and delete support in agent settings.`}
                 </p>
               </WelcomeSection>
-            </div>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-              {agentReady ? (
-                <span />
-              ) : (
-                <Button variant="ghost-muted" disabled={isStarting} onClick={start}>
+            </AgentsSection>
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+              {agentReady ? null : (
+                <InlineButton tone="muted" disabled={isStarting} onClick={start}>
                   <T>Start without an agent</T>
-                </Button>
+                </InlineButton>
               )}
-              <div className="flex items-center gap-3">
-                {agentReady ? null : (
-                  <span className="text-xs text-muted-foreground">
-                    <T>Set up one agent to start.</T>
-                  </span>
-                )}
-                <Button disabled={!agentReady || isStarting} onClick={start}>
-                  {isStarting ? gt`Starting…` : gt({ context: "verb, finishes setup" })`Start`}
-                </Button>
-              </div>
+              <Button disabled={!agentReady || isStarting} onClick={start}>
+                {isStarting ? gt`Starting…` : gt({ context: "verb, finishes setup" })`Start`}
+              </Button>
             </div>
             <TelemetryNotice />
           </div>
         </div>
       </div>
     </SidebarInset>
+  );
+}
+
+/** A bright first sentence and a muted second one. */
+function WelcomeHeadline({
+  readyCount,
+  label,
+  action,
+}: {
+  readonly readyCount: number;
+  // Another computer's name; the primary computer needs none.
+  readonly label: string | null;
+  // Sits at the end of the headline, such as Set up all.
+  readonly action: ReactNode;
+}) {
+  const gt = useGT();
+  const [bright, muted] =
+    readyCount > 0
+      ? [
+          gt`You're set.`,
+          gt`${plural(
+            { count: readyCount },
+            {
+              one: part`${{ count: readyCount }} agent ready.`,
+              other: part`${{ count: readyCount }} agents ready.`,
+            },
+          )}`,
+        ]
+      : [
+          label === null
+            ? gt`Set up your agents.`
+            : gt`Set up your agents on ${{ computer: label }}.`,
+          gt`Install, sign in, paste a code.`,
+        ];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        {bright} <span className="text-muted-foreground">{muted}</span>
+      </h1>
+      {action}
+    </div>
   );
 }
 
@@ -228,28 +266,36 @@ function WelcomeSection({
 }) {
   return (
     <section className="grid gap-x-10 border-b border-border/60 py-4 sm:grid-cols-[6rem_minmax(0,1fr)]">
-      <h2 className="text-sm leading-10 text-muted-foreground">{title}</h2>
+      <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start sm:justify-start">
+        <h2 className="text-sm leading-10 text-muted-foreground">{title}</h2>
+      </div>
       <div className="min-w-0">{children}</div>
     </section>
   );
 }
 
-// Rows share one icon column, so names and steps line up down the page.
-function RowIcon({ children }: { readonly children: ReactNode }) {
-  return (
-    <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
-      {children}
-    </span>
-  );
-}
-
 interface AgentTerminalSession {
   readonly environmentId: EnvironmentId;
-  readonly driver: InstallableDriver;
   readonly providerInstanceId: ServerProvider["instanceId"];
+  readonly agent: string;
   readonly cwd: string;
   readonly command: string;
   readonly keybindings: ServerConfig["keybindings"];
+}
+
+/**
+ * What the setup terminal types for an agent: the vendor's install script, or the CLI's sign-in
+ * once installed. Null when the agent has no such command.
+ */
+function terminalCommandFor(provider: ServerProvider, serverConfig: ServerConfig | null) {
+  if (serverConfig === null) return null;
+  const os = serverConfig.environment.platform.os;
+  if (provider.installed) {
+    return resolveOnboardingProviderLoginCommand(provider, serverConfig.settings, os);
+  }
+  return isFirstClassAgentDriver(provider.driver)
+    ? vendorCliInstallCommand(provider.driver, os)
+    : null;
 }
 
 // Shared by the page (to enable Start) and the agents section, so both agree on what is ready.
@@ -265,17 +311,24 @@ function useWelcomeAgents(environmentId: EnvironmentId) {
   };
 }
 
+/** The headline, with Set up all, and the agents: one first-class agent open at a time. */
 function AgentsSection({
   environmentId,
   label,
   isPrimary,
+  setupInstanceId,
+  children,
 }: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly isPrimary: boolean;
+  readonly setupInstanceId: ProviderInstanceId | undefined;
+  // The sections after Agents, which share its border.
+  readonly children: ReactNode;
 }) {
+  const { serverConfig, checking, readyCount, firstClass, found, available } =
+    useWelcomeAgents(environmentId);
   const gt = useGT();
-  const { serverConfig, checking, found, available } = useWelcomeAgents(environmentId);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -292,46 +345,55 @@ function AgentsSection({
 
   // Opened once the finished checks find nothing, since adding an agent is then the task. A first
   // status can be wrong, so this waits for the checks, and a later check never closes it.
-  if (moreOpen === null && !checking && found.length === 0) setMoreOpen(true);
+  if (moreOpen === null && !checking && found.length === 0 && firstClass.length === 0) {
+    setMoreOpen(true);
+  }
   const showMore = moreOpen ?? false;
-  const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, serverConfig?.settings);
-  const needsInstallOrSignIn = (provider: ServerProvider) => {
-    const state = stateOf(provider);
-    return (
-      isInstallableDriver(provider.driver) &&
-      !isBrokenVersion(provider) &&
-      (state === "install" || state === "signIn")
-    );
+  const settings = serverConfig?.settings;
+  const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, settings);
+  const stepOf = (provider: ServerProvider) => {
+    const step = welcomeSetupStep(provider, settings);
+    // With no sign-in command to type, such as Antigravity on an older server, Settings signs in.
+    return step === "terminalSignIn" &&
+      serverConfig !== null &&
+      terminalCommandFor(provider, serverConfig) === null
+      ? "done"
+      : step;
   };
+  const terminalStepOf = (provider: ServerProvider) => {
+    const step = welcomeSetupStep(provider, settings);
+    return (step === "terminalInstall" || step === "terminalSignIn") &&
+      terminalCommandFor(provider, serverConfig) !== null
+      ? step
+      : null;
+  };
+  // Set up reads the computer's latest config, since it can run long after a render.
+  const readConfig = () => appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+
   const openTerminal = (provider: ServerProvider) => {
+    const config = readConfig();
+    const command = terminalCommandFor(provider, config);
     if (
-      !isInstallableDriver(provider.driver) ||
-      serverConfig === null ||
+      command === null ||
+      config === null ||
       !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
-    )
+    ) {
       return;
+    }
     setTerminalSession({
       environmentId,
-      driver: provider.driver,
       providerInstanceId: provider.instanceId,
-      cwd: serverConfig.cwd,
-      command: provider.installed
-        ? resolveOnboardingProviderLoginCommand(
-            provider,
-            serverConfig.settings,
-            serverConfig.environment.platform.os,
-          )
-        : resolveOnboardingProviderInstallCommand(
-            provider.driver,
-            serverConfig.environment.platform.os,
-          ),
-      keybindings: serverConfig.keybindings,
+      agent: agentName(provider),
+      cwd: config.cwd,
+      command,
+      keybindings: config.keybindings,
     });
   };
 
   const turnOn = async (provider: ServerProvider) => {
-    if (serverConfig === null) return;
-    const instance = serverConfig.settings.providerInstances[provider.instanceId] ?? {
+    const config = readConfig();
+    if (config === null) return false;
+    const instance = config.settings.providerInstances[provider.instanceId] ?? {
       driver: provider.driver,
     };
     const result = await persistProviderInstance({
@@ -348,30 +410,65 @@ function AgentsSection({
           ...(cause instanceof Error ? { description: cause.message } : {}),
         });
       }
-      return;
+      return false;
     }
     void refreshProviders({ environmentId, input: { instanceId: provider.instanceId } });
+    return true;
   };
+
+  // Closes the setup terminal only when it belongs to this agent.
+  const closeTerminalFor = (instanceId: ProviderInstanceId) => {
+    if (terminalSession?.providerInstanceId !== instanceId) return;
+    setTerminalSession(null);
+    void refreshProviders({ environmentId, input: {} });
+  };
+
+  const setup = useWelcomeSetup({
+    environmentId,
+    turnOn,
+    finished: (instanceId) =>
+      firstClass.some(
+        (provider) => provider.instanceId === instanceId && stepOf(provider) === "done",
+      ),
+    onCancel: closeTerminalFor,
+  });
+  const canSetUp = canManageProviders && serverConfig !== null;
+  const toSetUp = firstClass.filter((provider) => stepOf(provider) !== "done");
+  const needsWork = (instanceId: ProviderInstanceId) =>
+    toSetUp.some((provider) => provider.instanceId === instanceId);
+  const openId = openSetupAgent(setup.queue, needsWork);
+
+  // A chat banner's Set up opens this page to set up its agent; that waits for the agent's status.
+  const bannerSetupStartedRef = useRef(false);
+  const bannerAgentListed = firstClass.some((provider) => provider.instanceId === setupInstanceId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the Set up a chat banner asked for once the agent's status has loaded
+  useEffect(() => {
+    if (bannerSetupStartedRef.current || setupInstanceId === undefined) return;
+    if (!canSetUp || !bannerAgentListed) return;
+    bannerSetupStartedRef.current = true;
+    setup.start([setupInstanceId]);
+  }, [bannerAgentListed, canSetUp, setup, setupInstanceId]);
+
+  const settingsAction = (provider: ServerProvider, actionLabel: string) => (
+    <Button
+      size="xs"
+      variant="outline"
+      aria-label={gt`${{ action: actionLabel }}: ${{ agent: agentName(provider) }}`}
+      render={
+        <Link
+          to="/settings/providers"
+          search={{ environmentId, instanceId: provider.instanceId }}
+        />
+      }
+    >
+      {actionLabel}
+    </Button>
+  );
 
   // One action per agent, the same in the list and in the grid.
   const actionFor = (provider: ServerProvider) => {
     const state = stateOf(provider);
     const name = agentName(provider);
-    const settingsAction = (actionLabel: string) => (
-      <Button
-        size="xs"
-        variant="outline"
-        aria-label={gt`${{ action: actionLabel }}: ${{ agent: name }}`}
-        render={
-          <Link
-            to="/settings/providers"
-            search={{ environmentId, instanceId: provider.instanceId }}
-          />
-        }
-      >
-        {actionLabel}
-      </Button>
-    );
     if (state === "disabled") {
       return (
         <Button
@@ -387,12 +484,13 @@ function AgentsSection({
     }
     // Settings updates a broken CLI the way it was installed, including a custom binary path.
     if (isBrokenVersion(provider))
-      return settingsAction(gt({ context: "verb, updates an agent CLI" })`Update`);
-    if (needsInstallOrSignIn(provider)) {
+      return settingsAction(provider, gt({ context: "verb, updates an agent CLI" })`Update`);
+    const terminalStep = terminalStepOf(provider);
+    if (terminalStep !== null) {
       return (
         <TerminalAction
           name={name}
-          signIn={state === "signIn"}
+          signIn={terminalStep === "terminalSignIn"}
           disabled={
             terminalSession?.providerInstanceId === provider.instanceId ||
             serverConfig === null ||
@@ -403,90 +501,138 @@ function AgentsSection({
       );
     }
     return settingsAction(
+      provider,
       state === "signIn" ? gt`Sign in` : state === "attention" ? gt`Details` : gt`Set up`,
     );
   };
 
+  const everyAgent = [...firstClass, ...found, ...available];
+  // With rows above it, the fold only adds agents; alone, it is where setup starts.
+  const listsAgents = firstClass.length > 0 || found.length > 0;
   const notes = [
-    !canOperateTerminal && [...found, ...available].some(needsInstallOrSignIn)
+    !canOperateTerminal && everyAgent.some((provider) => terminalStepOf(provider) !== null)
       ? gt`This connection cannot control terminals.`
       : null,
     !canManageProviders &&
-    [...found, ...available].some((provider) => stateOf(provider) === "disabled")
+    (toSetUp.length > 0 || everyAgent.some((provider) => stateOf(provider) === "disabled"))
       ? gt`This connection cannot manage agents.`
       : null,
   ].filter((note) => note !== null);
 
   return (
-    <WelcomeSection title={gt`Agents`}>
-      {found.map((provider) => (
-        <AgentRow
-          key={provider.instanceId}
-          provider={provider}
-          state={stateOf(provider)}
-          action={actionFor(provider)}
-        />
-      ))}
-      {checking && found.length === 0 ? (
-        <p className="text-sm leading-10 text-muted-foreground">
-          <T>
-            Checking <Var>{label}</Var>…
-          </T>
-        </p>
-      ) : null}
-      {notes.map((note) => (
-        <p key={note} className="pl-8 text-xs text-muted-foreground">
-          {note}
-        </p>
-      ))}
-      <Collapsible open={showMore} onOpenChange={setMoreOpen}>
-        <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-          <RowIcon>
-            <PlusIcon className="size-4" />
-          </RowIcon>
-          <span
-            className={cn(
-              "text-sm group-hover:text-foreground",
-              found.length > 0 ? "text-muted-foreground" : "text-foreground",
-            )}
-          >
-            {found.length > 0 ? gt`Add more agents` : gt`Set up an agent`}
-          </span>
-          {showMore ? null : <AgentLogoStack providers={available} />}
-          <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
-        </CollapsibleTrigger>
-        <CollapsiblePanel>
-          <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-            {available.map((provider) => (
-              <AgentRow
-                key={provider.instanceId}
-                provider={provider}
-                state={stateOf(provider)}
-                compact
-                action={actionFor(provider)}
-              />
-            ))}
-          </div>
-        </CollapsiblePanel>
-      </Collapsible>
-      {isPrimary ? <CliPathSetup /> : null}
-      {terminalSession !== null ? (
-        <AgentInstallTerminal
-          key={`${terminalSession.environmentId}:${terminalSession.providerInstanceId}:${terminalSession.driver}`}
-          session={terminalSession}
-          onCommandFinished={() =>
-            void refreshProviders({
-              environmentId,
-              input: { instanceId: terminalSession.providerInstanceId },
-            })
-          }
-          onClose={() => {
-            setTerminalSession(null);
-            void refreshProviders({ environmentId, input: {} });
-          }}
-        />
-      ) : null}
-    </WelcomeSection>
+    <>
+      <WelcomeHeadline
+        readyCount={readyCount}
+        label={isPrimary ? null : label}
+        action={
+          toSetUp.length > 1 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={
+                !canSetUp || toSetUp.every((provider) => setup.queue.includes(provider.instanceId))
+              }
+              onClick={() => setup.start(toSetUp.map((provider) => provider.instanceId))}
+            >
+              <T>Set up all</T>
+            </Button>
+          ) : null
+        }
+      />
+      <div className="mt-10 border-t border-border/60">
+        <WelcomeSection title={gt`Agents`}>
+          {firstClass.map((provider) => (
+            <SetupAgentRow
+              key={provider.instanceId}
+              environmentId={environmentId}
+              provider={provider}
+              settings={settings}
+              phase={stepOf(provider)}
+              open={openId === provider.instanceId}
+              waiting={
+                openId !== provider.instanceId &&
+                setup.queue.includes(provider.instanceId) &&
+                needsWork(provider.instanceId)
+              }
+              primary={toSetUp[0] === provider && openId === null}
+              canSetUp={canSetUp}
+              terminalAvailable={
+                canOperateTerminal && terminalCommandFor(provider, serverConfig) !== null
+              }
+              platform={serverConfig?.environment.platform.os ?? "unknown"}
+              setup={setup}
+              onOpenTerminal={() => openTerminal(provider)}
+              settingsLink={(actionLabel) => settingsAction(provider, actionLabel)}
+            />
+          ))}
+          {found.map((provider) => (
+            <AgentRow
+              key={provider.instanceId}
+              provider={provider}
+              state={stateOf(provider)}
+              action={actionFor(provider)}
+            />
+          ))}
+          {checking && firstClass.length === 0 && found.length === 0 ? (
+            <p className="text-sm leading-10 text-muted-foreground">
+              <T>
+                Checking <Var>{label}</Var>…
+              </T>
+            </p>
+          ) : null}
+          {notes.map((note) => (
+            <p key={note} className="pl-8 text-xs text-muted-foreground">
+              {note}
+            </p>
+          ))}
+          <Collapsible open={showMore} onOpenChange={setMoreOpen}>
+            <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+              <RowIcon>
+                <PlusIcon className="size-4" />
+              </RowIcon>
+              <span
+                className={cn(
+                  "text-sm group-hover:text-foreground",
+                  listsAgents ? "text-muted-foreground" : "text-foreground",
+                )}
+              >
+                {listsAgents ? gt`Add more agents` : gt`Set up an agent`}
+              </span>
+              {showMore ? null : <AgentLogoStack providers={available} />}
+              <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+                {available.map((provider) => (
+                  <AgentRow
+                    key={provider.instanceId}
+                    provider={provider}
+                    state={stateOf(provider)}
+                    compact
+                    action={actionFor(provider)}
+                  />
+                ))}
+              </div>
+            </CollapsiblePanel>
+          </Collapsible>
+          {isPrimary ? <CliPathSetup /> : null}
+          {terminalSession !== null ? (
+            <AgentInstallTerminal
+              key={`${terminalSession.environmentId}:${terminalSession.providerInstanceId}:${terminalSession.command}`}
+              session={terminalSession}
+              onCommandFinished={() =>
+                void refreshProviders({
+                  environmentId,
+                  input: { instanceId: terminalSession.providerInstanceId },
+                })
+              }
+              onClose={() => closeTerminalFor(terminalSession.providerInstanceId)}
+            />
+          ) : null}
+        </WelcomeSection>
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -546,60 +692,36 @@ function AgentRow({
   // A row in the "Add more agents" grid: the button carries the state, so no detail line.
   readonly compact?: boolean;
 }) {
-  const gt = useGT();
-  const name = agentName(provider);
   const messages = useMessages();
-  // Claude Code and Codex tiles show Install or Set up; other agents that are on say why not.
   const brokenMessage = isBrokenVersion(provider)
     ? (provider.compatibilityAdvisory?.message ?? null)
     : null;
   const detail =
-    state === "install"
-      ? isInstallableDriver(provider.driver)
-        ? null
-        : gt`Not installed`
-      : compact || state === "ready" || state === "checking"
-        ? null
-        : state === "attention"
-          ? (provider.unavailableReason ??
-            brokenMessage ??
-            getProviderMessageDetail(provider) ??
-            getProviderSummary(provider, messages).headline)
-          : (brokenMessage ?? getProviderSummary(provider, messages).headline);
+    compact || state === "ready" || state === "checking"
+      ? null
+      : state === "attention"
+        ? (provider.unavailableReason ??
+          brokenMessage ??
+          getProviderMessageDetail(provider) ??
+          getProviderSummary(provider, messages).headline)
+        : (brokenMessage ?? getProviderSummary(provider, messages).headline);
   return (
-    <div className={cn("flex items-center gap-3", compact ? "min-h-9" : "min-h-10 py-1")}>
-      <RowIcon>
-        <ProviderInstanceIcon
-          driverKind={provider.driver}
-          displayName={name}
-          iconClassName={compact ? "size-4" : "size-[18px]"}
-        />
-      </RowIcon>
-      <div className="min-w-0 flex-1">
-        <span className={cn("block truncate text-sm text-foreground", !compact && "font-medium")}>
-          {name}
-        </span>
-        {detail ? (
-          <p className="line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground">
-            {detail}
-          </p>
-        ) : null}
-      </div>
-      <div className="shrink-0">
-        {state === "ready" ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success-foreground">
-            <CheckIcon className="size-3.5" />
-            <T context="agent status">Ready</T>
-          </span>
+    <AgentRowLayout
+      provider={provider}
+      compact={compact}
+      detail={detail}
+      trailing={
+        state === "ready" ? (
+          <ReadyMark />
         ) : state === "checking" ? (
           <span className="text-xs text-muted-foreground">
             <T>Checking…</T>
           </span>
         ) : (
           action
-        )}
-      </div>
-    </div>
+        )
+      }
+    />
   );
 }
 
@@ -612,9 +734,9 @@ function AgentInstallTerminal({
   readonly onCommandFinished: () => void;
   readonly onClose: () => void;
 }) {
-  const gt = useGT();
-  const { command, cwd, driver, environmentId, keybindings, providerInstanceId } = session;
+  const { agent, command, cwd, environmentId, keybindings, providerInstanceId } = session;
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
+  const gt = useGT();
   const [advancedTypography] = useLocalStorage(
     TYPOGRAPHY_ADVANCED_STORAGE_KEY,
     false,
@@ -626,7 +748,7 @@ function AgentInstallTerminal({
   const setupQueueRef = useRef(Promise.resolve());
   const setupGenerationRef = useRef(0);
   const activeSetupGenerationRef = useRef<number | null>(null);
-  const [terminalId] = useState(() => `onboarding-${driver}-${randomUUID()}`);
+  const [terminalId] = useState(() => `onboarding-${providerInstanceId}-${randomUUID()}`);
   const threadRef = scopeThreadRef(environmentId, AGENT_ONBOARDING_THREAD_ID);
   const [setupAttempt, setSetupAttempt] = useState(0);
   const [setupState, setSetupState] = useState<
@@ -771,7 +893,7 @@ function AgentInstallTerminal({
             threadRef={threadRef}
             threadId={AGENT_ONBOARDING_THREAD_ID}
             terminalId={terminalId}
-            terminalLabel={gt`Install ${{ agent: driver }}`}
+            terminalLabel={gt`Set up ${{ agent }}`}
             cwd={cwd}
             providerInstanceId={providerInstanceId}
             advancedTypography={advancedTypography}

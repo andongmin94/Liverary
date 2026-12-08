@@ -76,9 +76,8 @@ export function unansweredUsageAccessRequests(input: {
 export function usageAccessReadsLabel(driver: string, resolve: M = mFallback): string {
   switch (driver) {
     case "claudeAgent":
-      return resolve(msg("Session history and sign-in"));
     case "antigravity":
-      return resolve(msg("Conversation history"));
+      return resolve(msg("Session history and sign-in"));
     default:
       return resolve(msg("Session history"));
   }

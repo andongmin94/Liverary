@@ -1,6 +1,11 @@
 // @effect-diagnostics globalDate:off -- list rows read the wall clock for labels and snooze menus.
 
 import { type EnvironmentThreadShell } from "./models.ts";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+  type ThreadListRowStatusInput,
+} from "./threadStatus.ts";
 
 /** A queued or drafted task listed above the threads; each app brings its own shape. */
 export interface ThreadListPendingTask {
@@ -37,6 +42,28 @@ export type ThreadListV2Status =
   | "limited"
   | "ready";
 export type ThreadListV2SwipeAction = "archive" | "settle" | "unsettle" | "snooze" | "unsnooze";
+
+export type ProjectFolderDot = "attention" | "failed" | "unread" | "working";
+
+export const PROJECT_FOLDER_PREVIEW_COUNT = 6;
+
+/** The dot on a closed project folder: the most urgent state among its hidden threads. */
+export function resolveProjectFolderDot(
+  threads: ReadonlyArray<ThreadListRowStatusInput>,
+): ProjectFolderDot | null {
+  let hasFailed = false;
+  let hasUnread = false;
+  let hasWorking = false;
+  for (const thread of threads) {
+    const status = resolveThreadListRowStatus(thread);
+    if (status === "input" || status === "approval" || status === "request" || status === "limited")
+      return "attention";
+    if (status === "failed") hasFailed = true;
+    else if (status === "ready" && hasUnseenCompletion(thread)) hasUnread = true;
+    else if (status === "working" || status === "preparing") hasWorking = true;
+  }
+  return hasFailed ? "failed" : hasUnread ? "unread" : hasWorking ? "working" : null;
+}
 
 export interface ThreadListV2Item {
   readonly thread: EnvironmentThreadShell;

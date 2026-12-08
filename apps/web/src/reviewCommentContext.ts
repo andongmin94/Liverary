@@ -66,7 +66,8 @@ export function buildFileReviewComment(input: {
 }): ReviewCommentContext {
   const startLine = Math.max(1, Math.min(input.startLine, input.endLine));
   const endLine = Math.max(startLine, Math.max(input.startLine, input.endLine));
-  const selectedLines = input.contents.split("\n").slice(startLine - 1, endLine);
+  // Lines break where the editor breaks them: at `\n`, `\r\n` and a lone `\r`.
+  const selectedLines = input.contents.split(/\r\n|\r|\n/).slice(startLine - 1, endLine);
   return {
     id: input.id,
     sectionId: `file:${input.filePath}`,
@@ -500,7 +501,8 @@ export function buildDiffReviewComment(input: {
 }
 
 export function buildReviewCommentRenderablePatch(comment: ReviewCommentContext): string {
-  if ((comment.fenceLanguage ?? "diff") !== "diff") {
+  // A Files panel comment quotes file lines, not hunks, even when the file is a `.diff`.
+  if ((comment.fenceLanguage ?? "diff") !== "diff" || comment.sectionId.startsWith("file:")) {
     return "";
   }
   if (comment.diff.trim().length === 0) {
@@ -518,4 +520,46 @@ export function buildReviewCommentRenderablePatch(comment: ReviewCommentContext)
     `+++ b/${normalizedPath}`,
     diff,
   ].join("\n");
+}
+
+const PULL_REQUEST_GENERATED_ID_PREFIXES = [
+  "pull-request-context",
+  "pull-request-finding",
+  "pull-request-guide-stop",
+  "pr-comment",
+  "pr-reference",
+] as const;
+
+const PULL_REQUEST_USER_SELECTION_ID_PREFIX = "pull-request-selection";
+
+function hasProducerIdPrefix(id: string, prefix: string): boolean {
+  return id.startsWith(`${prefix}:`) || id.startsWith(`${prefix}-`);
+}
+
+/**
+ * Whether a review comment's text was typed by the user rather than generated from PR metadata,
+ * a review guide stop, or an imported PR review comment.
+ */
+export function isUserAuthoredReviewComment(comment: {
+  readonly id?: string | undefined;
+  readonly contextId?: string | undefined;
+  readonly sectionId: string;
+  readonly diff: string;
+  readonly pullRequest?: unknown;
+}): boolean {
+  if (comment.pullRequest !== undefined) return false;
+  if (!comment.sectionId.startsWith("pull-request:")) return true;
+  const rawId = comment.id ?? comment.contextId ?? "";
+  const normalizedId = rawId.startsWith("review-comment_")
+    ? rawId.slice("review-comment_".length)
+    : rawId;
+  if (
+    PULL_REQUEST_GENERATED_ID_PREFIXES.some((prefix) => hasProducerIdPrefix(normalizedId, prefix))
+  ) {
+    return false;
+  }
+  if (hasProducerIdPrefix(normalizedId, PULL_REQUEST_USER_SELECTION_ID_PREFIX)) {
+    return true;
+  }
+  return comment.diff.trim().length > 0;
 }

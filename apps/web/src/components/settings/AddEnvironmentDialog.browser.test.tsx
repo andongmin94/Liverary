@@ -174,6 +174,7 @@ describe("AddEnvironmentDialog", () => {
               environmentId,
               label: "Bastion",
               displayUrl: null,
+              pinned: false,
               entry: {
                 target: new SshConnectionTarget(connection),
                 profile: Option.some(

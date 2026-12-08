@@ -405,14 +405,12 @@ export class PortalCaptureShortcut {
         signature: "sa{sv}",
         body: [this.appId, {}],
       }).catch((error: unknown) => {
-        if (
-          !(
-            error instanceof DBusError &&
-            ["UnknownMethod", "UnknownInterface"].some(
-              (name) => error.type === `${DBUS}.Error.${name}`,
-            )
+        if (!(
+          error instanceof DBusError &&
+          ["UnknownMethod", "UnknownInterface"].some(
+            (name) => error.type === `${DBUS}.Error.${name}`,
           )
-        )
+        ))
           throw error;
       });
     }

@@ -44,38 +44,22 @@ export function getOnboardingProviderState(provider: ServerProvider | undefined)
   return "attention";
 }
 
-// These need no Node/npm and install where provider maintenance recognizes native binaries.
-const NATIVE_INSTALL_COMMANDS = {
-  claudeAgent: {
-    windows: "irm https://claude.ai/install.ps1 | iex",
-    posix: "curl -fsSL https://claude.ai/install.sh | bash",
-  },
-  codex: {
-    windows: "irm https://chatgpt.com/codex/install.ps1 | iex",
-    posix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-  },
-} as const;
+// Claude Code and Codex sign in from a terminal command; Settings shows their standalone install.
+const INSTALLABLE_DRIVERS = ["claudeAgent", "codex"] as const;
 
-export type InstallableDriver = keyof typeof NATIVE_INSTALL_COMMANDS;
+export type InstallableDriver = (typeof INSTALLABLE_DRIVERS)[number];
 
 export function isInstallableDriver(driver: string): driver is InstallableDriver {
-  return Object.hasOwn(NATIVE_INSTALL_COMMANDS, driver);
+  return (INSTALLABLE_DRIVERS as ReadonlyArray<string>).includes(driver);
 }
 
-export function resolveOnboardingProviderInstallCommand(
-  driver: InstallableDriver,
-  platform: ExecutionEnvironmentPlatformOs,
-): string {
-  const commands = NATIVE_INSTALL_COMMANDS[driver];
-  return platform === "windows" ? commands.windows : commands.posix;
-}
-
+/** The terminal sign-in command for Claude Code and Codex; other agents have none. */
 export function resolveOnboardingProviderLoginCommand(
   provider: ServerProvider,
   settings: ServerSettings,
   platform: ExecutionEnvironmentPlatformOs,
-): string {
-  if (!isInstallableDriver(provider.driver)) return provider.driver;
+): string | null {
+  if (!isInstallableDriver(provider.driver)) return null;
   const claude = provider.driver === "claudeAgent";
   const command = claude ? "claude" : "codex";
   const decodeSettings = claude ? decodeClaudeSettings : decodeCodexSettings;
