@@ -165,21 +165,6 @@ describe("isAutoSettlementCandidate", () => {
     ).toBe(false);
   });
 
-  it("ignores saved guest requests when settling or snoozing a thread", () => {
-    expect(
-      ThreadSettlementService.isAutoSettlementCandidate(
-        shell({ pendingGuestMessageCount: 1 }),
-        NOW_MS,
-      ),
-    ).toBe(true);
-    const snoozed = shell({
-      snoozedUntil: at(60 * 60 * 1_000),
-      snoozedAt: at(-60 * 60 * 1_000),
-      pendingGuestMessageCount: 1,
-    });
-    expect(ThreadSettlementService.isSnoozed(snoozed, NOW_MS)).toBe(true);
-  });
-
   it("keeps snoozed threads snoozed until a fresh failure or timer wake", () => {
     const snoozed = shell({
       snoozedUntil: at(60 * 60 * 1_000),

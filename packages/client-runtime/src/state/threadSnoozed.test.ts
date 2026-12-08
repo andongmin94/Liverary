@@ -70,14 +70,11 @@ function makeShell(input: {
 
 describe("effectiveSnoozed", () => {
   it("defers an existing question until the timer, but wakes for a new question", () => {
-    const shell = {
-      ...makeShell({
-        snoozedUntil: FUTURE_WAKE,
-        pending: "user-input",
-        pendingUserInputAt: SNOOZED_AT,
-      }),
-      pendingGuestMessageCount: 1,
-    };
+    const shell = makeShell({
+      snoozedUntil: FUTURE_WAKE,
+      pending: "user-input",
+      pendingUserInputAt: SNOOZED_AT,
+    });
     expect(canSnooze(shell, { now: NOW })).toBe(true);
     expect(effectiveSnoozed(shell, { now: NOW })).toBe(true);
     expect(threadWokeAt(shell, { now: NOW })).toBeNull();

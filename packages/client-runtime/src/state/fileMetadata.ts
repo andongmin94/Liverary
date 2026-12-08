@@ -78,7 +78,11 @@ export function createFileMetadataAtoms<R, E>(
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`file-metadata-thread:${key}`)),
   );
   const revisions = Atom.family((key: string) =>
-    Atom.make(0).pipe(Atom.withLabel(`file-metadata-revision:${key}`)),
+    // Outlive the cached query so a change made while its chip is offscreen survives until the next read.
+    Atom.make(0).pipe(
+      Atom.setIdleTTL(METADATA_STALE_TIME_MS),
+      Atom.withLabel(`file-metadata-revision:${key}`),
+    ),
   );
   const revision = (environmentId: EnvironmentId, path: string) =>
     revisions(JSON.stringify([environmentId, normalizeFileMetadataPath(path)]));

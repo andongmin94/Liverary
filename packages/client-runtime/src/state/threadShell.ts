@@ -188,7 +188,7 @@ const asksParent = (thread: OrchestrationV2ThreadShell) =>
  * environment's threads delegated to linked environments, with what each one, or its
  * own subagents, asks.
  */
-export function pendingSubagentRequestsByThread(
+function pendingSubagentRequestsByThread(
   threads: ReadonlyArray<OrchestrationV2ThreadShell>,
   delegated: ReadonlyArray<{
     readonly parentThreadId: ThreadId;
@@ -321,7 +321,7 @@ function sameQuietThreadShell(
 }
 
 /** The server's side of `sameQuietThreadShell`. `running`: the run of `after` is active. */
-export function sameQuietThread(
+function sameQuietThread(
   before: OrchestrationV2ThreadShell,
   after: OrchestrationV2ThreadShell,
   running: boolean,

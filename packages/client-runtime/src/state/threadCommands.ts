@@ -21,7 +21,6 @@ import { createThreadTriageOutbox } from "./threadTriageOutbox.ts";
 import * as DateTime from "effect/DateTime";
 
 import {
-  type AtomCommand,
   createAtomCommandScheduler,
   createEnvironmentCommand,
   createEnvironmentRpcCommand,
@@ -203,22 +202,6 @@ export function createThreadEnvironmentAtoms<R, E>(
       commandId: requestId,
     });
     return { requestId, sequence: result.sequence };
-  });
-
-  // Counts the commands that move or remove a thread's row. A list that holds its rows while
-  // environments synchronize (`stepSteadyShells`) shows the user's own change at once.
-  const rowActionsAtom = Atom.family((_environmentId: EnvironmentId) =>
-    Atom.make(0).pipe(Atom.keepAlive),
-  );
-  const rowAction = <W extends { readonly environmentId: EnvironmentId }, A, E>(
-    command: AtomCommand<W, A, E>,
-  ): AtomCommand<W, A, E> => ({
-    label: command.label,
-    run: (registry, target) =>
-      Effect.suspend(() => {
-        registry.update(rowActionsAtom(target.environmentId), (count) => count + 1);
-        return command.run(registry, target);
-      }),
   });
 
   // The environment's time of the last sign-in to a server in a thread, until the app reloads.
@@ -559,18 +542,6 @@ export function createThreadEnvironmentAtoms<R, E>(
         }),
     }),
   };
-  const commands = {
-    ...sent,
-    delete: rowAction(sent.delete),
-    archive: rowAction(sent.archive),
-    unarchive: rowAction(sent.unarchive),
-    settle: rowAction(sent.settle),
-    unsettle: rowAction(sent.unsettle),
-    snooze: rowAction(sent.snooze),
-    unsnooze: rowAction(sent.unsnooze),
-    pin: rowAction(sent.pin),
-    unpin: rowAction(sent.unpin),
-  };
   const triage = createThreadTriageOutbox({
     runtime,
     sourceSnapshotAtom: snapshotAtom,
@@ -592,10 +563,10 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
   });
   const optimistic = createOptimisticThreadLifecycle(triage.snapshotAtom, commandHistoryAtom);
-  const settle = optimistic.wrap(commands.settle, (thread, _input, now, accepted) =>
+  const settle = optimistic.wrap(sent.settle, (thread, _input, now, accepted) =>
     applySettle(thread, now, accepted),
   );
-  const snooze = optimistic.wrap(commands.snooze, (thread, input, now, accepted) =>
+  const snooze = optimistic.wrap(sent.snooze, (thread, input, now, accepted) =>
     applySnooze(thread, input.snoozedUntil, now, accepted),
   );
   const disconnectedAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -608,12 +579,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
   );
   const regenerateTitle = {
-    label: commands.armTitleRegeneration.label,
+    label: sent.armTitleRegeneration.label,
     run: (
       registry: AtomRegistry.AtomRegistry,
       target: { readonly environmentId: EnvironmentId; readonly input: { threadId: ThreadId } },
     ) =>
-      commands.armTitleRegeneration.run(registry, target).pipe(
+      sent.armTitleRegeneration.run(registry, target).pipe(
         Effect.flatMap(({ dispatched, value }) =>
           waitForTitleRegenerationOutcome(
             registry,
@@ -633,20 +604,19 @@ export function createThreadEnvironmentAtoms<R, E>(
       ),
   };
   return {
-    ...commands,
+    ...sent,
     regenerateTitle,
-    rowActionsAtom,
     mcpSignedInAtom,
     snapshotAtom: optimistic.snapshotAtom,
     pendingThreadIdsAtom: optimistic.pendingThreadIdsAtom,
     pendingSyncAtom: triage.pendingSyncAtom,
     // Queued inside the optimistic update, so it stays shown until the queued entry replaces it.
     settle: optimistic.wrap(
-      triage.queueWhenOffline(commands.settle, () => ({ type: "settle" as const })),
+      triage.queueWhenOffline(sent.settle, () => ({ type: "settle" as const })),
       (thread, _input, now, accepted) => applySettle(thread, now, accepted),
     ),
     unsettle: triage.cancelQueued(
-      optimistic.wrap(commands.unsettle, (thread, input, now) => ({
+      optimistic.wrap(sent.unsettle, (thread, input, now) => ({
         ...thread,
         settledOverride: input.reason === "user" ? "active" : null,
         settledAt: null,
@@ -662,25 +632,25 @@ export function createThreadEnvironmentAtoms<R, E>(
       "settle",
     ),
     snooze: optimistic.wrap(
-      triage.queueWhenOffline(commands.snooze, (input) => ({
+      triage.queueWhenOffline(sent.snooze, (input) => ({
         type: "snooze" as const,
         snoozedUntil: input.snoozedUntil,
       })),
       (thread, input, now, accepted) => applySnooze(thread, input.snoozedUntil, now, accepted),
     ),
     unsnooze: triage.cancelQueued(
-      optimistic.wrap(commands.unsnooze, (thread) => ({
+      optimistic.wrap(sent.unsnooze, (thread) => ({
         ...thread,
         snoozedUntil: null,
         snoozedAt: null,
       })),
       "snooze",
     ),
-    setAutoSettle: optimistic.wrap(commands.setAutoSettle, (thread, input, now) => ({
+    setAutoSettle: optimistic.wrap(sent.setAutoSettle, (thread, input, now) => ({
       ...thread,
       autoSettleDisabledAt: input.enabled ? null : (thread.autoSettleDisabledAt ?? now),
     })),
-    pin: optimistic.wrap(commands.pin, (thread, input, now) => ({
+    pin: optimistic.wrap(sent.pin, (thread, input, now) => ({
       ...thread,
       pinnedAt: thread.pinnedAt ?? now,
       pinOrderKey: thread.pinnedAt == null ? (input.orderKey ?? null) : thread.pinOrderKey,
@@ -694,22 +664,22 @@ export function createThreadEnvironmentAtoms<R, E>(
       snoozedUntil: null,
       snoozedAt: null,
     })),
-    unpin: optimistic.wrap(commands.unpin, (thread) => ({
+    unpin: optimistic.wrap(sent.unpin, (thread) => ({
       ...thread,
       pinnedAt: null,
       pinOrderKey: null,
     })),
-    reorderPin: optimistic.wrap(commands.reorderPin, (thread, input) => ({
+    reorderPin: optimistic.wrap(sent.reorderPin, (thread, input) => ({
       ...thread,
       pinOrderKey: input.orderKey,
     })),
-    reorderActive: optimistic.wrap(commands.reorderActive, (thread, input, now) => ({
+    reorderActive: optimistic.wrap(sent.reorderActive, (thread, input, now) => ({
       ...thread,
       activeOrderKey: input.orderKey,
       activeOrderAt: now,
     })),
     // Shown at once, so a composer that releases its accepted pick keeps showing it.
-    setModelSelection: optimistic.wrap(commands.setModelSelection, (thread, input) => ({
+    setModelSelection: optimistic.wrap(sent.setModelSelection, (thread, input) => ({
       ...thread,
       modelSelection: input.modelSelection,
     })),

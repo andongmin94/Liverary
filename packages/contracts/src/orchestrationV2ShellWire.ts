@@ -91,7 +91,6 @@ export const THREAD_SHELL_WIRE_POLICY = {
   lastErrorCode: "null",
   usageLimitResetAt: "null",
   pendingRuntimeRequest: "null",
-  pendingGuestMessageCount: "keep",
   latestVisibleMessage: "null",
   latestUserMessageAt: "null",
   latestUserAuthoredMessageAt: "null",

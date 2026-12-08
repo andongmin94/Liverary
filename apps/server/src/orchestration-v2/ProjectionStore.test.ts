@@ -6815,12 +6815,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const fullShell = (yield* projectionStore.getShellSnapshot()).threads.find(
         (thread) => thread.id === readThreadId,
       )!;
-      assert.isUndefined(fullShell.pendingGuestMessageCount);
       const projection = yield* projectionStore.getThreadProjection(readThreadId);
       assert.equal(projection.thread.guestShare?.messages[0]?.text, "Saved request");
-      assert.isUndefined(
-        ProjectionStore.threadShellFromProjection(projection).pendingGuestMessageCount,
-      );
       const metadata = discovery.threads.find((thread) => thread.id === readThreadId)!;
       for (const key of Object.keys(metadata) as Array<keyof typeof metadata>) {
         assert.deepEqual(metadata[key], fullShell[key]);

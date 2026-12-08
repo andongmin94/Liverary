@@ -62,7 +62,7 @@ describe("createInboxReturnTracker", () => {
 
   it("holds only placement, then expires and notifies without another shell event", () => {
     const tracker = createInboxReturnTracker();
-    const stopped = { ...thread("a", false), pendingGuestMessageCount: 1 };
+    const stopped = thread("a", false);
     const notify = vi.fn();
     const unsubscribe = tracker.subscribe(notify);
     tracker.observe([thread("a", true)]);
