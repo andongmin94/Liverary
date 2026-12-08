@@ -14,6 +14,8 @@ import { chunkLoadState } from "./lib/chunkReloadGuard";
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 
+// GT must be configured before app services resolve messages at startup.
+const i18nReady = initializeI18n();
 const router = startAppServices();
 
 const app = (
@@ -22,7 +24,7 @@ const app = (
   </I18nProvider>
 );
 
-export const startup = initializeI18n()
+export const startup = i18nReady
   .then(() => router.load())
   .then(() => {
     // Route chunk failures resolve router.load() and surface later through the error boundary.

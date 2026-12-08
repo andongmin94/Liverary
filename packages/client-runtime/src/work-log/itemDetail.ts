@@ -154,11 +154,7 @@ export function toolArgumentLanguage(
   const { key, inlineJson } = argument;
   if (inlineJson) return "json";
   if (key === "html") return "html";
-  if (
-    key === "code" &&
-    (isJavaScriptReplTool(tool?.toolName) ||
-      (tool?.toolName === "execute" && tool.nativeItemRef?.driver === "opencode"))
-  ) {
+  if (key === "code" && isJavaScriptReplTool(tool?.toolName)) {
     return "typescript";
   }
   const text = argument.text.trim();
@@ -504,13 +500,8 @@ export function fileReadExcerpt(item: OrchestrationV2TurnItem): FileReadExcerpt 
   const text = splitFileReadLines(raw.slice(0, eof?.index ?? continuation?.index));
   if (!text) return null;
 
-  const openCodeRead =
-    item.nativeItemRef?.driver === "opencode" &&
-    item.toolName === "read" &&
-    typeof input?.filePath === "string";
   const prefix =
     eof ||
-    openCodeRead ||
     typeof input?.Path === "string" ||
     typeof input?.AbsolutePath === "string" ||
     typeof input?.absolute_path === "string"

@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
@@ -312,7 +313,8 @@ export const make = Effect.gen(function* () {
   // Electron regenerates its key when the OS keyring entry is lost, orphaning the catalog for
   // good. Read it as empty so the user can reconnect, but keep a copy first: the catalog stays
   // in place until the next save replaces it, and the content-derived name keeps repeated and
-  // concurrent reads to one backup.
+  // concurrent reads to one backup. Windows cannot rename two copies onto that name at once.
+  const preservePermit = yield* Semaphore.make(1);
   const preserveUndecryptableCatalog = Effect.fn(
     "desktop.connectionCatalogStore.preserveUndecryptableCatalog",
   )(function* (
@@ -340,7 +342,7 @@ export const make = Effect.gen(function* () {
         { catalogPath, backupPath, reason: decryptError._tag },
       );
     }
-  });
+  }, preservePermit.withPermits(1));
 
   const decryptDocument = Effect.fn("desktop.connectionCatalogStore.decryptDocument")(
     function* (snapshot: {

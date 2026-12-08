@@ -1868,21 +1868,6 @@ const providerOptionLabels: Record<string, string | Msg> = {
   Effort: msg({ context: "chatCopy.ts" })`Effort`,
   Reasoning: msg("Reasoning"),
   "Reasoning effort": msg("Reasoning effort"),
-  // Provider performance values keep their names even when the shared settings locale translates them.
-  Low: "Low",
-  Medium: "Medium",
-  High: "High",
-  "Extra High": "Extra High",
-  Minimal: "Minimal",
-  Max: "Max",
-  None: "None",
-  Fast: "Fast",
-  Ultrafast: "Ultrafast",
-  Normal: "Normal",
-  Standard: "Standard",
-  Ultrathink: "Ultrathink",
-  On: "On",
-  Off: "Off",
   Default: msg("Default"),
   Automatic: msg("Automatic"),
   Custom: msg("Custom"),
@@ -1892,7 +1877,26 @@ const providerOptionLabels: Record<string, string | Msg> = {
   "Full access": msg({ context: "chatCopy.ts" })`Full access`,
 };
 
+// Provider performance values keep their names even when the shared settings locale translates them.
+const providerPerformanceValues: ReadonlySet<string> = new Set([
+  "Low",
+  "Medium",
+  "High",
+  "Extra High",
+  "Minimal",
+  "Max",
+  "None",
+  "Fast",
+  "Ultrafast",
+  "Normal",
+  "Standard",
+  "Ultrathink",
+  "On",
+  "Off",
+]);
+
 export function localizeChatOptionLabel(text: string): string {
+  if (providerPerformanceValues.has(text)) return text;
   return Object.hasOwn(providerOptionLabels, text)
     ? m(providerOptionLabels[text]!)
     : localizeSettingsText(text);

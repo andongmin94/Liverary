@@ -1,4 +1,5 @@
 import { msg } from "gt-react";
+import { initializeI18n } from "../i18n/initializeI18n";
 import { m } from "../i18n/messages";
 
 import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
@@ -264,6 +265,8 @@ function mountUpdateButton(
 }
 
 export function showBootError(error: unknown) {
+  // ./main may have failed before configuring GT; the bundled catalog still resolves synchronously.
+  void initializeI18n();
   console.error(m(msg("Liverary failed to start.")), error);
   const bootShell = document.getElementById("boot-shell");
   if (!bootShell) return;

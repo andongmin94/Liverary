@@ -3188,9 +3188,7 @@
   "581c0a331106a4b4": "Could not check this connection's access to diagnostics and usage.",
   "89e943b7b71b1bef": "This connection does not have access to diagnostics and usage.",
   "9f57a1daf0a75a15": "Session history and sign-in",
-  "a8c1a1e41c6653b5": "Usage database and Go key",
   "a3bf51268bc1a6eb": "Conversation history",
-  "38d3b175ee996092": "Account usage from Cursor",
   "991b6ef93df44316": "Session history",
   "ffe2543835965fb9": ["Updating ", ["provider"], "…"],
   "5bf4e4a7d3901fc7": ["Updating ", ["count"], " providers…"],
@@ -14557,8 +14555,9 @@
     },
     "."
   ],
-  "f371e2fcc7fad6bc": [
-    "Show the quota of every Codex, Claude, and Grok account the hub pools, next to the providers on ",
+  "7d4c4d46a17cd4ad": [
+    "Show the quota of every account the hub pools, next to the providers on",
+    " ",
     {
       "i": 1,
       "v": "v"
@@ -20343,7 +20342,7 @@
   "7d15dc75ec276b91": "Reading your agents' configs…",
   "14f96c8b70800339": "Couldn't read your agents' configs",
   "afa0931235ed3081": "No MCP servers found",
-  "4002187b09b9de57": "None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.",
+  "8ab7e14f304cf637": "None of Claude, Codex or Antigravity names one in its config.",
   "3a47c1420ef44a91": "All agents",
   "d1bb6dc2d0e93bb6": "Add to Liverary",
   "fcb3d30a4941a9ff": "Reset interface font to default",

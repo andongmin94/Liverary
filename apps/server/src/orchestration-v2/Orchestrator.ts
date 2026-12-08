@@ -17105,7 +17105,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? {
                     command: deletion,
                     providerThreads: projection.providerThreads,
-                    hasSideChats: cascadeIds.length > 0,
+                    hasSideChats: (yield* liveSideChatIds(deletion.threadId)).length > 0,
                   }
                 : { command: deletion }),
               projection,
@@ -17134,11 +17134,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           !parent.events.some((event) => event.type === "thread.deleted")
         )
           return parent;
+        // Cascaded threads have their own provider threads, so they take a plain delete.
         const plans = [
           parent,
           ...(yield* Effect.forEach(cascadeIds, (threadId) =>
             planDeletion({
-              ...command,
+              type: "thread.delete",
               commandId: CommandId.make(`${command.commandId}:cascade:${threadId}`),
               threadId,
             }),
@@ -17950,7 +17951,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       const cascade = threadDispatch.withLock(
         command.threadId,
-        (command.type === "thread.delete"
+        (command.type === "thread.delete" || command.type === "thread.native-session.deleted"
           ? liveDeletionCascadeIds(command.threadId)
           : liveSideChatIds(command.threadId)
         ).pipe(

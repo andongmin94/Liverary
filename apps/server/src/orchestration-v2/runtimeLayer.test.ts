@@ -3430,66 +3430,168 @@ const writeHtmlRenderRun = Effect.fn("test.writeHtmlRenderRun")(function* (input
 });
 
 it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
-  it.effect("deleting a thread deletes nested and archived subagent threads", () =>
-    Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const eventSink = yield* EventSink.EventSinkV2;
-      const now = yield* DateTime.now;
-      const parentId = ThreadId.make("runtime-delete-nested-parent");
-      const childId = ThreadId.make("runtime-delete-nested-child");
-      const grandchildId = ThreadId.make("runtime-delete-nested-grandchild");
-      const otherId = ThreadId.make("runtime-delete-nested-other");
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        commandId: CommandId.make("runtime-delete-nested-create"),
-        createdBy: "user",
-        creationSource: "web",
-        threadId: parentId,
-        projectId: ProjectId.make("runtime-delete-nested-project"),
-        title: "Parent",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: null,
-      });
-      const parent = (yield* orchestrator.getThreadProjection(parentId)).thread;
-      const subagentOf = (id: ThreadId, parentThreadId: ThreadId, archived: boolean) => ({
-        id: EventId.make(`runtime-delete-nested-${id}-created`),
-        type: "thread.created" as const,
-        threadId: id,
-        occurredAt: now,
-        payload: {
-          ...parent,
-          id,
-          creationSource: "provider" as const,
-          archivedAt: archived ? now : null,
-          lineage: {
-            parentThreadId,
-            rootThreadId: parentId,
-            relationshipToParent: "subagent" as const,
+  it.effect.each([
+    { key: "delete", deletion: "thread.delete", sideChat: false, deleted: true },
+    { key: "native", deletion: "thread.native-session.deleted", sideChat: false, deleted: true },
+    // A side chat keeps the parent, so its subagents stay with it.
+    {
+      key: "native-side-chat",
+      deletion: "thread.native-session.deleted",
+      sideChat: true,
+      deleted: false,
+    },
+  ] as const)(
+    "$deletion (side chat: $sideChat) deletes nested and archived subagent threads",
+    ({ key, deletion, sideChat, deleted }) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const now = yield* DateTime.now;
+        const parentId = ThreadId.make(`runtime-delete-nested-${key}-parent`);
+        const childId = ThreadId.make(`runtime-delete-nested-${key}-child`);
+        const grandchildId = ThreadId.make(`runtime-delete-nested-${key}-grandchild`);
+        const otherId = ThreadId.make(`runtime-delete-nested-${key}-other`);
+        const sideChatId = ThreadId.make(`runtime-delete-nested-${key}-side-chat`);
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make(`runtime-delete-nested-${key}-create`),
+          createdBy: "user",
+          creationSource: "web",
+          threadId: parentId,
+          projectId: ProjectId.make(`runtime-delete-nested-${key}-project`),
+          title: "Parent",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        const parent = (yield* orchestrator.getThreadProjection(parentId)).thread;
+        const subagentOf = (id: ThreadId, parentThreadId: ThreadId, archived: boolean) => ({
+          id: EventId.make(`runtime-delete-nested-${id}-created`),
+          type: "thread.created" as const,
+          threadId: id,
+          occurredAt: now,
+          payload: {
+            ...parent,
+            id,
+            creationSource: "provider" as const,
+            archivedAt: archived ? now : null,
+            lineage: {
+              parentThreadId,
+              rootThreadId: parentId,
+              relationshipToParent: "subagent" as const,
+            },
           },
-        },
-      });
-      yield* eventSink.write({
-        events: [
-          subagentOf(childId, parentId, true),
-          subagentOf(grandchildId, childId, false),
-          // A sibling's subagent in the same family stays.
-          subagentOf(otherId, ThreadId.make("runtime-delete-nested-sibling"), false),
-        ],
-      });
+        });
+        const providerThreadId = ProviderThreadId.make(
+          `runtime-delete-nested-${key}-provider-thread`,
+        );
+        yield* eventSink.write({
+          events: [
+            subagentOf(childId, parentId, true),
+            subagentOf(grandchildId, childId, false),
+            // A sibling's subagent in the same family stays.
+            subagentOf(otherId, ThreadId.make(`runtime-delete-nested-${key}-sibling`), false),
+            {
+              id: EventId.make(`runtime-delete-nested-${key}-provider-thread`),
+              type: "provider-thread.updated",
+              threadId: parentId,
+              driver,
+              providerInstanceId: modelSelection.instanceId,
+              occurredAt: now,
+              payload: {
+                id: providerThreadId,
+                driver,
+                providerInstanceId: modelSelection.instanceId,
+                providerSessionId: null,
+                appThreadId: parentId,
+                ownerNodeId: null,
+                nativeThreadRef: { driver, nativeId: "native-delete-nested", strength: "strong" },
+                nativeConversationHeadRef: null,
+                status: "idle",
+                firstRunOrdinal: 1,
+                lastRunOrdinal: 1,
+                handoffIds: [],
+                forkedFrom: null,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+            ...(sideChat
+              ? [
+                  {
+                    id: EventId.make(`runtime-delete-nested-${key}-side-chat-created`),
+                    type: "thread.created" as const,
+                    threadId: sideChatId,
+                    occurredAt: now,
+                    payload: {
+                      ...parent,
+                      id: sideChatId,
+                      lineage: {
+                        parentThreadId: parentId,
+                        rootThreadId: parentId,
+                        relationshipToParent: "fork" as const,
+                        sideChat: true,
+                      },
+                    },
+                  },
+                  {
+                    id: EventId.make(`runtime-delete-nested-${key}-side-chat-transfer`),
+                    type: "context-transfer.created" as const,
+                    threadId: sideChatId,
+                    providerInstanceId: modelSelection.instanceId,
+                    occurredAt: now,
+                    payload: {
+                      id: ContextTransferId.make(`runtime-delete-nested-${key}-side-chat-transfer`),
+                      type: "fork" as const,
+                      sourceThreadId: parentId,
+                      targetThreadId: sideChatId,
+                      sourcePoint: { threadId: parentId },
+                      basePoint: null,
+                      sourceProviderInstanceId: modelSelection.instanceId,
+                      targetProviderInstanceId: modelSelection.instanceId,
+                      targetRunId: null,
+                      status: "consumed" as const,
+                      resolution: null,
+                      createdBy: "user" as const,
+                      error: null,
+                      createdAt: now,
+                      updatedAt: now,
+                      consumedAt: now,
+                    },
+                  },
+                ]
+              : []),
+          ],
+        });
 
-      yield* orchestrator.dispatch({
-        type: "thread.delete",
-        commandId: CommandId.make("runtime-delete-nested-delete"),
-        threadId: parentId,
-      });
+        yield* orchestrator.dispatch(
+          deletion === "thread.delete"
+            ? {
+                type: deletion,
+                commandId: CommandId.make(`runtime-delete-nested-${key}-delete`),
+                threadId: parentId,
+              }
+            : {
+                type: deletion,
+                commandId: CommandId.make(`runtime-delete-nested-${key}-native-delete`),
+                threadId: parentId,
+                providerThreadId,
+                nativeId: "native-delete-nested",
+              },
+        );
 
-      assert.isNotNull((yield* orchestrator.getThreadProjection(childId)).thread.deletedAt);
-      assert.isNotNull((yield* orchestrator.getThreadProjection(grandchildId)).thread.deletedAt);
-      assert.isNull((yield* orchestrator.getThreadProjection(otherId)).thread.deletedAt);
-    }),
+        const deletedAt = (threadId: ThreadId) =>
+          orchestrator
+            .getThreadProjection(threadId)
+            .pipe(Effect.map(({ thread }) => thread.deletedAt));
+        assert.equal((yield* deletedAt(parentId)) !== null, deleted);
+        assert.equal((yield* deletedAt(childId)) !== null, deleted);
+        assert.equal((yield* deletedAt(grandchildId)) !== null, deleted);
+        assert.isNull(yield* deletedAt(otherId));
+        if (sideChat) assert.isNull(yield* deletedAt(sideChatId));
+      }),
   );
 
   it.effect("applies lifecycle commands idempotently and emits archive/removal shell deltas", () =>
