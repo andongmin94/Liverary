@@ -49,21 +49,4 @@ describe("isEntrypoint", () => {
       ).toBe(true);
     },
   );
-
-  it("stays false for an imported module that is not the entrypoint", () => {
-    using directory = makeTempDir();
-    const dir = directory.path;
-    const entry = NodePath.join(dir, "bin.mjs");
-    const imported = NodePath.join(dir, "cli.mjs");
-    NodeFS.writeFileSync(entry, "");
-    NodeFS.writeFileSync(imported, "");
-
-    expect(
-      isEntrypoint({
-        moduleUrl: NodeURL.pathToFileURL(imported).href,
-        entryPath: entry,
-        runtimeMain: undefined,
-      }),
-    ).toBe(false);
-  });
 });

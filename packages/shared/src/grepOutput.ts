@@ -1,3 +1,5 @@
+import { splitsSurrogatePair } from "./assistantCitations.ts";
+
 export interface GrepOutputResult {
   readonly fileName: string;
   readonly line?: number;
@@ -16,6 +18,7 @@ const FILE_HEADING = /^File: (.+)$/;
 const NUMBERED_LINE = /^\s*(?:L(\d+): ?|(\d+):)(.*)$/;
 const CONTEXT_LINE = /^\s*\d+-/;
 const PATH_LINE_TEXT = /^(\S.*?):(\d+):(.*)$/;
+const RIPGREP_NUMBERED_LINE = /^\d+:/;
 
 /**
  * Grep tool text as one result per matched line, from ripgrep's `path:line:text` and `--heading`
@@ -30,12 +33,20 @@ export function parseGrepOutput(
   const matches: Array<{ fileName: string; line: number; text: string }> = [];
   const notes: string[] = [];
   let file: string | undefined;
-  for (const line of output.split(/\r?\n/)) {
+  let ripgrepFormat: "heading" | "inline" | undefined;
+  const lines = output.split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
     const trimmed = line.trim();
-    if (!trimmed || trimmed === "--" || trimmed === "---" || SUMMARY_LINE.test(trimmed)) continue;
+    if (!trimmed) {
+      // ripgrep separates file groups with a blank line.
+      if (ripgrepFormat === "heading") file = undefined;
+      continue;
+    }
+    if (trimmed === "--" || trimmed === "---" || SUMMARY_LINE.test(trimmed)) continue;
     const heading = FILE_HEADING.exec(trimmed);
     if (heading) {
       file = heading[1];
+      ripgrepFormat = undefined;
       continue;
     }
     const numbered = file === undefined ? null : NUMBERED_LINE.exec(line);
@@ -46,8 +57,23 @@ export function parseGrepOutput(
     }
     // ripgrep context lines (`N-text`) can't be told apart from a file named like one.
     if (file !== undefined && CONTEXT_LINE.test(line)) return undefined;
+    const nextLine = lines[index + 1] ?? "";
     const inline = PATH_LINE_TEXT.exec(line);
+    if (ripgrepFormat !== "inline" && RIPGREP_NUMBERED_LINE.test(nextLine)) {
+      // Two inline rows can also look like a bare heading and its numbered match.
+      if (
+        ripgrepFormat === undefined &&
+        PATH_LINE_TEXT.test(nextLine) &&
+        PATH_LINE_TEXT.test(trimmed)
+      ) {
+        return undefined;
+      }
+      file = line;
+      ripgrepFormat = "heading";
+      continue;
+    }
     if (inline) {
+      ripgrepFormat = "inline";
       matches.push({ fileName: inline[1] ?? "", line: Number(inline[2]), text: inline[3] ?? "" });
       continue;
     }
@@ -55,9 +81,10 @@ export function parseGrepOutput(
       notes.push(trimmed);
       continue;
     }
-    // ripgrep --heading prints the bare path above its numbered lines.
+    // With no numbered match after it, only a space-free bare path can be a heading.
     if (!/\s/.test(line.trimEnd())) {
-      file = line.trimEnd();
+      file = line;
+      ripgrepFormat = undefined;
       continue;
     }
     return undefined;
@@ -65,7 +92,11 @@ export function parseGrepOutput(
   if (matches.length === 0 || matches.some((match) => match.line < 1 || !match.fileName.trim())) {
     return undefined;
   }
-  const note = notes.join("\n").slice(0, NOTE_MAX_CHARS);
+  const joinedNotes = notes.join("\n");
+  const note = joinedNotes.slice(
+    0,
+    splitsSurrogatePair(joinedNotes, NOTE_MAX_CHARS) ? NOTE_MAX_CHARS - 1 : NOTE_MAX_CHARS,
+  );
   let budget = PREVIEW_BUDGET_CHARS - note.length;
   const results: GrepOutputResult[] = matches.map((match) => {
     const fits = match.text.length <= budget;

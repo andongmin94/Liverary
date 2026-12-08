@@ -2,65 +2,59 @@ import { DEFAULT_SERVER_SETTINGS, EnvironmentId, ProjectId } from "@t3tools/cont
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { describe, expect, it } from "vite-plus/test";
 
-import { settingInheritanceLayers } from "./SettingInheritance";
+import { isEnvironmentSettingCustomized, settingInheritanceLayers } from "./SettingInheritance";
 
 const environmentId = EnvironmentId.make("laptop");
 const projectId = ProjectId.make("project");
 
-describe("worktree cleanup inheritance", () => {
-  it("distinguishes project and environment worktree cleanup policies", () => {
-    const settings = {
-      ...DEFAULT_SERVER_SETTINGS,
-      worktreeCleanup: {
-        mode: "custom" as const,
-        rules: DEFAULT_SERVER_SETTINGS.storageCleanup,
-      },
-      projectSettingsOverrides: {
-        [projectId]: { worktreeCleanup: { mode: "off" as const } },
-      },
-    };
-    const layers = settingInheritanceLayers(
-      {
-        environmentId,
-        label: "Laptop",
-        projectId,
-        ...resolveProjectSettings(settings, projectId),
-      },
-      settings,
-      "worktreeCleanup",
-    );
-    expect(layers.map((layer) => [layer.key, layer.value, layer.effective])).toEqual([
-      ["project", "끔", true],
-      ["environment", "사용자 지정", false],
-      ["built-in", "설정되지 않음", false],
-    ]);
-  });
-});
-
 describe("settingInheritanceLayers", () => {
-  it("identifies the background activity profile supplied by each layer", () => {
-    const settings = {
-      ...DEFAULT_SERVER_SETTINGS,
-      backgroundActivity: {
-        schemaVersion: 1 as const,
-        profile: "performance" as const,
-        overrides: {},
-      },
-    };
-    const layers = settingInheritanceLayers(
-      {
-        environmentId,
-        label: "Laptop",
-        projectId: null,
-        ...resolveProjectSettings(settings, projectId),
-      },
-      settings,
-      "backgroundActivity",
-    );
-    expect(layers.map((layer) => [layer.key, layer.value, layer.effective])).toEqual([
-      ["environment", "성능", true],
-      ["built-in", "균형", false],
-    ]);
+  it("labels idle compaction modes and resolves the default layer", () => {
+    const cases = [
+      [
+        { ...DEFAULT_SERVER_SETTINGS, idleCompaction: "onReturn" as const },
+        [
+          ["environment", "상속됨", false],
+          ["built-in", "돌아왔을 때", true],
+        ],
+      ],
+      [
+        { ...DEFAULT_SERVER_SETTINGS, idleCompaction: "beforeCacheExpires" as const },
+        [
+          ["environment", "캐시가 만료되기 전(베타)", true],
+          ["built-in", "돌아왔을 때", false],
+        ],
+      ],
+      [
+        { ...DEFAULT_SERVER_SETTINGS, idleCompaction: "off" as const },
+        [
+          ["environment", "안 함", true],
+          ["built-in", "돌아왔을 때", false],
+        ],
+      ],
+      [
+        { ...DEFAULT_SERVER_SETTINGS, compactIdleThreads: true },
+        [
+          ["environment", "캐시가 만료되기 전(베타)", true],
+          ["built-in", "돌아왔을 때", false],
+        ],
+      ],
+    ] as const;
+
+    for (const [settings, expected] of cases) {
+      const layers = settingInheritanceLayers(
+        {
+          environmentId,
+          label: "Laptop",
+          projectId: null,
+          ...resolveProjectSettings(settings, projectId),
+        },
+        settings,
+        "idleCompaction",
+      );
+      expect(layers.map((layer) => [layer.key, layer.value, layer.effective])).toEqual(expected);
+      expect(isEnvironmentSettingCustomized(settings, "idleCompaction")).toBe(expected[0][2]);
+      expect(isEnvironmentSettingCustomized(settings, "compactIdleThreads")).toBe(expected[0][2]);
+    }
   });
 
   it("shows the checkout's project configuration as a layer for file-backed keys", () => {

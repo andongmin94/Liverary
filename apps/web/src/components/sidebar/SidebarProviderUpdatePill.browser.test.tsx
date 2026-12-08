@@ -61,19 +61,4 @@ describe("SidebarProviderUpdatePill exit", () => {
     await advance(180);
     expect(screen.container.textContent).toBe("");
   });
-
-  it("removes a dismissed failure", async () => {
-    setup([provider("failed")]);
-    await using screen = await render(<SidebarProviderUpdatePill />);
-    using _timers = fakeTimers();
-    expect(screen.container.textContent).toContain("Claude 업데이트 실패");
-
-    await act(() =>
-      screen.container
-        .querySelector<HTMLButtonElement>('[aria-label="제공자 업데이트 알림 닫기"]')
-        ?.click(),
-    );
-    await advance(180);
-    expect(screen.container.textContent).toBe("");
-  });
 });

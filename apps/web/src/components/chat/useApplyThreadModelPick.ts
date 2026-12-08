@@ -19,7 +19,7 @@ export function useApplyThreadModelPick() {
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const setModelSelection = useOrchestrationCommand(threadEnvironment.setModelSelection, {
-    label: gt("change model"),
+    label: gt`change model`,
   });
   return async (target: ComposerThreadTarget) => {
     if (typeof target === "string") return;
@@ -45,9 +45,7 @@ export function useApplyThreadModelPick() {
           type: "error",
           title: m(msg("Could not apply model selection")),
           description: m(
-            msg("This model pick was not saved. {detail}", {
-              detail: thrownErrorMessage(error, m) ?? m(msg("Try again.")),
-            }),
+            msg`This model pick was not saved. ${{ detail: thrownErrorMessage(error, m) ?? m(msg("Try again.")) }}`,
           ),
         }),
       );

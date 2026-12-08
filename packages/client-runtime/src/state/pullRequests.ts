@@ -33,6 +33,7 @@ import {
   type VcsStatusResult,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { persistPullRequestStats } from "./pullRequestStatsPersistence.ts";
 import { persistQuery, type QueryPersistence } from "./queryPersistence.ts";
@@ -52,6 +53,7 @@ import {
   type QueryAnswerHandler,
 } from "./runtime.ts";
 import { createPullRequestRouter } from "./pullRequestRouting.ts";
+import { resendAfterSocketLoss } from "../operations/commands.ts";
 import * as PullRequestDiffLoader from "./pullRequestDiffHttp.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -413,6 +415,35 @@ function samePullRequest(reader: PullRequestRef, acted: PullRequestRef) {
     reader.expectedAccountId === acted.expectedAccountId
   );
 }
+
+type PullRequestStatusOrder = Pick<PullRequestSummary, "state" | "updatedAt" | "observedAt">;
+
+/** Positive when `incoming` is the newer answer: merged is final, then the host's date, then arrival. */
+export function comparePullRequestSummaries(
+  current: PullRequestStatusOrder,
+  incoming: PullRequestStatusOrder,
+): number {
+  const merged = Number(incoming.state === "merged") - Number(current.state === "merged");
+  if (merged !== 0) return merged;
+  const updated = Date.parse(incoming.updatedAt) - Date.parse(current.updatedAt);
+  if (updated !== 0) return updated;
+  if (current.observedAt === undefined && incoming.observedAt === undefined) return 0;
+  return (incoming.observedAt ?? -Infinity) - (current.observedAt ?? -Infinity);
+}
+
+export function newestPullRequestSummary(
+  current: PullRequestSummary | null,
+  observed: PullRequestSummary | null,
+): PullRequestSummary | null {
+  if (current === null) return observed;
+  if (observed === null) return current;
+  return comparePullRequestSummaries(current, observed) >= 0 ? observed : current;
+}
+
+export type ObservedPullRequestStatus = Pick<
+  PullRequestSummary,
+  "state" | "isDraft" | "title" | "updatedAt"
+>;
 
 export function applyPullRequestSummaryEdits(
   reference: PullRequestRef | null,
@@ -1316,7 +1347,9 @@ export function createPullRequestEnvironmentAtoms<R, E>(
     diffFileContents: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:pull-requests:diff-file-contents",
       tag: WS_METHODS.pullRequestsDiffFileContents,
-      execute: (input) => routedRequest(WS_METHODS.pullRequestsDiffFileContents, input),
+      // A read is safe to resend, and the viewer keeps a failed load, so a line link would stop.
+      execute: (input) =>
+        resendAfterSocketLoss(routedRequest(WS_METHODS.pullRequestsDiffFileContents, input)),
       scheduler: commandScheduler,
       concurrency: {
         mode: "singleFlight",
@@ -1563,6 +1596,11 @@ export function createPullRequestEnvironmentAtoms<R, E>(
         concurrency: serialPerEnvironment,
         onSuccess: (target, registry) =>
           acceptEdit(registry, target.environmentId, labelEdit(registry, target)),
+        // The host may have applied part of a change it then rejected.
+        onSettled: (target, registry, exit) =>
+          Effect.sync(() => {
+            if (Exit.isFailure(exit)) registry.refresh(labelCandidates(target));
+          }),
       }),
       labelEdit,
     ),

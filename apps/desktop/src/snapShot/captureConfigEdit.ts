@@ -128,16 +128,19 @@ export function niriConfigConflict(source: string, appId: string, keys: string) 
   );
 }
 
-function removeNodes(source: string, ranges: { start: number; end: number }[]) {
+function removeNodes(source: string, ranges: { start: number; end: number; kept?: string }[]) {
   let result = source;
   for (const range of [...ranges].sort((a, b) => b.start - a.start)) {
     const lineStart = source.lastIndexOf("\n", range.start - 1) + 1;
     const nextLine = source.indexOf("\n", range.end);
     const lineEnd = nextLine < 0 ? source.length : nextLine;
     const wholeLine =
-      !source.slice(lineStart, range.start).trim() && !source.slice(range.end, lineEnd).trim();
+      !range.kept &&
+      !source.slice(lineStart, range.start).trim() &&
+      !source.slice(range.end, lineEnd).trim();
     result =
       result.slice(0, wholeLine ? lineStart : range.start) +
+      (range.kept ?? "") +
       result.slice(wholeLine ? Math.min(lineEnd + 1, source.length) : range.end);
   }
   return result;
@@ -189,11 +192,7 @@ export function editCaptureConfig(
     : hyprlandBinds(after, false).some((bind) => sameKeys(bind.keys, keys));
   if (conflict)
     throw new Error(
-      m(
-        msg("{keys} is already used in this config. Choose another shortcut.", {
-          keys: String(keys),
-        }),
-      ),
+      m(msg`${{ keys: String(keys) }} is already used in this config. Choose another shortcut.`),
     );
   const newline = source.includes("\r\n") ? "\r\n" : "\n";
   const binding = captureConfigBinding(format, appId, keys);

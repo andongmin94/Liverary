@@ -57,9 +57,14 @@ function recordedFetch(responses: ReadonlyArray<RecordedResponse>, descriptor?: 
 function makeDirectHarness(input: {
   readonly responses: ReadonlyArray<RecordedResponse>;
   readonly descriptor?: object;
+  readonly directWebSocketHeaders?: boolean;
 }) {
   const fetch = recordedFetch(input.responses, input.descriptor);
-  const layer = RemoteEnvironmentAuthorization.layer.pipe(
+  const authLayer =
+    input.directWebSocketHeaders === true
+      ? RemoteEnvironmentAuthorization.layerWithOptions({ directWebSocketHeaders: true })
+      : RemoteEnvironmentAuthorization.layer;
+  const layer = authLayer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         RpcHttp.layerRemoteHttpClient(fetch.fetchFn),
@@ -133,31 +138,42 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
 });
 
 describe("RemoteEnvironmentAuthorization", () => {
-  it.effect(
-    "prepares a direct bearer connection without cloud services and with one descriptor request",
-    () =>
-      Effect.gen(function* () {
-        const harness = makeDirectHarness({
-          responses: [
-            Response.json({
-              ...DESCRIPTOR,
-              orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
-            }),
-            websocketTicket("cold-ticket"),
-          ],
-        });
+  it.effect.each([
+    { label: "mints a WebSocket ticket by default", directWebSocketHeaders: false },
+    {
+      label: "sends Bearer headers when directWebSocketHeaders is enabled",
+      directWebSocketHeaders: true,
+    },
+  ])("prepares a cold direct bearer connection ($label)", ({ directWebSocketHeaders }) =>
+    Effect.gen(function* () {
+      const harness = makeDirectHarness({
+        responses: [
+          Response.json({
+            ...DESCRIPTOR,
+            orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
+          }),
+          ...(directWebSocketHeaders ? [] : [websocketTicket("cold-ticket")]),
+        ],
+        ...(directWebSocketHeaders ? { directWebSocketHeaders: true } : {}),
+      });
 
-        const [prepared] = yield* prepareDirectBearer(harness, 1);
+      const [prepared] = yield* prepareDirectBearer(harness, 1);
 
-        expect(prepared).toMatchObject({
-          _tag: "Success",
-          success: { socketUrl: expect.stringContaining("wsTicket=cold-ticket") },
-        });
-        expect(harness.fetch.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
-          "/.well-known/t3/environment",
-          "/api/auth/websocket-ticket/rpc",
-        ]);
-      }),
+      expect(prepared).toMatchObject({
+        _tag: "Success",
+        success: directWebSocketHeaders
+          ? {
+              socketUrl: expect.stringMatching(/^wss:\/\/environment\.example\.test\/ws(\?|$)/),
+              socketHeaders: { authorization: "Bearer bearer-token" },
+            }
+          : { socketUrl: expect.stringContaining("wsTicket=cold-ticket") },
+      });
+      expect(harness.fetch.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(
+        directWebSocketHeaders
+          ? ["/.well-known/t3/environment"]
+          : ["/.well-known/t3/environment", "/api/auth/websocket-ticket/rpc"],
+      );
+    }),
   );
 
   it.effect("reuses a matching descriptor a check just read, once, while fresh", () =>

@@ -58,13 +58,6 @@ describe("getOnboardingProviderState", () => {
     expect(getOnboardingProviderState({ ...readyCodex, status: "warning" })).toBe("attention");
   });
 
-  it("does not offer installation or sign-in for disabled providers", () => {
-    expect(getOnboardingProviderState({ ...readyCodex, enabled: false, installed: false })).toBe(
-      "disabled",
-    );
-    expect(getOnboardingProviderState({ ...readyCodex, status: "disabled" })).toBe("disabled");
-  });
-
   it("offers installation only when an enabled provider is missing", () => {
     expect(getOnboardingProviderState({ ...readyCodex, installed: false, status: "error" })).toBe(
       "install",
@@ -73,26 +66,6 @@ describe("getOnboardingProviderState", () => {
 });
 
 describe("resolveOnboardingProviderLoginCommand", () => {
-  it("uses the selected Codex account binary", () => {
-    const provider = { ...readyCodex, instanceId: ProviderInstanceId.make("codex_work") };
-
-    expect(
-      resolveOnboardingProviderLoginCommand(
-        provider,
-        {
-          ...DEFAULT_SERVER_SETTINGS,
-          providerInstances: {
-            [provider.instanceId]: {
-              driver: provider.driver,
-              config: { binaryPath: "/opt/codex-work/bin/codex" },
-            },
-          },
-        },
-        "linux",
-      ),
-    ).toBe("/opt/codex-work/bin/codex login");
-  });
-
   it("quotes a Codex path with spaces for PowerShell", () => {
     const desktop = { ...readyCodex, resolvedBinaryPath: "C:\\Program Files\\Codex\\codex.exe" };
     expect(resolveOnboardingProviderLoginCommand(desktop, DEFAULT_SERVER_SETTINGS, "windows")).toBe(

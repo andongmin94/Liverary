@@ -24,7 +24,8 @@ export interface WslProjectSelection<TEnvironmentId extends string = string> ext
 }
 
 const WSL_UNC_PREFIXES = ["\\\\wsl.localhost\\", "\\\\wsl$\\"] as const;
-const WSL_DISTRO_NAME_PATTERN = /^\w(?:[\w \-.]*\w)?$/;
+// Matches the desktop's parser (apps/desktop/src/wsl/wslPathParsing.ts): imported distros may contain spaces.
+const WSL_DISTRO_NAME_PATTERN = /^(?!\.{1,2}$)[\w.-](?:[\w .-]*[\w.-])?$/;
 const WSL_DEFAULT_BACKEND_ID = "wsl:";
 
 export function parseWslUncPath(input: string): WslUncPath | null {

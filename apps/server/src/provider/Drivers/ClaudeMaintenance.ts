@@ -105,6 +105,7 @@ export const makeClaudeMaintenanceResolution = Effect.fn("ClaudeMaintenance.make
   function* (options: {
     readonly binaryPath: string;
     readonly env: NodeJS.ProcessEnv;
+    readonly npmCacheDir?: string;
     readonly desktopManaged?: boolean;
   }) {
     if (options.desktopManaged) {

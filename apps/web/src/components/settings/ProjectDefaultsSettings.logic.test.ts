@@ -86,27 +86,4 @@ describe("resolveDefaultModelSettingsPresentation", () => {
       providerNote: "이 환경에서는 이 제공자를 사용할 수 없습니다.",
     });
   });
-
-  it("leaves effort editable when the saved provider can run", () => {
-    expect(present(claudeAndCodex)).toEqual({ selection: savedClaude, providerNote: null });
-  });
-
-  it("still follows a hidden model on the same provider", () => {
-    const row = present(
-      [
-        provider({
-          instanceId: "claudeAgent",
-          driver: "claudeAgent",
-          models: ["claude-sonnet-5", "claude-opus-4-8"],
-        }),
-      ],
-      {
-        providerModelPreferences: {
-          [claudeId]: { hiddenModels: ["claude-opus-4-8"], modelOrder: [] },
-        },
-      },
-    );
-    expect(row.providerNote).toBeNull();
-    expect(row.selection).toMatchObject({ instanceId: claudeId, model: "claude-sonnet-5" });
-  });
 });

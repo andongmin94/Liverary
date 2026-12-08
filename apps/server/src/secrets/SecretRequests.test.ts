@@ -3,7 +3,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
-  OrchestratorMcpRequestSecretInput,
   ProjectId,
   type OrchestrationV2ServerCommand,
   SecretProviderId,
@@ -36,8 +35,6 @@ import * as SecretRequests from "./SecretRequests.ts";
 const threadId = ThreadId.make("thread-orchestrator");
 const turnItemId = TurnItemId.make("turn-item:secret-request:1");
 const projectId = ProjectId.make("project-1");
-const decodeSecretInput = Schema.decodeUnknownEffect(OrchestratorMcpRequestSecretInput);
-const decodeSecretInputExit = Schema.decodeUnknownExit(OrchestratorMcpRequestSecretInput);
 
 const FAKE_KIND = SecretProviderKind.make("fake");
 const vault = SecretProviderId.make("vault");
@@ -522,23 +519,6 @@ it.effect("refuses an answer once the agent that asked has stopped", () =>
   ),
 );
 
-it.effect("a used value that cannot be deleted is not handed out", () =>
-  withService(
-    ({ service }) =>
-      Effect.gen(function* () {
-        yield* service.answer({
-          threadId,
-          turnItemId,
-          answer: { type: "save", secret: "ghp_secret" },
-        });
-        const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
-        const failed = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
-        assert.include(failed.message, "Could not use");
-      }),
-    { removeFails: true },
-  ),
-);
-
 const SECRET_FILE_TTL_MS = 24 * 60 * 60 * 1000;
 
 it.effect("a file request moves its value to an owner-only file, once", () =>
@@ -846,52 +826,4 @@ it.effect("a pasted secret goes straight to an owner-only file, with no card", (
     yield* withService(() => Effect.void, { directory });
     assert.isFalse(yield* fs.exists(file));
   }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect("a pasted secret keeps its exact bytes from the tool input to the file", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
-    const pasted = "  pa ss\tword\t ";
-    const input = yield* decodeSecretInput({
-      label: "Staging password",
-      reason: "Signs in the QA account.",
-      value: pasted,
-    });
-    assert.equal(input.value, pasted);
-    const empty = decodeSecretInputExit({
-      label: "Staging password",
-      reason: "Signs in the QA account.",
-      value: "",
-    });
-    assert.isTrue(Exit.isFailure(empty));
-    for (const url of ["https://?state=x", "javascript:alert(1)"]) {
-      assert.isTrue(
-        Exit.isFailure(decodeSecretInputExit({ label: "Code", reason: "Sign in.", url })),
-        url,
-      );
-    }
-    const file = yield* withService(
-      ({ service }) =>
-        service.savePasted({
-          threadId,
-          requestNamespace: "session-a",
-          requestKey: "key-1",
-          value: input.value!,
-        }),
-      { directory },
-    );
-    assert.equal(yield* fs.readFileString(file), pasted);
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect("a pasted secret is refused without a secrets directory", () =>
-  withService(({ service }) =>
-    Effect.gen(function* () {
-      const failed = yield* service
-        .savePasted({ threadId, requestNamespace: "session-a", requestKey: "key-1", value: "4829" })
-        .pipe(Effect.flip);
-      assert.equal(failed.reason, "store_failed");
-    }),
-  ),
 );

@@ -101,7 +101,7 @@ function PendingSecretRequestForm(props: {
   const errorId = useId();
   const privacyId = useId();
   const answer = useAtomCommand(serverEnvironment.answerSecretRequest, {
-    label: gt("answer secret request"),
+    label: gt`answer secret request`,
     // The failure cause holds the request; keep it out of the console.
     reportFailure: false,
     reportDefect: false,
@@ -357,7 +357,7 @@ function SecretRequestField(props: {
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Show {label}", { label: input.label })}
+            aria-label={gt`Show ${{ label: input.label }}`}
             aria-pressed={revealed}
             disabled={props.disabled}
             // Keep focus, and the caret, in the input.

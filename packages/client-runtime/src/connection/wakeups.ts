@@ -8,6 +8,8 @@ export function resetsRetryBackoff(reason: ConnectionWakeup): boolean {
   return reason === "application-active" || reason === "network-changed";
 }
 
+// A mobile resume leaves freshness to the supervisor's probe: a socket that answers it has
+// delivered every earlier update, and a socket that fails it is replaced, which resubscribes.
 export function shouldResubscribeAfterWakeup(reason: ConnectionWakeup): boolean {
   return reason === "application-active";
 }

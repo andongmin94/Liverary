@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off - hashes inputs with node:crypto and sizes the budget with node:os.
 // Runs CI's fast checks for this branch's changes: format and lint of the
-// changed files, knip, generated GraphQL operations, typecheck of the affected
+// changed files, knip, generated GraphQL operations, i18n catalogs, typecheck of the affected
 // packages and their dependents, the test files beside the changed files, and
 // the cross-file checks those miss (agent context budget, production icon assets,
 // React Compiler coverage of the changed client files).
@@ -251,7 +251,7 @@ const TEST = /\.test\.[cm]?[jt]sx?$/;
 // CI runs the .github/scripts tests with `node --test`; vitest passes a failing node:test file.
 const NODE_TEST = /^\.github[/\\]scripts[/\\]/;
 export const splitTests = (tests: Iterable<string>) => {
-  const all = [...tests];
+  const all = [...new Set([...tests].map((file) => file.replaceAll("\\", "/")))];
   return {
     vitestTests: all.filter((file) => !NODE_TEST.test(file)),
     nodeTests: all.filter((file) => NODE_TEST.test(file)),
@@ -263,9 +263,7 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&
 // selected 252 of 406 server test files for a single leaf change.
 export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
   root: string,
-  files: ReadonlyArray<string>,
   code: ReadonlyArray<string>,
-  dependenciesChanged: boolean,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -276,15 +274,6 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
     for (const entry of yield* fs.readDirectory(path.join(root, dir))) {
       if (entry.startsWith(prefix) && TEST.test(entry))
         tests.add(path.join(dir, entry).replaceAll("\\", "/"));
-    }
-  }
-  // These suites import only their standalone helper; other *.logic.test files can import the component.
-  for (const stem of ["apps/web/src/components/chat/V2LifecycleRow"]) {
-    const test = stem + ".logic.test.ts";
-    if (files.includes(stem + ".logic.ts")) {
-      if (yield* fs.exists(path.join(root, test))) tests.add(test);
-    } else if (!dependenciesChanged && !files.includes(test)) {
-      tests.delete(test);
     }
   }
   return tests;
@@ -413,7 +402,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       file.startsWith("apps/web/deps/") ||
       path.basename(file) === "package.json",
   );
-  const tests = yield* adjacentTests(root, files, code, runPatchCheck);
+  const tests = yield* adjacentTests(root, code);
   // It reads files other than the ones beside it, so no changed file selects it.
   if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
   if (files.includes(".github/triage/PLAYBOOK.md"))
@@ -454,7 +443,8 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
 
   // knip:check cannot be scoped to a package. Any code change can leave a file,
   // export, or dependency unused (removing the last import of a helper does), so
-  // it runs whenever code or a manifest changes.
+  // it runs whenever code or a manifest changes. It reparses only what changed
+  // since its last run in this checkout.
   const runKnip = files.some(
     (file) => CODE.test(file) || path.basename(file) === "package.json" || file === "knip.jsonc",
   );
@@ -517,6 +507,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   const graphql = ["apps/server", "packages/source-control-github"].filter((dir) =>
     files.some((file) => file.startsWith(`${dir}/`)),
   );
+  // CI's Lint job checks the GT catalogs, which gt generates from these apps and the
+  // packages they depend on.
+  const runI18n = ["@t3tools/desktop", "@t3tools/web"].some((app) => affected.includes(app));
   const filters = (names: ReadonlyArray<string>) => names.flatMap((name) => ["--filter", name]);
   const typecheckWorkers = Math.min(concurrency, affected.length);
   const command = (name: string, args: ReadonlyArray<string>) => ({ name, run: vp(args) });
@@ -575,14 +568,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     ...(runIconCheck
       ? [command("icons:check", ["run", "icons:check", "--brand", "production"])]
       : []),
-    ...(runKnip
-      ? ["knip:check:files", "knip:check:exports"].map((task) =>
-          command(task, ["exec", "node", "scripts/knip-check.ts", task]),
-        )
-      : []),
+    ...(runKnip ? [command("knip", ["run", "knip:check"])] : []),
     ...graphql.map((dir) =>
       command(`graphql (${dir})`, ["run", "--filter", `./${dir}`, "generate", "--check"]),
     ),
+    ...(runI18n ? [command("i18n", ["run", "i18n:check"])] : []),
     ...(affected.length > 0
       ? [
           {

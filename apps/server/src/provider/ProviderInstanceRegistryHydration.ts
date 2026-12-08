@@ -126,7 +126,7 @@ const vaultConfigs = (settings: ServerSettings) =>
   Object.entries(settings.secretProviders).map(([id, { kind, config }]) => [id, kind, config]);
 
 // The hydrated host needs the port scanner from this layer.
-export const providerHostLayer = Layer.fresh(ProviderHostLive.layer);
+const providerHostLayer = Layer.fresh(ProviderHostLive.layer);
 
 export const layerSettingsWatcher = (
   settingsChanges: Stream.Stream<ServerSettings>,

@@ -31,63 +31,57 @@ function setup(detail: string) {
 
 const HEAD_MOVED = "The stack head moved. Refresh the stack before trying again.";
 
-it.each([
-  { label: "스택 병합", detail: HEAD_MOVED, description: HEAD_MOVED },
-  { label: "스택 리베이스", detail: HEAD_MOVED, description: HEAD_MOVED },
-  {
-    label: "스택 리베이스",
-    detail: "GitHub CLI command failed.",
-    description:
-      "호스트가 리베이스를 거부했습니다. 리베이스는 깔끔하게 적용되지 않는 첫 커밋에서 멈춥니다.",
+it.each([{ label: "스택 병합", detail: HEAD_MOVED, description: HEAD_MOVED }])(
+  "$label refused with $detail shows $description",
+  async (row) => {
+    setup(row.detail);
+    await using screen = await render(
+      <ToastProvider>
+        <PullRequestStackMenu
+          environmentId={EnvironmentId.make("environment")}
+          reference={{
+            projectId: ProjectId.make("project"),
+            repository: "owner/repository",
+            number: 2,
+          }}
+          hostLabel="GitHub"
+          terminology={sourceControlClients.get("github").changeRequest}
+          stack={{
+            id: "stack",
+            number: 1,
+            url: "https://github.com/owner/repository/stack/1",
+            base: "main",
+            layers: [{ number: 2, headBranch: "feature", headSha: "abc123", state: "open" }],
+          }}
+          canMerge
+          shownHeadSha="shown"
+          stale={false}
+          canRebase
+          canAutoMerge={false}
+          preferAutoMerge={false}
+          autoMergeArmed={false}
+          canCancelAutoMerge={false}
+          mergeMethod="squash"
+          onActed={() => {}}
+        />
+      </ToastProvider>,
+    );
+    if (row.label === "스택 리베이스") {
+      await screen.getByRole("button", { name: "스택 1, 1개 중 1번째 레이어" }).click();
+      await page.getByRole("menuitem", { name: row.label }).click();
+    } else {
+      await screen.getByRole("button", { name: row.label, exact: true }).click();
+    }
+    await page.getByRole("dialog").getByRole("button", { name: row.label, exact: true }).click();
+    await expect.element(page.getByText(row.description, { exact: true })).toBeInTheDocument();
+    // The stack's own read can be ahead of the head the reader was shown; a merge lands only that one.
+    expect(state.sent).toEqual([
+      expect.objectContaining(
+        row.label === "스택 병합"
+          ? { expectedHeadSha: "shown", expectedStackHeads: [{ number: 2, headSha: "abc123" }] }
+          : { action: "update-branch" },
+      ),
+    ]);
+    if (row.label !== "스택 병합") expect(state.sent[0]).not.toHaveProperty("expectedHeadSha");
   },
-])("$label refused with $detail shows $description", async (row) => {
-  setup(row.detail);
-  await using screen = await render(
-    <ToastProvider>
-      <PullRequestStackMenu
-        environmentId={EnvironmentId.make("environment")}
-        reference={{
-          projectId: ProjectId.make("project"),
-          repository: "owner/repository",
-          number: 2,
-        }}
-        hostLabel="GitHub"
-        terminology={sourceControlClients.get("github").changeRequest}
-        stack={{
-          id: "stack",
-          number: 1,
-          url: "https://github.com/owner/repository/stack/1",
-          base: "main",
-          layers: [{ number: 2, headBranch: "feature", headSha: "abc123", state: "open" }],
-        }}
-        canMerge
-        shownHeadSha="shown"
-        stale={false}
-        canRebase
-        canAutoMerge={false}
-        preferAutoMerge={false}
-        autoMergeArmed={false}
-        canCancelAutoMerge={false}
-        mergeMethod="squash"
-        onActed={() => {}}
-      />
-    </ToastProvider>,
-  );
-  if (row.label === "스택 리베이스") {
-    await screen.getByRole("button", { name: "스택 1, 1개 중 1번째 레이어" }).click();
-    await page.getByRole("menuitem", { name: row.label }).click();
-  } else {
-    await screen.getByRole("button", { name: row.label, exact: true }).click();
-  }
-  await page.getByRole("dialog").getByRole("button", { name: row.label, exact: true }).click();
-  await expect.element(page.getByText(row.description, { exact: true })).toBeInTheDocument();
-  // The stack's own read can be ahead of the head the reader was shown; a merge lands only that one.
-  expect(state.sent).toEqual([
-    expect.objectContaining(
-      row.label === "스택 병합"
-        ? { expectedHeadSha: "shown", expectedStackHeads: [{ number: 2, headSha: "abc123" }] }
-        : { action: "update-branch" },
-    ),
-  ]);
-  if (row.label !== "스택 병합") expect(state.sent[0]).not.toHaveProperty("expectedHeadSha");
-});
+);

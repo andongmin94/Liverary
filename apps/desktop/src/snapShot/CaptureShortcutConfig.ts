@@ -138,9 +138,7 @@ export class CaptureShortcutConfig {
     )
       throw new Error(
         m(
-          msg("{keys} is already used by Hyprland. Choose another shortcut.", {
-            keys: String(keys.label),
-          }),
+          msg`${{ keys: String(keys.label) }} is already used by Hyprland. Choose another shortcut.`,
         ),
       );
   }
@@ -222,10 +220,7 @@ export class CaptureShortcutConfig {
           )
             throw new Error(
               m(
-                msg("{keys} is already used in {path}. Choose another shortcut.", {
-                  path: String(child.path),
-                  keys: String(edit.shortcut),
-                }),
+                msg`${{ keys: String(edit.shortcut) }} is already used in ${{ path: String(child.path) }}. Choose another shortcut.`,
               ),
             );
           await visit(child, depth + 1);

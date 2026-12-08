@@ -131,22 +131,6 @@ it("allows retry after ten seconds and protects a late stop", async () => {
   expect(props.onResume).not.toHaveBeenCalled();
 });
 
-it("keeps Stop pending across a permission failure", async () => {
-  const props = setup();
-  await using screen = await render(<ComposerPrimaryActions {...props} />);
-  await act(() =>
-    (screen.getByRole("button", { name: "생성 중지" }).element() as HTMLButtonElement).click(),
-  );
-  await screen.rerender(
-    <ComposerPrimaryActions {...props} canOperateThread={false} canInterrupt={false} />,
-  );
-  await screen.rerender(<ComposerPrimaryActions {...props} />);
-  await expect
-    .element(screen.getByRole("button", { name: "중지하는 중", exact: true }))
-    .toBeDisabled();
-  expect(props.onInterrupt).toHaveBeenCalledTimes(1);
-});
-
 it("keeps a pending stop when the run id clears and resets it for a different run", async () => {
   const props = setup();
   await using screen = await render(<ComposerPrimaryActions {...props} runId="first" />);

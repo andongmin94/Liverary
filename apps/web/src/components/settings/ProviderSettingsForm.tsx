@@ -13,7 +13,7 @@ import {
   type SecretReference,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { XIcon } from "lucide-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -103,7 +103,7 @@ function fieldAcceptsString(
 
 // Field text authored in contracts and the provider and source-control packages, which the server
 // also imports. Keyed by that English; text not listed here shows as authored.
-const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
+const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ["Binary path", msg("Binary path")],
   [
     "Use the latest installed CLI automatically, select a detected path, or enter a path manually.",
@@ -123,7 +123,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["GCP location", msg("GCP location")],
   ["Access token", msg("Access token")],
   ["API token", msg("API token")],
-  ["Token", msg("Token", { $context: "settings field, an access token" })],
+  ["Token", msg({ context: "settings field, an access token" })`Token`],
   ["Custom Codex home and config directory.", msg("Custom Codex home and config directory.")],
   [
     "Account-specific Codex home. Keeps auth.json separate while sharing state from CODEX_HOME.",
@@ -154,8 +154,10 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
     ),
   ],
   [
-    "Google accounts use your subscription; API keys and Agent Platform bill usage.",
-    msg("Google accounts use your subscription; API keys and Agent Platform bill usage."),
+    "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.",
+    msg(
+      "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.",
+    ),
   ],
   [
     "Gemini or Vertex AI express key. Stored separately on the host.",
@@ -176,11 +178,11 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Stored separately on the host.", msg("Stored separately on the host.")],
   ["e.g. --chrome", msg("e.g. --chrome")],
   ["e.g. 300000", msg("e.g. 300000")],
-  ["Optional", msg("Optional", { $context: "placeholder of an optional settings field" })],
-  ["Automatic", msg("Automatic", { $context: "placeholder, chosen automatically when empty" })],
+  ["Optional", msg({ context: "placeholder of an optional settings field" })`Optional`],
+  ["Automatic", msg({ context: "placeholder, chosen automatically when empty" })`Automatic`],
   ["When you return", msg("When you return")],
   ["Before the cache expires (beta)", msg("Before the cache expires (beta)")],
-  ["Never", msg("Never", { $context: "option, never compact idle threads" })],
+  ["Never", msg({ context: "option, never compact idle threads" })`Never`],
   ["Use default", msg("Use default")],
   ["Google account", msg("Google account")],
   ["Gemini API key", msg("Gemini API key")],
@@ -191,6 +193,25 @@ function packageFieldText(text: string, resolve: MessageResolver): string {
   return entry === undefined ? text : resolve(entry);
 }
 
+/** An unset select shows, and acts as, its first option. */
+function readSelectValue(
+  config: unknown,
+  key: string,
+  options: ReadonlyArray<ProviderSettingsFormOption> | undefined,
+): string {
+  return readProviderConfigString(config, key) || (options?.[0]?.value ?? "");
+}
+
+function hasConfiguredValue(config: unknown, key: string): boolean {
+  if (config === null || typeof config !== "object") return false;
+  const value = (config as Record<string, unknown>)[key];
+  return value !== undefined && value !== "";
+}
+
+/**
+ * Without a `value`, lists every field. With one, a `visibleWhen` field is hidden only while empty:
+ * a leftover value still reaches the server, so it stays visible and clearable.
+ */
 export function deriveProviderSettingsFields(
   definition: SettingsFormDefinition,
   value?: unknown,
@@ -220,6 +241,23 @@ export function deriveProviderSettingsFields(
         !readProviderConfigString(value, key).trim()
       )
         return [];
+      const visibleWhen = formAnnotation.visibleWhen;
+      const controller =
+        visibleWhen === undefined ? undefined : definition.settingsSchema.fields[visibleWhen.field];
+      if (
+        visibleWhen !== undefined &&
+        value !== undefined &&
+        !hasConfiguredValue(value, key) &&
+        !visibleWhen.values.includes(
+          readSelectValue(
+            value,
+            visibleWhen.field,
+            controller && readProviderSettingsFormAnnotation(controller).options,
+          ),
+        )
+      ) {
+        return [];
+      }
 
       const annotatedTitle = readFieldAnnotationString(fieldSchema, "title");
       const annotatedDescription = readFieldAnnotationString(fieldSchema, "description");
@@ -391,7 +429,7 @@ function SecretSettingsControl({
           size="icon-sm"
           variant="ghost-destructive"
           onClick={() => onChange(nextProviderConfigWithFieldValue(value, field, ""))}
-          aria-label={gt("Clear {field}", { field: field.label })}
+          aria-label={gt`Clear ${{ field: field.label }}`}
         >
           <XIcon className="size-3.5" />
         </Button>
@@ -417,7 +455,7 @@ function ProviderSettingsSelect({
 }) {
   const options = field.options ?? [];
   const fallback = options[0]?.value ?? "";
-  const current = readProviderConfigString(value, field.key) || fallback;
+  const current = readSelectValue(value, field.key, options);
   const label = options.find((option) => option.value === current)?.label ?? current;
   return (
     <Select
@@ -462,15 +500,15 @@ function DetectedExecutableInput({
   const options = [
     {
       value: "auto",
-      label: gt("Latest installed version (automatic)"),
+      label: gt`Latest installed version (automatic)`,
       path: automatic ? resolvedBinaryPath : undefined,
     },
     ...executables.map((candidate) => ({
       value: candidate.path,
-      label: candidate.source === "desktop" ? gt("Desktop app") : gt("Terminal search path (PATH)"),
+      label: candidate.source === "desktop" ? gt`Desktop app` : gt`Terminal search path (PATH)`,
       path: candidate.path,
     })),
-    { value: "custom", label: gt("Enter manually"), path: undefined },
+    { value: "custom", label: gt`Enter manually`, path: undefined },
   ];
   const selected = enteringPath ? "custom" : automatic ? "auto" : value;
   const choice =
@@ -504,7 +542,7 @@ function DetectedExecutableInput({
       {choice.value === "custom" && (
         <DraftInput
           size="sm"
-          aria-label={gt("Enter manually")}
+          aria-label={gt`Enter manually`}
           value={automatic ? "" : value}
           placeholder={field.placeholder}
           onCommit={(next) => {
@@ -531,7 +569,16 @@ function ProviderSettingsTextInput({
   readonly descriptionId: string | undefined;
   readonly onChange: ProviderSettingsFormProps["onChange"];
 }) {
-  const [rejected, setRejected] = useState<string | null>(null);
+  const persisted = readProviderConfigString(value, field.key);
+  const [rejectedState, setRejectedState] = useState<{
+    readonly persisted: string;
+    readonly value: string;
+  } | null>(null);
+  const rejected =
+    rejectedState !== null && rejectedState.persisted === persisted ? rejectedState.value : null;
+  if (rejectedState !== null && rejected === null) {
+    setRejectedState(null);
+  }
   return (
     <div className="flex w-full min-w-0 flex-col gap-1 @min-[32rem]/settings-row:w-56">
       <DraftInput
@@ -541,15 +588,15 @@ function ProviderSettingsTextInput({
         className="w-full max-w-full"
         type={field.control === "password" ? "password" : undefined}
         autoComplete={field.control === "password" ? "off" : undefined}
-        value={rejected ?? readProviderConfigString(value, field.key)}
+        value={rejected ?? persisted}
         placeholder={field.placeholder}
         onCommit={(next) => {
           const clears = field.clearWhenEmpty === "omit" && next.trim().length === 0;
           if (!clears && field.accepts?.(next) === false) {
-            setRejected(next);
+            setRejectedState({ persisted, value: next });
             return;
           }
-          setRejected(null);
+          setRejectedState(null);
           onChange(nextProviderConfigWithFieldValue(value, field, next));
         }}
         aria-invalid={rejected !== null || undefined}
@@ -679,7 +726,7 @@ function ProviderSettingsFieldRow({
               size="icon-sm"
               variant="ghost-destructive"
               onClick={() => onChange(nextProviderConfigWithFieldValue(value, field, ""))}
-              aria-label={gt("Clear {field}", { field: field.label })}
+              aria-label={gt`Clear ${{ field: field.label }}`}
             >
               <XIcon className="size-3.5" />
             </Button>
@@ -819,7 +866,7 @@ export function ProviderSettingsForm({
   resolvedBinaryPath,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
-  const fields = deriveProviderSettingsFields(definition, value, resolve);
+  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve);
   if (fields.length === 0) {
     return null;
   }

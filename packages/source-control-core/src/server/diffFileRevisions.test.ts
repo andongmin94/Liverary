@@ -1,10 +1,27 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { diffFileSection, parseDiffFilePaths } from "./diffFileRevisions.ts";
+import { diffFileSection, parseDiffFilePaths, truncateLongDiffLines } from "./diffFileRevisions.ts";
 
 function patchOf(...lines: ReadonlyArray<string>): string {
   return `${lines.join("\n")}\n`;
 }
+
+describe("truncateLongDiffLines", () => {
+  it.each(["\n"])("keeps emoji whole and counts omitted content with %j", (ending) => {
+    const header = patchOf("diff --git a/a.txt b/a.txt", "@@ -1,3 +1,3 @@");
+    const lines = ["+", "-", " "].map((prefix) => `${prefix}${"a".repeat(999)}😀z${ending}`);
+    const truncated = truncateLongDiffLines(header + lines.join(""), 1000);
+
+    assert.isTrue(truncated.isWellFormed());
+    assert.strictEqual(
+      truncated,
+      header +
+        ["+", "-", " "]
+          .map((prefix) => `${prefix}${"a".repeat(999)} …[3 more characters]${ending}`)
+          .join(""),
+    );
+  });
+});
 
 describe("parseDiffFilePaths", () => {
   it("names both sides of each file, with no side for an added or deleted one", () => {
@@ -26,6 +43,10 @@ describe("parseDiffFilePaths", () => {
         'diff --git "a/tab\\tname" b/moved.ts',
         'rename from "tab\\tname"',
         "rename to moved.ts",
+        "diff --git a/base.ts b/copied.ts",
+        "similarity index 100%",
+        "copy from base.ts",
+        "copy to copied.ts",
         "diff --git a/one b/two.ts b/one b/two.ts",
         'diff --git "a/caf\\303\\251.ts" "b/caf\\303\\251.ts"',
         "diff --git a/stamped.ts b/stamped.ts",
@@ -40,6 +61,7 @@ describe("parseDiffFilePaths", () => {
       { oldPath: null, newPath: "added.md" },
       { oldPath: "gone.md", newPath: null },
       { oldPath: "tab\tname", newPath: "moved.ts" },
+      { oldPath: "base.ts", newPath: "copied.ts" },
       { oldPath: "one b/two.ts", newPath: "one b/two.ts" },
       { oldPath: "caf\u00e9.ts", newPath: "caf\u00e9.ts" },
       { oldPath: "stamped.ts", newPath: "stamped.ts" },

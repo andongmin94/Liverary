@@ -1,5 +1,6 @@
 import {
   type PullRequestAction,
+  type PullRequestActor,
   type RepositoryIdentity,
   secretSetting,
   SettingsSecretValue,
@@ -8,7 +9,11 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "@t3tools/contracts";
-import { canonicalRepositoryPath, normalizeGitRemoteUrl } from "@t3tools/shared/git";
+import {
+  canonicalRepositoryPath,
+  normalizeGitRemoteUrl,
+  parseGitRemoteRepository,
+} from "@t3tools/shared/git";
 import { userlessScpRemoteHost } from "@t3tools/shared/sourceControl";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -121,8 +126,8 @@ export interface SourceControlMediaUrl {
   readonly fetchUrl: string;
   /** A file name for the media, safe to put in a path or a download. */
   readonly fileName: string;
-  /** Set when the URL alone says what the media is, as an extensionless upload can. */
-  readonly kind?: "image" | "video";
+  /** How to preview a link to this URL. An opaque upload needs a content type check. */
+  readonly kind?: "image" | "video" | "unknown";
   /** Set when the bytes behind `fetchUrl` can never change, so a client may cache them by it. */
   readonly immutable?: true;
 }
@@ -302,7 +307,10 @@ export interface SourceControlDefinition {
    * on a line of its own. Absent for a host with no such CLI.
    */
   readonly changeRequestCreateCommand?: RegExp;
-  readonly authorProfileUrl: (login: string, repositoryUrl: string) => string | null;
+  readonly authorProfileUrl: (
+    author: Pick<PullRequestActor, "login" | "isBot">,
+    repositoryUrl: string,
+  ) => string | null;
   /**
    * The references this host's own renderer links in plain text, such as `#12` or a commit SHA,
    * resolved against `repositoryUrl`, in the order they appear. Absent for a host whose grammar
@@ -327,6 +335,14 @@ export interface SourceControlDefinition {
    * repository.
    */
   readonly changeRequestListScope?: "host" | "repository";
+  /**
+   * The key of a remote's lower case `host/path` for a host that spells it
+   * apart from `normalizeGitRemoteUrl`. Null when the key is not this host's. Persisted keys are
+   * built with it: output must not change.
+   */
+  readonly repositoryKeyFromRemote?: (key: string) => string | null;
+  /** For a host with more than one spelling of a repository key: the one every spelling equals. */
+  readonly canonicalRepositoryKey?: (key: string) => string | null;
   readonly checkoutCommandArgument: (input: string) => string | null;
   readonly isChangeRequestInRepository: (
     identity: ChangeRequestProjectIdentity,
@@ -527,14 +543,32 @@ export function isChangeRequestInProjectRepository(
   );
 }
 
-const SCP_REMOTE = /^[a-zA-Z0-9._-]+@([^:/]+):/;
+function hasBracketedHost(text: string): boolean {
+  const atBracket = text.indexOf("@[");
+  const hostStart = atBracket >= 0 ? atBracket + 1 : 0;
+  return text.startsWith("[", hostStart) && text.includes("]", hostStart + 1);
+}
+
+// Follows Git's connect.c split (brackets on remote and host part) and ssh's last-"@" split.
+function scpRemoteHost(remote: string): string | null {
+  const colon = remote.indexOf(":");
+  if (colon < 0 || remote.includes("://")) return null;
+  const slash = remote.indexOf("/");
+  if (slash >= 0 && slash < colon) return null;
+  const userHost = remote.slice(0, colon);
+  if (hasBracketedHost(remote) || hasBracketedHost(userHost)) return null;
+  if (userHost.startsWith("-") || remote.startsWith("-", colon + 1)) return null;
+  const at = userHost.lastIndexOf("@");
+  const host = at > 0 ? userHost.slice(at + 1) : "";
+  return host.trim().length > 0 ? host : null;
+}
 
 /** Null when the remote names no host, such as a local path. */
 export function parseGitRemoteHost(remoteUrl: string): GitRemoteHost | null {
   const trimmed = remoteUrl.trim();
   if (trimmed.length === 0) return null;
   let host: string;
-  const scpHost = SCP_REMOTE.exec(trimmed)?.[1] ?? userlessScpRemoteHost(trimmed);
+  const scpHost = scpRemoteHost(trimmed) ?? userlessScpRemoteHost(trimmed);
   if (scpHost) {
     host = scpHost.toLowerCase();
   } else {
@@ -727,6 +761,14 @@ export function makeSourceControlDefinitionRegistry(
       ? key
       : `${key.slice(0, slash)}/${canonicalRepositoryPath(key.slice(slash + 1))}`;
   };
+  const repositoryKeyOwner = (written: string) => {
+    const key = canonicalKeyPath(written);
+    for (const definition of definitions) {
+      const canonical = definition.canonicalRepositoryKey?.(key);
+      if (canonical != null) return canonical;
+    }
+    return undefined;
+  };
   const remoteOwner = (remote: GitRemoteHost) =>
     recognitionOrder.find((definition) => definition.recognizeRemote(remote) !== null);
   const parseChangeRequestUrl = (value: string): ParsedChangeRequest | null => {
@@ -860,8 +902,17 @@ export function makeSourceControlDefinitionRegistry(
       }
       return unknownRemoteProvider(remote);
     },
-    repositoryKeyFromRemote: normalizeGitRemoteUrl,
-    canonicalRepositoryKey: canonicalKeyPath,
+    repositoryKeyFromRemote: (remoteUrl) => {
+      const key = normalizeGitRemoteUrl(remoteUrl);
+      const written = parseGitRemoteRepository(remoteUrl);
+      if (written === null) return key;
+      for (const definition of definitions) {
+        const spelled = definition.repositoryKeyFromRemote?.(`${written.host}/${written.path}`);
+        if (spelled != null) return spelled;
+      }
+      return key;
+    },
+    canonicalRepositoryKey: (key) => repositoryKeyOwner(key) ?? canonicalKeyPath(key),
     repositorySelector,
     issueBindings,
     changeRequestHost,

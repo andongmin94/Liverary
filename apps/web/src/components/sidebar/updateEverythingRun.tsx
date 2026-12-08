@@ -347,7 +347,7 @@ function followHandedOffServers(servers: ReadonlyArray<HandedOffServer>): void {
       releaseState();
       settleUpdateRunMachine(server.environmentId, failure);
       if (failure === null) updatedServers += 1;
-      else failures.push(m(msg("{machine}: {failure}", { machine: server.label, failure })));
+      else failures.push(m(msg`${{ machine: server.label }}: ${{ failure }}`));
       remaining -= 1;
       if (remaining === 0) {
         showUpdateEverythingResult({
@@ -360,10 +360,7 @@ function followHandedOffServers(servers: ReadonlyArray<HandedOffServer>): void {
       }
     };
     const timer = setTimeout(
-      () =>
-        settle(
-          m(msg("Not back after {minutes} minutes", { minutes: HANDOFF_TIMEOUT_MS / 60_000 })),
-        ),
+      () => settle(m(msg`Not back after ${{ minutes: HANDOFF_TIMEOUT_MS / 60_000 }} minutes`)),
       server.startedAt + HANDOFF_TIMEOUT_MS - Date.now(),
     );
     const stopReconnectNudge = Effect.runCallback(
@@ -436,14 +433,7 @@ export function startDesktopUpdateLaunchNotice(): () => void {
           type: "error",
           title: m(msg("Update did not apply")),
           description: m(
-            msg(
-              "{appName} is still on {current}. Install {version} again from the update button.",
-              {
-                appName: APP_BASE_NAME,
-                current: APP_VERSION,
-                version: notAppliedVersion,
-              },
-            ),
+            msg`${{ appName: APP_BASE_NAME }} is still on ${{ current: APP_VERSION }}. Install ${{ version: notAppliedVersion }} again from the update button.`,
           ),
         }),
       );

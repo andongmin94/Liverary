@@ -27,7 +27,7 @@ export class BrowserRecordingUnavailableError extends Schema.TaggedError<Browser
   },
 ) {
   override get message(): string {
-    return m(msg("Browser recording is unavailable for tab {tab}.", { tab: String(this.tabId) }));
+    return m(msg`Browser recording is unavailable for tab ${{ tab: String(this.tabId) }}.`);
   }
 }
 
@@ -40,10 +40,7 @@ export class BrowserRecordingConflictError extends Schema.TaggedError<BrowserRec
 ) {
   override get message(): string {
     return m(
-      msg("Cannot record tab {requested} while tab {active} is already being recorded.", {
-        active: String(this.activeTabId),
-        requested: String(this.requestedTabId),
-      }),
+      msg`Cannot record tab ${{ requested: String(this.requestedTabId) }} while tab ${{ active: String(this.activeTabId) }} is already being recorded.`,
     );
   }
 }
@@ -55,9 +52,7 @@ export class BrowserRecordingStartCancelledError extends Schema.TaggedError<Brow
   },
 ) {
   override get message(): string {
-    return m(
-      msg("Browser recording start was cancelled for tab {tab}.", { tab: String(this.tabId) }),
-    );
+    return m(msg`Browser recording start was cancelled for tab ${{ tab: String(this.tabId) }}.`);
   }
 }
 
@@ -67,9 +62,7 @@ export class BrowserRecordingFormatUnavailableError extends Schema.TaggedError<B
 ) {
   override get message(): string {
     return m(
-      msg("MediaRecorder did not report an output format for tab {tab}.", {
-        tab: String(this.tabId),
-      }),
+      msg`MediaRecorder did not report an output format for tab ${{ tab: String(this.tabId) }}.`,
     );
   }
 }
@@ -83,10 +76,7 @@ export class BrowserRecordingCaptureTimeoutError extends Schema.TaggedError<Brow
 ) {
   override get message(): string {
     return m(
-      msg("Browser recording media capture for tab {tab} did not settle within {timeout}ms.", {
-        tab: String(this.tabId),
-        timeout: String(this.timeoutMs),
-      }),
+      msg`Browser recording media capture for tab ${{ tab: String(this.tabId) }} did not settle within ${{ timeout: String(this.timeoutMs) }}ms.`,
     );
   }
 }
@@ -121,17 +111,11 @@ export class BrowserRecordingOperationError extends Schema.TaggedError<BrowserRe
       captureCause.name === "NotReadableError"
     ) {
       return m(
-        msg(
-          "Could not start the preview video source. Unlock the computer being captured and turn on its display, then try again. {name}: {message}",
-          { name: String(captureCause.name), message: String(captureCause.message) },
-        ),
+        msg`Could not start the preview video source. Unlock the computer being captured and turn on its display, then try again. ${{ name: String(captureCause.name) }}: ${{ message: String(captureCause.message) }}`,
       );
     }
     return m(
-      msg("Browser recording operation {operation} failed for tab {tab}.", {
-        tab: String(this.tabId),
-        operation: String(this.operation),
-      }),
+      msg`Browser recording operation ${{ operation: String(this.operation) }} failed for tab ${{ tab: String(this.tabId) }}.`,
     );
   }
 }

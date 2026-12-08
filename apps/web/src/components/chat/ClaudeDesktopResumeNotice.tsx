@@ -25,27 +25,18 @@ export function ClaudeDesktopResumeNotice({
 
   return (
     <section
-      aria-label={gt("Continue in Claude")}
+      aria-label={gt`Continue in Claude`}
       className="my-2 grid gap-2 rounded-lg border bg-card px-3 py-2.5 text-sm"
     >
-      <h3 className="font-medium">{gt("Continue in Claude")}</h3>
+      <h3 className="font-medium">{gt`Continue in Claude`}</h3>
       <p className="text-muted-foreground">
-        {gt(
-          "In Claude Desktop’s local Code prompt on the computer running this conversation, enter ",
-        )}
+        {gt`In Claude Desktop’s local Code prompt on the computer running this conversation, enter `}
         <code className="select-all font-mono">/resume</code>
-        {gt(
-          " and select this conversation under the folder below. If Claude asks about trust, check the folder.",
-        )}
+        {gt` and select this conversation under the folder below. If Claude asks about trust, check the folder.`}
       </p>
       <div className="flex items-center gap-2">
         <code className="min-w-0 select-all whitespace-pre-wrap break-all font-mono">{cwd}</code>
-        <MessageCopyButton
-          text={cwd}
-          label={gt("Copy folder path")}
-          size="icon-xs"
-          variant="ghost"
-        />
+        <MessageCopyButton text={cwd} label={gt`Copy folder path`} size="icon-xs" variant="ghost" />
       </div>
       {canOpenClaude && (
         <div>
@@ -58,11 +49,11 @@ export function ClaudeDesktopResumeNotice({
               setLaunchFailed(!opened);
             }}
           >
-            {gt("Open Claude Desktop")}
+            {gt`Open Claude Desktop`}
           </Button>
         </div>
       )}
-      {launchFailed && <p role="alert">{gt("Open Claude Desktop manually to continue.")}</p>}
+      {launchFailed && <p role="alert">{gt`Open Claude Desktop manually to continue.`}</p>}
     </section>
   );
 }

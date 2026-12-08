@@ -92,6 +92,8 @@ export const make = Effect.gen(function* () {
   const legacyLauncher = DesktopCliShim.launcherPath(environment, "t3");
   const binDirectory = path.dirname(launcher);
   const ownedPathMarker = path.join(environment.stateDir, "cli-command-path-entry");
+  // Written before PATH changes, so a retry can claim an entry whose record failed.
+  const pendingPathMarker = path.join(environment.stateDir, "cli-command-path-entry-pending");
   const firstLaunchMarker = path.join(environment.stateDir, "cli-command-first-launch");
 
   const fail = (message: string) => new DesktopCliCommandError({ message });
@@ -291,13 +293,7 @@ export const make = Effect.gen(function* () {
       Option.match({
         onNone: () =>
           Effect.fail(
-            fail(
-              m(
-                msg("Could not set up the liverary launcher at {path}.", {
-                  path: String(launcher),
-                }),
-              ),
-            ),
+            fail(m(msg`Could not set up the liverary launcher at ${{ path: String(launcher) }}.`)),
           ),
         onSome: () => Effect.void,
       }),
@@ -318,9 +314,7 @@ export const make = Effect.gen(function* () {
     if (!environment.isPackaged)
       return yield* fail(m(msg("The liverary command needs an installed app.")));
     yield* removeLegacyLinks.pipe(
-      Effect.mapError(() =>
-        fail(m(msg("Could not remove {path}.", { path: String(legacyLauncher) }))),
-      ),
+      Effect.mapError(() => fail(m(msg`Could not remove ${{ path: String(legacyLauncher) }}.`))),
     );
     yield* ensureLauncher;
     if (windows) {
@@ -328,31 +322,67 @@ export const make = Effect.gen(function* () {
       if (binDirectory.includes(";")) {
         return yield* fail(
           m(
-            msg(
-              'Liverary cannot put {directory} on PATH because it has a ";". Run {launcher} directly.',
-              { directory: String(binDirectory), launcher: String(launcher) },
-            ),
+            msg`Liverary cannot put ${{ directory: String(binDirectory) }} on PATH because it has a ";". Run ${{ launcher: String(launcher) }} directly.`,
           ),
         );
       }
       const entries = pathEntries(yield* readUserPath, ";");
       const previousOwned = yield* fs.readFileString(ownedPathMarker).pipe(Effect.option);
       const previousDirectory = Option.getOrUndefined(previousOwned)?.trim();
-      const remaining = previousDirectory
-        ? entries.filter((entry) => !sameWindowsPath(entry, previousDirectory))
+      const movedFrom =
+        previousDirectory && !sameWindowsPath(previousDirectory, binDirectory)
+          ? previousDirectory
+          : undefined;
+      // A directory this app added for an earlier install location is replaced, not kept.
+      const remaining = movedFrom
+        ? entries.filter((entry) => !sameWindowsPath(entry, movedFrom))
         : entries;
-      const alreadyOnPath = remaining.some((entry) => sameWindowsPath(entry, binDirectory));
-      const next = alreadyOnPath ? remaining : [...remaining, binDirectory];
-      if (next.join(";") !== entries.join(";")) yield* writeUserPath(next.join(";"));
-      if (!alreadyOnPath) {
+      const present = remaining.some((entry) => sameWindowsPath(entry, binDirectory));
+      if (!present) {
         yield* fs
-          .writeFileString(ownedPathMarker, `${binDirectory}\n`)
+          .writeFileString(
+            pendingPathMarker,
+            `${binDirectory}
+`,
+          )
+          .pipe(
+            Effect.mapError(() =>
+              fail(m(msg("Could not record liverary on your PATH, so it was left unchanged."))),
+            ),
+          );
+        // PowerShell can fail after setting PATH (e.g. on the change notification), so the pending
+        // record is dropped only when the entry did not land.
+        yield* writeUserPath([...remaining, binDirectory].join(";")).pipe(
+          Effect.tapError(() =>
+            readUserPath.pipe(
+              Effect.map((value) =>
+                pathEntries(value, ";").some((entry) => sameWindowsPath(entry, binDirectory)),
+              ),
+              Effect.orElseSucceed(() => false),
+              Effect.flatMap((landed) =>
+                landed ? Effect.void : fs.remove(pendingPathMarker).pipe(Effect.ignore),
+              ),
+            ),
+          ),
+        );
+      } else if (remaining.length !== entries.length) {
+        yield* writeUserPath(remaining.join(";"));
+      }
+      // An entry already present is ours only if an earlier install began adding it.
+      if (!present || (Option.isNone(previousOwned) && (yield* exists(pendingPathMarker)))) {
+        yield* fs
+          .writeFileString(
+            ownedPathMarker,
+            `${binDirectory}
+`,
+          )
           .pipe(
             Effect.mapError(() =>
               fail(m(msg("Added liverary to your PATH but could not record it."))),
             ),
           );
-      } else if (Option.isSome(previousOwned)) {
+        yield* fs.remove(pendingPathMarker).pipe(Effect.ignore);
+      } else if (movedFrom !== undefined) {
         yield* fs.remove(ownedPathMarker).pipe(Effect.ignore);
       }
       return yield* state;
@@ -370,10 +400,7 @@ export const make = Effect.gen(function* () {
     if (Option.isSome(shadowedBy) && shadowedBy.value !== replaced) {
       return yield* fail(
         m(
-          msg(
-            "Another liverary at {shadow} runs first in a new terminal. Remove it, or run the launcher directly at {launcher}.",
-            { shadow: String(shadowedBy.value), launcher: String(launcher) },
-          ),
+          msg`Another liverary at ${{ shadow: String(shadowedBy.value) }} runs first in a new terminal. Remove it, or run the launcher directly at ${{ launcher: String(launcher) }}.`,
         ),
       );
     }
@@ -419,10 +446,7 @@ export const make = Effect.gen(function* () {
     }
     return yield* fail(
       m(
-        msg(
-          "Another liverary command is already in ~/.local/bin and ~/bin, or neither is writable. Run the launcher directly at {launcher}.",
-          { launcher: String(launcher) },
-        ),
+        msg`Another liverary command is already in ~/.local/bin and ~/bin, or neither is writable. Run the launcher directly at ${{ launcher: String(launcher) }}.`,
       ),
     );
   }).pipe(Effect.withSpan("desktop.cliCommand.install"));
@@ -440,6 +464,7 @@ export const make = Effect.gen(function* () {
         if (kept.length !== entries.length) yield* writeUserPath(kept.join(";"));
         yield* fs.remove(ownedPathMarker).pipe(Effect.ignore);
       }
+      yield* fs.remove(pendingPathMarker).pipe(Effect.ignore);
       return yield* state;
     }
     for (const directory of knownLocations(environment.homeDirectory, environment.platform)) {
@@ -448,11 +473,7 @@ export const make = Effect.gen(function* () {
         if (yield* isOurLink(link)) {
           yield* fs
             .remove(link)
-            .pipe(
-              Effect.mapError(() =>
-                fail(m(msg("Could not remove {path}.", { path: String(link) }))),
-              ),
-            );
+            .pipe(Effect.mapError(() => fail(m(msg`Could not remove ${{ path: String(link) }}.`))));
         }
       }
     }
@@ -473,9 +494,7 @@ export const make = Effect.gen(function* () {
     if (Option.isSome(shadowedBy)) {
       return yield* fail(
         m(
-          msg("Another liverary at {path} runs first; Liverary leaves it in place.", {
-            path: String(shadowedBy.value),
-          }),
+          msg`Another liverary at ${{ path: String(shadowedBy.value) }} runs first; Liverary leaves it in place.`,
         ),
       );
     }
@@ -485,7 +504,7 @@ export const make = Effect.gen(function* () {
           fs.writeFileString(setup.path, `\n# Added by Liverary\n${setup.line}\n`, { flag: "a" }),
         ),
         Effect.mapError(() =>
-          fail(m(msg("Could not add liverary to {file}.", { file: String(setup.file) }))),
+          fail(m(msg`Could not add liverary to ${{ file: String(setup.file) }}.`)),
         ),
       );
     }

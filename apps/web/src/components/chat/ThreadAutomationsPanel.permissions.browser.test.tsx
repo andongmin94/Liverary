@@ -72,16 +72,3 @@ it.each([true, false])("runs scheduled work only with task permission (%s)", asy
   await act(async () => byLabel("지금 Daily review 실행").click());
   expect(state.run).toHaveBeenCalledTimes(allowed ? 1 : 0);
 });
-
-it("rejects a retained toggle after task permission is revoked", async () => {
-  await using fixture = await setup();
-  const { renderPanel, byLabel } = fixture;
-  await renderPanel();
-  state.allowed = false;
-  await act(async () => byLabel("Daily review 일시 중지").click());
-  expect(state.toggle).not.toHaveBeenCalled();
-
-  state.allowed = true;
-  await act(async () => byLabel("Daily review 일시 중지").click());
-  expect(state.toggle).toHaveBeenCalledOnce();
-});

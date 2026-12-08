@@ -6,7 +6,7 @@ import {
   type PreviewViewportSetting,
 } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 export const PREVIEW_STREAM_BASE_PATH = "/api/preview-stream";
 
@@ -25,12 +25,13 @@ export interface PreviewStreamControl {
     readonly type: string;
     readonly message: string;
     readonly defaultValue: string;
+    readonly authChallengeId?: string;
   };
 }
 
 export const previewStreamControlLabel = (
   control: PreviewStreamControl | null,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string =>
   !control
     ? resolve(msg("Connecting..."))
@@ -42,9 +43,7 @@ export const previewStreamControlLabel = (
           ? resolve(msg("Agent has control"))
           : control.controller === "another-viewer"
             ? resolve(msg("Another viewer has control"))
-            : resolve(
-                msg("Watching", { $context: "preview stream status, viewing without control" }),
-              );
+            : resolve(msg({ context: "preview stream status, viewing without control" })`Watching`);
 
 const isPreviewStreamDialog = (value: unknown): value is PreviewStreamControl["dialog"] =>
   value === null ||
@@ -54,13 +53,21 @@ const isPreviewStreamDialog = (value: unknown): value is PreviewStreamControl["d
     "message" in value &&
     typeof value.message === "string" &&
     "defaultValue" in value &&
-    typeof value.defaultValue === "string");
+    typeof value.defaultValue === "string" &&
+    (!("authChallengeId" in value) || typeof value.authChallengeId === "string"));
 
 /** Coordinates are page CSS px. */
 export type PreviewStreamInput =
   | { readonly type: "takeControl" }
   | { readonly type: "releaseControl" }
-  | { readonly type: "dialog"; readonly accept: boolean; readonly promptText?: string }
+  | {
+      readonly type: "dialog";
+      readonly accept: boolean;
+      readonly promptText?: string;
+      readonly authChallengeId?: string | undefined;
+      readonly username?: string;
+      readonly password?: string;
+    }
   | { readonly type: "viewport"; readonly setting: PreviewViewportSetting }
   | {
       readonly type: "mouse";
@@ -287,7 +294,8 @@ export function createPreviewStreamClient(
       if (event.data instanceof ArrayBuffer) {
         failures = 0;
         ws.send(ACK_MESSAGE);
-        events.onFrame(event.data);
+        // An empty message is the server timing the link by its ack.
+        if (event.data.byteLength > 0) events.onFrame(event.data);
         return;
       }
       if (typeof event.data !== "string") return;
@@ -318,17 +326,11 @@ export function createPreviewStreamClient(
         phase,
         sequence,
         tabId,
-        need,
-        command,
         options,
         selectedIndex,
       } = message as Record<string, unknown>;
-      if (
-        type === "hostSetup" &&
-        (need === "sandbox" || need === "libraries") &&
-        typeof command === "string"
-      ) {
-        hostSetup = { need, command };
+      if (type === "hostSetup") {
+        hostSetup = decodeHostSetup(event.data);
       } else if (
         type === "fileChooser" &&
         typeof id === "string" &&
@@ -428,7 +430,7 @@ export function createPreviewStreamClient(
       }
       if (event.code === PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE) {
         stopped = true;
-        if (hostSetup) events.onHostSetup?.(hostSetup);
+        events.onHostSetup?.(hostSetup ?? decodeHostSetup(event.reason));
         return;
       }
       // Rejected upgrades surface as 1006 before open for both cookies and tickets.
@@ -516,9 +518,22 @@ export function createPreviewFramePainter(
   };
 }
 
+const decodeHostSetup = (reason: string): PreviewStreamHostSetup => {
+  try {
+    const value = JSON.parse(reason) as Partial<PreviewStreamHostSetup>;
+    if (
+      (value.need === "sandbox" || value.need === "libraries") &&
+      typeof value.command === "string"
+    ) {
+      return { need: value.need, command: value.command };
+    }
+  } catch {}
+  return { need: "sandbox", command: "sudo liverary browser setup" };
+};
+
 export const previewStreamHostSetupMessage = (
   setup: PreviewStreamHostSetup,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ) =>
   setup.need === "sandbox"
     ? resolve(

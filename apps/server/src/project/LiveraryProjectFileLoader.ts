@@ -52,7 +52,14 @@ export const readProjectFile = Effect.fn("T3ProjectFileLoader.readProjectFile")(
   workspaceRoot: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
-  const read = (name: string) => fileSystem.readFileString(`${workspaceRoot}/${name}`);
+  // Reading a FIFO with no writer blocks forever, so only regular files are read.
+  const read = (name: string) => {
+    const filePath = `${workspaceRoot}/${name}`;
+    return fileSystem.stat(filePath).pipe(
+      Effect.filterOrFail((info) => info.type === "File"),
+      Effect.flatMap(() => fileSystem.readFileString(filePath)),
+    );
+  };
   const contents = yield* read(LIVERARY_PROJECT_FILE_NAME).pipe(
     Effect.catchTags({
       PlatformError: (error) =>

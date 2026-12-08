@@ -116,6 +116,29 @@
       ]
     },
     {
+      "bundles": ["device-tools"],
+      "includeInBundles": ["web"],
+      "license": "MIT AND Apache-2.0 AND BSD-3-Clause",
+      "name": "expo-device-hub",
+      "sourceUrl": "https://github.com/expo/expo-device-hub",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)"]
+        },
+        {
+          "licenseId": "Apache-2.0",
+          "preamble": [
+            "This distribution includes software from the original serve-sim project, created and open-sourced by Evan Bacon:\nhttps://github.com/EvanBacon/serve-sim\n\nOriginal work copyright 2026 Evan Bacon. This fork contains modifications by Expo and other contributors."
+          ]
+        },
+        {
+          "licenseId": "BSD-3-Clause",
+          "copyrights": ["Copyright (c) 2011, The WebRTC project authors. All rights reserved."]
+        }
+      ]
+    },
+    {
       "bundles": ["assets", "web"],
       "license": "MIT",
       "name": "libghostty-vt",
@@ -190,6 +213,15 @@
       }
     },
     {
+      "name": "@nodable/entities",
+      "version": "3.1.0",
+      "sourceUrl": "https://github.com/nodable/val-parsers",
+      "generatedNotice": {
+        "licenseId": "MIT",
+        "copyrights": ["Copyright (c) 2026 Nodable"]
+      }
+    },
+    {
       "name": "xml-naming",
       "version": "0.1.0",
       "sourceUrl": "https://github.com/NaturalIntelligence/xml-naming",
@@ -203,33 +235,6 @@
       "version": "5.7.3",
       "license": "MIT",
       "sourceUrl": "https://github.com/NaturalIntelligence/fast-xml-parser"
-    },
-    {
-      "name": "@betteroffice/xlsx",
-      "version": "0.5.1",
-      "license": "Apache-2.0",
-      "sourceUrl": "https://github.com/openooxml/betteroffice",
-      "generatedNotice": {
-        "licenseId": "Apache-2.0"
-      }
-    },
-    {
-      "name": "@betteroffice/pptx",
-      "version": "0.5.1",
-      "license": "Apache-2.0",
-      "sourceUrl": "https://github.com/openooxml/betteroffice",
-      "generatedNotice": {
-        "licenseId": "Apache-2.0"
-      }
-    },
-    {
-      "name": "@betteroffice/docx",
-      "version": "0.5.1",
-      "license": "Apache-2.0",
-      "sourceUrl": "https://github.com/openooxml/betteroffice",
-      "generatedNotice": {
-        "licenseId": "Apache-2.0"
-      }
     },
     {
       "name": "character-entities",
@@ -260,39 +265,6 @@
       "version": "6.4.299",
       "license": "Apache-2.0",
       "sourceUrl": "https://github.com/mozilla/pdf.js"
-    },
-    {
-      "name": "@betteroffice/fonts",
-      "version": "0.4.0",
-      "license": "Apache-2.0 AND OFL-1.1",
-      "generatedNotices": [
-        {
-          "licenseId": "Apache-2.0"
-        },
-        {
-          "licenseId": "OFL-1.1",
-          "copyrights": [
-            "Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito), with Reserved Font Name \"Carlito\""
-          ]
-        }
-      ]
-    },
-    {
-      "name": "@betteroffice/fonts-cjk",
-      "version": "0.4.0",
-      "license": "Apache-2.0 AND OFL-1.1",
-      "generatedNotices": [
-        {
-          "licenseId": "Apache-2.0"
-        },
-        {
-          "licenseId": "OFL-1.1",
-          "copyrights": [
-            "Copyright 2014-2021 Adobe (https://adobe.com/), with Reserved Font Name 'Source'",
-            "Copyright 2017-2024 Adobe (https://adobe.com/), with Reserved Font Name 'Source'"
-          ]
-        }
-      ]
     },
     {
       "name": "remark-math",

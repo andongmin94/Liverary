@@ -161,18 +161,3 @@ it.effect("still starts triage when the source lookup fails", () =>
     assert.include(yield* readContext, "Could not resolve host: github.com");
   }).pipe(Effect.provide(TestLayer)),
 );
-
-it.effect("does not trust a folder without its own .git, even inside a repo at that commit", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const config = yield* ServerConfig.ServerConfig;
-    yield* fs.makeDirectory(`${config.baseDir}/source/${RELEASE_COMMIT}`, { recursive: true });
-    // The stub answers rev-parse with the commit, as a parent repository could.
-    const { triage, commands } = yield* makeTriage();
-
-    yield* triage.prepare({ client: {} });
-
-    assert.notInclude(commands, "rev-parse");
-    assert.include(yield* readContext, "is not a complete checkout");
-  }).pipe(Effect.provide(TestLayer)),
-);

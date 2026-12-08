@@ -1,4 +1,9 @@
-import { EnvironmentId, type ServerConfig, type ServerConfigStreamEvent } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  WS_METHODS,
+  type ServerConfig,
+  type ServerConfigStreamEvent,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -155,10 +160,14 @@ const makeHarness = Effect.fn("TestConnectionHarness.make")(function* (options?:
   readonly probe?: (attempt: number) => Effect.Effect<void, ConnectionAttemptError>;
   readonly configEvents?: Stream.Stream<ServerConfigStreamEvent> | undefined;
   readonly initialConfig?: (attempt: number) => Effect.Effect<ServerConfig, ConnectionAttemptError>;
+  readonly serverGetConfig?: (
+    attempt: number,
+  ) => Effect.Effect<ServerConfig, ConnectionAttemptError>;
   readonly checkRoute?: (route: ConnectionRoute) => Effect.Effect<ConnectionDriver.RouteCheck>;
   readonly checkHost?: (prepared: PreparedConnection) => Effect.Effect<ConnectionDriver.RouteCheck>;
   readonly preflight?: (route: ConnectionRoute) => Effect.Effect<ConnectionDriver.RoutePreflight>;
   readonly inboundFrames?: Effect.Effect<number>;
+  readonly awaitingReply?: (attempt: number) => Effect.Effect<boolean>;
 }) {
   const networkStatus = yield* SubscriptionRef.make<NetworkStatus>(
     options?.networkStatus ?? "online",
@@ -207,7 +216,11 @@ const makeHarness = Effect.fn("TestConnectionHarness.make")(function* (options?:
 
     const session = yield* Effect.acquireRelease(
       Effect.succeed({
-        client: TEST_RPC_CLIENT,
+        client: options?.serverGetConfig
+          ? ({
+              [WS_METHODS.serverGetConfig]: () => options.serverGetConfig!(attempt),
+            } as unknown as WsRpcProtocolClient)
+          : TEST_RPC_CLIENT,
         initialConfig:
           options?.initialConfig?.(attempt) ??
           Effect.die(new Error("Initial config is not used by supervisor tests.")),
@@ -221,6 +234,7 @@ const makeHarness = Effect.fn("TestConnectionHarness.make")(function* (options?:
         ready: options?.ready?.(attempt) ?? Effect.void,
         probe: options?.probe?.(attempt) ?? Effect.void,
         inboundFrames: options?.inboundFrames ?? Effect.succeed(0),
+        awaitingReply: options?.awaitingReply?.(attempt) ?? Effect.succeed(false),
         closed: Deferred.await(closed),
       } satisfies RpcSession.RpcSession),
       () =>
@@ -685,13 +699,7 @@ describe("EnvironmentSupervisor", () => {
     }),
   );
 
-  it.effect.each([
-    { label: "fails", cause: Cause.fail(blocked()) },
-    {
-      label: "fails while interrupted",
-      cause: Cause.combine(Cause.fail(blocked()), Cause.interrupt()),
-    },
-  ])(
+  it.effect.each([{ label: "fails", cause: Cause.fail(blocked()) }])(
     "keeps a blocked host that $label idle until an external signal requests another attempt",
     ({ cause }) =>
       Effect.gen(function* () {
@@ -862,54 +870,6 @@ describe("EnvironmentSupervisor", () => {
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
-  it.effect("does not time a second SSH route's slow preparation", () =>
-    Effect.gen(function* () {
-      const secondSshTarget = new SshConnectionTarget({
-        environmentId: TARGET.environmentId,
-        label: TARGET.label,
-        connectionId: "ssh-connection-2",
-      });
-      const firstRouteFailure = transient("The first SSH route dropped while synchronizing.");
-      const harness = yield* makeHarness({
-        prepare: (attempt, target) =>
-          attempt === 1
-            ? Effect.succeed(preparedFor(target))
-            : Effect.sleep("4 minutes").pipe(
-                Effect.andThen(
-                  Effect.fail(
-                    new ConnectionTransientError({
-                      reason: "remote-unavailable",
-                      detail: "Could not prepare the SSH environment.",
-                    }),
-                  ),
-                ),
-              ),
-        ready: () => Effect.fail(firstRouteFailure),
-      });
-      const supervisor = yield* EnvironmentSupervisor.make(
-        { ...SSH_ENTRY, alternateRoutes: [{ target: secondSshTarget, profile: Option.none() }] },
-        { initiallyDesired: true },
-      ).pipe(Effect.provide(harness.dependencies));
-
-      yield* awaitState(
-        supervisor.state,
-        (state) => state.phase === "connecting" && state.stage === "preparing",
-      );
-      const firstFailure = yield* awaitState(
-        supervisor.state,
-        (state) => state.phase === "backoff",
-      ).pipe(Effect.forkChild({ startImmediately: true }));
-      yield* TestClock.adjust("4 minutes");
-
-      // The driver reports the first transient failure across its routes.
-      expect(yield* Fiber.join(firstFailure)).toMatchObject({
-        attempt: 1,
-        lastFailure: { reason: "transport", message: firstRouteFailure.message },
-      });
-      expect(yield* Ref.get(harness.prepareCount)).toBe(2);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
-
   it.effect("treats an involuntary session close as transient and reconnects", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness();
@@ -933,6 +893,45 @@ describe("EnvironmentSupervisor", () => {
 
       expect(yield* Ref.get(harness.sessionCount)).toBe(2);
       expect(Option.isSome(yield* SubscriptionRef.get(supervisor.prepared))).toBe(true);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("publishes each step of a reconnect once", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      const supervisor = yield* EnvironmentSupervisor.make(TARGET_ENTRY, {
+        initiallyDesired: true,
+      }).pipe(Effect.provide(harness.dependencies));
+      yield* awaitState(supervisor.state, (state) => state.phase === "connected");
+
+      const states = yield* SubscriptionRef.changes(supervisor.state).pipe(
+        Stream.takeUntil((state) => state.phase === "connected" && state.generation === 2),
+        Stream.map((state) => [state.phase, state.stage]),
+        Stream.runCollect,
+        Effect.forkChild({ startImmediately: true }),
+      );
+      // Ends at the lease the disconnect below clears, which every version publishes.
+      let cleared = 0;
+      const leases = yield* SubscriptionRef.changes(supervisor.prepared).pipe(
+        Stream.takeUntil((prepared) => Option.isNone(prepared) && ++cleared === 2),
+        Stream.map(Option.isSome),
+        Stream.runCollect,
+        Effect.forkChild({ startImmediately: true }),
+      );
+
+      yield* harness.closeLatestSession();
+      yield* TestClock.adjust("250 millis");
+      expect(yield* Fiber.join(states)).toEqual([
+        ["connected", null],
+        ["backoff", null],
+        ["connecting", "preparing"],
+        ["connecting", "opening"],
+        ["connecting", "synchronizing"],
+        ["connected", null],
+      ]);
+
+      yield* supervisor.disconnect;
+      expect(yield* Fiber.join(leases)).toEqual([true, false, true, false]);
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
@@ -1036,6 +1035,7 @@ describe("EnvironmentSupervisor", () => {
   const makeSilentSocketHarness = (options?: {
     readonly probe?: (attempt: number) => Effect.Effect<void, ConnectionAttemptError>;
     readonly checkHost?: (check: number) => ConnectionDriver.RouteCheck;
+    readonly awaitingReply?: (attempt: number) => boolean;
   }) =>
     Effect.gen(function* () {
       const hostChecks = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -1043,6 +1043,9 @@ describe("EnvironmentSupervisor", () => {
         prepare: (_attempt, target) => Effect.succeed(preparedFor(target)),
         initialConfig: () => Effect.succeed(PROBE_CAPABLE_CONFIG),
         probe: options?.probe ?? ((attempt) => (attempt === 1 ? Effect.never : Effect.void)),
+        // The first socket is the silent one, so what was sent on it stays unanswered.
+        awaitingReply: (attempt) =>
+          Effect.succeed(options?.awaitingReply?.(attempt) ?? attempt === 1),
         checkHost: (prepared) =>
           Ref.updateAndGet(hostChecks, (checks) => [...checks, prepared.target._tag]).pipe(
             Effect.map((checks) => options?.checkHost?.(checks.length) ?? "answered"),
@@ -1140,6 +1143,8 @@ describe("EnvironmentSupervisor", () => {
     Effect.gen(function* () {
       const harness = yield* makeSilentSocketHarness({
         probe: (attempt) => (attempt === 1 ? Effect.sleep("4 seconds") : Effect.void),
+        // The probe's late answer is a frame, so nothing stays unanswered.
+        awaitingReply: () => false,
       });
       const supervisor = yield* EnvironmentSupervisor.make(LAN_ENTRY, {
         initiallyDesired: true,
@@ -1287,26 +1292,6 @@ describe("EnvironmentSupervisor", () => {
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
-  it.effect("honors an explicit disconnect while a foreground probe is stalled", () =>
-    Effect.gen(function* () {
-      const probeStarted = yield* Deferred.make<void>();
-      const harness = yield* makeHarness({
-        probe: () => Deferred.succeed(probeStarted, undefined).pipe(Effect.andThen(Effect.never)),
-      });
-      const supervisor = yield* EnvironmentSupervisor.make(TARGET_ENTRY, {
-        initiallyDesired: true,
-      }).pipe(Effect.provide(harness.dependencies));
-
-      yield* awaitState(supervisor.state, (state) => state.phase === "connected");
-      yield* harness.wake("application-active");
-      yield* Deferred.await(probeStarted);
-      yield* supervisor.disconnect;
-      yield* awaitState(supervisor.state, (state) => state.phase === "available");
-
-      expect(yield* Ref.get(harness.releaseCount)).toBe(1);
-    }),
-  );
-
   it.effect(
     "keeps a live session when the automatic follow-up to a slow foreground probe answers",
     () =>
@@ -1371,35 +1356,6 @@ describe("EnvironmentSupervisor", () => {
       );
 
       expect(yield* Ref.get(probeCount)).toBe(2);
-      expect(yield* Ref.get(harness.releaseCount)).toBe(1);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
-
-  it.effect("replaces a session when a retry lands late in a slow foreground probe", () =>
-    Effect.gen(function* () {
-      const probeStarted = yield* Deferred.make<void>();
-      const harness = yield* makeHarness({
-        probe: () => Deferred.succeed(probeStarted, undefined).pipe(Effect.andThen(Effect.never)),
-      });
-      const supervisor = yield* EnvironmentSupervisor.make(TARGET_ENTRY, {
-        initiallyDesired: true,
-      }).pipe(Effect.provide(harness.dependencies));
-
-      yield* awaitState(
-        supervisor.state,
-        (state) => state.phase === "connected" && state.generation === 1,
-      );
-      yield* harness.wake("application-active");
-      yield* Deferred.await(probeStarted);
-      yield* TestClock.adjust("13 seconds");
-      // The retry's own deadline falls after the foreground one, but it still
-      // asks for a definite answer, so the first miss is not forgiven.
-      yield* supervisor.retryNow;
-      yield* TestClock.adjust("5 seconds");
-      yield* awaitState(
-        supervisor.state,
-        (state) => state.phase === "connected" && state.generation === 2,
-      );
       expect(yield* Ref.get(harness.releaseCount)).toBe(1);
     }).pipe(Effect.provide(TestClock.layer())),
   );

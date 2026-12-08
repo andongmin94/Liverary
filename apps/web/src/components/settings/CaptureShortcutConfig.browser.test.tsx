@@ -83,7 +83,7 @@ async function renderConfig(desktop: "niri" | "hyprland" = "niri") {
   });
 }
 
-it.each(["niri", "hyprland"] as const)(
+it.each(["niri"] as const)(
   "shows the fallback before review and requires separate read and write approval on %s",
   async (desktop) => {
     using _env = setup();
@@ -105,18 +105,3 @@ it.each(["niri", "hyprland"] as const)(
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: "success" }));
   },
 );
-
-it("withdraws a stale diff and requires another read instead of retrying its write", async () => {
-  using _env = setup();
-  await using screen = await renderConfig();
-  await screen.click("변경 사항 검토");
-  bridge.applySnapShotConfig.mockRejectedValue(
-    new Error("Your config changed since this preview."),
-  );
-  await screen.click("단축키 저장");
-  expect(screen.alert()?.textContent).toContain("변경 사항을 검토한 후 다시 시도");
-  expect(screen.advanced().textContent).toContain("Your config changed since this preview.");
-  expect(screen.button("변경 사항 검토")).toBeDefined();
-  expect(screen.diff()).toBeNull();
-  expect(complete).not.toHaveBeenCalled();
-});

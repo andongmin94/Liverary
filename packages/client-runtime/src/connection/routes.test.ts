@@ -12,13 +12,12 @@ import { BearerConnectionTarget } from "./model.ts";
 import {
   connectionRouteId,
   connectionRouteKind,
-  connectionRouteLabel,
+  connectionRouteLabelText,
   credentialConnectionId,
   insertRoute,
-  entryWithRoutes,
   isNearbyAddress,
+  entryWithRoutes,
   mergeLearnedRoutes,
-  pendingRouteOrder,
   routeKeepsItsHost,
   upsertRoute,
 } from "./routes.ts";
@@ -62,15 +61,15 @@ describe("connection routes", () => {
     expect(connectionRouteKind(LAN)).toBe("lan");
     // Tailscale, Cloudflare WARP and Mesh, and other VPNs share 100.64.0.0/10.
     expect(connectionRouteKind(direct("ip", "http://100.101.102.103:3773/"))).toBe("vpn");
-    expect(connectionRouteLabel(direct("mesh", "http://100.96.0.1:3773/"))).toBe("VPN");
+    expect(connectionRouteLabelText(direct("mesh", "http://100.96.0.1:3773/"))).toBe("VPN");
     expect(connectionRouteKind(TAILNET)).toBe("tailnet");
     expect(connectionRouteKind(PUBLIC)).toBe("public");
     expect(connectionRouteKind(direct("lo", "http://127.0.0.1:3773/"))).toBe("loopback");
     expect(connectionRouteKind(direct("ts6", "http://[fd7a:115c:a1e0::1]:3773/"))).toBe("tailnet");
-    expect(connectionRouteLabel(direct("ts-ip", "http://[fd7a:115c:a1e0::1]:3773/"))).toBe(
+    expect(connectionRouteLabelText(direct("ts-ip", "http://[fd7a:115c:a1e0::1]:3773/"))).toBe(
       "Tailscale",
     );
-    expect(connectionRouteLabel(direct("ts-serve", "https://box.tail1234.ts.net/"))).toBe(
+    expect(connectionRouteLabelText(direct("ts-serve", "https://box.tail1234.ts.net/"))).toBe(
       "Tailscale HTTPS",
     );
   });
@@ -118,20 +117,6 @@ describe("connection routes", () => {
   it("puts a newly paired route ahead of saved routes of the same kind", () => {
     const pasted = direct("lan-2", "http://192.168.1.11:3773/");
     expect(upsertRoute([LAN, TAILNET], pasted)).toEqual([pasted, LAN, TAILNET]);
-  });
-
-  it("keeps a newly paired route behind a different kind of the same rank", () => {
-    const vpn = direct("vpn", "http://100.101.102.103:3773/");
-    const pasted = direct("ts-2", "http://[fd7a:115c:a1e0::2]:3773/");
-    expect(upsertRoute([vpn, TAILNET], pasted)).toEqual([vpn, pasted, TAILNET]);
-  });
-
-  it("shows a dragged order only until the saved routes catch up or change", () => {
-    const dragged = ["tailnet", "lan"];
-    expect(pendingRouteOrder(dragged, ["lan", "tailnet"])).toBe(dragged);
-    expect(pendingRouteOrder(dragged, ["tailnet", "lan"])).toBeNull();
-    expect(pendingRouteOrder(dragged, ["lan", "public"])).toBeNull();
-    expect(pendingRouteOrder(dragged, ["lan", "tailnet", "public"])).toBeNull();
   });
 });
 

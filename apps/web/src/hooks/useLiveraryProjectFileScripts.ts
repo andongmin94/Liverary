@@ -17,6 +17,7 @@ export interface T3ProjectFileState {
   error: string | null;
   file: T3ProjectFile | null;
   scripts: ReadonlyArray<T3ProjectFileScript>;
+  refresh: () => void;
 }
 
 export function useT3ProjectFileState(
@@ -37,7 +38,8 @@ export function useT3ProjectFileState(
   );
   const query = canonical.isMissing ? legacy : canonical;
   const fileName = canonical.isMissing ? LEGACY_PROJECT_FILE_NAME : LIVERARY_PROJECT_FILE_NAME;
-  const empty = { fileName, file: null, scripts: NO_SCRIPTS, error: null };
+  const refresh = query.refresh;
+  const empty = { fileName, file: null, scripts: NO_SCRIPTS, error: null, refresh };
   if (query.isPending) return { ...empty, status: "loading" };
   if (query.isMissing) return { ...empty, status: "missing" };
   if (query.error !== null) return { ...empty, status: "error", error: query.error };
@@ -49,12 +51,12 @@ export function useT3ProjectFileState(
   if (file === null) {
     return { ...empty, status: "invalid" };
   }
-  return { status: "valid", fileName, error: null, file, scripts: file.scripts ?? NO_SCRIPTS };
-}
-
-export function useT3ProjectFileScripts(
-  environmentId: EnvironmentId,
-  cwd: string | null,
-): ReadonlyArray<T3ProjectFileScript> {
-  return useT3ProjectFileState(environmentId, cwd).scripts;
+  return {
+    status: "valid",
+    fileName,
+    error: null,
+    file,
+    scripts: file.scripts ?? NO_SCRIPTS,
+    refresh,
+  };
 }

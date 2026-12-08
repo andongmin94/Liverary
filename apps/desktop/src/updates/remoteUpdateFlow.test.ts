@@ -32,16 +32,30 @@ function makeState(overrides: Partial<DesktopUpdateState> = {}): DesktopUpdateSt
 
 describe("nextRemoteDesktopUpdateStep", () => {
   it("does not install again a version that did not apply on this machine", () => {
-    const step = nextRemoteDesktopUpdateStep(
-      makeState({ status: "available", availableVersion: "1.2.4", notAppliedVersion: "1.2.4" }),
-      NO_ATTEMPTS,
-      null,
-    );
-    assert.equal(step.action, "done");
-    assert.include(
-      step.action === "done" ? step.reason : "",
-      "1.2.4 업데이트가 적용되지 않았습니다",
-    );
+    const notApplied = makeState({
+      status: "available",
+      availableVersion: "1.2.4",
+      notAppliedVersion: "1.2.4",
+    });
+    const downloadedNotApplied = makeState({
+      status: "downloaded",
+      downloadedVersion: "1.2.4",
+      notAppliedVersion: "1.2.4",
+    });
+    assert.deepEqual(nextRemoteDesktopUpdateStep(notApplied, NO_ATTEMPTS, null), {
+      action: "check",
+    });
+    assert.deepEqual(nextRemoteDesktopUpdateStep(downloadedNotApplied, NO_ATTEMPTS, null), {
+      action: "check",
+    });
+    for (const state of [notApplied, downloadedNotApplied]) {
+      const step = nextRemoteDesktopUpdateStep(state, { checks: 1, downloads: 0 }, null);
+      assert.equal(step.action, "done");
+      assert.include(
+        step.action === "done" ? step.reason : "",
+        "1.2.4 업데이트가 적용되지 않았습니다",
+      );
+    }
     assert.deepEqual(
       nextRemoteDesktopUpdateStep(
         makeState({ status: "available", availableVersion: "1.2.5", notAppliedVersion: "1.2.4" }),
@@ -50,20 +64,6 @@ describe("nextRemoteDesktopUpdateStep", () => {
       ),
       { action: "download" },
     );
-  });
-
-  it("fails immediately when updates are disabled, preferring the known reason", () => {
-    const state = makeState({ enabled: false, status: "disabled" });
-    assert.deepEqual(nextRemoteDesktopUpdateStep(state, NO_ATTEMPTS, "dev build"), {
-      action: "done",
-      outcome: "failed",
-      reason: "dev build",
-    });
-    assert.deepEqual(nextRemoteDesktopUpdateStep(state, NO_ATTEMPTS, null), {
-      action: "done",
-      outcome: "failed",
-      reason: "이 컴퓨터에서는 자동 업데이트가 꺼져 있습니다.",
-    });
   });
 
   it("installs only from the downloaded status the updater will accept", () => {

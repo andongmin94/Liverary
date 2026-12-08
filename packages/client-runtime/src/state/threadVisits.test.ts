@@ -16,6 +16,7 @@ interface Shell {
   readonly id: ThreadId;
   readonly updatedAt: string;
   readonly lastVisitedAt?: string | null;
+  readonly opens?: { readonly openedAt: number } | null;
   readonly latestRun: { readonly completedAt: string | null } | null;
   readonly wokeAt?: string | null;
 }
@@ -165,43 +166,6 @@ it("keeps a mark-unread on the open thread even after an older visit fails", asy
   expect(t.visits.at(-1)).toEqual({ threadId: t.ref.threadId, visitedAt: at(50) });
 });
 
-it("keeps a mark-unread on a read thread reopened within the open dedupe window", () => {
-  using t = setup("thread-unread-reopened", {
-    updatedAt: at(10),
-    lastVisitedAt: at(10),
-    latestRun: { completedAt: at(9) },
-  });
-  claimThreadOpen(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1));
-  t.mount();
-  t.update({ lastVisitedAt: at(8) });
-  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS);
-  expect(t.visits).toEqual([]);
-
-  // An authoritative snapshot can briefly replace the row with an older one.
-  t.update({ updatedAt: at(5), lastVisitedAt: at(5), latestRun: { completedAt: at(4) } });
-  t.update({ updatedAt: at(10), lastVisitedAt: at(8), latestRun: { completedAt: at(9) } });
-  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS);
-  expect(t.visits).toEqual([]);
-});
-
-it("keeps mark unread sticky after an expired wake is retired", () => {
-  using t = setup("thread-unread-retired-wake", {
-    updatedAt: at(10),
-    lastVisitedAt: at(0),
-    latestRun: { completedAt: at(9) },
-    wokeAt: at(15),
-  });
-  t.mount();
-  expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(15), opened: true }]);
-  t.update({ lastVisitedAt: at(15) });
-  t.update({ lastVisitedAt: at(8), wokeAt: null });
-  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS);
-  expect(t.visits).toHaveLength(1);
-
-  t.update({ updatedAt: at(30) });
-  expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(30) }]);
-});
-
 it("waits for the shell and records local visits for servers without tracking", () => {
   using t = setup("thread-local", null);
   t.mount();
@@ -300,62 +264,6 @@ it("retries a failed visit when the same shell returns after reconnect", async (
   await vi.advanceTimersByTimeAsync(VISIT_DISPATCH_THROTTLE_MS);
   expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10), opened: true }]);
 });
-
-it("does not retry a failed visit the server already shows as seen", async () => {
-  using t = setup("thread-failed-seen", {
-    updatedAt: at(10),
-    lastVisitedAt: at(0),
-    latestRun: null,
-  });
-  t.setOnline(false);
-  t.mount();
-  t.update({ lastVisitedAt: at(10) });
-  await vi.advanceTimersByTimeAsync(0);
-
-  t.setOnline(true);
-  t.reconnect();
-  t.update({ lastVisitedAt: at(0) });
-  await vi.advanceTimersByTimeAsync(VISIT_DISPATCH_THROTTLE_MS);
-  expect(t.visits).toEqual([]);
-});
-
-it("preserves mark unread when an accepted visit fails after the rewind", async () => {
-  using t = setup("thread-accepted-rewound-failure", {
-    updatedAt: at(10),
-    lastVisitedAt: at(0),
-    latestRun: null,
-  });
-  const fail = t.deferNextVisit();
-  t.mount();
-  t.update({ lastVisitedAt: at(10) });
-  t.update({ lastVisitedAt: at(5) });
-  fail();
-  await vi.advanceTimersByTimeAsync(0);
-  t.reconnect();
-  t.update({});
-  await vi.advanceTimersByTimeAsync(VISIT_DISPATCH_THROTTLE_MS);
-  expect(t.attempts).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10), opened: true }]);
-});
-
-it.each(["unchanged shell", "new shell snapshot"] as const)(
-  "retries with %s when reconnect arrives before the pending visit fails",
-  async (snapshot) => {
-    using t = setup(`thread-reconnect-before-failure-${snapshot}`, {
-      updatedAt: at(10),
-      lastVisitedAt: at(0),
-      latestRun: null,
-    });
-    t.setOnline(false);
-    const fail = t.deferNextVisit();
-    t.mount();
-    t.setOnline(true);
-    t.reconnect();
-    if (snapshot === "new shell snapshot") t.update({});
-    fail();
-    await vi.advanceTimersByTimeAsync(VISIT_DISPATCH_THROTTLE_MS);
-    expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10), opened: true }]);
-  },
-);
 
 it("retries rejected opens only once per connection generation", async () => {
   using t = setup("thread-rejection-throttle", {

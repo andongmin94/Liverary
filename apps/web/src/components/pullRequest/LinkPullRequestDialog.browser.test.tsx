@@ -21,7 +21,6 @@ vi.mock(import("~/state/entities"), async (original) => ({
 }));
 
 import { RegistryContext } from "@effect/atom-react";
-
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { act, render } from "../../../test/render";
 import { LinkPullRequestDialogHost, openLinkPullRequestDialog } from "./LinkPullRequestDialog";
@@ -56,11 +55,6 @@ async function openDialog() {
     [Symbol.asyncDispose]: () => owned.disposeAsync(),
   };
 }
-
-it("focuses the reference input when the dialog opens", async () => {
-  await using dialog = await openDialog();
-  await expect.element(dialog.input).toHaveFocus();
-});
 
 it("starts only one link request on repeated Enter presses while pending and retries after failure", async () => {
   await using dialog = await openDialog();

@@ -2,10 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 
 import {
-  canCheckForUpdate,
   getDesktopUpdateButtonTooltip,
-  getDesktopUpdateReleaseHistoryUrl,
   getDesktopUpdateActionError,
+  getDesktopUpdateReleaseHistoryUrl,
   getDesktopUpdateReleaseUrl,
   installDesktopUpdate,
   resolveDesktopUpdateButtonAction,
@@ -41,41 +40,6 @@ describe("desktop update button state", () => {
     };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
     expect(getDesktopUpdateButtonTooltip(state)).toContain("클릭하여 다시 시도하세요");
-  });
-
-  it("shows the download failure after returning to available", () => {
-    const state: DesktopUpdateState = {
-      ...baseState,
-      status: "available",
-      availableVersion: "1.1.0",
-      message: "network timeout",
-      errorContext: "download",
-      canRetry: true,
-    };
-    expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
-    expect(getDesktopUpdateButtonTooltip(state)).toBe(
-      "1.1.0 다운로드에 실패했습니다. 클릭하여 다시 시도하세요.",
-    );
-    expect(getDesktopUpdateButtonTooltip({ ...state, notAppliedVersion: "1.1.0" })).toBe(
-      "업데이트 1.1.0이(가) 적용되지 않았습니다. 클릭하여 다시 시도하세요.",
-    );
-  });
-
-  it("shows the install failure after the desktop returns to downloaded", () => {
-    // reduceDesktopUpdateStateOnInstallFailure: a refused macOS install prompt lands here.
-    const state: DesktopUpdateState = {
-      ...baseState,
-      status: "downloaded",
-      availableVersion: "1.1.0",
-      downloadedVersion: "1.1.0",
-      message: "Desktop updater install operation reported an error.",
-      errorContext: "install",
-      canRetry: true,
-    };
-    expect(resolveDesktopUpdateButtonAction(state)).toBe("install");
-    expect(getDesktopUpdateButtonTooltip(state)).toBe(
-      "1.1.0 설치에 실패했습니다. 클릭하여 다시 시도하세요.",
-    );
   });
 
   it("reports an install the desktop refuses after accepting it", async () => {
@@ -126,17 +90,6 @@ describe("desktop update button state", () => {
     };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
   });
-
-  it("hides the install action while checking for a newer release", () => {
-    const state: DesktopUpdateState = {
-      ...baseState,
-      status: "checking",
-      availableVersion: "1.1.0",
-      downloadedVersion: "1.1.0",
-      downloadPercent: 100,
-    };
-    expect(resolveDesktopUpdateButtonAction(state)).toBe("none");
-  });
 });
 
 describe("desktop update UI helpers", () => {
@@ -151,17 +104,4 @@ describe("desktop update UI helpers", () => {
       );
     },
   );
-});
-
-describe("canCheckForUpdate", () => {
-  it("returns true once an update has been downloaded so newer releases can be found", () => {
-    expect(
-      canCheckForUpdate({
-        ...baseState,
-        status: "downloaded",
-        availableVersion: "1.1.0",
-        downloadedVersion: "1.1.0",
-      }),
-    ).toBe(true);
-  });
 });

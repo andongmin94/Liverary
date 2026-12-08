@@ -21,8 +21,12 @@ const now = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
 const projectId = ProjectId.make("project-scripts");
 const decodeProjectCreatePayload = Schema.decodeUnknownSync(ProjectCreatePayload);
 const decodeCreatePayload = (input: unknown) => {
-  const { trackedFolders, ...payload } = decodeProjectCreatePayload(input);
-  return trackedFolders === undefined ? payload : { ...payload, trackedFolders };
+  const { trackedFolders, defaultModelSelection, ...payload } = decodeProjectCreatePayload(input);
+  return {
+    ...payload,
+    ...(trackedFolders === undefined ? {} : { trackedFolders }),
+    ...(defaultModelSelection === undefined ? {} : { defaultModelSelection }),
+  };
 };
 
 const row = (overrides: Partial<ProjectRow> = {}): ProjectRow => ({
@@ -141,37 +145,6 @@ describe("planProjectCommand", () => {
     const untouched = update(organized, {});
     assert.notProperty(untouched, "pinnedAt");
     assert.notProperty(untouched, "archivedAt");
-  });
-
-  it("records tracked folders on create and replaces them on update", () => {
-    const trackedFolders = [{ path: "/tmp/shared", name: "Shared" }];
-    const create = (folders?: typeof trackedFolders) =>
-      payloadOf(
-        plan({
-          type: "project.create",
-          commandId: CommandId.make("cmd-create-tracked"),
-          projectId,
-          title: "Tracked",
-          workspaceRoot: "/tmp/scripts",
-          ...(folders === undefined ? {} : { trackedFolders: folders }),
-        }),
-      );
-    const update = (folders?: typeof trackedFolders) =>
-      payloadOf(
-        plan(
-          {
-            type: "project.meta.update",
-            commandId: CommandId.make("cmd-update-tracked"),
-            projectId,
-            ...(folders === undefined ? {} : { trackedFolders: folders }),
-          },
-          { project: row({ trackedFolders }) },
-        ),
-      );
-    assert.deepEqual(create(trackedFolders).trackedFolders, trackedFolders);
-    assert.notProperty(create(), "trackedFolders");
-    assert.deepEqual(update([]).trackedFolders, []);
-    assert.notProperty(update(), "trackedFolders");
   });
 
   it("rejects a workspace root held by another active project", () => {

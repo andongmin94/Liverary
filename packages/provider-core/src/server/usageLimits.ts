@@ -129,3 +129,5 @@ export function resolveUsageLimitsAfterProbe(input: {
   }
   return probed;
 }
+
+/** What a provider reports when its limits need the user's usage access first. */

@@ -9,9 +9,9 @@ const LAST_FAILURE_KEY = "t3code:boot-failed-at";
 const REPEAT_FAILURE_MS = 5 * 60_000;
 const MAX_CAUSES = 3;
 const MAX_ERROR_CHARS = 6_000;
-const COPY_BLOCKED = m(msg("Copying was blocked. Copy the selected content manually."));
-const UPDATE_DOWNLOAD_FAILED = m(msg("Could not download the update. Try downloading it again."));
-const UPDATE_INSTALL_FAILED = m(msg("Could not install the update. Restart to update."));
+const COPY_BLOCKED = msg("Copying was blocked. Copy the selected content manually.");
+const UPDATE_DOWNLOAD_FAILED = msg("Could not download the update. Try downloading it again.");
+const UPDATE_INSTALL_FAILED = msg("Could not install the update. Restart to update.");
 
 /** The Windows launcher is a `.cmd` run from PowerShell, which needs `&` to run a quoted path. */
 function launcherCommand(launcherPath: string) {
@@ -40,7 +40,7 @@ export async function resolveTriageCommand(bridge: DesktopBridge | undefined) {
 }
 
 /** The update button only appears when the desktop updater has a newer build to offer. */
-export function updateActionFor(state: DesktopUpdateState | null | undefined) {
+function updateActionFor(state: DesktopUpdateState | null | undefined) {
   switch (state?.status) {
     case "available":
       return { kind: "download" } as const;
@@ -221,16 +221,14 @@ function mountUpdateButton(
     button.setAttribute("aria-disabled", String(action?.kind === "downloading"));
     if (action?.kind === "download") button.textContent = m(msg("Download update"));
     if (action?.kind === "downloading")
-      button.textContent = m(
-        msg("Downloading update ({value0}%)", { value0: String(action.percent) }),
-      );
+      button.textContent = m(msg`Downloading update (${{ value0: String(action.percent) }}%)`);
     if (action?.kind === "install") button.textContent = m(msg("Restart to update"));
     const failure = !action
       ? ""
       : state.errorContext === "download"
-        ? UPDATE_DOWNLOAD_FAILED
+        ? m(UPDATE_DOWNLOAD_FAILED)
         : state.errorContext === "install"
-          ? UPDATE_INSTALL_FAILED
+          ? m(UPDATE_INSTALL_FAILED)
           : "";
     if (failure === note.textContent) return;
     note.textContent = failure;
@@ -308,24 +306,24 @@ export function showBootError(error: unknown) {
   const copyCommand = element("button", {
     className: "boot-error-icon",
     type: "button",
-    title: m(msg("Copy command", { $context: "bootError.ts" })),
+    title: m(msg({ context: "bootError.ts" })`Copy command`),
     innerHTML: COPY_ICON,
   });
-  copyCommand.setAttribute("aria-label", m(msg("Copy command", { $context: "bootError.ts" })));
+  copyCommand.setAttribute("aria-label", m(msg({ context: "bootError.ts" })`Copy command`));
   copyCommand.addEventListener("click", () =>
     copyText(
       command,
       () => {
         copyCommand.innerHTML = CHECK_ICON;
-        copyCommand.title = m(msg("Copied", { $context: "bootError.ts" }));
-        copyCommand.setAttribute("aria-label", m(msg("Copied", { $context: "bootError.ts" })));
+        copyCommand.title = m(msg({ context: "bootError.ts" })`Copied`);
+        copyCommand.setAttribute("aria-label", m(msg({ context: "bootError.ts" })`Copied`));
         announce(m(msg("Copied to clipboard.")));
       },
       (hint) => {
         copyCommand.textContent = hint;
         copyCommand.title = hint;
         copyCommand.setAttribute("aria-label", hint);
-        announce(COPY_BLOCKED);
+        announce(m(COPY_BLOCKED));
       },
     ),
   );
@@ -345,12 +343,12 @@ export function showBootError(error: unknown) {
     copyText(
       details,
       () => {
-        copyDetails.textContent = m(msg("Copied", { $context: "bootError.ts" }));
+        copyDetails.textContent = m(msg({ context: "bootError.ts" })`Copied`);
         announce(m(msg("Copied to clipboard.")));
       },
       (hint) => {
         copyDetails.textContent = hint;
-        announce(COPY_BLOCKED);
+        announce(m(COPY_BLOCKED));
       },
     ),
   );

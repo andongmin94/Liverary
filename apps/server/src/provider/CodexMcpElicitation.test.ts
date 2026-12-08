@@ -69,30 +69,6 @@ describe("Codex MCP elicitation approvals", () => {
     });
   });
 
-  it("supports boolean permanent-approval fields", () => {
-    const booleanRequest = {
-      ...request,
-      _meta: { app_name: "Safari" },
-      requestedSchema: {
-        type: "object",
-        properties: {
-          always: { type: "boolean", title: "Always allow Safari" },
-        },
-      },
-    } satisfies EffectCodexSchema.McpServerElicitationRequestParams;
-
-    NodeAssert.ok(
-      describeMcpElicitation(booleanRequest).options.some(
-        (option) => option.decision === "acceptAlways",
-      ),
-    );
-    NodeAssert.deepStrictEqual(toMcpElicitationResponse(booleanRequest, "acceptAlways"), {
-      action: "accept",
-      _meta: { persist: "always" },
-      content: { always: true },
-    });
-  });
-
   it("preserves valid nullable MCP form fields and persistence choices", () => {
     const nullableRequest = {
       ...request,

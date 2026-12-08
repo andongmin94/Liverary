@@ -16,6 +16,7 @@ import {
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import {
   resolveProjectSettings,
   resolveWorktreeCleanup,
@@ -193,6 +194,16 @@ export function resolveScopedSettingsTargets(
   );
 }
 
+export function scopedSettingsTargetMember(
+  scope: ResolvedSettingsScope,
+  target: Pick<ScopedSettingsTarget, "environmentId" | "projectId">,
+) {
+  if (scope.kind !== "project" && scope.kind !== "checkout") return undefined;
+  return scope.members.find(
+    (member) => member.environmentId === target.environmentId && member.id === target.projectId,
+  );
+}
+
 export function scopedSettingsAreMixed(
   targets: readonly Pick<ScopedSettingsTarget, "settings">[],
   keys: readonly (keyof ServerSettings)[],
@@ -339,14 +350,17 @@ export function planScopedSettingsPatch(
               const next: Record<string, unknown> = {};
               const keysToClear: ProjectScopedServerSettingKey[] = [];
               for (const [key, value] of Object.entries<unknown>(serverPatch)) {
-                if (key === "worktreeCleanup" && serverPatch.worktreeCleanup?.mode === "custom") {
-                  next[key] = {
-                    mode: "custom",
-                    rules: {
-                      ...resolveWorktreeCleanup(settings, projectId),
-                      ...serverPatch.worktreeCleanup.rules,
-                    },
-                  };
+                if (key === "worktreeCleanup" && serverPatch.worktreeCleanup != null) {
+                  next[key] =
+                    serverPatch.worktreeCleanup.mode === "custom"
+                      ? {
+                          mode: "custom",
+                          rules: {
+                            ...resolveWorktreeCleanup(settings, projectId),
+                            ...serverPatch.worktreeCleanup.rules,
+                          },
+                        }
+                      : { mode: "off" };
                   continue;
                 }
                 // Inherit sends null; remove overrides whose keys cannot store null.
@@ -433,7 +447,7 @@ export function planScopedSettingsPatch(
                 ),
               )
             : scope.kind === "environment"
-              ? m(msg("Connect {environment} to save this setting.", { environment: scope.label }))
+              ? m(msg`Connect ${{ environment: scope.label }} to save this setting.`)
               : m(msg("Connect an environment to save this setting."));
   return { clientPatch, hasClientWrite, serverWrites, unavailableReason };
 }
@@ -545,6 +559,24 @@ function droppedSettingKeys(write: ScopedServerWrite, saved: ServerSettings | un
             (setting) =>
               saved.projectSettingsOverrides[projectId as ProjectId]?.[setting] !== undefined,
           ),
+      )
+        ? [key]
+        : [];
+    }
+    if (key === "backgroundActivity" && write.patch.backgroundActivity !== undefined) {
+      // Servers normalize this object, so compare effective values rather than the raw patch.
+      const before = resolveServerBackgroundActivitySettings(write.previous);
+      const expected = resolveServerBackgroundActivitySettings(
+        applyServerSettingsPatch(write.previous, {
+          backgroundActivity: write.patch.backgroundActivity,
+        }),
+      );
+      const after = resolveServerBackgroundActivitySettings(saved);
+      const fields = Object.keys(before) as Array<keyof typeof before>;
+      return fields.some(
+        (field) =>
+          !Equal.equals(expected[field], before[field]) &&
+          Equal.equals(after[field], before[field]),
       )
         ? [key]
         : [];

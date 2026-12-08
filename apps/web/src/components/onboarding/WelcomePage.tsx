@@ -71,7 +71,7 @@ export function WelcomePage({
   const { environments } = useEnvironments();
   const label =
     environments.find((environment) => environment.environmentId === environmentId)?.label ??
-    gt("this computer");
+    gt`this computer`;
   const agentReady = useWelcomeAgents(environmentId).readyCount > 0;
   // The CLI on PATH belongs to the primary computer.
   const isPrimary = usePrimaryEnvironmentId() === environmentId;
@@ -83,8 +83,8 @@ export function WelcomePage({
       toastManager.add({
         id: "welcome-finishing",
         type: "info",
-        title: gt("Finishing setup"),
-        description: gt("One moment."),
+        title: gt`Finishing setup`,
+        description: gt`One moment.`,
       });
       return true;
     },
@@ -117,8 +117,8 @@ export function WelcomePage({
         holdPageRef.current = false;
         const errorToast = {
           type: "error",
-          title: gt("Could not finish setup"),
-          description: gt("Your settings could not be saved. Try again."),
+          title: gt`Could not finish setup`,
+          description: gt`Your settings could not be saved. Try again.`,
         } as const;
         if (completionErrorToastIdRef.current === null) {
           completionErrorToastIdRef.current = toastManager.add(errorToast);
@@ -142,7 +142,7 @@ export function WelcomePage({
 
   return (
     <SidebarInset
-      {...workspaceAreaProps("home", 1, gt("Welcome"))}
+      {...workspaceAreaProps("home", 1, gt`Welcome`)}
       role="main"
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
@@ -165,14 +165,12 @@ export function WelcomePage({
             </p>
             <div className="mt-10 border-t border-border/60">
               <AgentsSection environmentId={environmentId} label={label} isPrimary={isPrimary} />
-              <WelcomeSection title={gt("Shared conversations")}>
+              <WelcomeSection title={gt`Shared conversations`}>
                 <p className="py-2 text-sm text-foreground">
-                  {gt("Projects and conversations from connected agents appear automatically.")}
+                  {gt`Projects and conversations from connected agents appear automatically.`}
                 </p>
                 <p className="pb-2 text-xs leading-relaxed text-muted-foreground">
-                  {gt(
-                    "Supported conversations can continue in the original app and Liverary. Check each agent’s resume, archive, and delete support in agent settings.",
-                  )}
+                  {gt`Supported conversations can continue in the original app and Liverary. Check each agent’s resume, archive, and delete support in agent settings.`}
                 </p>
               </WelcomeSection>
             </div>
@@ -191,7 +189,7 @@ export function WelcomePage({
                   </span>
                 )}
                 <Button disabled={!agentReady || isStarting} onClick={start}>
-                  {isStarting ? gt("Starting…") : gt("Start", { $context: "verb, finishes setup" })}
+                  {isStarting ? gt`Starting…` : gt({ context: "verb, finishes setup" })`Start`}
                 </Button>
               </div>
             </div>
@@ -207,16 +205,14 @@ function TelemetryNotice() {
   const gt = useGT();
   return (
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
-      {gt(
-        "Usage analytics are not collected or sent. AI requests go to the selected service. Diagnostic exports run only when you configure them.",
-      )}{" "}
+      {gt`Usage analytics are not collected or sent. AI requests go to the selected service. Diagnostic exports run only when you configure them.`}{" "}
       <a
         className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
         href={PRIVACY_POLICY_URL}
         target="_blank"
         rel="noreferrer noopener"
       >
-        {gt("privacy policy")}
+        {gt`privacy policy`}
       </a>
     </p>
   );
@@ -348,7 +344,7 @@ function AgentsSection({
         const cause = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: gt("Could not turn on {agent}", { agent: agentName(provider) }),
+          title: gt`Could not turn on ${{ agent: agentName(provider) }}`,
           ...(cause instanceof Error ? { description: cause.message } : {}),
         });
       }
@@ -365,7 +361,7 @@ function AgentsSection({
       <Button
         size="xs"
         variant="outline"
-        aria-label={gt("{action}: {agent}", { action: actionLabel, agent: name })}
+        aria-label={gt`${{ action: actionLabel }}: ${{ agent: name }}`}
         render={
           <Link
             to="/settings/providers"
@@ -381,7 +377,7 @@ function AgentsSection({
         <Button
           size="xs"
           variant="outline"
-          aria-label={gt("Turn on: {agent}", { agent: name })}
+          aria-label={gt`Turn on: ${{ agent: name }}`}
           disabled={!canManageProviders || serverConfig === null}
           onClick={() => void turnOn(provider)}
         >
@@ -391,7 +387,7 @@ function AgentsSection({
     }
     // Settings updates a broken CLI the way it was installed, including a custom binary path.
     if (isBrokenVersion(provider))
-      return settingsAction(gt("Update", { $context: "verb, updates an agent CLI" }));
+      return settingsAction(gt({ context: "verb, updates an agent CLI" })`Update`);
     if (needsInstallOrSignIn(provider)) {
       return (
         <TerminalAction
@@ -407,22 +403,22 @@ function AgentsSection({
       );
     }
     return settingsAction(
-      state === "signIn" ? gt("Sign in") : state === "attention" ? gt("Details") : gt("Set up"),
+      state === "signIn" ? gt`Sign in` : state === "attention" ? gt`Details` : gt`Set up`,
     );
   };
 
   const notes = [
     !canOperateTerminal && [...found, ...available].some(needsInstallOrSignIn)
-      ? gt("This connection cannot control terminals.")
+      ? gt`This connection cannot control terminals.`
       : null,
     !canManageProviders &&
     [...found, ...available].some((provider) => stateOf(provider) === "disabled")
-      ? gt("This connection cannot manage agents.")
+      ? gt`This connection cannot manage agents.`
       : null,
   ].filter((note) => note !== null);
 
   return (
-    <WelcomeSection title={gt("Agents")}>
+    <WelcomeSection title={gt`Agents`}>
       {found.map((provider) => (
         <AgentRow
           key={provider.instanceId}
@@ -454,7 +450,7 @@ function AgentsSection({
               found.length > 0 ? "text-muted-foreground" : "text-foreground",
             )}
           >
-            {found.length > 0 ? gt("Add more agents") : gt("Set up an agent")}
+            {found.length > 0 ? gt`Add more agents` : gt`Set up an agent`}
           </span>
           {showMore ? null : <AgentLogoStack providers={available} />}
           <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
@@ -523,12 +519,12 @@ function TerminalAction({
   readonly onClick: () => void;
 }) {
   const gt = useGT();
-  const label = signIn ? gt("Sign in") : gt("Install");
+  const label = signIn ? gt`Sign in` : gt`Install`;
   return (
     <Button
       size="xs"
       variant="outline"
-      aria-label={gt("{action}: {agent}", { action: label, agent: name })}
+      aria-label={gt`${{ action: label }}: ${{ agent: name }}`}
       disabled={disabled}
       onClick={onClick}
     >
@@ -561,7 +557,7 @@ function AgentRow({
     state === "install"
       ? isInstallableDriver(provider.driver)
         ? null
-        : gt("Not installed")
+        : gt`Not installed`
       : compact || state === "ready" || state === "checking"
         ? null
         : state === "attention"
@@ -732,7 +728,7 @@ function AgentInstallTerminal({
       <div className="flex items-center justify-between border-b border-border/60 bg-background/60 px-3 py-1.5">
         <span className="text-2xs font-medium text-muted-foreground">
           {!canOperateTerminal ? (
-            gt("This connection cannot control terminals.")
+            gt`This connection cannot control terminals.`
           ) : setupState === "writeFailed" ? (
             <T>
               Run{" "}
@@ -742,11 +738,11 @@ function AgentInstallTerminal({
               in this terminal.
             </T>
           ) : setupState === "ready" ? (
-            gt("Review the command, then press Enter to run it.")
+            gt`Review the command, then press Enter to run it.`
           ) : setupState === "openFailed" ? (
-            gt("Could not open the setup terminal.")
+            gt`Could not open the setup terminal.`
           ) : (
-            gt("Preparing command...")
+            gt`Preparing command...`
           )}
         </span>
         <div className="flex items-center gap-1">
@@ -775,7 +771,7 @@ function AgentInstallTerminal({
             threadRef={threadRef}
             threadId={AGENT_ONBOARDING_THREAD_ID}
             terminalId={terminalId}
-            terminalLabel={gt("Install {agent}", { agent: driver })}
+            terminalLabel={gt`Install ${{ agent: driver }}`}
             cwd={cwd}
             providerInstanceId={providerInstanceId}
             advancedTypography={advancedTypography}

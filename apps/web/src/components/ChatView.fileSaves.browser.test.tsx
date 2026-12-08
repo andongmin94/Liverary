@@ -130,7 +130,7 @@ it("settles the original project's file save without clearing another project's 
     router: false,
   });
   const closeFile = page.getByRole("button", {
-    name: m(msg("Close {title}", { title: String(relativePath) })),
+    name: m(msg`Close ${{ title: String(relativePath) }}`),
     exact: true,
   });
   const pendingMarker = () => closeFile.element().querySelector("span[aria-hidden]");

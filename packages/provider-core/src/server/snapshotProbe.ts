@@ -31,7 +31,7 @@ const WINDOWS_COMMAND_NOT_FOUND_PATTERNS = [
   /wird nicht als interner oder externer befehl/i,
 ] as const;
 
-export const isWindowsCommandNotFound = Effect.fn("isWindowsCommandNotFound")(function* (
+const isWindowsCommandNotFound = Effect.fn("isWindowsCommandNotFound")(function* (
   code: number | null,
   stderr: string,
 ) {

@@ -38,9 +38,7 @@ function resolveUpdatePolicy(document: ManagedPolicyDocument | undefined): Updat
   return {
     mode: updates.mode,
     feedUrl: updates.feedUrl,
-    message: m(
-      msg("{value0} manages Liverary updates.", { value0: String(document.organization) }),
-    ),
+    message: m(msg`${{ value0: String(document.organization) }} manages Liverary updates.`),
   };
 }
 
@@ -72,10 +70,7 @@ const make = Effect.gen(function* () {
             mode: "off",
             feedUrl: undefined,
             message: m(
-              msg(
-                "Updates are off because the managed policy at {value0} is unavailable. Contact your administrator.",
-                { value0: String(error.path) },
-              ),
+              msg`Updates are off because the managed policy at ${{ value0: String(error.path) }} is unavailable. Contact your administrator.`,
             ),
           }),
         ),

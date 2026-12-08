@@ -6,13 +6,13 @@ export type WizardNavigation =
 
 const IDENTITY_STEP = 1;
 
-const PROVIDER_STEP = msg("Provider", { $context: "wizard step" });
-const IDENTITY_STEP_LABEL = msg("Identity", { $context: "wizard step" });
+const PROVIDER_STEP = msg({ context: "wizard step" })`Provider`;
+const IDENTITY_STEP_LABEL = msg({ context: "wizard step" })`Identity`;
 
 export const ADD_PROVIDER_WIZARD_STEPS = [
   PROVIDER_STEP,
   IDENTITY_STEP_LABEL,
-  msg("Config", { $context: "wizard step" }),
+  msg({ context: "wizard step" })`Config`,
 ] as const;
 export interface ProviderIdentityDraft {
   readonly label: string;

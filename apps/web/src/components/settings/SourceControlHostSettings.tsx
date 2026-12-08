@@ -27,7 +27,7 @@ export function SourceControlHostSettings({
     (settings) => settings.sourceControlHosts[definition.kind],
   );
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: gt("save {value0} settings", { value0: String(definition.label) }),
+    label: gt`save ${{ value0: String(definition.label) }} settings`,
   });
   const [saving, setSaving] = useState(false);
   const formDefinition = { settingsSchema: definition.settings };

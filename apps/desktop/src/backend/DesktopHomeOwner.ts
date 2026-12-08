@@ -108,30 +108,18 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(
-              msg(
-                "The Liverary background service is using this Liverary data directory (PID {pid}, port {port}, version {version}). Stop it with `liverary service uninstall`, passing `--base-dir` with this Liverary data directory, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.",
-              ),
-              variables,
+              msg`The Liverary background service is using this Liverary data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`liverary service uninstall\`, passing \`--base-dir\` with this Liverary data directory, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.`,
             )
           : m(
-              msg(
-                "The Liverary background service is using this Liverary data directory (PID {pid}, port {port}). Stop it with `liverary service uninstall`, passing `--base-dir` with this Liverary data directory, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.",
-              ),
-              variables,
+              msg`The Liverary background service is using this Liverary data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`liverary service uninstall\`, passing \`--base-dir\` with this Liverary data directory, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.`,
             );
       }
       return owner.serverVersion
         ? m(
-            msg(
-              "Another Liverary server (for example `liverary serve`, or one started over SSH) is using this Liverary data directory (PID {pid}, port {port}, version {version}). If a Liverary app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.",
-            ),
-            variables,
+            msg`Another Liverary server (for example \`liverary serve\`, or one started over SSH) is using this Liverary data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). If a Liverary app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.`,
           )
         : m(
-            msg(
-              "Another Liverary server (for example `liverary serve`, or one started over SSH) is using this Liverary data directory (PID {pid}, port {port}). If a Liverary app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.",
-            ),
-            variables,
+            msg`Another Liverary server (for example \`liverary serve\`, or one started over SSH) is using this Liverary data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). If a Liverary app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.`,
           );
     },
   });

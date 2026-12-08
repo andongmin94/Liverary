@@ -2,7 +2,7 @@ import type { RepositoryIdentity } from "@t3tools/contracts";
 
 import { sourceControlClients, type ChangeRequestTerminology } from "./sourceControlClients.ts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 const PULL_REQUEST_NUMBER_PATTERN = /^#?(\d+)$/;
 
@@ -74,7 +74,7 @@ export function resolveLinkPullRequestInput(
     } | null;
     readonly hasProject: (reference: ResolvedLink) => boolean;
   },
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): { link: ResolvedLink } | { error: string } | null {
   const parsed =
     sourceControlClients.parseChangeRequestUrl(input.reference.trim()) !== null
@@ -86,10 +86,7 @@ export function resolveLinkPullRequestInput(
     if (!input.hasProject({ ...url, url: parsed })) {
       return {
         error: resolve(
-          msg("No project in this environment can read {host}/{repository}.", {
-            host: url.host,
-            repository: url.repository,
-          }),
+          msg`No project in this environment can read ${{ host: url.host }}/${{ repository: url.repository }}.`,
         ),
       };
     }
@@ -119,9 +116,7 @@ export function resolveLinkPullRequestInput(
   if (webUrl === null || webReference === undefined) {
     return {
       error: resolve(
-        msg("Paste a full URL; this project's host has no known {changeRequest} URL.", {
-          changeRequest: input.project.terminology.singular,
-        }),
+        msg`Paste a full URL; this project's host has no known ${{ changeRequest: input.project.terminology.singular }} URL.`,
       ),
     };
   }

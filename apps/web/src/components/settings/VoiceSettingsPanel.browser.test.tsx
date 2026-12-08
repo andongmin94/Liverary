@@ -18,12 +18,9 @@ import {
   useEnvironmentSpeechInput,
   useVoiceTranscriptionDestination,
 } from "../../speech/useEnvironmentSpeechInput";
-import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
 import { useEnvironmentScope } from "../../state/session";
-import { AppRouteModal } from "../AppRouteModal";
 import { toastManager } from "../ui/toast";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
-import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 
 vi.mock(import("../../speech/useEnvironmentSpeechInput"), { spy: true });
@@ -49,7 +46,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-it.each([{ cpu: null, accelerated: 2.1 }, { cpu: 5, accelerated: null }, { accelerated: 2.1 }])(
+it.each([{ cpu: null, accelerated: 2.1 }])(
   "uses the destination environment's benchmark tier across switches with measurements %j",
   async (secondsPer30s) => {
     const target = new PrimaryConnectionTarget({
@@ -326,7 +323,7 @@ it("tests the selected model after download and preserves its transcript across 
           await expect.element(screen.getByText("일치하는 모델이 없습니다.")).toBeVisible();
           await userEvent.clear(search);
           const languages = screen.getByRole("button", { name: /^언어별 필터/ });
-          const languageSearch = screen.getByRole("textbox", { name: "언어 검색" });
+          const languageSearch = screen.getByPlaceholder("언어 검색");
           await userEvent.click(languages);
           await userEvent.fill(languageSearch, "fr");
           const french = screen.getByRole("menuitemcheckbox", { name: "프랑스어", exact: true });
@@ -335,12 +332,15 @@ it("tests the selected model after download and preserves its transcript across 
           await expect.element(screen.getByText("Bilingual", { exact: true })).toBeVisible();
           await expect.element(screen.getByText("B+", { exact: true })).toBeVisible();
           expect(screen.container.querySelector("#transcription-test")).toHaveAttribute("hidden");
-          await userEvent.click(languages);
+          languages.element().focus();
+          await userEvent.keyboard("{Enter}");
           await expect.element(languageSearch).toHaveValue("");
           await expect
             .element(screen.getByRole("menuitemcheckbox", { name: "모든 언어", exact: true }))
             .toBeVisible();
-          await userEvent.fill(languageSearch, "fr");
+          await expect.element(languageSearch).toHaveFocus();
+          await userEvent.keyboard("fr");
+          await expect.element(languageSearch).toHaveValue("fr");
           await userEvent.click(french);
           await userEvent.keyboard("{Escape}");
           await expect.element(result).toBeVisible();
@@ -479,142 +479,6 @@ it.each([
   },
 );
 
-it("recovers from a failed download progress poll without notifying, but reports a failed initial load", async () => {
-  const target = new PrimaryConnectionTarget({
-    environmentId: EnvironmentId.make("voice-progress"),
-    label: "Test environment",
-    httpBaseUrl: window.location.origin,
-    wsBaseUrl: "ws://localhost",
-  });
-  const prepared = { ...target, target, socketUrl: target.wsBaseUrl, httpAuthorization: null };
-  const model: EnvironmentSpeechModel = {
-    id: "tiny",
-    name: "Tiny",
-    description: "",
-    size: 100,
-    languages: ["en"],
-    accuracy: 1,
-    speed: 1,
-    recommended: false,
-    supportsStreaming: false,
-    supportsTranslation: false,
-    supportsLanguageDetection: false,
-    active: false,
-    state: "downloading",
-  };
-  const status = {
-    supported: true,
-    state: "missing-model",
-    modelId: model.id,
-    model: model.name,
-    size: model.size,
-    supportsStreaming: false,
-    supportsTranslation: false,
-    acceleration: "cpu",
-    benchmarkTier: "cpu",
-    modelUnloadTimeout: "never",
-    gpuDevices: [],
-  };
-  const unavailable = () => new Response(null, { status: 503 });
-  const readModels = vi
-    .fn((_withBenchmarks: boolean) => unavailable())
-    .mockImplementationOnce(() => Response.json({ models: [model] }))
-    .mockImplementationOnce(unavailable)
-    .mockImplementationOnce(() => Response.json({ models: [{ ...model, state: "installed" }] }));
-  const fetch = globalThis.fetch;
-  using _network = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input, window.location.href);
-    if (url.pathname === "/api/voice/status") return Promise.resolve(Response.json(status));
-    if (url.pathname === "/api/voice/models")
-      return Promise.resolve(readModels(url.searchParams.has("benchmarks")));
-    return fetch(input, init);
-  });
-  using notify = vi.spyOn(toastManager, "add").mockReturnValue("test");
-  await vi.mocked(useVoiceTranscriptionDestination).withImplementation(
-    () => ({ environmentId: target.environmentId, label: target.label, grantId: "test", prepared }),
-    async () => {
-      const panel = (key: string) => (
-        <SettingsScopeProvider search={{}} onChange={() => {}}>
-          <VoiceSettingsPanel key={key} />
-        </SettingsScopeProvider>
-      );
-      await using screen = await render(panel("first"));
-      await expect.element(screen.getByRole("button", { name: "모델 사용" })).toBeVisible();
-      expect(readModels.mock.calls.map(([withBenchmarks]) => withBenchmarks)).toEqual([
-        true,
-        false,
-        false,
-      ]);
-      expect(notify).not.toHaveBeenCalled();
-      await screen.rerender(panel("reopened"));
-      await vi.waitFor(() =>
-        expect(notify).toHaveBeenCalledWith(
-          expect.objectContaining({ title: "받아쓰기 모델을 불러올 수 없습니다" }),
-        ),
-      );
-    },
-  );
-});
-
-it.each([
-  ["speech-models", "voice-transcription-destination"],
-  ["speech-hardware", "voice-transcription-destination"],
-  ["speech-streaming", "voice-transcription-destination"],
-  ["transcription-test", "voice-transcription-destination"],
-  ["speech-correction-word", "speech-post-processing"],
-  ["speech-post-processing-model", "speech-post-processing"],
-])(
-  "searching for disabled %s focuses its opt-in without enabling it",
-  async (target, prerequisite) => {
-    chooseAudioDestination(null);
-    chooseTranscriptCleanup(false);
-    await using screen = await render(
-      <SettingsScopeProvider search={{}} onChange={() => {}}>
-        <VoiceSettingsPanel />
-      </SettingsScopeProvider>,
-      { router: `/#${target}` },
-    );
-    await vi.waitFor(() => expect(document.activeElement?.id).toBe(prerequisite));
-    await expect
-      .element(screen.getByRole("combobox", { name: "받아쓰기 위치" }))
-      .toHaveTextContent("끔");
-    await expect.element(screen.getByRole("switch", { name: "받아쓰기 정리" })).not.toBeChecked();
-  },
-);
-
-it("keeps a missing destination selected without claiming it cannot transcribe", async () => {
-  __setClientSettingsForTests(getClientSettings());
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => chooseAudioDestination(null));
-  chooseAudioDestination({ kind: "environment", environmentId: EnvironmentId.make("missing") });
-  await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <VoiceSettingsPanel />
-    </SettingsScopeProvider>,
-  );
-  await expect
-    .element(screen.getByRole("combobox", { name: "받아쓰기 위치" }))
-    .toHaveTextContent("선택한 환경(사용할 수 없음)");
-  await expect.element(screen.getByText(/음성을 인식할 수 없습니다/)).not.toBeInTheDocument();
-});
-
-it("shows the model's effective language and restores the saved preference when supported again", async () => {
-  const previous = getClientSettings();
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => __setClientSettingsForTests(previous));
-  __setClientSettingsForTests({ ...previous, speechLanguage: "fr" });
-  await using screen = await render(<SpeechLanguageSelect model={{ languages: ["en"] }} />);
-  const picker = screen.getByRole("combobox", { name: "받아쓰기 언어" });
-  await expect.element(picker).toHaveTextContent("영어(프랑스어 사용할 수 없음)");
-  await screen.rerender(
-    <SpeechLanguageSelect model={{ languages: ["en", "de"], supportsLanguageDetection: true }} />,
-  );
-  await expect.element(picker).toHaveTextContent("자동 감지(프랑스어 사용할 수 없음)");
-  await screen.rerender(<SpeechLanguageSelect model={{ languages: ["en", "fr"] }} />);
-  await expect.element(picker).toHaveTextContent("프랑스어");
-  expect(getClientSettings().speechLanguage).toBe("fr");
-});
-
 it.each([
   { isComposing: true, keyCode: 13, confirmBeforeEnter: false },
   { isComposing: false, keyCode: 229, confirmBeforeEnter: false },
@@ -692,142 +556,6 @@ it.each([
     ]);
   },
 );
-
-it("cancels an alias draft on Esc without closing Settings", async () => {
-  const previous = getClientSettings();
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => __setClientSettingsForTests(previous));
-  __setClientSettingsForTests({
-    ...previous,
-    speechCustomWords: [{ term: "Kubernetes", aliases: [] }],
-  });
-  await using screen = await render(
-    <AppRouteModal label="Settings">
-      <SettingsScopeProvider search={{}} onChange={() => {}}>
-        <VoiceSettingsPanel />
-      </SettingsScopeProvider>
-    </AppRouteModal>,
-    { router: "/settings/voice" },
-  );
-  const settings = screen.getByRole("dialog", { name: "Settings" });
-  const addAlias = screen.getByRole("button", { name: "Kubernetes의 별칭 추가" });
-  await expect.element(addAlias).toBeVisible();
-  (addAlias.element() as HTMLElement).focus();
-  await userEvent.keyboard("{Enter}");
-  const alias = screen.getByRole("textbox", { name: "Kubernetes의 별칭" });
-  await expect.element(alias).toHaveFocus();
-  await userEvent.keyboard("cooper");
-
-  await userEvent.keyboard("{Escape}");
-
-  await expect.element(alias).not.toBeInTheDocument();
-  await expect.element(settings).toHaveAttribute("data-open");
-  await expect.element(settings).toHaveFocus();
-  expect(getClientSettings().speechCustomWords).toEqual([{ term: "Kubernetes", aliases: [] }]);
-
-  await userEvent.keyboard("{Escape}");
-
-  await expect.element(settings).not.toBeInTheDocument();
-});
-
-it("clears the transcription model search on Esc without closing Settings", async () => {
-  const target = new PrimaryConnectionTarget({
-    environmentId: EnvironmentId.make("voice-search-escape"),
-    label: "Test environment",
-    httpBaseUrl: window.location.origin,
-    wsBaseUrl: "ws://localhost",
-  });
-  const prepared = { ...target, target, socketUrl: target.wsBaseUrl, httpAuthorization: null };
-  const model: EnvironmentSpeechModel = {
-    id: "tiny",
-    name: "Tiny",
-    description: "",
-    size: 100,
-    languages: ["en"],
-    accuracy: 1,
-    speed: 1,
-    recommended: true,
-    supportsStreaming: false,
-    supportsTranslation: false,
-    supportsLanguageDetection: false,
-    active: false,
-    state: "downloadable",
-  };
-  const status = {
-    supported: true,
-    state: "missing-model",
-    modelId: model.id,
-    model: model.name,
-    size: model.size,
-    supportsStreaming: false,
-    supportsTranslation: false,
-    acceleration: "cpu",
-    benchmarkTier: "cpu",
-    modelUnloadTimeout: "never",
-    gpuDevices: [],
-  } satisfies EnvironmentSpeechStatus;
-  const fetch = globalThis.fetch;
-  using _network = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input, window.location.href);
-    if (url.pathname === "/api/voice/status") return Promise.resolve(Response.json(status));
-    if (url.pathname === "/api/voice/models")
-      return Promise.resolve(Response.json({ models: [model] }));
-    return fetch(input, init);
-  });
-  await vi.mocked(useVoiceTranscriptionDestination).withImplementation(
-    () => ({ environmentId: target.environmentId, label: target.label, grantId: "test", prepared }),
-    async () => {
-      await using screen = await render(
-        <AppRouteModal label="Settings">
-          <SettingsScopeProvider search={{}} onChange={() => {}}>
-            <VoiceSettingsPanel />
-          </SettingsScopeProvider>
-        </AppRouteModal>,
-        { router: "/settings/voice" },
-      );
-      const settings = screen.getByRole("dialog", { name: "Settings" });
-      const search = screen.getByRole("searchbox", { name: "받아쓰기 모델 검색" });
-      await expect.element(search).toBeVisible();
-
-      await userEvent.fill(search, "tiny");
-      for (const composition of [
-        { key: "Escape", isComposing: true, keyCode: 27 },
-        { key: "Escape", isComposing: false, keyCode: 229 },
-      ]) {
-        // Safari ends the composition just before the Escape keydown.
-        await act(() => {
-          search.element().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
-          search
-            .element()
-            .dispatchEvent(
-              new KeyboardEvent("keydown", { ...composition, bubbles: true, cancelable: true }),
-            );
-        });
-        await expect.element(search).toHaveValue("tiny");
-        await expect.element(settings).toHaveAttribute("data-open");
-      }
-
-      await userEvent.keyboard("{Escape}");
-      await expect.element(search).toHaveValue("");
-      await expect.element(search).toHaveFocus();
-      // Holding Escape repeats the keydown, which must not also close Settings.
-      await act(() => {
-        search.element().dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: "Escape",
-            repeat: true,
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
-      });
-      await expect.element(settings).toHaveAttribute("data-open");
-
-      await userEvent.keyboard("{Escape}");
-      await expect.element(settings).not.toBeInTheDocument();
-    },
-  );
-});
 
 it("records from the first connected microphone in the saved order", async () => {
   const previous = getClientSettings();

@@ -130,6 +130,18 @@ import Migration0117 from "./Migrations/117_WorkflowRunIndexes.ts";
 import Migration0118 from "./Migrations/118_WorkflowRunTags.ts";
 import Migration0119 from "./Migrations/119_ForkHistoryMembership.ts";
 import Migration0120 from "./Migrations/120_WorkflowMailSender.ts";
+import Migration0121 from "./Migrations/121_WorkflowPools.ts";
+import Migration0122 from "./Migrations/122_WorkflowRunSubject.ts";
+import Migration0123 from "./Migrations/123_PeerLinkReachabilityErrors.ts";
+import Migration0124 from "./Migrations/124_WorkflowOpenedRunReceipts.ts";
+import Migration0125 from "./Migrations/125_WorkflowRunTagIndex.ts";
+import Migration0126 from "./Migrations/126_PullRequestThreadIndex.ts";
+import Migration0127 from "./Migrations/127_WorkflowRunReferenceLookup.ts";
+import Migration0128 from "./Migrations/128_ScheduledTaskPendingOutcome.ts";
+import Migration0129 from "./Migrations/129_ScheduledRunPromptIndex.ts";
+import Migration0130 from "./Migrations/130_RunRestartContinuationIndex.ts";
+import Migration0131 from "./Migrations/131_PendingSettleScripts.ts";
+import Migration0132 from "./Migrations/132_CleanMessageSearchIndex.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -253,6 +265,18 @@ const migrationEntries = [
   [118, "WorkflowRunTags", Migration0118],
   [119, "ForkHistoryMembership", Migration0119],
   [120, "WorkflowMailSender", Migration0120],
+  [121, "WorkflowPools", Migration0121],
+  [122, "WorkflowRunSubject", Migration0122],
+  [123, "PeerLinkReachabilityErrors", Migration0123],
+  [124, "WorkflowOpenedRunReceipts", Migration0124],
+  [125, "WorkflowRunTagIndex", Migration0125],
+  [126, "PullRequestThreadIndex", Migration0126],
+  [127, "WorkflowRunReferenceLookup", Migration0127],
+  [128, "ScheduledTaskPendingOutcome", Migration0128],
+  [129, "ScheduledRunPromptIndex", Migration0129],
+  [130, "RunRestartContinuationIndex", Migration0130],
+  [131, "PendingSettleScripts", Migration0131],
+  [132, "CleanMessageSearchIndex", Migration0132],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

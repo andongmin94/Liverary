@@ -387,7 +387,8 @@ fi
 first_liverary="$(command -v liverary 2>/dev/null | tr -s / || true)"
 case "$first_liverary" in "" | "${bin_dir}/liverary") first_liverary= ;; esac
 if [ -n "$first_liverary" ]; then
-  printf '  Another liverary at %s runs first, so run %s%s/liverary%s to use this one.\n\n' "$first_liverary" "$bold" "$bin_dir" "$reset"
+  shown="$(printf '%sx' "${bin_dir}/liverary" | sed "s/'/'\\\\''/g")"
+  printf "  Another liverary at %s runs first, so run %s'%s'%s to use this one.\\n\\n" "$first_liverary" "$bold" "${shown%x}" "$reset"
 else
   case ":${PATH}:" in
     *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %sliverary%s to use Liverary here, or %sliverary up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset" ;;

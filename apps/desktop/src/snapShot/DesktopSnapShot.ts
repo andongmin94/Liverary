@@ -252,31 +252,24 @@ export class DesktopSnapShotSetupError extends Schema.TaggedError<DesktopSnapSho
       const summary = m(msg("Could not capture a test snapshot."));
       if (this.step === undefined) return summary;
       if (this.status === "missing")
-        return m(msg("{summary} No window is available to capture.", { summary: String(summary) }));
+        return m(msg`${{ summary: String(summary) }} No window is available to capture.`);
       const [task, command] =
         this.step === "find-window"
           ? [m(msg("Finding the front window")), "osascript"]
           : [m(msg("Capturing the window")), "screencapture"];
       const failure =
         this.status === "timed-out"
-          ? m(msg("{task} timed out.", { task: String(task) }))
+          ? m(msg`${{ task: String(task) }} timed out.`)
           : this.status === "exited" && this.exitCode !== undefined
             ? m(
-                msg("{task} failed: {command} exited with code {code}.", {
-                  task: String(task),
-                  command: String(command),
-                  code: String(this.exitCode),
-                }),
+                msg`${{ task: String(task) }} failed: ${{ command: String(command) }} exited with code ${{ code: String(this.exitCode) }}.`,
               )
-            : m(msg("{task} failed.", { task: String(task) }));
+            : m(msg`${{ task: String(task) }} failed.`);
       // macOS can report both permissions as allowed while they belong to another install.
       return this.appName === undefined
         ? `${summary} ${failure}`
         : m(
-            msg(
-              '{summary} {failure} macOS grants Screen Recording and Accessibility to each app separately. In System Settings, open Privacy & Security and check that "{appName}" is allowed for both.',
-              { summary: String(summary), failure: String(failure), appName: String(this.appName) },
-            ),
+            msg`${{ summary: String(summary) }} ${{ failure: String(failure) }} macOS grants Screen Recording and Accessibility to each app separately. In System Settings, open Privacy & Security and check that "${{ appName: String(this.appName) }}" is allowed for both.`,
           );
     }
     if (this.action === "preview-config" || this.action === "apply-config") {
@@ -756,14 +749,12 @@ function observedPairMessage(
 ): string {
   const modifier = snapShotShortcutModifierPair(shortcut);
   const label = snapShotModifierPairLabel(modifier, platform === "darwin");
-  const base = m(
-    msg("{label} is observed and cannot be reserved exclusively.", { label: String(label) }),
-  );
+  const base = m(msg`${{ label: String(label) }} is observed and cannot be reserved exclusively.`);
   if (modifier === "meta" && platform !== "darwin") {
-    return m(msg("{base} This key can also open the system''s own menu.", { base: String(base) }));
+    return m(msg`${{ base: String(base) }} This key can also open the system's own menu.`);
   }
   if (modifier === "alt" && platform === "win32") {
-    return m(msg("{base} This key can also activate app menu bars.", { base: String(base) }));
+    return m(msg`${{ base: String(base) }} This key can also activate app menu bars.`);
   }
   return base;
 }

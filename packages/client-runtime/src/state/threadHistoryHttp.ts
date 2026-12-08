@@ -17,7 +17,7 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
   readonly cursor: string;
   readonly throughEntryId?: string | undefined;
   readonly view?: "conversation" | "activity" | "work" | undefined;
-
+  readonly detach?: boolean | undefined;
   readonly timeoutMs?: number;
 }) {
   const endpoint = {
@@ -25,7 +25,8 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
     query: {
       cursor: input.cursor,
       compactIds: "1",
-      ...(input.throughEntryId === undefined ? { deferWork: "1" } : {}),
+      ...(input.view === undefined ? { deferWork: "1" } : {}),
+      ...(input.detach === true ? { detach: "1" } : {}),
       ...(input.view === undefined ? {} : { view: input.view }),
       ...(input.throughEntryId === undefined ? {} : { throughEntryId: input.throughEntryId }),
     },
@@ -33,7 +34,6 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
   return yield* executeAuthenticatedEnvironmentHttpRequest({
     ...input,
     group: "orchestration",
-
     url: (urls) => urls.threadHistoryPage(endpoint),
     timeoutMs: input.timeoutMs ?? DEFAULT_THREAD_HISTORY_TIMEOUT_MS,
     request: ({ client, headers }) =>

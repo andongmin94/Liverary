@@ -114,10 +114,7 @@ export class BrowserCookieWriteError extends Schema.TaggedError<BrowserCookieWri
 ) {
   override get message(): string {
     return m(
-      msg("Could not write imported cookie {cookieName} for {url}.", {
-        url: String(this.url),
-        cookieName: String(this.cookieName),
-      }),
+      msg`Could not write imported cookie ${{ cookieName: String(this.cookieName) }} for ${{ url: String(this.url) }}.`,
     );
   }
 }
@@ -162,7 +159,7 @@ const cookieHost = (url: string): string => {
   }
 };
 
-export const writeCookies = Effect.fn("BrowserImport.writeCookies")(function* (
+const writeCookies = Effect.fn("BrowserImport.writeCookies")(function* (
   session: { readonly cookies: Pick<Session["cookies"], "set" | "flushStore"> },
   read: CookieReadResult,
 ) {

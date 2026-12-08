@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ForwardCompatibleArray, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ProviderDriverKind } from "./providerInstance.ts";
 
 export const ProviderOptionDescriptorType = Schema.Literals(["select", "boolean"]);
@@ -31,8 +31,11 @@ export const SelectProviderOptionDescriptor = Schema.Struct({
   options: Schema.Array(ProviderOptionChoice),
   currentValue: Schema.optional(TrimmedNonEmptyString),
   promptInjectedValues: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
-  /** Marks the reasoning control when its id is an agent's own, such as an ACP `thought_level`. */
-  role: Schema.optional(Schema.Literal("reasoning")),
+  /**
+   * `reasoning` marks the reasoning control when its id is an agent's own, such as an ACP
+   * `thought_level`. `mode` marks the agent's own session mode, which can skip approvals.
+   */
+  role: Schema.optional(Schema.Literals(["reasoning", "mode"])),
 });
 export type SelectProviderOptionDescriptor = typeof SelectProviderOptionDescriptor.Type;
 
@@ -40,6 +43,7 @@ export const BooleanProviderOptionDescriptor = Schema.Struct({
   ...ProviderOptionDescriptorBase,
   type: Schema.Literal("boolean"),
   currentValue: Schema.optional(Schema.Boolean),
+  role: Schema.optional(Schema.Literal("mode")),
 });
 export type BooleanProviderOptionDescriptor = typeof BooleanProviderOptionDescriptor.Type;
 
@@ -105,8 +109,16 @@ function canonicalSelectionsToLegacyObject(
 
 export const ModelCapabilities = Schema.Struct({
   optionDescriptors: Schema.optional(Schema.Array(ProviderOptionDescriptor)),
+  /** Sent in place of `optionDescriptors` to clients that ask for `modelCapabilityProfiles`. */
+  optionProfileId: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ModelCapabilities = typeof ModelCapabilities.Type;
+
+export const ModelCapabilityProfiles = Schema.Record(
+  TrimmedNonEmptyString,
+  ForwardCompatibleArray(ProviderOptionDescriptor),
+);
+export type ModelCapabilityProfiles = typeof ModelCapabilityProfiles.Type;
 
 export const CustomModelEntry = Schema.Struct({
   slug: TrimmedNonEmptyString,

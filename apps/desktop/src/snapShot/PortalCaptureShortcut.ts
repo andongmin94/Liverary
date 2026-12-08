@@ -387,7 +387,7 @@ export class PortalCaptureShortcut {
       shortcutPending: false,
       ...(label ? { shortcutLabel: label } : {}),
       shortcutMessage: label
-        ? m(msg("Desktop shortcut: {label}", { label: String(label) }))
+        ? m(msg`Desktop shortcut: ${{ label: String(label) }}`)
         : this.version >= 2
           ? m(msg("No shortcut is assigned. Open shortcut permissions to choose one."))
           : m(msg("No shortcut is assigned. Choose one in your desktop's shortcut settings.")),

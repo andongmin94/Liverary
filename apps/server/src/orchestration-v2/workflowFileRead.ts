@@ -123,7 +123,11 @@ export const readContainedWorkflowFile = Effect.fn("orchestration.readContainedW
           const offset = input.tail ? stat.size - length : 0;
           const read = await readBytes(offset, length);
           return {
-            contents: read.toString("utf8"),
+            // A streaming decode holds back a character the head cap split instead of emitting U+FFFD.
+            contents:
+              truncated && !input.tail
+                ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(read, { stream: true })
+                : read.toString("utf8"),
             truncated,
             startOffset: offset,
             endOffset: offset + read.length,

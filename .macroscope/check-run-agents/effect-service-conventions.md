@@ -79,7 +79,7 @@ Review changed TypeScript for the conventions below and the implementation rules
 ## Change discipline
 
 - Every new or broadened directive that disables a lint, type-checker, LSP, or static-analysis diagnostic needs an adjacent comment explaining why. The directive itself is not an explanation; a missing one is a concrete violation.
-- If backend behavior changes, require focused tests that use test layers for external services only, never mocks of core business logic. Do not require new tests for mechanical refactors or import-only changes.
+- Leave whether a change needs permanent tests to [AGENTS.md](../../AGENTS.md#verifying) and `Test Signal` (do not require new tests for mechanical refactors or import-only changes). When tests are added, use test layers for external services rather than mocking core business logic.
 - Do not require `Layer.effect`, universal namespace imports, generic `make`/`layer` names for abstract-port implementations, or separate error classes for diagnostic-only fields.
 
 ## Reporting

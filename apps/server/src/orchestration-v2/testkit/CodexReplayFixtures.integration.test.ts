@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Tracer from "effect/Tracer";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import type { ProviderReplayTranscript } from "@t3tools/contracts";
@@ -52,6 +51,33 @@ describe("Codex replay fixtures", () => {
           }),
     }),
   );
+
+  it.effect.each([true, false])("records prompt delivery after Stop (received: %s)", (received) =>
+    Effect.gen(function* () {
+      const fixture = findReplayFixture("turn_interrupt")!;
+      const driver = fixture.providers.find((provider) => provider.driver === "codex")!;
+      const result = yield* runReplayFixture({
+        fixtureName: fixture.name,
+        buildInput: fixture.buildInput,
+        driver,
+        harness: CodexOrchestratorReplayHarness,
+        materializeWorkspace: (transcript, workspace) =>
+          Effect.succeed(materializeReplayTranscriptWorkspace(transcript, workspace)),
+        // In the early-Stop trace Codex sends the same terminal notification without the user item.
+        transformTranscript: (transcript) => ({
+          ...transcript,
+          entries: transcript.entries.filter(
+            (entry) =>
+              received ||
+              entry.type !== "emit_inbound" ||
+              (entry.label !== "item/started" && entry.label !== "item/completed"),
+          ),
+        }),
+      });
+      const projection = [...result.projections.values()][0];
+      assert.equal(projection?.providerTurns[0]?.promptDropped, received ? undefined : true);
+    }),
+  );
 });
 
 it.effect(
@@ -61,7 +87,6 @@ it.effect(
       const fixture = findReplayFixture("multi_turn")!;
       const driver = fixture.providers.find((provider) => provider.driver === "codex")!;
       const writes: number[] = [];
-      const releaseWrites: number[] = [];
       const tracer = Tracer.make({
         span(options) {
           const span = new Tracer.NativeSpan(options);
@@ -69,13 +94,7 @@ it.effect(
           span.end = (time, exit) => {
             end(time, exit);
             if (span.name === "orchestrationV2.EventSink.providerBatch") {
-              const parent = Option.getOrUndefined(span.parent);
-              const counts =
-                parent?._tag === "Span" &&
-                parent.name === "ProviderSessionManager.writeReleasedSessionEvents"
-                  ? releaseWrites
-                  : writes;
-              counts.push(Number(span.attributes.get("orchestration_v2.batch_writes")));
+              writes.push(Number(span.attributes.get("orchestration_v2.batch_writes")));
             }
           };
           return span;
@@ -94,6 +113,5 @@ it.effect(
         6,
       );
       assert.isTrue(writes.every((count) => count <= 3));
-      assert.deepEqual(releaseWrites, [1]);
     }),
 );

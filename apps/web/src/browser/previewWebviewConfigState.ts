@@ -25,9 +25,7 @@ export class PreviewWebviewBridgeUnavailableError extends Schema.TaggedError<Pre
 ) {
   override get message(): string {
     return m(
-      msg('Desktop preview configuration is unavailable for environment "{environment}".', {
-        environment: String(this.environmentId),
-      }),
+      msg`Desktop preview configuration is unavailable for environment "${{ environment: String(this.environmentId) }}".`,
     );
   }
 }
@@ -41,9 +39,7 @@ export class PreviewWebviewConfigLoadError extends Schema.TaggedError<PreviewWeb
 ) {
   override get message(): string {
     return m(
-      msg('Failed to load desktop preview configuration for environment "{environment}".', {
-        environment: String(this.environmentId),
-      }),
+      msg`Failed to load desktop preview configuration for environment "${{ environment: String(this.environmentId) }}".`,
     );
   }
 }

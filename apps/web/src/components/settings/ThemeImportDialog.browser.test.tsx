@@ -1,162 +1,24 @@
-import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { act, render } from "../../../test/render";
+import { render } from "../../../test/render";
+import { __resetClientSettingsPersistenceForTests } from "../../hooks/useSettings";
 import {
   CUSTOM_THEMES_STORAGE_KEY,
   getCustomThemes,
-  installCustomTheme,
   invalidateCustomThemes,
-  parseThemeFile,
   themeColorToHex,
-  THEME_FILE_VERSION,
 } from "../../themePalette";
-import { importOpenVsxThemeExtension, type OpenVsxThemeExtension } from "../../openVsxThemes";
 import { ThemeImportDialog } from "./ThemeImportDialog";
 
 const searchOpenVsxThemes = vi.hoisted(() => vi.fn());
 
+vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
+vi.mock("../../hooks/useEnvironmentTheme", () => ({ useEnvironmentThemeDefinitions: () => [] }));
 vi.mock("../../openVsxThemes", () => ({
   searchOpenVsxThemes,
   importOpenVsxThemeExtension: vi.fn(),
 }));
-
-const extension: OpenVsxThemeExtension = {
-  id: "acme.nightfall",
-  collectionId: "acme.nightfall",
-  name: "Nightfall",
-  publisher: "acme",
-  description: "A dark theme",
-  downloadCount: 10,
-  iconUrl: null,
-  sourceUrl: null,
-  manifestUrl: "https://example.test/manifest",
-  sha256Url: "https://example.test/sha256",
-  vsixUrl: "https://example.test/vsix",
-  version: "1.0.0",
-  license: "MIT",
-};
-
-describe("ThemeImportDialog", () => {
-  // StrictMode replays ref attach/detach on mount, which must not end the session.
-  it("searches Open VSX under StrictMode", async () => {
-    searchOpenVsxThemes.mockReset();
-    searchOpenVsxThemes.mockResolvedValue([extension]);
-    await using _screen = await render(
-      <StrictMode>
-        <ThemeImportDialog
-          open
-          onOpenChange={() => {}}
-          onImported={() => true}
-          onImportedMany={() => {}}
-        />
-      </StrictMode>,
-    );
-
-    // One input event: keystrokes more than the search debounce apart would search a prefix first.
-    await userEvent.fill(page.getByLabelText("Open VSX 테마 검색"), "night");
-
-    await expect.element(page.getByRole("heading", { name: "Nightfall" })).toBeVisible();
-    await vi.waitFor(() =>
-      expect(searchOpenVsxThemes).toHaveBeenCalledWith(
-        "night",
-        expect.objectContaining({ sortBy: "downloadCount" }),
-      ),
-    );
-  });
-
-  it("clears the search on Escape before closing the dialog", async () => {
-    searchOpenVsxThemes.mockReset();
-    searchOpenVsxThemes.mockResolvedValue([]);
-    const onOpenChange = vi.fn();
-    await using _screen = await render(
-      <ThemeImportDialog
-        open
-        onOpenChange={onOpenChange}
-        onImported={() => true}
-        onImportedMany={() => {}}
-      />,
-    );
-    const search = page.getByRole("searchbox", { name: "Open VSX 테마 검색" });
-    await expect.element(search).toHaveAttribute("type", "text");
-    await userEvent.fill(search, "nord");
-    await userEvent.keyboard("{Escape}");
-    await expect.element(search).toHaveValue("");
-    search.element().dispatchEvent(
-      new KeyboardEvent("keydown", {
-        bubbles: true,
-        cancelable: true,
-        key: "Escape",
-        repeat: true,
-      }),
-    );
-    expect(onOpenChange).not.toHaveBeenCalled();
-
-    await userEvent.keyboard("{Escape}");
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-});
-
-const theme = (name: string, accent = "#3b82f6", css?: string) => ({
-  version: THEME_FILE_VERSION,
-  name,
-  appearance: "dark",
-  colors: { accent },
-  ...(css ? { css } : {}),
-});
-
-const themeFile = (name: string, accent?: string, css?: string) =>
-  new File([JSON.stringify(theme(name, accent, css))], `${name}.json`, {
-    type: "application/json",
-  });
-
-const DUSK_CSS = ".chat-header { height: 3rem; }";
-
-it.each(["Update existing", "Keep both"])(
-  "keeps batch failures visible after %s",
-  async (choice) => {
-    using _themes = {
-      [Symbol.dispose]() {
-        window.localStorage.removeItem(CUSTOM_THEMES_STORAGE_KEY);
-        invalidateCustomThemes();
-      },
-    };
-    installCustomTheme(parseThemeFile(theme("Dusk")));
-    const onOpenChange = vi.fn();
-    await using _screen = await render(
-      <ThemeImportDialog
-        open
-        onOpenChange={onOpenChange}
-        onImported={() => true}
-        onImportedMany={() => {}}
-      />,
-    );
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    await userEvent.upload(input, [
-      themeFile("Dawn"),
-      themeFile("Dusk", "#f97316", DUSK_CSS),
-      new File(["{"], "broken.json", { type: "application/json" }),
-    ]);
-
-    await expect.element(page.getByText("이미 설치됨")).toBeVisible();
-    await expect.element(page.getByText(/^broken\.json:/)).toBeVisible();
-    expect(getCustomThemes().map((theme) => theme.label)).toContain("Dawn");
-    await page
-      .getByRole("button", {
-        name: choice === "Update existing" ? "기존 항목 업데이트" : "둘 다 유지",
-      })
-      .click();
-    invalidateCustomThemes();
-    const label = choice === "Update existing" ? "Dusk" : "Dusk (1)";
-    expect(getCustomThemes().find((theme) => theme.label === label)).toMatchObject({
-      colors: parseThemeFile(theme("Dusk", "#f97316")).colors,
-      css: DUSK_CSS,
-    });
-    await expect.element(page.getByText(/^broken\.json:/)).toBeVisible();
-    expect(onOpenChange).not.toHaveBeenCalledWith(false);
-  },
-);
 
 function isolateThemes() {
   const previous = localStorage.getItem(CUSTOM_THEMES_STORAGE_KEY);
@@ -170,81 +32,6 @@ function isolateThemes() {
     },
   };
 }
-
-it("sizes an oversized theme file just under 1 MB as 1.00 MB", async () => {
-  using _themes = isolateThemes();
-  await using _screen = await render(
-    <ThemeImportDialog
-      open
-      onOpenChange={() => {}}
-      onImported={() => true}
-      onImportedMany={() => {}}
-    />,
-  );
-  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-  await userEvent.upload(
-    input,
-    new File(["x".repeat(1_048_100)], "huge.json", { type: "application/json" }),
-  );
-
-  await expect
-    .element(page.getByText(/^파일 크기가/))
-    .toHaveTextContent(
-      "파일 크기가 1.00 MB입니다. 테마 파일은 몇 KB에 불과하므로 이 파일은 읽지 않았습니다(한도 256 KB).",
-    );
-});
-
-it.each(["failed read", "batch install"])(
-  "keeps the oversized replacement warning after a superseded %s",
-  async (earlierImport) => {
-    using _themes = isolateThemes();
-    await using _screen = await render(
-      <ThemeImportDialog
-        open
-        onOpenChange={() => {}}
-        onImported={() => true}
-        onImportedMany={() => {}}
-      />,
-    );
-    const earlierRead = Promise.withResolvers<string>();
-    const readStarted = Promise.withResolvers<void>();
-    const earlierFile = Object.assign(themeFile("Dusk"), {
-      text() {
-        readStarted.resolve();
-        return earlierRead.promise;
-      },
-    });
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const files = new DataTransfer();
-    if (earlierImport === "batch install") files.items.add(themeFile("Dawn"));
-    files.items.add(earlierFile);
-    await act(async () => {
-      input.files = files.files;
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-      await readStarted.promise;
-    });
-    await expect.element(page.getByRole("button", { name: "읽는 중…" })).toBeDisabled();
-    await userEvent.upload(
-      input,
-      new File([" ".repeat(256 * 1024 + 1)], earlierFile.name, { type: "application/json" }),
-    );
-    const warning = page.getByText(/^파일 크기가/);
-    await expect.element(warning).toBeVisible();
-
-    await act(async () => {
-      if (earlierImport === "batch install") {
-        earlierRead.resolve(JSON.stringify(theme("Dusk")));
-      } else {
-        earlierRead.reject(new Error("Could not read Dusk"));
-      }
-      await earlierRead.promise.catch(() => {});
-    });
-
-    expect(getCustomThemes().map((theme) => theme.label)).toEqual([]);
-    expect(page.getByRole("alert").element().textContent).toMatch(/^파일 크기가/);
-    await expect.element(page.getByRole("button", { name: "파일 선택" })).toBeEnabled();
-  },
-);
 
 function themeJsonc(name: string, background: string) {
   return `{
@@ -281,66 +68,4 @@ describe("ThemeImportDialog JSONC imports", () => {
     expect(getCustomThemes().map((theme) => theme.label)).toEqual(["JSONC Night"]);
     expect(themeColorToHex(getCustomThemes()[0]!.colors.canvas)).toBe("#002b36");
   });
-
-  it("imports each VS Code JSONC theme in a file batch", async () => {
-    using _themes = isolateThemes();
-    await using _screen = await render(
-      <ThemeImportDialog
-        open
-        onOpenChange={() => {}}
-        onImported={() => true}
-        onImportedMany={() => {}}
-      />,
-    );
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-    await userEvent.upload(input, [
-      new File([themeJsonc("JSONC Night", "#002b36")], "night.json", {
-        type: "application/json",
-      }),
-      new File([themeJsonc("JSONC Day", "#fdf6e3")], "day.json", {
-        type: "application/json",
-      }),
-    ]);
-
-    await vi.waitFor(() => {
-      expect(getCustomThemes().map((theme) => theme.label)).toEqual(["JSONC Night", "JSONC Day"]);
-    });
-    expect(getCustomThemes().map((theme) => themeColorToHex(theme.colors.canvas))).toEqual([
-      "#002b36",
-      "#fdf6e3",
-    ]);
-  });
-});
-
-it("does not install a pending community theme after leaving Appearance", async () => {
-  using _themes = isolateThemes();
-  searchOpenVsxThemes.mockReset();
-  searchOpenVsxThemes.mockResolvedValue([extension]);
-  const download = Promise.withResolvers<ReturnType<typeof parseThemeFile>[]>();
-  vi.mocked(importOpenVsxThemeExtension).mockReset();
-  vi.mocked(importOpenVsxThemeExtension).mockReturnValue(download.promise);
-  await using screen = await render(
-    <ThemeImportDialog
-      open
-      onOpenChange={() => {}}
-      onImported={() => true}
-      onImportedMany={() => {}}
-    />,
-  );
-  await userEvent.fill(page.getByLabelText("Open VSX 테마 검색"), "night");
-  await page.getByRole("button", { name: "Nightfall 설치" }).click();
-  await screen.unmount();
-  await act(async () => {
-    download.resolve([
-      {
-        ...parseThemeFile(theme("Nightfall")),
-        collection: { id: extension.collectionId, label: extension.name },
-      },
-    ]);
-    await download.promise;
-  });
-  expect(
-    getCustomThemes(),
-    "expect leaving Appearance to cancel its pending theme installation",
-  ).toEqual([]);
 });

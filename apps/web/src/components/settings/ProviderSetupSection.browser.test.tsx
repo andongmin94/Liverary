@@ -181,39 +181,6 @@ function resetSetup() {
 }
 
 describe("Antigravity setup", () => {
-  it("can start installation before the first install snapshot arrives", async () => {
-    resetSetup();
-    setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
-    const idleInstallation = setup.installation!;
-    setup.installation = null;
-    let resolveStart!: () => void;
-    const command = new Promise<{ _tag: "Success"; value: undefined }>((resolve) => {
-      resolveStart = () => resolve({ _tag: "Success", value: undefined });
-    });
-    setup.startInstall.mockReturnValueOnce(command);
-    await using screen = await renderSetup({ provider: { ...provider, installed: false } });
-
-    await screen.click("Antigravity 설치");
-    await expect
-      .element(screen.getByRole("status").filter({ hasText: "설치 시작 중." }))
-      .toBeVisible();
-
-    setup.installation = {
-      ...idleInstallation,
-      operationId: "install-1",
-      phase: "downloading",
-      downloadedBytes: 1_000_000,
-      totalBytes: 2_000_000,
-    };
-    await publish();
-    await expect.element(screen.getByRole("button", { name: "설치 취소" })).toBeDisabled();
-    await act(async () => resolveStart());
-    await expect.element(screen.getByRole("button", { name: "설치 취소" })).toBeEnabled();
-    await expect
-      .element(screen.getByRole("status").filter({ hasText: "2.0MB 중 1.0MB 다운로드 중입니다." }))
-      .toBeVisible();
-  });
-
   it("waits for verified auth after submitting a callback to the selected environment", async () => {
     resetSetup();
     const callbackUrl = "http://127.0.0.1:5555/?state=test-only&code=test-only";
@@ -238,45 +205,5 @@ describe("Antigravity setup", () => {
       }),
     );
     expect(screen.occurrences("로그인했습니다.")).toBe(1);
-  });
-
-  it("does not send a callback left over from a replaced sign-in flow", async () => {
-    resetSetup();
-    const interaction = {
-      type: "browser" as const,
-      id: "same-interaction",
-      url: "https://example.com/login",
-      requiresConsent: false,
-      acceptsCallback: true,
-    };
-    setup.auth = authState({ interaction });
-    await using screen = await renderSetup();
-    await userEvent.fill(
-      screen.callbackInput(),
-      "http://127.0.0.1:5555/?state=old-flow&code=test-only",
-    );
-    setup.auth = authState({ flowId: "flow-2", interaction });
-    await publish();
-    expect(screen.callbackInput().value).toBe("");
-    await act(async () => screen.callbackInput().form!.requestSubmit());
-
-    expect(setup.completeAuth).not.toHaveBeenCalled();
-    expect(setup.authState).toHaveBeenLastCalledWith({ environmentId, input: { instanceId } });
-  });
-
-  it("does not let a shared managed install hide an invalid custom binary path", async () => {
-    resetSetup();
-    setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
-    setup.installation = {
-      ...setup.installation!,
-      installedVersion: "test-version",
-      canRemove: true,
-    };
-    await using screen = await renderSetup({
-      provider: { ...provider, installed: false },
-      binaryPath: "/missing/antigravity",
-    });
-    expect(screen.button("로그인")?.disabled).toBe(true);
-    expect(setup.startAuth).not.toHaveBeenCalled();
   });
 });

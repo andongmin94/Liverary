@@ -17,12 +17,11 @@ export class DesktopDataMigrationError extends Schema.TaggedError<DesktopDataMig
 ) {
   override get message(): string {
     return m(
-      msg("Could not move the Liverary data directory {directory}. {detail}", {
-        directory: String(this.directory),
+      msg`Could not move the Liverary data directory ${{ directory: String(this.directory) }}. ${{
         detail: String(
           this.cause instanceof Error ? this.cause.message : toStringUnknown(this.cause),
         ),
-      }),
+      }}`,
     );
   }
 }
@@ -60,20 +59,14 @@ const findLegacyProfile = Effect.fn("desktop.userData.findLegacyProfile")(functi
         else
           throw new Error(
             m(
-              msg(
-                "Check the desktop profile path {path}. It must be a real profile directory or a previous path linked to it.",
-                { path: String(entry) },
-              ),
+              msg`Check the desktop profile path ${{ path: String(entry) }}. It must be a real profile directory or a previous path linked to it.`,
             ),
           );
       }
       if (directories.length > 1) {
         throw new Error(
           m(
-            msg(
-              "Different desktop profiles exist. {value0}. Quit Liverary, keep the profile you want to use, move the other profile folders elsewhere, and restart.",
-              { value0: String(directories.join(", ")) },
-            ),
+            msg`Different desktop profiles exist. ${{ value0: String(directories.join(", ")) }}. Quit Liverary, keep the profile you want to use, move the other profile folders elsewhere, and restart.`,
           ),
         );
       }
@@ -82,10 +75,7 @@ const findLegacyProfile = Effect.fn("desktop.userData.findLegacyProfile")(functi
         if (!directory || NodeFS.realpathSync(alias) !== NodeFS.realpathSync(directory)) {
           throw new Error(
             m(
-              msg(
-                "Check the desktop profile path {path}. It must be a real profile directory or a previous path linked to it.",
-                { path: String(alias) },
-              ),
+              msg`Check the desktop profile path ${{ path: String(alias) }}. It must be a real profile directory or a previous path linked to it.`,
             ),
           );
         }

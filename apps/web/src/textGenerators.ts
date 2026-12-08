@@ -134,13 +134,9 @@ function formatGeneratorError(cause: Cause.Cause<unknown>): string {
           ? m(msg("Could not find that model or endpoint"))
           : status === 429
             ? m(msg("Rate-limiting requests"))
-            : m(msg("Returned HTTP {value0}", { value0: String(status) }));
+            : m(msg`Returned HTTP ${{ value0: String(status) }}`);
     return m(
-      msg("{value0}: {reason}{value2}", {
-        value0: label,
-        reason,
-        value2: providerMessage ? `: ${providerMessage}` : ".",
-      }),
+      msg`${{ value0: label }}: ${{ reason }}${{ value2: providerMessage ? `: ${providerMessage}` : "." }}`,
     );
   }
   const text = error.detail;
@@ -155,38 +151,31 @@ function formatGeneratorError(cause: Cause.Cause<unknown>): string {
   const generatorOff = /^(.+) is off\. Turn it on in Settings → Providers\.$/.exec(text);
   if (generatorOff)
     return m(
-      msg("{value0} is off. Turn it on in Settings → Providers.", {
-        value0: String(generatorOff[1]),
-      }),
+      msg`${{ value0: String(generatorOff[1]) }} is off. Turn it on in Settings → Providers.`,
     );
   const generatorModels = /^(.+) lists no models to test with\.$/.exec(text);
   if (generatorModels)
-    return m(msg("{value0} lists no models to test with.", { value0: String(generatorModels[1]) }));
+    return m(msg`${{ value0: String(generatorModels[1]) }} lists no models to test with.`);
   const generatorReach = /^Couldn't reach (.+)\. Check the base URL and your connection\.$/.exec(
     text,
   );
   if (generatorReach)
     return m(
-      msg("Could not reach {value0}. Check the base URL and your connection.", {
-        value0: String(generatorReach[1]),
-      }),
+      msg`Could not reach ${{ value0: String(generatorReach[1]) }}. Check the base URL and your connection.`,
     );
   const generatorReply = /^(.+) returned a reply Liverary couldn't read\.$/.exec(text);
   if (generatorReply)
     return m(
-      msg("{value0} returned a reply Liverary could not read.", {
-        value0: String(generatorReply[1]),
-      }),
+      msg`${{ value0: String(generatorReply[1]) }} returned a reply Liverary could not read.`,
     );
   const generatorTimeout = /^(.+) took too long to respond\.$/.exec(text);
   if (generatorTimeout)
-    return m(msg("{value0} took too long to respond.", { value0: String(generatorTimeout[1]) }));
+    return m(msg`${{ value0: String(generatorTimeout[1]) }} took too long to respond.`);
   const generatorLimit = /^(.+) reached its output limit\.$/.exec(text);
   if (generatorLimit)
-    return m(msg("{value0} reached its output limit.", { value0: String(generatorLimit[1]) }));
+    return m(msg`${{ value0: String(generatorLimit[1]) }} reached its output limit.`);
   const generatorEmpty = /^(.+) returned no text\.$/.exec(text);
-  if (generatorEmpty)
-    return m(msg("{value0} returned no text.", { value0: String(generatorEmpty[1]) }));
+  if (generatorEmpty) return m(msg`${{ value0: String(generatorEmpty[1]) }} returned no text.`);
   return text;
 }
 

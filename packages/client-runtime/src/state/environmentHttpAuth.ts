@@ -7,9 +7,10 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
 } from "@t3tools/contracts";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpClientError } from "effect/http";
 
 import type { PreparedConnection, PreparedHttpAuthorization } from "../connection/model.ts";
+import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import {
   executeEnvironmentHttpRequest,
@@ -46,6 +47,40 @@ const withEnvironmentRequestInit = <A, E, R>(
   );
 };
 
+const HTTP_ORIGIN_REPORT_TIMEOUT_MS = 5_000;
+
+// A failed HTTP origin asks the supervisor to check it rather than waiting for the socket.
+const reportHttpOriginTransportFailure = Effect.fn(
+  "clientRuntime.state.reportHttpOriginTransportFailure",
+)(function* (environmentId: PreparedConnection["environmentId"], failedOrigin: string) {
+  const checkForSupervisor = (candidate: EnvironmentSupervisor.EnvironmentSupervisor["Service"]) =>
+    candidate.target.environmentId === environmentId && candidate.checkHttpOrigin !== undefined
+      ? SubscriptionRef.get(candidate.prepared).pipe(
+          Effect.flatMap((current) =>
+            Option.isSome(current) && current.value.httpBaseUrl === failedOrigin
+              ? candidate.checkHttpOrigin!
+              : Effect.void,
+          ),
+        )
+      : Effect.void;
+  const supervisor = yield* Effect.serviceOption(EnvironmentSupervisor.EnvironmentSupervisor);
+  if (Option.isSome(supervisor) && supervisor.value.target.environmentId === environmentId) {
+    return yield* checkForSupervisor(supervisor.value);
+  }
+  const registry = yield* Effect.serviceOption(EnvironmentRegistry.EnvironmentRegistry);
+  if (Option.isSome(registry) && typeof registry.value.run === "function") {
+    yield* Effect.forkDetach(
+      registry.value
+        .run(
+          environmentId,
+          EnvironmentSupervisor.EnvironmentSupervisor.pipe(Effect.flatMap(checkForSupervisor)),
+        )
+        .pipe(Effect.timeoutOption(HTTP_ORIGIN_REPORT_TIMEOUT_MS), Effect.ignore),
+      { startImmediately: true },
+    );
+  }
+});
+
 export const executeAuthenticatedEnvironmentHttpRequest = Effect.fn(
   "clientRuntime.state.executeAuthenticatedEnvironmentHttpRequest",
 )(function* <
@@ -54,7 +89,10 @@ export const executeAuthenticatedEnvironmentHttpRequest = Effect.fn(
   E,
   R,
 >(input: {
-  readonly prepared: Pick<PreparedConnection, "httpBaseUrl" | "httpAuthorization">;
+  readonly prepared: Pick<
+    PreparedConnection,
+    "environmentId" | "httpBaseUrl" | "httpAuthorization"
+  >;
   readonly url: (urls: ReturnType<typeof makeEnvironmentHttpApiUrlBuilder>[Group]) => string;
   readonly timeoutMs: number;
   /** Extra fetch options, such as refusing redirects for credentialed audio uploads. */
@@ -82,8 +120,23 @@ export const executeAuthenticatedEnvironmentHttpRequest = Effect.fn(
       input.requestInit,
       input.request({ client, headers }),
     ),
+  ).pipe(
+    Effect.tapError((error) =>
+      isHttpOriginTransportFailure(error)
+        ? reportHttpOriginTransportFailure(input.prepared.environmentId, httpBaseUrl)
+        : Effect.void,
+    ),
   );
 });
+
+function isHttpOriginTransportFailure(error: RemoteEnvironmentRequestError): boolean {
+  return (
+    error._tag === "RemoteEnvironmentAuthTimeoutError" ||
+    (error._tag === "RemoteEnvironmentAuthFetchError" &&
+      HttpClientError.isHttpClientError(error.cause) &&
+      error.cause.reason._tag === "TransportError")
+  );
+}
 
 /** Sends the request with this client's own credentials on the supervised environment. */
 export const executeConnectedEnvironmentHttpRequest = Effect.fn(
@@ -102,5 +155,8 @@ export const executeConnectedEnvironmentHttpRequest = Effect.fn(
       cause: supervisor.target._tag,
     });
   }
-  return yield* executeAuthenticatedEnvironmentHttpRequest({ ...input, prepared: prepared.value });
+  return yield* executeAuthenticatedEnvironmentHttpRequest({
+    ...input,
+    prepared: prepared.value,
+  });
 });

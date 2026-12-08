@@ -45,14 +45,14 @@ export function snapShotShortcutRegistrationFailureMessage(
 ): string {
   return isModifierPairShortcut(shortcut)
     ? m(
-        msg("{label} is not available on this system.", {
+        msg`${{
           label: String(
             snapShotModifierPairLabel(
               snapShotShortcutModifierPair(shortcut),
               platform === "darwin",
             ),
           ),
-        }),
+        }} is not available on this system.`,
       )
     : m(msg("This shortcut is already used by the system or another app."));
 }
@@ -90,9 +90,7 @@ export function snapShotShortcutSystemConflict(shortcut: SnapShotKeyChord): stri
   const key = shortcut.key.toLowerCase();
   if (shortcut.modKey) {
     const action = COMMON_MOD_ACTIONS[key];
-    return action
-      ? m(msg("This shortcut is {action} in most apps.", { action: String(action) }))
-      : null;
+    return action ? m(msg`This shortcut is ${{ action: String(action) }} in most apps.`) : null;
   }
   if (shortcut.ctrlKey && ["c", "d", "z"].includes(key)) {
     return m(msg("This shortcut controls running commands in terminals."));

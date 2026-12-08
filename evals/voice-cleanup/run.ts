@@ -1,5 +1,6 @@
 import * as NodeUtil from "node:util";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   CodexSettings,
   DEFAULT_SPEECH_POST_PROCESSING_PROMPT,
@@ -10,7 +11,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Random from "effect/Random";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as ServerConfig from "../../apps/server/src/config.ts";
 import { makeCodexTextGeneration } from "../../apps/server/src/textGeneration/CodexTextGeneration.ts";
 import { buildTranscriptionPostProcessingPrompt } from "../../apps/server/src/textGeneration/TranscriptionPostProcessing.ts";
@@ -38,7 +41,9 @@ const Results = Schema.fromJsonString(
     Schema.Struct({
       id: Schema.String,
       sample: Schema.Number,
-      text: Schema.String,
+      text: Schema.optionalKey(Schema.String),
+      error: Schema.optionalKey(Schema.String),
+      passed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
     }),
   ),
 );
@@ -60,7 +65,7 @@ await Effect.runPromise(
     for (const fixture of fixtures) {
       const start = fixture.before.length;
       const prompt = buildTranscriptionPostProcessingPrompt(
-        DEFAULT_SPEECH_POST_PROCESSING_PROMPT,
+        "instructions" in fixture ? fixture.instructions : DEFAULT_SPEECH_POST_PROCESSING_PROMPT,
         fixture.transcript,
         {
           text: fixture.before + fixture.selection + fixture.after,
@@ -72,22 +77,38 @@ await Effect.runPromise(
         const previous = baseline.find((row) => row.id === fixture.id && row.sample === sample);
         if (values.baseline && !previous)
           throw new Error(`Missing baseline for ${fixture.id} sample ${sample}.`);
-        const { transcription } = yield* service.generateTranscriptionPostProcessing({
-          cwd,
-          prompt,
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model },
-        });
-        results.push({ id: fixture.id, sample, text: transcription });
+        const previousOutput = previous && {
+          text: previous.text,
+          error: previous.error,
+          passed: previous.passed,
+        };
+        const generated = yield* service
+          .generateTranscriptionPostProcessing({
+            cwd,
+            prompt,
+            modelSelection: { instanceId: ProviderInstanceId.make("codex"), model },
+          })
+          .pipe(Effect.result);
+        const output = Result.isSuccess(generated)
+          ? { text: generated.success.transcription, passed: true }
+          : { error: generated.failure.message, passed: false };
+        results.push({ id: fixture.id, sample, ...output });
+        yield* Effect.log(
+          `${fixture.id} sample ${sample}: ${output.passed ? "decoded" : "failed"}`,
+        );
         const first = !previous || (yield* Random.nextBoolean);
         review.push({
           ...fixture,
           sample,
-          A: first ? transcription : previous?.text,
-          B: first ? previous?.text : transcription,
+          A: first ? output : previousOutput,
+          B: first ? previousOutput : output,
         });
         key.push({ id: fixture.id, sample, candidate: first ? "A" : "B" });
       }
     }
+    yield* Effect.log(
+      `${results.filter((row) => row.passed).length}/${results.length} replies decoded; grade meaning in review.json.`,
+    );
     yield* fs.makeDirectory(out, { recursive: true });
     for (const [name, rows] of [
       ["results", results],
@@ -99,7 +120,9 @@ await Effect.runPromise(
   }).pipe(
     Effect.provide(
       ServerConfig.layerTest(process.cwd(), { prefix: "t3-voice-eval-state-" }).pipe(
-        Layer.provideMerge(NodeServices.layer),
+        Layer.provideMerge(
+          Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer),
+        ),
       ),
     ),
     Effect.scoped,

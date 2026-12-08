@@ -76,13 +76,7 @@ export async function handleDesktopAppActivationRequest(
       request.requestId,
       "platform-mismatch",
       m(
-        msg(
-          "The command path is for {commandPlatform}, but the desktop app''s primary environment uses {environmentPlatform}. Cross-platform path mapping is not supported.",
-          {
-            commandPlatform: String(requestPlatform),
-            environmentPlatform: String(target.platform),
-          },
-        ),
+        msg`The command path is for ${{ commandPlatform: String(requestPlatform) }}, but the desktop app's primary environment uses ${{ environmentPlatform: String(target.platform) }}. Cross-platform path mapping is not supported.`,
       ),
     );
   }

@@ -17,9 +17,7 @@ export class CaptureSetupRequiredError extends Schema.TaggedError<CaptureSetupRe
   { state: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
-    return m(
-      msg("{state} Open Settings → SnapShots to continue setup.", { state: String(this.state) }),
-    );
+    return m(msg`${{ state: String(this.state) }} Open Settings → SnapShots to continue setup.`);
   }
 }
 export const NIRI_CAPTURE_PATH = "/com/t3tools/SnapShot";

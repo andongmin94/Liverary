@@ -24,9 +24,7 @@ class BrowserViewportCommitTimeoutError extends Schema.TaggedError<BrowserViewpo
   { tabId: Schema.String },
 ) {
   override get message(): string {
-    return m(
-      msg("Timed out committing the browser viewport for tab {tab}", { tab: String(this.tabId) }),
-    );
+    return m(msg`Timed out committing the browser viewport for tab ${{ tab: String(this.tabId) }}`);
   }
 }
 

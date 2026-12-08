@@ -143,33 +143,22 @@ describe("check:changed", () => {
       ]),
       {
         vitestTests: ["apps/server/src/ws.test.ts", "scripts/check-changed.test.ts"],
-        nodeTests: [".github/scripts/fixture.test.cjs", ".github\\scripts\\other-fixture.test.cjs"],
+        nodeTests: [".github/scripts/fixture.test.cjs", ".github/scripts/other-fixture.test.cjs"],
       },
     );
   });
 
-  it("selects standalone logic suites on helper and dependency changes, and keeps component suites", async () => {
-    const row = "apps/web/src/components/chat/V2LifecycleRow";
+  it("selects the suites beside changed source files", async () => {
     const integrations = "apps/web/src/components/settings/IntegrationsSettings";
-    const changed = [row, integrations].map((stem) => stem + ".tsx");
-    const logicTest = (stem: string) => stem + ".logic.test.ts";
-    const integrationsBrowserTest = integrations + ".browser.test.tsx";
-    const select = (files: string[], present = files, dependenciesChanged = false) =>
-      adjacentTests(
-        NodePath.join(import.meta.dirname, ".."),
-        files,
-        present,
-        dependenciesChanged,
-      ).pipe(Effect.provide(NodeServices.layer), Effect.runPromise);
-    expect(await select(changed)).toEqual(
-      new Set([logicTest(integrations), integrationsBrowserTest]),
+    const select = (files: string[]) =>
+      adjacentTests(NodePath.join(import.meta.dirname, ".."), files).pipe(
+        Effect.provide(NodeServices.layer),
+        Effect.runPromise,
+      );
+    expect(await select([integrations + ".tsx"])).toEqual(
+      new Set([integrations + ".logic.test.ts"]),
     );
-    expect(await select([row + ".logic.ts"], [])).toEqual(new Set([logicTest(row)]));
-    expect(await select([logicTest(row)])).toEqual(new Set([logicTest(row)]));
-    expect(await select([...changed, "pnpm-lock.yaml"], changed, true)).toEqual(
-      new Set([logicTest(row), logicTest(integrations), integrationsBrowserTest]),
-    );
-    expect(await select(["apps/web/package.json"], [], true)).toEqual(new Set());
+    expect(await select(["apps/web/package.json"])).toEqual(new Set());
   });
 
   it.effect("fails instead of returning an empty file list when git exits nonzero", () => {
@@ -178,6 +167,10 @@ describe("check:changed", () => {
         Effect.succeed(
           ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(1),
+            exitStatus: Effect.succeed({
+              _tag: "Exited",
+              code: ChildProcessSpawner.ExitCode(exitCode),
+            }),
             exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
             isRunning: Effect.succeed(false),
             kill: () => Effect.void,
@@ -441,16 +434,7 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
   }
   write(".gitignore", "node_modules/\nrecords/\n");
   write("pnpm-workspace.yaml", "packages:\n  - packages/*\n");
-  write(
-    "package.json",
-    JSON.stringify({
-      type: "module",
-      scripts: {
-        "knip:check:files": "knip --include files",
-        "knip:check:exports": "knip --exports",
-      },
-    }),
-  );
+  write("package.json", JSON.stringify({ type: "module" }));
   write("packages/example/package.json", JSON.stringify({ name: "example" }));
   const source = "packages/example/space & (draft) %PATH% ! 研究.ts";
   write(source, "export const value = 1;\n");
@@ -624,8 +608,7 @@ it("lints an Astro component and runs knip when only it changed", () => {
     page,
   ]);
   const commands = calls.map(({ args }) => args);
-  expect(commands).toContainEqual(["exec", "node", "scripts/knip-check.ts", "knip:check:files"]);
-  expect(commands).toContainEqual(["exec", "node", "scripts/knip-check.ts", "knip:check:exports"]);
+  expect(commands).toContainEqual(["run", "knip:check"]);
 });
 
 it.each(["install", "lint", "test"])("reports a failing %s step with its output", (step) => {

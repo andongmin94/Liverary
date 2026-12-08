@@ -1,6 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import type { ConnectionHop, SupervisorConnectionState } from "./model.ts";
 
@@ -29,7 +29,7 @@ export interface ConnectionDiagnosisInput {
 /** Describes a failure on this device or the environment it connects to. */
 export function presentConnectionDiagnosis(
   input: ConnectionDiagnosisInput,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ConnectionDiagnosis | null {
   const { hostLabel: host, state } = input;
   const failure = state.lastFailure;
@@ -42,36 +42,31 @@ export function presentConnectionDiagnosis(
   const headline = offline
     ? resolve(msg("This device is offline"))
     : outdated
-      ? resolve(msg("{host} runs an older Liverary", { host }))
+      ? resolve(msg`${{ host }} runs an older Liverary`)
       : hop === "device"
         ? resolve(msg("This device could not prepare the connection"))
         : denied
-          ? resolve(msg("Liverary on {host} did not accept this device", { host }))
-          : resolve(msg("Liverary on {host} did not answer", { host }));
+          ? resolve(msg`Liverary on ${{ host }} did not accept this device`)
+          : resolve(msg`Liverary on ${{ host }} did not answer`);
   const steps = offline
     ? [resolve(msg("Connect this device to the internet. Liverary reconnects on its own."))]
     : outdated
-      ? [resolve(msg("Update Liverary on {host}.", { host }))]
+      ? [resolve(msg`Update Liverary on ${{ host }}.`)]
       : hop === "device"
         ? [
             resolve(msg("Restart Liverary on this device.")),
             resolve(
-              msg("If it keeps failing, remove {host} from this device and add it again.", {
-                host,
-              }),
+              msg`If it keeps failing, remove ${{ host }} from this device and add it again.`,
             ),
           ]
         : failure?.reason === "authentication"
           ? [
               resolve(
-                msg(
-                  "This device's sign-in to {host} expired or was revoked. Pair it again with a new pairing link from {host}.",
-                  { host },
-                ),
+                msg`This device's sign-in to ${{ host }} expired or was revoked. Pair it again with a new pairing link from ${{ host }}.`,
               ),
             ]
           : [
-              resolve(msg("Make sure Liverary is running on {host}.", { host })),
+              resolve(msg`Make sure Liverary is running on ${{ host }}.`),
               resolve(msg("Retry. If it keeps failing, copy the diagnostics.")),
             ];
   const hops: ReadonlyArray<ConnectionDiagnosisHop> = [
@@ -83,7 +78,7 @@ export function presentConnectionDiagnosis(
     },
     {
       hop: "server",
-      label: resolve(msg("Liverary on {host}", { host })),
+      label: resolve(msg`Liverary on ${{ host }}`),
       result: hop === "server" ? "failed" : "unchecked",
     },
   ];
@@ -92,12 +87,12 @@ export function presentConnectionDiagnosis(
     if (value !== null && value !== undefined && value !== "") facts.push([label, String(value)]);
   };
   add(
-    resolve(msg("Cause", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Cause`),
     offline ? "offline" : outdated ? "outdated" : failure?.reason,
   );
   add(resolve(msg("HTTP status")), failure?.httpStatus);
   add(
-    resolve(msg("Attempts", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Attempts`),
     state.attempt > 0 ? state.attempt : null,
   );
   add(
@@ -105,12 +100,12 @@ export function presentConnectionDiagnosis(
     state.retryAt === null ? null : DateTime.formatIso(DateTime.makeUnsafe(state.retryAt)),
   );
   add(
-    resolve(msg("Route", { $context: "diagnostics field label" })),
-    resolve(msg("Direct", { $context: "connection route" })),
+    resolve(msg({ context: "diagnostics field label" })`Route`),
+    resolve(msg({ context: "connection route" })`Direct`),
   );
   add(resolve(msg("App version")), input.clientVersion);
   add(resolve(msg("Host version")), input.serverVersion);
-  add(resolve(msg("Error", { $context: "diagnostics field label" })), failure?.detail);
+  add(resolve(msg({ context: "diagnostics field label" })`Error`), failure?.detail);
   add(resolve(msg("Trace ID")), failure?.traceId);
   return { headline, hops, steps, facts };
 }

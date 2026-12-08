@@ -25,7 +25,7 @@ const decodeCapabilities = Schema.decodeUnknownSync(
 );
 export type KdeCapturePaths = { readonly bundle: string; readonly dataHome: string };
 
-export function kdeCapturePaths(paths: KdeCapturePaths) {
+function kdeCapturePaths(paths: KdeCapturePaths) {
   return {
     // KService authorizes the installed executable at this existing path.
     executable: NodePath.join(paths.dataHome, "liverary", "kde-capture", "t3-kde-snap-shot"),

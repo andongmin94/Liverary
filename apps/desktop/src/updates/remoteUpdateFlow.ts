@@ -32,6 +32,13 @@ function isInstallableDesktopUpdateState(state: DesktopUpdateState): boolean {
   );
 }
 
+export function offersNotAppliedVersion(state: DesktopUpdateState): boolean {
+  return (
+    state.notAppliedVersion !== undefined &&
+    (state.downloadedVersion ?? state.availableVersion) === state.notAppliedVersion
+  );
+}
+
 export function nextRemoteDesktopUpdateStep(
   state: DesktopUpdateState,
   attempts: RemoteDesktopUpdateAttempts,
@@ -45,18 +52,16 @@ export function nextRemoteDesktopUpdateStep(
     };
   }
   // Reinstalling a failed version disrupts threads without updating; retries require the local user.
-  if (
-    state.notAppliedVersion !== undefined &&
-    (state.downloadedVersion ?? state.availableVersion) === state.notAppliedVersion
-  ) {
+  // The feed may have a replacement by now, so only refuse after this request's own check.
+  if (offersNotAppliedVersion(state)) {
+    if (attempts.checks === 0) {
+      return { action: "check" };
+    }
     return {
       action: "done",
       outcome: "failed",
       reason: m(
-        msg(
-          "Update {version} did not apply on this machine. Retry it from the desktop app there.",
-          { version: String(state.notAppliedVersion) },
-        ),
+        msg`Update ${{ version: String(state.notAppliedVersion) }} did not apply on this machine. Retry it from the desktop app there.`,
       ),
     };
   }

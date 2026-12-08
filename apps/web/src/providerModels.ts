@@ -16,7 +16,7 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
 // These drivers discover models at runtime, so a refresh can briefly omit a model the user chose.
 export function hasRuntimeModelCatalog(provider: ProviderDriverKind): boolean {
-  return provider === "antigravity";
+  return provider === "codex" || provider === "antigravity";
 }
 
 // These markers follow the session's current model rather than naming an unavailable model.

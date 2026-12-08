@@ -179,10 +179,7 @@ export class GnomeCaptureSetup {
         return {
           status: "unsupported",
           message: m(
-            msg(
-              "The bundled extension supports GNOME {supported}. This session runs GNOME {current}.",
-              { supported: String(bundled["shell-version"].join(", ")), current: String(major) },
-            ),
+            msg`The bundled extension supports GNOME ${{ supported: String(bundled["shell-version"].join(", ")) }}. This session runs GNOME ${{ current: String(major) }}.`,
           ),
         };
       if (!info.state && !installed)
