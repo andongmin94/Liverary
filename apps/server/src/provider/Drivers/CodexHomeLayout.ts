@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off - FileSystem.symlink cannot create a Windows junction
+import * as NodeFSP from "node:fs/promises";
+
 import { ProviderDriverKind, type CodexSettings } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -112,7 +115,11 @@ export class CodexShadowHomeFileSystemError extends Schema.TaggedError<CodexShad
 ) {
   override get message(): string {
     const target = this.targetPath === undefined ? "" : ` to '${this.targetPath}'`;
-    return `Codex shadow home filesystem operation '${this.operation}' failed for '${this.path}'${target}.`;
+    const hint =
+      this.operation === "symlink" && isWindowsSymlinkPrivilegeError(this.cause)
+        ? " Windows only lets an administrator or Developer Mode create a file symlink; turn on Developer Mode in Settings > System > For developers and try again."
+        : "";
+    return `Codex shadow home filesystem operation '${this.operation}' failed for '${this.path}'${target}.${hint}`;
   }
 }
 
@@ -171,6 +178,19 @@ type LinkState =
       readonly _tag: "Symlink";
       readonly target: string;
     };
+
+function isWindowsSymlinkPrivilegeError(cause: unknown): boolean {
+  return (
+    cause instanceof PlatformError.PlatformError &&
+    cause.reason._tag === "PermissionDenied" &&
+    cause.reason.method === "symlink" &&
+    // Windows reports the missing symlink privilege as EPERM; POSIX permission errors are EACCES.
+    typeof cause.reason.cause === "object" &&
+    cause.reason.cause !== null &&
+    "code" in cause.reason.cause &&
+    cause.reason.cause.code === "EPERM"
+  );
+}
 
 function isNotSymlinkError(error: PlatformError.PlatformError): boolean {
   const cause = error.reason.cause;
@@ -256,20 +276,29 @@ const ensureSymlink = Effect.fn("CodexHomeLayout.ensureSymlink")(function* (inpu
     linkPath: link,
   });
 
-  const createLink = input.fileSystem.symlink(target, link).pipe(
-    Effect.catchTags({
-      PlatformError: (cause) =>
-        new CodexShadowHomeFileSystemError({
-          sharedHomePath: input.sharedHomePath,
-          effectiveHomePath: input.effectiveHomePath,
-          operation: "symlink",
-          path: link,
-          targetPath: target,
-          entryName: input.entryName,
-          cause,
-        }),
-    }),
-  );
+  const linkError = (cause: unknown) =>
+    new CodexShadowHomeFileSystemError({
+      sharedHomePath: input.sharedHomePath,
+      effectiveHomePath: input.effectiveHomePath,
+      operation: "symlink",
+      path: link,
+      targetPath: target,
+      entryName: input.entryName,
+      cause,
+    });
+  // A Windows directory symlink needs an administrator or Developer Mode; a junction does not.
+  const isWindowsDirectory =
+    (yield* HostProcess.Platform) === "win32" &&
+    (yield* input.fileSystem.stat(target).pipe(
+      Effect.map((info) => info.type === "Directory"),
+      Effect.orElseSucceed(() => false),
+    ));
+  const createLink = isWindowsDirectory
+    ? Effect.tryPromise({
+        try: () => NodeFSP.symlink(target, link, "junction"),
+        catch: linkError,
+      })
+    : input.fileSystem.symlink(target, link).pipe(Effect.catchTags({ PlatformError: linkError }));
 
   if (state._tag === "NotSymlink") {
     if (!REPLACEABLE_SHARED_RUNTIME_ENTRIES.has(input.entryName)) {
