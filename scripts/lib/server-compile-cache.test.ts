@@ -103,7 +103,11 @@ it.each([
       }).catch(error => { console.error(error); process.exitCode = 1; });
     `,
       ],
-      { encoding: "utf8" },
+      {
+        encoding: "utf8",
+        // The child simulates another OS, so its temp directory must not depend on the host environment.
+        env: { ...process.env, TEMP: root, TMP: root, TMPDIR: root },
+      },
     );
     expect(result.status, result.stderr).toBe(0);
     const prepared = NodePath.join(resources, "server-compile-cache");
