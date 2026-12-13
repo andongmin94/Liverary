@@ -183,6 +183,15 @@ jobs:
       - name: Verify built web startup
         if: steps.scope.outputs.build_desktop == 'true'
         run: node apps/web/scripts/verify-built-boot.ts
+      # Artifacts drop hidden files; upload only the web asset manifest under a visible name.
+      - name: Stage web asset manifest
+        if: inputs.release_version != ''
+        shell: bash
+        run: |
+          manifest=apps/server/dist/client/.vite/manifest.json
+          if [[ -f "$manifest" ]]; then
+            cp "$manifest" apps/server/dist/client/vite-manifest.release.json
+          fi
       - uses: actions/upload-artifact@v7
         if: inputs.release_version != ''
         with:
