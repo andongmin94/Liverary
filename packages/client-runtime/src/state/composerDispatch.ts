@@ -55,23 +55,41 @@ export function alternateComposerDispatchAction(
   }) as ActiveTurnComposerAction;
 }
 
-/** The composer runs these drafts itself, so they never queue for or steer a running turn. */
-export function composerRunsDraftLocally(input: {
+interface ComposerTextCommandInput {
   readonly text: string;
-  /** The text a send reads `/feedback` and `/clear` from, when it strips more than `text`. */
-  readonly commandText?: string;
-  readonly holdsOnlyText: boolean;
-  readonly sideChat: boolean;
-  readonly usageLimits: boolean;
+  readonly hasAttachedContext: boolean;
+  readonly hasReply: boolean;
   readonly codexFeedback: boolean;
   readonly freshSession: boolean;
-}): boolean {
+}
+
+/** A pending reply stays in the composer after feedback, but keeps /clear literal. */
+export function resolveComposerTextCommand(input: ComposerTextCommandInput) {
+  if (input.hasAttachedContext) return null;
+  const feedback = input.codexFeedback ? parseCodexFeedbackCommand(input.text) : null;
+  if (feedback) return { type: "feedback" as const, feedback };
+  if (input.freshSession && !input.hasReply && isClearComposerCommand(input.text)) {
+    return { type: "clear" as const };
+  }
+  return null;
+}
+
+/** The composer runs these drafts itself, so they never queue for or steer a running turn. */
+export function composerRunsDraftLocally(
+  input: ComposerTextCommandInput & {
+    /** The text after stripping inline context references. */
+    readonly commandText?: string;
+    readonly sideChat: boolean;
+    readonly usageLimits: boolean;
+  },
+): boolean {
   if (input.sideChat && parseSideChatCommand(input.text) !== null) return true;
-  if (!input.holdsOnlyText) return false;
-  const commandText = input.commandText ?? input.text;
-  return (
-    (input.usageLimits && isUsageLimitsCommand(input.text)) ||
-    (input.codexFeedback && parseCodexFeedbackCommand(commandText) !== null) ||
-    (input.freshSession && isClearComposerCommand(commandText))
-  );
+  if (
+    input.usageLimits &&
+    !input.hasAttachedContext &&
+    !input.hasReply &&
+    isUsageLimitsCommand(input.text)
+  )
+    return true;
+  return resolveComposerTextCommand({ ...input, text: input.commandText ?? input.text }) !== null;
 }

@@ -23,9 +23,9 @@ import * as ServerConfig from "../../config.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import {
   createClaudeAdapterV2,
-  resolveClaudeModeAvailability,
   type ClaudeAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+import { resolveClaudeModeAvailability } from "../../orchestration-v2/Adapters/claudeQueryOptions.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
@@ -249,7 +249,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       modelRoutes.route,
     );
 
-    // The organization ID comes from Claude's sign-in file, which T3 reads only with usage access.
+    // The organization ID comes from Claude's sign-in file, which Liverary reads only with usage access.
     const readOrganizationId = usageAccess.pipe(
       Effect.flatMap((allowed) =>
         allowed ? ClaudeResetCredits.readClaudeOrganizationId(accountConfigPath) : Effect.undefined,
@@ -262,15 +262,11 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const capabilitiesProbeCache = yield* Cache.makeWith(
       () =>
         probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
-          Effect.flatMap((capabilities) =>
-            readOrganizationId.pipe(
-              Effect.map((workspaceId) => ({
-                _tag: "fresh" as const,
-                capabilities:
-                  workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
-              })),
-            ),
-          ),
+          Effect.zipWith(readOrganizationId, (capabilities, workspaceId) => ({
+            _tag: "fresh" as const,
+            capabilities:
+              workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
+          })),
           Effect.tap(({ capabilities }) =>
             Ref.set(lastGoodCapabilities, capabilities).pipe(
               Effect.andThen(modelRoutes.record(capabilities.models ?? [])),
@@ -333,7 +329,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               stateDir,
               catalog,
               scopedLimitNames,
-              // Reset credits need Claude's sign-in token, which T3 reads only with usage access.
+              // Reset credits need Claude's sign-in token, which Liverary reads only with usage access.
               (version) =>
                 usageAccess.pipe(
                   Effect.flatMap((allowed) =>
@@ -411,7 +407,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         response: capabilities.usage,
         checkedAt: capabilities.usageCheckedAt ?? checkedAt,
       });
-      // Reset credits need Claude's sign-in token, which T3 reads only with usage access.
+      // Reset credits need Claude's sign-in token, which Liverary reads only with usage access.
       const resetCredits =
         usesSavedOAuth && !usageLimits.unavailable && version && (yield* usageAccess)
           ? yield* ClaudeResetCredits.readClaudeResetCredits(configDir, version)
@@ -449,12 +445,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               enableProviderUpdateChecks: settings.enableProviderUpdateChecks,
             }),
           ),
-          Effect.flatMap((enrichedSnapshot) =>
-            modelCatalog.pipe(
-              Effect.map((catalog) =>
-                scopeClaudeUpgradeMessageToChannel(catalog, enrichedSnapshot),
-              ),
-            ),
+          Effect.zipWith(modelCatalog, (enrichedSnapshot, catalog) =>
+            scopeClaudeUpgradeMessageToChannel(catalog, enrichedSnapshot),
           ),
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
@@ -531,23 +523,13 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       ),
       Effect.tap((outcome) =>
         ResetCreditCoordinator.refreshAfterRedemption({
+          driverName: ClaudeDriver.metadata.displayName,
           outcome,
           getSnapshot: snapshot.getSnapshot,
           refresh: Cache.invalidateAll(capabilitiesProbeCache).pipe(
             Effect.andThen(snapshot.refresh),
           ),
-        }).pipe(
-          Effect.filterOrFail(
-            (confirmed) => confirmed,
-            () =>
-              new ProviderDriverError({
-                driver: DRIVER_KIND,
-                instanceId,
-                detail:
-                  "The reset was applied, but Claude could not confirm the new limits. Refresh to check.",
-              }),
-          ),
-        ),
+        }),
       ),
     );
 
@@ -594,6 +576,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       orchestrationAdapter,
       nativeSessions,
       textGeneration,
+      investigatesCheckout: true,
       consumeResetCredit,
       auth,
     } satisfies ProviderInstance;

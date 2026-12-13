@@ -2,28 +2,28 @@ import {
   LIVERARY_PROJECT_FILE_NAME,
   LEGACY_PROJECT_FILE_NAME,
   type EnvironmentId,
-  type T3ProjectFile,
-  type T3ProjectFileScript,
+  type LiveraryProjectFile,
+  type LiveraryProjectFileScript,
 } from "@t3tools/contracts";
-import { parseT3ProjectFile } from "@t3tools/shared/liveraryProjectFile";
+import { parseLiveraryProjectFile } from "@t3tools/shared/liveraryProjectFile";
 
 import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
 
-const NO_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
+const NO_SCRIPTS: ReadonlyArray<LiveraryProjectFileScript> = [];
 
-export interface T3ProjectFileState {
+export interface LiveraryProjectFileState {
   status: "loading" | "missing" | "invalid" | "valid" | "error";
   fileName: string;
   error: string | null;
-  file: T3ProjectFile | null;
-  scripts: ReadonlyArray<T3ProjectFileScript>;
+  file: LiveraryProjectFile | null;
+  scripts: ReadonlyArray<LiveraryProjectFileScript>;
   refresh: () => void;
 }
 
-export function useT3ProjectFileState(
+export function useLiveraryProjectFileState(
   environmentId: EnvironmentId,
   cwd: string | null,
-): T3ProjectFileState {
+): LiveraryProjectFileState {
   const canonical = useProjectFileQuery(
     environmentId,
     cwd ?? "",
@@ -47,7 +47,7 @@ export function useT3ProjectFileState(
   if (contents === null) {
     return { ...empty, status: query.data?.truncated ? "invalid" : "missing" };
   }
-  const file = parseT3ProjectFile(contents);
+  const file = parseLiveraryProjectFile(contents);
   if (file === null) {
     return { ...empty, status: "invalid" };
   }

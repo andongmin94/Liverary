@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - tests inject swaps at the native open boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- tests inject swaps at the native open boundary.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
@@ -6,11 +6,13 @@ import * as NodeFSP from "node:fs/promises";
 import {
   AssetAccessError,
   AssetCreateUrlInput,
+  AssetCreateUrlResult,
   AssetPreviewTypeValidationError,
   SOURCE_CONTROL_MEDIA_ASSET,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { PROJECT_FAVICON_FALLBACK_MARKER } from "@t3tools/shared/projectFavicon";
 import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
 import { describe, expect, it } from "@effect/vitest";
@@ -32,7 +34,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
-import * as T3ProjectFileLoader from "../project/LiveraryProjectFileLoader.ts";
+import * as LiveraryProjectFileLoader from "../project/LiveraryProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { assetFileResponse, layerAssetRoute } from "../http.ts";
 import { ASSET_ROUTE_PREFIX, issueAssetUrl, readMcpAppHtml, resolveAsset } from "./AssetAccess.ts";
@@ -55,6 +57,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFSP>();
   return { ...actual, open: vi.fn(actual.open), realpath: vi.fn(actual.realpath) };
 });
+
+const decodeCreateUrlInput = Schema.decodeEffect(AssetCreateUrlInput);
+const decodeCreateUrlResult = Schema.decodeEffect(AssetCreateUrlResult);
 
 const layerConfig = ServerConfig.ServerConfig.layerTest(process.cwd(), {
   prefix: "t3-asset-access-test-",
@@ -154,7 +159,7 @@ const layerTest = Layer.mergeAll(
   WorkspacePaths.layer,
   ProjectFaviconResolver.layer.pipe(
     Layer.provide(WorkspacePaths.layer),
-    Layer.provide(T3ProjectFileLoader.layer),
+    Layer.provide(LiveraryProjectFileLoader.layer),
   ),
   NativeAppIconResolver.layer.pipe(Layer.provide(layerConfig)),
   AssetSigner.layer.pipe(
@@ -874,7 +879,7 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-replacement-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-media-replacement-" });
       const filePath = path.join(root, "recording.mp4");
       yield* fs.writeFileString(filePath, "original");
       const input = {
@@ -884,39 +889,28 @@ describe("AssetAccess", () => {
           path: filePath,
         },
       };
-      const original = yield* issueAssetUrl(input);
-      const suffix = original.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
-      const separator = suffix.indexOf("/");
-      const token = suffix.slice(0, separator);
-      const name = suffix.slice(separator + 1);
-      yield* fs.writeFileString(filePath, "in-place edit");
-      const edited = yield* resolveAsset(token, name);
-      if (edited?.kind !== "file") throw new Error("Expected the edited media file");
-      const editedResponse = HttpServerResponse.toWeb(yield* assetFileResponse(edited));
-      expect(yield* Effect.promise(() => editedResponse.text())).toBe("in-place edit");
+      // Finish each request's scope and close its read handle before replacing the file.
+      const read = Effect.fnUntraced(function* (relativeUrl: string) {
+        const suffix = relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+        const separator = suffix.indexOf("/");
+        const asset = yield* resolveAsset(suffix.slice(0, separator), suffix.slice(separator + 1));
+        if (asset === null) return null;
+        if (asset.kind !== "file") throw new Error("Expected a media file");
+        const response = HttpServerResponse.toWeb(yield* assetFileResponse(asset));
+        return yield* Effect.promise(() => response.text());
+      }, Effect.scoped);
 
-      const replacement = path.join(root, "replacement.mp4");
-      yield* fs.writeFileString(replacement, "replacement");
-      yield* fs.rename(replacement, filePath);
-      expect(yield* resolveAsset(token, name)).toBeNull();
+      const original = yield* issueAssetUrl(input);
+      yield* fs.writeFileString(filePath, "in-place edit");
+      expect(yield* read(original.relativeUrl)).toBe("in-place edit");
+
+      yield* writeFileStringAtomically({ filePath, contents: "replacement" });
+      expect(yield* read(original.relativeUrl)).toBeNull();
 
       const renewed = yield* issueAssetUrl(input);
-      const renewedSuffix = renewed.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
-      const renewedSeparator = renewedSuffix.indexOf("/");
-      const renewedAsset = yield* resolveAsset(
-        renewedSuffix.slice(0, renewedSeparator),
-        renewedSuffix.slice(renewedSeparator + 1),
-      );
-      if (renewedAsset?.kind !== "file") throw new Error("Expected the replacement media file");
-      const renewedResponse = HttpServerResponse.toWeb(yield* assetFileResponse(renewedAsset));
-      expect(yield* Effect.promise(() => renewedResponse.text())).toBe("replacement");
+      expect(yield* read(renewed.relativeUrl)).toBe("replacement");
       yield* fs.remove(filePath);
-      expect(
-        yield* resolveAsset(
-          renewedSuffix.slice(0, renewedSeparator),
-          renewedSuffix.slice(renewedSeparator + 1),
-        ),
-      ).toBeNull();
+      expect(yield* read(renewed.relativeUrl)).toBeNull();
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -1241,6 +1235,23 @@ describe("AssetAccess", () => {
         },
       });
       expect(error.cause).toBeInstanceOf(WorkspacePaths.WorkspacePathOutsideRootError);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("issues URLs the contracts accept for images in deeply nested folders", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "liverary-asset-deep-" });
+      const directory = path.join(root, ...Array.from({ length: 16 }, () => "d".repeat(200)));
+      yield* fileSystem.makeDirectory(directory, { recursive: true });
+      const filePath = path.join(directory, "diagram.png");
+      yield* fileSystem.writeFileString(filePath, "png bytes");
+      const input = yield* decodeCreateUrlInput({
+        resource: { _tag: "workspace-file", threadId: "thread-1", path: filePath },
+      });
+      const result = yield* issueAssetUrl({ ...input, workspaceRoot: root });
+      yield* decodeCreateUrlResult(result);
     }).pipe(Effect.provide(layerTest)),
   );
 

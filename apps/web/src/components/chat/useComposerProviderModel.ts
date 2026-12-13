@@ -1,74 +1,51 @@
 import {
-  type DraftId,
+  type ComposerThreadTarget,
   deriveEffectiveComposerModelState,
   useComposerDraftModelState,
 } from "../../composerDraftStore";
-import { draftModelSelectionApplies } from "../../lib/chatThreadActions";
 import {
   type ModelSelection,
-  type ProjectId,
   ProviderDriverKind,
-  type ScopedThreadRef,
+  type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
-import {
-  NO_PROVIDER_MODEL_SELECTION,
-  providerInstanceEntriesFor,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
+import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
+import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
+import { NO_PROVIDER_MODEL_SELECTION } from "../../providerInstances";
 import { type UnifiedSettings } from "@t3tools/contracts/settings";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
-import { resolveComposerProviderSelection } from "../ChatView.logic";
+import type { resolveChatProviderSelections } from "../ChatView.logic";
+
+export type ComposerProviderSelection = ReturnType<
+  typeof resolveChatProviderSelections
+>["composer"];
 
 const NO_PROVIDER_MODELS: ServerProvider["models"] = [];
 
-/**
- * The provider instances the composer offers, which one is selected, and the model and options
- * the draft resolves to on it. The draft store is read first so every derivation follows the only
- * hook here; in the composer body they would straddle its later hooks and lose their cache.
- */
-export function useComposerProviderModel(
-  input: Omit<Parameters<typeof resolveComposerProviderSelection>[0], "entries"> & {
-    readonly providerStatuses: ReadonlyArray<ServerProvider>;
-    readonly settings: UnifiedSettings;
-    readonly activeProjectId: ProjectId | null;
-    readonly threadRef: ScopedThreadRef | DraftId;
-    readonly threadModelSelection: ModelSelection | null | undefined;
-    readonly projectModelSelection: ModelSelection | null | undefined;
-    readonly promptInjectionState: ReturnType<typeof getComposerPromptInjectionState>;
-    readonly threadStarted: boolean;
-  },
-) {
+/** Resolve the draft's model and options for the same provider as its permissions. */
+export function useComposerProviderModel(input: {
+  readonly selection: ComposerProviderSelection;
+  readonly providerCatalogKnown: boolean;
+  readonly multipleModelSelections: ReadonlyArray<ModelSelection> | null;
+  readonly providerStatuses: ReadonlyArray<ServerProvider>;
+  readonly settings: UnifiedSettings;
+  readonly threadRef: ComposerThreadTarget;
+  readonly threadModelSelection: ModelSelection | null | undefined;
+  readonly projectModelSelection: ModelSelection | null | undefined;
+  readonly promptInjectionState: ReturnType<typeof getComposerPromptInjectionState>;
+  readonly threadStarted: boolean;
+}) {
   const {
+    selection,
     providerStatuses,
     settings,
-    activeProjectId,
     threadRef,
     threadModelSelection,
     projectModelSelection,
     promptInjectionState,
-    candidateInstanceIds,
-    lockedProvider,
-    lockedInstanceId,
     threadStarted,
   } = input;
   const draftModelState = useComposerDraftModelState(threadRef);
-  const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> = providerInstanceEntriesFor(
-    providerStatuses,
-    settings,
-    activeProjectId,
-  );
-  const selection = resolveComposerProviderSelection({
-    entries: providerInstanceEntries,
-    candidateInstanceIds: [
-      draftModelSelectionApplies(draftModelState, threadStarted)
-        ? draftModelState.activeProvider
-        : null,
-      ...candidateInstanceIds,
-    ],
-    lockedProvider,
-    lockedInstanceId,
-  });
   const selectedInstanceId =
     selection.selectedProviderEntry?.instanceId ?? NO_PROVIDER_MODEL_SELECTION.instanceId;
   const selectedProvider: ProviderDriverKind =
@@ -92,14 +69,46 @@ export function useComposerProviderModel(
     promptInjectionState,
     modelOptions: modelState.modelOptions?.[selectedInstanceId],
   });
+  const { selectedModel } = modelState;
+  const selectedModelSelection = createModelSelection(
+    selectedInstanceId,
+    selectedModel,
+    composerProviderState.modelOptionsForDispatch,
+  );
+  const modelOptionsByInstance = new Map<ProviderInstanceId, ReadonlyArray<AppModelOption>>();
+  for (const entry of selection.providerInstanceEntries) {
+    modelOptionsByInstance.set(
+      entry.instanceId,
+      getAppModelOptionsForInstance(
+        settings,
+        entry,
+        entry.instanceId === selectedInstanceId ? selectedModel : null,
+        { keepHiddenSelection: true },
+      ),
+    );
+  }
+  const currentOptions = modelOptionsByInstance.get(selectedInstanceId);
+  const pickerModel = currentOptions?.some((option) => option.slug === selectedModel)
+    ? selectedModel
+    : (normalizeModelSlug(selectedModel, selectedProvider) ?? selectedModel);
+
+  const noProviderAvailable =
+    selection.selectedProviderEntry === undefined && input.multipleModelSelections === null;
   return {
-    providerInstanceEntries,
     ...selection,
+    noProviderAvailable,
+    providerCatalogPending: noProviderAvailable && !input.providerCatalogKnown,
+    showProviderUnavailable: noProviderAvailable && input.providerCatalogKnown,
+    threadModelSelection,
+    multipleModelSelections: input.multipleModelSelections,
+    selectedModelSelection,
+    modelOptionsByInstance,
+    pickerModel,
     selectedInstanceId,
     selectedProvider,
     selectedProviderModels,
     composerModelOptions: modelState.modelOptions,
-    selectedModel: modelState.selectedModel,
+    selectedModel,
     composerProviderState,
   };
 }

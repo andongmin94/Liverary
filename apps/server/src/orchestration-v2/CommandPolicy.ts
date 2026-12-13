@@ -1,6 +1,7 @@
 import {
   type ChatAttachment,
   CommandId,
+  isOrchestrationV2RunActive as isActiveRun,
   type OrchestrationV2Command,
   OrchestrationV2ProviderCapabilities,
   type OrchestrationV2GoalCommand,
@@ -37,16 +38,16 @@ export const CommandPolicyCapability = Schema.Literals([
 ]);
 export type CommandPolicyCapability = typeof CommandPolicyCapability.Type;
 
-export class CommandPolicyCapabilityUnsupportedError extends Schema.TaggedError<CommandPolicyCapabilityUnsupportedError>()(
-  "CommandPolicyCapabilityUnsupportedError",
-  {
-    commandId: CommandId,
-    threadId: ThreadId,
-    providerInstanceId: ProviderInstanceId,
-    capability: CommandPolicyCapability,
-    detail: Schema.String,
-  },
-) {
+export class CommandPolicyCapabilityUnsupportedError extends Schema.TaggedError<
+  CommandPolicyCapabilityUnsupportedError,
+  { readonly brand: unique symbol }
+>()("CommandPolicyCapabilityUnsupportedError", {
+  commandId: CommandId,
+  threadId: ThreadId,
+  providerInstanceId: ProviderInstanceId,
+  capability: CommandPolicyCapability,
+  detail: Schema.String,
+}) {
   override get message(): string {
     return `${this.providerInstanceId} cannot satisfy ${this.capability} for command ${this.commandId}: ${this.detail}`;
   }
@@ -144,15 +145,7 @@ export function resolveMessageDispatchIntent(
     : mode;
 }
 
-/** A run that still owns the thread's provider turn. */
-export function isActiveRun(run: OrchestrationV2Run): boolean {
-  return (
-    run.status === "preparing" ||
-    run.status === "starting" ||
-    run.status === "running" ||
-    run.status === "waiting"
-  );
-}
+export { isActiveRun };
 
 /**
  * Providers that key forks on native turn ids can only fork a busy source from a turn with one;

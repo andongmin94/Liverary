@@ -1,12 +1,11 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
-import { ThreadRouteView } from "../components/ThreadRouteView";
+import { ThreadRouteView } from "../workspaceViews";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
 import { SidebarInset } from "../components/ui/sidebar";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { retainThreadFindForRoute } from "../components/chat/threadFindStore";
-import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 
 function ChatRouteLayout() {
@@ -14,9 +13,6 @@ function ChatRouteLayout() {
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   return (
     <>
-      {shownTarget?.kind === "server" && !modalOpen ? (
-        <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
-      ) : null}
       {shownTarget ? (
         <ThreadRouteView target={shownTarget} background={modalOpen} />
       ) : modalOpen ? (
@@ -39,6 +35,9 @@ export const Route = createFileRoute("/_chat")({
       throw redirect({ to: "/pair", replace: true });
     }
     return { appModalPage: isAppModalPage(location.pathname) };
+  },
+  loader: ({ params }) => {
+    if (resolveThreadRouteTarget(params)) return ThreadRouteView.preload?.();
   },
   component: ChatRouteLayout,
   // Every match carries the whole location's params, so this layout sees the thread route's too.

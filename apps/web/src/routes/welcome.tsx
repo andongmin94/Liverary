@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 
 import { NoProjectsHero } from "../components/NoProjectsHero";
+
 import { WelcomePage } from "../components/onboarding/WelcomePage";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 
@@ -46,7 +47,7 @@ function WelcomeRouteView() {
   // A Set up asked for one computer never starts on another.
   const setupForEnvironment = resumeAgents && !resumeKnown ? undefined : setupInstanceId;
   // The root can remount this pending outlet after navigation; do not reopen setup.
-  const isWelcomeRoute = useLocation({ select: (location) => location.pathname === "/welcome" });
+  const isWelcomeRoute = useLocation({ select: ({ pathname }) => /^\/welcome\/?$/.test(pathname) });
   const [dismissed, setDismissed] = useState(false);
   if (waitingForCatalog) return null;
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;

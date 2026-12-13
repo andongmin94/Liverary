@@ -18,7 +18,7 @@ export const hostEnvironmentIdAtom = Atom.make<string | null>(null).pipe(
   Atom.withLabel("web-host-environment-id"),
 );
 
-// This computer's environment: the primary, else a connection to the service sharing the app's T3 home.
+// Use the primary environment or a connection sharing this desktop's Liverary home.
 export function createLocalEnvironmentIdAtom(input: {
   readonly primaryEnvironmentIdAtom: Atom.Atom<EnvironmentId | null>;
   readonly hostEnvironmentIdAtom: Atom.Atom<string | null>;
@@ -40,10 +40,6 @@ export const localEnvironmentIdAtom = createLocalEnvironmentIdAtom({
   hostEnvironmentIdAtom,
   catalogValueAtom: environmentCatalog.catalogValueAtom,
 });
-
-export function readHostEnvironmentId(): string | null {
-  return appAtomRegistry.get(hostEnvironmentIdAtom);
-}
 
 export function startHostEnvironmentLookup(): void {
   void window.desktopBridge

@@ -299,6 +299,7 @@ export class EnvironmentSupervisor extends Context.Service<
     readonly retryNow: Effect.Effect<void>;
     /** Verifies the live session's HTTP origin and switches to a ready alternate route if it stopped answering. */
     readonly checkHttpOrigin?: Effect.Effect<void>;
+    readonly updateEntry?: (entry: ConnectionCatalogEntry) => Effect.Effect<void>;
   }
 >()("@t3tools/client-runtime/connection/supervisor/EnvironmentSupervisor") {}
 
@@ -1248,7 +1249,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   }, Effect.ensuring(clearLease));
 
   const waitForRetrySignal = Effect.fnUntraced(function* (delayMs: number) {
-    // @effect-diagnostics-next-line raceFirstWithSleepToTimeout:off - the sleep is the retry delay (false), not a timeout around the signal loop
+    // oxlint-disable-next-line effecttsgo/race-first-with-sleep-to-timeout -- the sleep is the retry delay (false), not a timeout around the signal loop
     return yield* Effect.raceFirst(
       Effect.sleep(delayMs).pipe(Effect.as(false)),
       Effect.gen(function* () {
@@ -1542,6 +1543,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   );
 
   return EnvironmentSupervisor.of({
+    updateEntry: Effect.fn("EnvironmentSupervisor.updateEntry")((next) =>
+      Ref.set(currentEntry, next),
+    ),
     target,
     state,
     session,

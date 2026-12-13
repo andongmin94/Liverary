@@ -72,7 +72,7 @@ function backendLoopbackHost(host: string | undefined): string {
   return normalized === "::1" || normalized === "::" ? "[::1]" : "127.0.0.1";
 }
 
-export const DEFAULT_T3_HOME = Effect.gen(function* () {
+export const DEFAULT_LIVERARY_HOME = Effect.gen(function* () {
   const path = yield* Path.Path;
   return path.join(yield* HostProcess.HomeDirectory, ".liverary");
 });
@@ -114,109 +114,109 @@ export function isBrowserAllowedPort(port: number): boolean {
   return !FETCH_BAD_PORTS.has(port);
 }
 
-export class DevRunnerConfigurationError extends Schema.TaggedError<DevRunnerConfigurationError>()(
-  "DevRunnerConfigurationError",
-  {
-    configKeys: Schema.Array(Schema.String),
-    cause: Schema.Defect(),
-  },
-) {
+export class DevRunnerConfigurationError extends Schema.TaggedError<
+  DevRunnerConfigurationError,
+  { readonly brand: unique symbol }
+>()("DevRunnerConfigurationError", {
+  configKeys: Schema.Array(Schema.String),
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Failed to read dev-runner configuration: ${this.configKeys.join(", ")}.`;
   }
 }
 
-export class DevRunnerInvalidPortOffsetError extends Schema.TaggedError<DevRunnerInvalidPortOffsetError>()(
-  "DevRunnerInvalidPortOffsetError",
-  {
-    configKey: Schema.Literal("T3CODE_PORT_OFFSET"),
-    portOffset: Schema.Number,
-    minimum: Schema.Number,
-  },
-) {
+export class DevRunnerInvalidPortOffsetError extends Schema.TaggedError<
+  DevRunnerInvalidPortOffsetError,
+  { readonly brand: unique symbol }
+>()("DevRunnerInvalidPortOffsetError", {
+  configKey: Schema.Literal("T3CODE_PORT_OFFSET"),
+  portOffset: Schema.Number,
+  minimum: Schema.Number,
+}) {
   override get message(): string {
     return `${this.configKey} must be at least ${this.minimum}; received ${this.portOffset}.`;
   }
 }
 
-export class DevRunnerPortExhaustedError extends Schema.TaggedError<DevRunnerPortExhaustedError>()(
-  "DevRunnerPortExhaustedError",
-  {
-    startOffset: Schema.Number,
-    requireServerPort: Schema.Boolean,
-    requireWebPort: Schema.Boolean,
-    baseServerPort: Schema.Number,
-    baseWebPort: Schema.Number,
-    maximumPort: Schema.Number,
-  },
-) {
+export class DevRunnerPortExhaustedError extends Schema.TaggedError<
+  DevRunnerPortExhaustedError,
+  { readonly brand: unique symbol }
+>()("DevRunnerPortExhaustedError", {
+  startOffset: Schema.Number,
+  requireServerPort: Schema.Boolean,
+  requireWebPort: Schema.Boolean,
+  baseServerPort: Schema.Number,
+  baseWebPort: Schema.Number,
+  maximumPort: Schema.Number,
+}) {
   override get message(): string {
     return `No required dev ports were available from offset ${this.startOffset} through maximum port ${this.maximumPort}.`;
   }
 }
 
-export class DevRunnerProcessError extends Schema.TaggedError<DevRunnerProcessError>()(
-  "DevRunnerProcessError",
-  {
-    operation: Schema.Literals(["spawn", "wait-for-exit"]),
-    mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
-    executable: Schema.Literal("vp"),
-    argumentCount: Schema.Number,
-    shell: Schema.Boolean,
-    cause: Schema.Defect(),
-  },
-) {
+export class DevRunnerProcessError extends Schema.TaggedError<
+  DevRunnerProcessError,
+  { readonly brand: unique symbol }
+>()("DevRunnerProcessError", {
+  operation: Schema.Literals(["spawn", "wait-for-exit"]),
+  mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
+  executable: Schema.Literal("vp"),
+  argumentCount: Schema.Number,
+  shell: Schema.Boolean,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Dev-runner process operation "${this.operation}" failed for mode "${this.mode}".`;
   }
 }
 
-export class DevRunnerProcessExitError extends Schema.TaggedError<DevRunnerProcessExitError>()(
-  "DevRunnerProcessExitError",
-  {
-    mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
-    executable: Schema.Literal("vp"),
-    argumentCount: Schema.Number,
-    shell: Schema.Boolean,
-    exitCode: Schema.Number,
-  },
-) {
+export class DevRunnerProcessExitError extends Schema.TaggedError<
+  DevRunnerProcessExitError,
+  { readonly brand: unique symbol }
+>()("DevRunnerProcessExitError", {
+  mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
+  executable: Schema.Literal("vp"),
+  argumentCount: Schema.Number,
+  shell: Schema.Boolean,
+  exitCode: Schema.Number,
+}) {
   override get message(): string {
     return `Dev-runner process exited with code ${this.exitCode} in mode "${this.mode}".`;
   }
 }
 
-export class DevRunnerHomeMigrationError extends Schema.TaggedError<DevRunnerHomeMigrationError>()(
-  "DevRunnerHomeMigrationError",
-  {
-    directory: Schema.String,
-    exitCode: Schema.optionalKey(Schema.Number),
-    cause: Schema.optionalKey(Schema.Defect()),
-  },
-) {
+export class DevRunnerHomeMigrationError extends Schema.TaggedError<
+  DevRunnerHomeMigrationError,
+  { readonly brand: unique symbol }
+>()("DevRunnerHomeMigrationError", {
+  directory: Schema.String,
+  exitCode: Schema.optionalKey(Schema.Number),
+  cause: Schema.optionalKey(Schema.Defect()),
+}) {
   override get message(): string {
     return `Could not migrate Liverary data to ${this.directory}. Close the old desktop app and server, then retry.`;
   }
 }
 
-export class DevRunnerHostNotProxiableError extends Schema.TaggedError<DevRunnerHostNotProxiableError>()(
-  "DevRunnerHostNotProxiableError",
-  {
-    mode: Schema.Literals(["dev", "dev:web"]),
-    host: Schema.String,
-  },
-) {
+export class DevRunnerHostNotProxiableError extends Schema.TaggedError<
+  DevRunnerHostNotProxiableError,
+  { readonly brand: unique symbol }
+>()("DevRunnerHostNotProxiableError", {
+  mode: Schema.Literals(["dev", "dev:web"]),
+  host: Schema.String,
+}) {
   override get message(): string {
     return `--host ${this.host} cannot be combined with ${this.mode}: single-origin browser dev proxies the backend over loopback, and a backend bound only to ${this.host} leaves loopback unanswered, so every proxied request fails. Use a wildcard (0.0.0.0 or ::) to serve that interface and loopback together, or --share for remote access.`;
   }
 }
 
-export class DevRunnerBuiltNeedsShareError extends Schema.TaggedError<DevRunnerBuiltNeedsShareError>()(
-  "DevRunnerBuiltNeedsShareError",
-  {
-    mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
-  },
-) {
+export class DevRunnerBuiltNeedsShareError extends Schema.TaggedError<
+  DevRunnerBuiltNeedsShareError,
+  { readonly brand: unique symbol }
+>()("DevRunnerBuiltNeedsShareError", {
+  mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
+}) {
   override get message(): string {
     return `--built only works with \`dev --share\` (got ${this.mode}${this.mode === "dev" ? " without --share" : ""}): the backend serves the built client on the tailnet URL.`;
   }
@@ -304,7 +304,7 @@ const resolveBaseDir = Effect.fn("dev-runner.resolveBaseDir")(function* (
     return path.resolve(configured);
   }
 
-  return yield* DEFAULT_T3_HOME;
+  return yield* DEFAULT_LIVERARY_HOME;
 });
 
 interface CreateDevRunnerEnvInput {
@@ -312,7 +312,7 @@ interface CreateDevRunnerEnvInput {
   readonly baseEnv: NodeJS.ProcessEnv;
   readonly serverOffset: number;
   readonly webOffset: number;
-  readonly t3Home: string | undefined;
+  readonly liveraryHome: string | undefined;
   readonly browser: boolean | undefined;
   readonly autoBootstrapProjectFromCwd: boolean | undefined;
   readonly logWebSocketEvents: boolean | undefined;
@@ -326,7 +326,7 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   baseEnv,
   serverOffset,
   webOffset,
-  t3Home,
+  liveraryHome,
   browser,
   autoBootstrapProjectFromCwd,
   logWebSocketEvents,
@@ -429,7 +429,10 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   }
 
   // An explicit base selects data in both the desktop and server.
-  return { ...output, T3CODE_HOME: yield* resolveBaseDir(t3Home?.trim() || baseEnv.T3CODE_HOME) };
+  return {
+    ...output,
+    T3CODE_HOME: yield* resolveBaseDir(liveraryHome?.trim() || baseEnv.T3CODE_HOME),
+  };
 });
 
 function portPairForOffset(offset: number): {
@@ -752,7 +755,7 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
 
 interface DevRunnerCliInput {
   readonly mode: DevMode;
-  readonly t3Home: string | undefined;
+  readonly liveraryHome: string | undefined;
   readonly browser: boolean | undefined;
   readonly autoBootstrapProjectFromCwd: boolean | undefined;
   readonly logWebSocketEvents: boolean | undefined;
@@ -814,7 +817,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
     baseEnv: hostEnvironment,
     serverOffset,
     webOffset,
-    t3Home: input.t3Home,
+    liveraryHome: input.liveraryHome,
     browser: input.browser,
     autoBootstrapProjectFromCwd: input.autoBootstrapProjectFromCwd,
     logWebSocketEvents: input.logWebSocketEvents,
@@ -1053,7 +1056,7 @@ const devRunnerCli = Command.make("dev-runner", {
   mode: Argument.Literals("mode", DEV_RUNNER_MODES).pipe(
     Argument.withDescription("Development mode to run."),
   ),
-  t3Home: Flag.String("home-dir").pipe(
+  liveraryHome: Flag.String("home-dir").pipe(
     Flag.withDescription(
       "Liverary data directory. Defaults to T3CODE_HOME or ~/.liverary. For isolated development data, pass --home-dir ./.t3.",
     ),

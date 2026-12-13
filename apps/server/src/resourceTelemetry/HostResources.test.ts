@@ -25,7 +25,6 @@ const host = vi.hoisted(() => ({
   reads: 0,
   load: 0,
   disk: { bavail: 512 * 1024 * 1024, blocks: 1024 * 1024 * 1024, bsize: 512 },
-  worktreesDisk: null as { bavail: number; blocks: number; bsize: number } | null,
   disksByPath: {} as Record<string, { bavail: number; blocks: number; bsize: number }>,
   hungStatfsPaths: new Set<string>(),
   deferredStatfs: new Map<string, () => void>(),
@@ -53,10 +52,7 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
     host.statfsCalls++;
     host.onStatfsStart?.(path);
     if (host.hangStatfs || host.hungStatfsPaths.has(path)) return new Promise(() => {});
-    const exact = host.disksByPath[path];
-    const resolved = exact
-      ? { ...exact }
-      : { ...(path.endsWith("/worktrees") && host.worktreesDisk ? host.worktreesDisk : host.disk) };
+    const resolved = { ...(host.disksByPath[path] ?? host.disk) };
     if (host.deferredStatfs.has(path)) {
       return new Promise<typeof resolved>((resolve) => {
         host.deferredStatfs.set(path, () => resolve(resolved));
@@ -90,7 +86,6 @@ const setup = (busy = 0) => {
   host.reads = 0;
   host.load = 0;
   host.disk = { bavail: 512 * 1024 * 1024, blocks: 1024 * 1024 * 1024, bsize: 512 };
-  host.worktreesDisk = null;
   host.disksByPath = {};
   host.hungStatfsPaths = new Set();
   host.deferredStatfs = new Map();
@@ -239,43 +234,45 @@ describe("HostResources.layer", () => {
     }).pipe(Effect.provide(linuxHost(unlimitedCgroup))),
   );
 
-  it.effect("reports deduplicated local storage disks sorted with symlinked T3 storage first", () =>
-    Effect.gen(function* () {
-      setup();
-      const config = yield* Config.ServerConfig;
-      const workDisk = { bavail: 750 * 1024 * 1024, blocks: 1500 * 1024 * 1024, bsize: 1024 };
-      host.disksByPath = {
-        "/": { bavail: 20 * 1024 * 1024, blocks: 100 * 1024 * 1024, bsize: 1024 },
-        "/work": workDisk,
-        [config.baseDir]: workDisk,
-        "/run/media/theo/Backup": {
-          bavail: 1000 * 1024 * 1024,
-          blocks: 2000 * 1024 * 1024,
-          bsize: 1024,
-        },
-      };
-      host.realPaths = {
-        [config.baseDir]: "/work/.t3",
-        [config.worktreesDir]: "/work/.t3/worktrees",
-      };
-      const mountInfo = [
-        "34 48 0:30 / /run rw,nosuid,nodev - tmpfs tmpfs rw",
-        "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
-        "54 48 259:2 / /boot rw,relatime - ext4 /dev/nvme0n1p2 rw",
-        "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/vg-work rw",
-        "410 48 259:3 / /run/media/theo/Backup rw,noatime - exfat /dev/nvme1n1p1 rw",
-      ].join("\n");
+  it.effect(
+    "reports deduplicated local storage disks sorted with symlinked Liverary storage first",
+    () =>
+      Effect.gen(function* () {
+        setup();
+        const config = yield* Config.ServerConfig;
+        const workDisk = { bavail: 750 * 1024 * 1024, blocks: 1500 * 1024 * 1024, bsize: 1024 };
+        host.disksByPath = {
+          "/": { bavail: 20 * 1024 * 1024, blocks: 100 * 1024 * 1024, bsize: 1024 },
+          "/work": workDisk,
+          [config.baseDir]: workDisk,
+          "/run/media/theo/Backup": {
+            bavail: 1000 * 1024 * 1024,
+            blocks: 2000 * 1024 * 1024,
+            bsize: 1024,
+          },
+        };
+        host.realPaths = {
+          [config.baseDir]: "/work/.liverary",
+          [config.worktreesDir]: "/work/.liverary/worktrees",
+        };
+        const mountInfo = [
+          "34 48 0:30 / /run rw,nosuid,nodev - tmpfs tmpfs rw",
+          "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
+          "54 48 259:2 / /boot rw,relatime - ext4 /dev/nvme0n1p2 rw",
+          "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/vg-work rw",
+          "410 48 259:3 / /run/media/theo/Backup rw,noatime - exfat /dev/nvme1n1p1 rw",
+        ].join("\n");
 
-      const snapshot = yield* read.pipe(
-        Effect.provide(linuxHost({ ...unlimitedCgroup, "/proc/self/mountinfo": [mountInfo] })),
-      );
+        const snapshot = yield* read.pipe(
+          Effect.provide(linuxHost({ ...unlimitedCgroup, "/proc/self/mountinfo": [mountInfo] })),
+        );
 
-      expect(snapshot.disks).toEqual([
-        { mount: "/work", freeBytes: 750 * GiB, totalBytes: 1500 * GiB, isT3Storage: true },
-        { mount: "/run/media/theo/Backup", freeBytes: 1000 * GiB, totalBytes: 2000 * GiB },
-        { mount: "/", freeBytes: 20 * GiB, totalBytes: 100 * GiB },
-      ]);
-    }).pipe(Effect.provide(layerConfig)),
+        expect(snapshot.disks).toEqual([
+          { mount: "/work", freeBytes: 750 * GiB, totalBytes: 1500 * GiB, isT3Storage: true },
+          { mount: "/run/media/theo/Backup", freeBytes: 1000 * GiB, totalBytes: 2000 * GiB },
+          { mount: "/", freeBytes: 20 * GiB, totalBytes: 100 * GiB },
+        ]);
+      }).pipe(Effect.provide(layerConfig)),
   );
 
   it.effect("bounds total in-flight native FS probes when realpath and statfs stall", () =>
@@ -309,10 +306,15 @@ describe("HostResources.layer", () => {
     ),
   );
 
-  it.effect("keeps T3 pressure readable while discovery mounts are pending or stalled", () =>
+  it.effect("keeps Liverary pressure readable while discovery mounts are pending or stalled", () =>
     Effect.gen(function* () {
       setup();
-      host.worktreesDisk = { bavail: 4 * 1024 * 1024, blocks: 2048 * 1024 * 1024, bsize: 512 };
+      const config = yield* Config.ServerConfig;
+      host.disksByPath[config.worktreesDir] = {
+        bavail: 4 * 1024 * 1024,
+        blocks: 2048 * 1024 * 1024,
+        bsize: 512,
+      };
       host.deferredStatfs.set("/", () => {});
       host.hungStatfsPaths = new Set(["/mnt/stalled-1", "/mnt/stalled-2"]);
       const rootStarted = yield* Deferred.make<void>();
@@ -340,16 +342,19 @@ describe("HostResources.layer", () => {
       expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
     }).pipe(
       Effect.provide(
-        linuxHost({
-          ...unlimitedCgroup,
-          "/proc/self/mountinfo": [
-            [
-              "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
-              "50 48 259:1 / /mnt/stalled-1 rw,relatime - ext4 /dev/nvme1n1p1 rw",
-              "51 48 259:2 / /mnt/stalled-2 rw,relatime - ext4 /dev/nvme2n1p1 rw",
-            ].join("\n"),
-          ],
-        }),
+        Layer.merge(
+          layerConfig,
+          linuxHost({
+            ...unlimitedCgroup,
+            "/proc/self/mountinfo": [
+              [
+                "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
+                "50 48 259:1 / /mnt/stalled-1 rw,relatime - ext4 /dev/nvme1n1p1 rw",
+                "51 48 259:2 / /mnt/stalled-2 rw,relatime - ext4 /dev/nvme2n1p1 rw",
+              ].join("\n"),
+            ],
+          }),
+        ),
       ),
     ),
   );
@@ -450,7 +455,7 @@ describe("host mount parsers", () => {
       "60 48 7:0 / /snap/core/1 ro,nodev - squashfs /dev/loop0 ro",
       "62 48 8:16 / /mnt/readonly ro,relatime - ext4 /dev/sdb1 ro",
       "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
-      "395 48 252:4 /.t3 /home/theo/.t3 rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
+      "395 48 252:4 /.liverary /home/theo/.liverary rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
       "410 48 0:45 / /run/media/theo/My\\040Drive rw,relatime - exfat /dev/sdc1 rw",
       "420 48 0:51 /@ /mnt/btrfs rw,relatime - btrfs /dev/nvme1n1p1 rw",
       "421 48 0:52 /@home /mnt/btrfs/home rw,relatime - btrfs /dev/nvme1n1p1 rw",
@@ -460,13 +465,16 @@ describe("host mount parsers", () => {
     ].join("\n");
 
     expect(
-      HostResources.parseLinuxMounts(mountInfo, ["/home/theo/.t3", "/home/theo/.t3/worktrees"]),
+      HostResources.parseLinuxMounts(mountInfo, [
+        "/home/theo/.liverary",
+        "/home/theo/.liverary/worktrees",
+      ]),
     ).toEqual([
-      { mount: "/", isT3Storage: false },
-      { mount: "/work", isT3Storage: true },
-      { mount: "/run/media/theo/My Drive", isT3Storage: false },
-      { mount: "/mnt/btrfs", isT3Storage: false },
-      { mount: "/mnt/c", isT3Storage: false },
+      { mount: "/", isLiveraryStorage: false },
+      { mount: "/work", isLiveraryStorage: true },
+      { mount: "/run/media/theo/My Drive", isLiveraryStorage: false },
+      { mount: "/mnt/btrfs", isLiveraryStorage: false },
+      { mount: "/mnt/c", isLiveraryStorage: false },
     ]);
   });
 
@@ -483,12 +491,12 @@ describe("host mount parsers", () => {
 
     expect(
       HostResources.parseDarwinMounts(mountOutput, [
-        "/System/Volumes/Data/Users/theo/.t3",
+        "/System/Volumes/Data/Users/theo/.liverary",
         "/Volumes/Samsung T7/worktrees",
       ]),
     ).toEqual([
-      { mount: "/", isT3Storage: true },
-      { mount: "/Volumes/Samsung T7", label: "Samsung T7", isT3Storage: true },
+      { mount: "/", isLiveraryStorage: true },
+      { mount: "/Volumes/Samsung T7", label: "Samsung T7", isLiveraryStorage: true },
     ]);
   });
 });
@@ -671,6 +679,48 @@ describe("HostResources pressure on Linux", () => {
     ),
   );
 
+  // Host I/O PSI counts threads parked on io_uring as stalled while the disk is idle.
+  it.effect("grades the agents' I/O pressure, not the host's", () =>
+    Effect.gen(function* () {
+      setup();
+      expect((yield* readPressure).io).toBe("none");
+    }).pipe(
+      Effect.provide(
+        pressured({
+          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/proc/pressure/io": ["some avg10=66.00 avg60=67.00\nfull avg10=63.00 avg60=61.00\n"],
+          "/sys/fs/cgroup/agents/io.pressure": ["some avg10=0.00\nfull avg10=0.00\n"],
+        }),
+      ),
+    ),
+  );
+
+  // Docker without systemd: no agents slice, and /proc/pressure is the whole host's.
+  it.effect("grades a container's own memory and I/O pressure, not the host's", () =>
+    Effect.gen(function* () {
+      setup();
+      const pressure = yield* (yield* HostResources.HostResources).readPressure;
+      expect(pressure).toMatchObject({ memory: "none", io: "none" });
+    }).pipe(
+      Effect.provide(
+        linuxHost({
+          "/proc/self/cgroup": ["0::/\n"],
+          "/proc/pressure/memory": ["some avg10=4.70 avg60=4.00\nfull avg10=2.80 avg60=2.40\n"],
+          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/proc/pressure/io": ["some avg10=66.00 avg60=67.00\nfull avg10=63.00 avg60=61.00\n"],
+          "/sys/fs/cgroup/io.pressure": [
+            "some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n",
+          ],
+          "/sys/fs/cgroup/memory.pressure": [
+            "some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n",
+          ],
+          "/sys/fs/cgroup/memory.max": [`${192 * GiB}\n`],
+          "/sys/fs/cgroup/memory.current": [`${18 * GiB}\n`],
+        }),
+      ),
+    ),
+  );
+
   it.effect("reports a nearly full disk with its free space", () =>
     Effect.gen(function* () {
       setup();
@@ -681,6 +731,24 @@ describe("HostResources pressure on Linux", () => {
       Effect.provide(
         pressured({
           "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+        }),
+      ),
+    ),
+  );
+
+  it.effect("reads I/O pressure from the container's own cgroup, not the host's", () =>
+    Effect.gen(function* () {
+      setup();
+      const pressure = yield* (yield* HostResources.HostResources).readPressure;
+      expect(pressure.io).toBe("none");
+    }).pipe(
+      Effect.provide(
+        pressured({
+          "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+          "/proc/pressure/io": ["some avg10=60.00 avg60=55.00\nfull avg10=60.00 avg60=55.00\n"],
+          "/sys/fs/cgroup/io.pressure": [
+            "some avg10=5.00 avg60=4.50\nfull avg10=4.00 avg60=4.50\n",
+          ],
         }),
       ),
     ),

@@ -488,9 +488,9 @@ const layerTest = (
           DesktopEnvironment.DesktopEnvironment,
           DesktopEnvironment.DesktopEnvironment.of({
             platform,
-            displayName: "T3 Code (Dev)",
+            displayName: "Liverary (Dev)",
             stateDir: "/state",
-            linuxDesktopEntryName: "com.t3tools.T3Code.desktop",
+            linuxDesktopEntryName: "io.github.andongmin94.liverary.desktop",
             appRoot: "/repo",
             linuxApplicationsDir: "/test-data/applications",
           } as DesktopEnvironment.DesktopEnvironment["Service"]),
@@ -1506,14 +1506,14 @@ it.effect("waits to apply settings while permissions are pending", () => {
   ).pipe(Effect.provide(layer));
 });
 
-it.effect.each([false])(
+it.effect.each([false, true])(
   "tests macOS capture without publishing it and cleans up, failure=%s",
   (fails) => {
     const active = {
       platform: "macos",
       id: 42,
       title: "Setup",
-      owner: { name: "T3 Code", processId: 123, path: "/Applications/T3 Code.app" },
+      owner: { name: "Liverary", processId: 123, path: "/Applications/Liverary.app" },
       bounds: { x: 0, y: 0, width: 800, height: 600 },
     };
     activeWindowMock.mockReset().mockResolvedValue(active);
@@ -1528,10 +1528,8 @@ it.effect.each([false])(
         if (fails) {
           const error = yield* service.setup("test-mac-capture").pipe(Effect.flip);
           assert.equal(error.reason, "setup-failed");
-          assert.equal(
-            error.message,
-            "테스트 스냅샷을 촬영하지 못했습니다. 창 캡처 중 작업에 실패했습니다. macOS의 화면 녹화 및 손쉬운 사용 권한은 앱마다 별도로 적용됩니다. 시스템 설정의 개인정보 보호 및 보안에서 “T3 Code (Dev)”에 두 권한이 모두 허용되어 있는지 확인하세요.",
-          );
+          assert.equal(error.step, "capture-window");
+          assert.equal(error.appName, "Liverary (Dev)");
         } else yield* service.setup("test-mac-capture");
         assert.equal(macCaptureMock.mock.calls.length, 1);
         assert.equal(macCaptureMock.mock.calls[0]?.[0], active);

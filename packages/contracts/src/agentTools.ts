@@ -25,10 +25,10 @@ import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 const MCP_SERVER_NAME_PATTERN = /^[a-z][a-z0-9_-]*$/;
 const MCP_SERVER_NAME_MAX_CHARS = 48;
 /** Liverary's own server, which every session already gets. */
-const T3_MCP_SERVER_NAME = "t3-code";
+const LIVERARY_MCP_SERVER_NAME = "t3-code";
 /** Reserved for Liverary's own servers: Codex also gets a direct-only `t3-code-direct`. */
 const RESERVED_MCP_SERVER_NAMES: ReadonlySet<string> = new Set([
-  T3_MCP_SERVER_NAME,
+  LIVERARY_MCP_SERVER_NAME,
   "t3-code-direct",
 ]);
 
@@ -219,13 +219,13 @@ export const AgentToolsList = Schema.Struct({
 });
 export type AgentToolsList = typeof AgentToolsList.Type;
 
-export class AgentToolsListError extends Schema.TaggedError<AgentToolsListError>()(
-  "AgentToolsListError",
-  {
-    message: TrimmedNonEmptyString,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
+export class AgentToolsListError extends Schema.TaggedError<
+  AgentToolsListError,
+  { readonly brand: unique symbol }
+>()("AgentToolsListError", {
+  message: TrimmedNonEmptyString,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
 // ── Servers agents configure themselves ─────────────────────────────
 
@@ -245,19 +245,19 @@ export const AgentMcpServerSource = Schema.Struct({
 export type AgentMcpServerSource = typeof AgentMcpServerSource.Type;
 
 /**
- * A server an agent loads from its own config, as T3 would save it. Written environment and
+ * A server an agent loads from its own config, as Liverary would save it. Written environment and
  * header values stay behind: they are left empty and sensitive for the user to enter, while
  * `${NAME}` references come along as they are.
  */
 export const AgentMcpServer = Schema.Struct({
-  /** The agent's name for it, which T3 may not accept as is. */
+  /** The agent's name for it, which Liverary may not accept as is. */
   name: Schema.String,
-  /** Absent when T3 can't run it: `sse` servers predate the HTTP transport T3 speaks. */
+  /** Absent when Liverary can't run it: `sse` servers predate the HTTP transport Liverary speaks. */
   transport: Schema.optionalKey(McpServerTransport),
   unsupported: Schema.optionalKey(Schema.Literal("sse")),
   /** Variables and headers whose written values the user enters again. */
   valuesToEnter: Schema.Array(Schema.String),
-  /** Settings T3 keeps no place for, such as a working folder or timeouts. */
+  /** Settings Liverary keeps no place for, such as a working folder or timeouts. */
   dropped: Schema.Array(Schema.String),
   sources: Schema.Array(AgentMcpServerSource),
   /** Its icon as a small data URL: the one it advertises, else its site's favicon. */
@@ -268,20 +268,33 @@ export type AgentMcpServer = typeof AgentMcpServer.Type;
 export const AgentMcpServers = Schema.Struct({ servers: Schema.Array(AgentMcpServer) });
 export type AgentMcpServers = typeof AgentMcpServers.Type;
 
-/** A name T3 accepts for a server an agent named `name`, unused among `taken`. */
+const mcpServerNameBase = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^[^a-z]+/, "")
+    .replace(/-+$/, "")
+    .slice(0, MCP_SERVER_NAME_MAX_CHARS) || "server";
+
+const numberedMcpServerName = (base: string, suffix: number) =>
+  `${base.slice(0, MCP_SERVER_NAME_MAX_CHARS - String(suffix).length - 1)}-${suffix}`;
+
+/** A name Liverary accepts for a server an agent named `name`, unused among `taken`. */
 export function suggestMcpServerName(name: string, taken: ReadonlySet<string>): string {
-  const base =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, "-")
-      .replace(/^[^a-z]+/, "")
-      .replace(/-+$/, "")
-      .slice(0, MCP_SERVER_NAME_MAX_CHARS) || "server";
+  const base = mcpServerNameBase(name);
   const free = (candidate: string) =>
     !taken.has(candidate) && !RESERVED_MCP_SERVER_NAMES.has(candidate);
   if (free(base)) return base;
   for (let suffix = 2; ; suffix += 1) {
-    const candidate = `${base.slice(0, MCP_SERVER_NAME_MAX_CHARS - String(suffix).length - 1)}-${suffix}`;
+    const candidate = numberedMcpServerName(base, suffix);
     if (free(candidate)) return candidate;
   }
+}
+
+/** Whether `suggestMcpServerName` can pick `candidate` for a server an agent named `name`. */
+export function isSuggestedMcpServerName(name: string, candidate: string): boolean {
+  if (RESERVED_MCP_SERVER_NAMES.has(candidate)) return false;
+  const base = mcpServerNameBase(name);
+  const suffix = Number(/-(\d+)$/.exec(candidate)?.[1]);
+  return candidate === base || (suffix >= 2 && candidate === numberedMcpServerName(base, suffix));
 }

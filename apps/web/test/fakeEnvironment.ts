@@ -112,11 +112,16 @@ const makeServerConfig = (
   supportsIssues = false,
   settings: Record<string, unknown> = {},
   scratchWorkspaceRoot?: string,
+  requiredWorktreeBootstrap = false,
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
       ...descriptor,
-      capabilities: { ...descriptor.capabilities, issues: supportsIssues },
+      capabilities: {
+        ...descriptor.capabilities,
+        issues: supportsIssues,
+        ...(requiredWorktreeBootstrap ? { requiredWorktreeBootstrap } : {}),
+      },
     },
     auth,
     cwd: "/workspace/render",
@@ -622,6 +627,7 @@ export function installFakeEnvironment(
     readonly providers?: ReadonlyArray<unknown>;
     readonly settings?: Record<string, unknown>;
     readonly scratchWorkspaceRoot?: string;
+    readonly requiredWorktreeBootstrap?: boolean;
   },
 ): Disposable {
   threads = fixtures;
@@ -631,6 +637,7 @@ export function installFakeEnvironment(
       fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
       options?.settings,
       options?.scratchWorkspaceRoot,
+      options?.requiredWorktreeBootstrap,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
@@ -702,18 +709,6 @@ export function dispatchedCommands(): ReadonlyArray<OrchestrationV2Command> {
 
 type ThreadEvent = Extract<OrchestrationV2ThreadStreamItem, { readonly kind: "event" }>["event"];
 
-/** Answers one RPC method with `handler` until disposed. */
-export function answerRpc(method: string, handler: (input: never) => unknown): Disposable {
-  const previous = handlers[method];
-  handlers[method] = handler;
-  return {
-    [Symbol.dispose]: () => {
-      if (previous) handlers[method] = previous;
-      else delete handlers[method];
-    },
-  };
-}
-
 /** Delivers one domain event, such as a run or turn-item update, to the thread's subscription. */
 export async function emitThreadEvent(
   threadId: ThreadId,
@@ -729,4 +724,16 @@ export async function emitThreadEvent(
       event: { ...event, id: EventId.make(`event-${sequence}`), threadId, occurredAt: AT },
     } as OrchestrationV2ThreadStreamItem),
   );
+}
+
+/** Answers one RPC method with `handler` until disposed. */
+export function answerRpc(method: string, handler: (input: never) => unknown): Disposable {
+  const previous = handlers[method];
+  handlers[method] = handler;
+  return {
+    [Symbol.dispose]: () => {
+      if (previous) handlers[method] = previous;
+      else delete handlers[method];
+    },
+  };
 }

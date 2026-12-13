@@ -17,6 +17,7 @@ const decodeHistoryOptions = Schema.decodeSync(
       offset: Schema.optionalKey(Schema.Number),
       includeWorktrees: Schema.optionalKey(Schema.Boolean),
       includeProgrammatic: Schema.optionalKey(Schema.Boolean),
+      title: Schema.optionalKey(Schema.String),
     }),
   ),
 );

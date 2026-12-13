@@ -1,11 +1,11 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { T3ProjectFileFromJson } from "./liveraryProjectFile.ts";
+import { LiveraryProjectFileFromJson } from "./liveraryProjectFile.ts";
 
-const decodeJson = Schema.decodeUnknownSync(T3ProjectFileFromJson);
+const decodeJson = Schema.decodeUnknownSync(LiveraryProjectFileFromJson);
 
-describe("T3ProjectFileFromJson", () => {
+describe("LiveraryProjectFileFromJson", () => {
   it("decodes lenient JSONC with comments and trailing commas", () => {
     const decoded = decodeJson(`{
       // team scripts

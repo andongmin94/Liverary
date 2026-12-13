@@ -2,6 +2,7 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { PersistedAttachmentVerification } from "@t3tools/client-runtime/state/attachments";
 import { useLayoutEffect } from "react";
+import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
@@ -51,11 +52,9 @@ function deferred<T>() {
 function stashInput(environmentId: EnvironmentId, draftId: DraftId): StashInput {
   return {
     environmentId,
+    linkedEnvironments: new Map(),
     composerDraftTarget: draftId,
     promptRef: { current: "Keep this draft" },
-    readAttachmentDraft: () =>
-      useComposerDraftStore.getState().getComposerDraft(draftId) ?? { images: [], files: [] },
-    readTerminalContexts: () => [],
     routeThreadRef: scopeThreadRef(environmentId, ThreadId.make(draftId)),
     projectSelectionRequired: false,
     pendingUserInputs: [],
@@ -63,9 +62,6 @@ function stashInput(environmentId: EnvironmentId, draftId: DraftId): StashInput 
     prompt: "Keep this draft",
     composerMenuOpen: false,
     isComposerCollapsedMobile: false,
-    composerPreviewAnnotations: [],
-    composerReviewComments: [],
-    composerThreadContexts: [],
     attachmentTargetKey: draftId,
     isComposerDraftTargetOpen: (key) => key === draftId,
     composerEditorRef: { current: null },
@@ -244,10 +240,9 @@ function queuedEditInput(
   const environmentId = EnvironmentId.make("stash-env");
   return {
     environmentId,
+    linkedEnvironments: new Map(),
     composerDraftTarget: target,
     promptRef,
-    readAttachmentDraft: () => ({ images: [], files: [] }),
-    readTerminalContexts: () => [],
     routeThreadRef: { environmentId, threadId: ThreadId.make("stash-queued-thread") },
     projectSelectionRequired: false,
     pendingUserInputs: [],
@@ -255,9 +250,6 @@ function queuedEditInput(
     prompt: promptRef.current,
     composerMenuOpen: false,
     isComposerCollapsedMobile: false,
-    composerPreviewAnnotations: [],
-    composerReviewComments: [],
-    composerThreadContexts: [],
     attachmentTargetKey: target,
     isComposerDraftTargetOpen: () => true,
     composerEditorRef: { current: null },
@@ -383,15 +375,12 @@ it("keeps a stashed prompt in the stash until its images finish saving", async (
   const promptRef = { current: "Look at this screenshot" };
   await using screen = await render(
     <ToastProvider timeout={0}>
-      <RestoreHarness
-        input={{
-          ...queuedEditInput(target, promptRef),
-          readAttachmentDraft: () => ({ images: [screenshot!], files: [] }),
-        }}
-      />
+      <RestoreHarness input={queuedEditInput(target, promptRef)} />
     </ToastProvider>,
   );
 
+  // The draft can change before a React render publishes the attachment.
+  useComposerDraftStore.getState().addImages(target, [screenshot!]);
   await act(pressStashShortcut);
   const finishReading = await held.promise;
   expect(promptRef.current).toBe("");
@@ -428,6 +417,60 @@ it("keeps a stashed prompt in the stash until its images finish saving", async (
       .getComposerDraft(target)
       ?.images.map((image) => image.id),
   ).toEqual(["stashed-screenshot"]);
+});
+
+it("keeps a stashed thread mention from an unlinked environment in the stash", async () => {
+  const target = DraftId.make("stash-restore-foreign-thread");
+  using _draft = {
+    [Symbol.dispose]: () => useComposerDraftStore.getState().clearComposerContent(target),
+  };
+  using _stash = {
+    [Symbol.dispose]: () => {
+      writePromptStashStorageForTest("");
+      removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
+    },
+  };
+  const foreignThread = {
+    version: 1 as const,
+    kind: "thread" as const,
+    contextId: toKindScopedComposerContextId("thread", "foreign"),
+    label: "Foreign thread",
+    title: "Foreign thread",
+    environmentId: EnvironmentId.make("other-env"),
+    threadId: ThreadId.make("foreign-thread"),
+  };
+  useComposerDraftStore.getState().setThreadContexts(target, [foreignThread]);
+  const promptRef = { current: "Compare with the other thread" };
+  const importContextRecords = vi.fn(() => new Map());
+  await using screen = await render(
+    <ToastProvider timeout={0}>
+      <RestoreHarness
+        input={{
+          ...queuedEditInput(target, promptRef),
+
+          importContextRecords,
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  await act(pressStashShortcut);
+  await vi.waitFor(() => expect(promptRef.current).toBe(""));
+
+  await act(() => {
+    screen.container.querySelector("button")!.click();
+  });
+
+  await vi.waitFor(() => {
+    expect(document.body.textContent).toContain(
+      "임시 저장한 스레드 언급이 다른 환경에 속해 있습니다",
+    );
+  });
+  expect(usePromptStashStore.getState().entries.map((stashed) => stashed.prompt)).toEqual([
+    "Compare with the other thread",
+  ]);
+  expect(promptRef.current).toBe("");
+  expect(importContextRecords).not.toHaveBeenCalled();
 });
 
 it("leaves the composer draft alone on Mod+S while a file editor outside the composer has focus", async () => {

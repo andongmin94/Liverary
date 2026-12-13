@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // An eval script, not server code: it shells out to git and reads files directly.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -67,7 +67,7 @@ const world = (entry: Case) => {
   if (!before?.includes(entry.after)) throw new Error(`${entry.id}: anchor not found.`);
   const after = before.replace(entry.after, entry.after + entry.insert);
   files.set(entry.path, after);
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-test-signal-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-test-signal-"));
   NodeFS.writeFileSync(NodePath.join(directory, "before"), before);
   NodeFS.writeFileSync(NodePath.join(directory, "after"), after);
   const raw = NodeChildProcess.spawnSync("git", ["diff", "--no-index", "before", "after"], {

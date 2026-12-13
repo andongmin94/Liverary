@@ -5,7 +5,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   PortSchema,
 } from "@t3tools/contracts";
-import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
+import { resolveWorktreeLiveraryHome } from "@t3tools/shared/devHome";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { formatHostForUrl, isWildcardHost } from "@t3tools/shared/hostClassification";
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
@@ -28,7 +28,7 @@ import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import { Command, Flag, GlobalFlag } from "effect/cli";
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
@@ -42,10 +42,10 @@ import {
 } from "../serverRuntimeState.ts";
 import {
   buildPairingUrl,
-  isLoopbackHost,
   renderTerminalQrCode,
   resolveHeadlessConnectionString,
 } from "../startupAccess.ts";
+import { isLoopbackHost } from "../environment/networkInterfaces.ts";
 import { authScopesFlag } from "./authScopes.ts";
 import { baseDirFlag, DurationFromString } from "./config.ts";
 import { hostShellWord, resolveHostCliCommand } from "./invocation.ts";
@@ -61,14 +61,14 @@ export type PairStateVariant = "data" | "dev";
 // Only devUrl's presence selects dev state; its value is unused.
 const DEV_VARIANT_PLACEHOLDER_URL = new URL("http://localhost");
 
-export class NoRunningServerError extends Schema.TaggedError<NoRunningServerError>()(
-  "NoRunningServerError",
-  {
-    checkedStatePaths: Schema.Array(Schema.String),
-    inLinkedWorktree: Schema.Boolean,
-    serveCommand: Schema.String,
-  },
-) {
+export class NoRunningServerError extends Schema.TaggedError<
+  NoRunningServerError,
+  { readonly brand: unique symbol }
+>()("NoRunningServerError", {
+  checkedStatePaths: Schema.Array(Schema.String),
+  inLinkedWorktree: Schema.Boolean,
+  serveCommand: Schema.String,
+}) {
   override get message(): string {
     return [
       "No running Liverary server found.",
@@ -81,14 +81,14 @@ export class NoRunningServerError extends Schema.TaggedError<NoRunningServerErro
   }
 }
 
-export class IncompatibleServerProtocolError extends Schema.TaggedError<IncompatibleServerProtocolError>()(
-  "IncompatibleServerProtocolError",
-  {
-    serverVersion: Schema.String,
-    serverProtocolVersion: Schema.Number,
-    pairCommand: Schema.String,
-  },
-) {
+export class IncompatibleServerProtocolError extends Schema.TaggedError<
+  IncompatibleServerProtocolError,
+  { readonly brand: unique symbol }
+>()("IncompatibleServerProtocolError", {
+  serverVersion: Schema.String,
+  serverProtocolVersion: Schema.Number,
+  pairCommand: Schema.String,
+}) {
   override get message(): string {
     return [
       `The running Liverary server (${this.serverVersion}) speaks orchestration protocol ${String(this.serverProtocolVersion)}, but this CLI speaks protocol ${String(ORCHESTRATION_PROTOCOL_VERSION)}.`,
@@ -97,73 +97,73 @@ export class IncompatibleServerProtocolError extends Schema.TaggedError<Incompat
   }
 }
 
-export class TailscaleUnavailableError extends Schema.TaggedError<TailscaleUnavailableError>()(
-  "TailscaleUnavailableError",
-  { cause: Schema.Defect() },
-) {
+export class TailscaleUnavailableError extends Schema.TaggedError<
+  TailscaleUnavailableError,
+  { readonly brand: unique symbol }
+>()("TailscaleUnavailableError", { cause: Schema.Defect() }) {
   override get message(): string {
     return "Could not talk to Tailscale. Is tailscaled running? Try `tailscale status`.";
   }
 }
 
-export class MagicDnsNameMissingError extends Schema.TaggedError<MagicDnsNameMissingError>()(
-  "MagicDnsNameMissingError",
-  {},
-) {
+export class MagicDnsNameMissingError extends Schema.TaggedError<
+  MagicDnsNameMissingError,
+  { readonly brand: unique symbol }
+>()("MagicDnsNameMissingError", {}) {
   override get message(): string {
     return "This machine has no MagicDNS name. Run `tailscale up` and enable MagicDNS.";
   }
 }
 
-export class TailscaleServeNotEnabledError extends Schema.TaggedError<TailscaleServeNotEnabledError>()(
-  "TailscaleServeNotEnabledError",
-  {},
-) {
+export class TailscaleServeNotEnabledError extends Schema.TaggedError<
+  TailscaleServeNotEnabledError,
+  { readonly brand: unique symbol }
+>()("TailscaleServeNotEnabledError", {}) {
   override get message(): string {
     return "Tailscale Serve is not enabled on your tailnet. Enable HTTPS certificates at https://login.tailscale.com/admin/dns, then run this command again.";
   }
 }
 
-export class ServesOtherEnvironmentError extends Schema.TaggedError<ServesOtherEnvironmentError>()(
-  "ServesOtherEnvironmentError",
-  { servePort: Schema.Number },
-) {
+export class ServesOtherEnvironmentError extends Schema.TaggedError<
+  ServesOtherEnvironmentError,
+  { readonly brand: unique symbol }
+>()("ServesOtherEnvironmentError", { servePort: Schema.Number }) {
   override get message(): string {
     return `Tailscale Serve on HTTPS port ${String(this.servePort)} already fronts a different Liverary server. Pass --tailscale-serve-port to publish this one on another port.`;
   }
 }
 
-export class TailscaleServeFailedError extends Schema.TaggedError<TailscaleServeFailedError>()(
-  "TailscaleServeFailedError",
-  { servePort: Schema.Number, cause: Schema.Defect() },
-) {
+export class TailscaleServeFailedError extends Schema.TaggedError<
+  TailscaleServeFailedError,
+  { readonly brand: unique symbol }
+>()("TailscaleServeFailedError", { servePort: Schema.Number, cause: Schema.Defect() }) {
   override get message(): string {
     return `tailscale serve failed for HTTPS port ${String(this.servePort)}. Run \`tailscale serve --https=${String(this.servePort)} --bg <local-url>\` by hand to see why.`;
   }
 }
 
-export class TailscaleOperatorRequiredError extends Schema.TaggedError<TailscaleOperatorRequiredError>()(
-  "TailscaleOperatorRequiredError",
-  { cause: Schema.Defect() },
-) {
+export class TailscaleOperatorRequiredError extends Schema.TaggedError<
+  TailscaleOperatorRequiredError,
+  { readonly brand: unique symbol }
+>()("TailscaleOperatorRequiredError", { cause: Schema.Defect() }) {
   override get message(): string {
     return "Tailscale refused the Serve config because this user is not its operator. Run `sudo tailscale set --operator=$USER` once, then run this command again.";
   }
 }
 
-export class TailscaleServeTargetRefusedError extends Schema.TaggedError<TailscaleServeTargetRefusedError>()(
-  "TailscaleServeTargetRefusedError",
-  { localHost: Schema.String },
-) {
+export class TailscaleServeTargetRefusedError extends Schema.TaggedError<
+  TailscaleServeTargetRefusedError,
+  { readonly brand: unique symbol }
+>()("TailscaleServeTargetRefusedError", { localHost: Schema.String }) {
   override get message(): string {
     return `This Tailscale install can only proxy to localhost, and the server listens on ${this.localHost}. Restart it with \`--host 127.0.0.1\` or \`--host 0.0.0.0\`, then run this command again.`;
   }
 }
 
-export class ServePortOccupiedError extends Schema.TaggedError<ServePortOccupiedError>()(
-  "ServePortOccupiedError",
-  { servePort: Schema.Number },
-) {
+export class ServePortOccupiedError extends Schema.TaggedError<
+  ServePortOccupiedError,
+  { readonly brand: unique symbol }
+>()("ServePortOccupiedError", { servePort: Schema.Number }) {
   override get message(): string {
     return `HTTPS port ${String(this.servePort)} on the tailnet already serves something that is not a Liverary server. Pass --tailscale-serve-port to publish this one on another port.`;
   }
@@ -179,10 +179,10 @@ const resolveDirectPairingBaseUrl = (
     platform,
   });
 
-export class DevServerNotProxiableError extends Schema.TaggedError<DevServerNotProxiableError>()(
-  "DevServerNotProxiableError",
-  { devUrl: Schema.String },
-) {
+export class DevServerNotProxiableError extends Schema.TaggedError<
+  DevServerNotProxiableError,
+  { readonly brand: unique symbol }
+>()("DevServerNotProxiableError", { devUrl: Schema.String }) {
   override get message(): string {
     return `Tailscale Serve can only proxy plain-HTTP local targets, and this dev server runs at ${this.devUrl}. Pair without --tailscale instead.`;
   }
@@ -279,7 +279,7 @@ const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
   } else {
     // Pairing from a linked worktree opens its isolated database. Pair another
     // environment with --base-dir so its migrations run only when selected.
-    const worktreeHome = yield* resolveWorktreeT3Home(yield* HostProcess.WorkingDirectory);
+    const worktreeHome = yield* resolveWorktreeLiveraryHome(yield* HostProcess.WorkingDirectory);
     if (worktreeHome !== undefined) {
       bases.push(yield* resolveBaseDir(worktreeHome));
       inLinkedWorktree = true;
@@ -613,6 +613,6 @@ export const pairCommand = Command.make("pair", {
           notes,
         }),
       );
-    }).pipe(Effect.provide(FetchHttpClient.layer)),
+    }),
   ),
 );

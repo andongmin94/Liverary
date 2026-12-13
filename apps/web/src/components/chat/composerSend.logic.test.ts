@@ -3,7 +3,8 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { describe, expect, it } from "vite-plus/test";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { composerDraftContentChanged, multipleModelSendBlock } from "./composerSend.logic";
+import { composerDraftContentChanged } from "../../lib/composerDraftChanges";
+import { multipleModelSendBlock } from "./composerSend.logic";
 
 const local = EnvironmentId.make("local");
 const localThread = threadContextRecord(scopeThreadRef(local, ThreadId.make("a")), "Local");
@@ -51,6 +52,17 @@ it("detects draft edits during upload preparation without treating upload metada
     }),
   ).toBe(false);
   expect(composerDraftContentChanged(draft, { ...draft, prompt: "after" })).toBe(true);
+  expect(
+    composerDraftContentChanged(draft, {
+      ...draft,
+      files: [
+        {
+          ...draft.files[0]!,
+          file: new File(["replacement"], "a.pdf", { type: "application/pdf" }),
+        },
+      ],
+    }),
+  ).toBe(true);
   expect(composerDraftContentChanged(draft, { ...draft, files: [] })).toBe(true);
   expect(composerDraftContentChanged(draft, { ...draft, threadContexts: [localThread] })).toBe(
     true,

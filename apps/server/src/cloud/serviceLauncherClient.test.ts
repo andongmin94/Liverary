@@ -6,21 +6,28 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import * as ProcessRunner from "../processRunner.ts";
+import { SERVICE_LOG_MAX_BYTES } from "../serviceLauncher.ts";
+import { BOOT_SERVICE_PLIST_FILE } from "./bootService.ts";
 import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_LAUNCHER_PROTOCOL,
+  SERVICE_UNIT_ENV,
   type ServiceLauncherChildMessage,
   type ServiceLauncherParentMessage,
 } from "./serviceProtocol.ts";
 import { posixLauncherScript } from "./pinnedRuntime.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
+import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 
 class FakeLauncherProcess {
   readonly connected: boolean;
   readonly env: Record<string, string | undefined>;
   readonly sent: ServiceLauncherChildMessage[] = [];
+  readonly commands: Array<ReadonlyArray<string>> = [];
   readonly #listeners = new Map<string, Set<(...args: ReadonlyArray<unknown>) => void>>();
 
   constructor(context: unknown, connected = true) {
@@ -53,13 +60,26 @@ const makeClient = (host: FakeLauncherProcess, currentVersion: string) =>
   ServiceLauncherClient.make({ currentVersion }).pipe(
     Effect.provideService(ServiceLauncherClient.ServiceLauncherHostProcess, host),
     Effect.provideService(HostProcess.Environment, host.env),
-    Effect.provide(NodeServices.layer),
+    Effect.updateService(ChildProcessSpawner.ChildProcessSpawner, (spawner) => ({
+      ...spawner,
+      exitCode: (command) =>
+        Effect.sync(() => {
+          if (!ChildProcess.isStandardCommand(command))
+            assert.fail("Expected a single shell command");
+          host.commands.push([command.command, ...command.args.map(String)]);
+          return ChildProcessSpawner.ExitCode(0);
+        }),
+    })),
+    Effect.provide(ProcessRunner.layer.pipe(Layer.provideMerge(NodeServices.layer))),
   );
 
 // regression: #34502 a remote update never replaces the launcher, so an installed one stays protocol 3
-it.effect.each([3])(
-  "waits for a protocol-%i launcher to durably commit the trial update ID, then moves owned launchers",
-  (protocol) =>
+it.effect.each([
+  { protocol: 3, launcherHome: "service spelling" },
+  { protocol: 3, launcherHome: "symlink to the service home" },
+])(
+  "waits for a protocol-$protocol launcher to commit, then moves owned launchers using a $launcherHome",
+  ({ protocol, launcherHome }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -76,7 +96,13 @@ it.effect.each([3])(
       yield* fs.makeDirectory(path.dirname(installed), { recursive: true });
       yield* fs.symlink(exe("1.0.0"), installed);
       yield* fs.makeDirectory(path.dirname(recordedLauncher), { recursive: true });
-      yield* fs.writeFileString(recordedLauncher, posixLauncherScript(exe("1.0.0")), {
+      const alias = path.join(root, "t3-home");
+      yield* fs.symlink(baseDir, alias);
+      const launcherTarget =
+        launcherHome === "service spelling"
+          ? exe("1.0.0")
+          : path.join(alias, "runtime/versions/1.0.0/liverary");
+      yield* fs.writeFileString(recordedLauncher, posixLauncherScript(launcherTarget), {
         mode: 0o755,
       });
       yield* fs.writeFileString(path.join(baseDir, "runtime/launchers"), `${recordedLauncher}\n`);
@@ -91,24 +117,6 @@ it.effect.each([3])(
       const host = new FakeLauncherProcess({ protocol, childVersion: "1.1.0", update: pending });
       host.env["HOME"] = root;
       // The launcher reloads the user manager after commit, so oomd's watch must already be mirrored.
-      const bin = path.join(root, "bin");
-      const calls = path.join(root, "systemctl-calls");
-      yield* fs.makeDirectory(bin);
-      yield* fs.writeFileString(
-        path.join(bin, "systemctl"),
-        [
-          "#!/bin/sh",
-          `echo "$*" >>'${calls}'`,
-          'case "$*" in',
-          "  *ControlGroup*) echo /user.slice/user-1000.slice/user@1000.service ;;",
-          "  *ManagedOOMMemoryPressureLimit*) echo 0 ;;",
-          "  *ManagedOOMMemoryPressure\\ *) echo kill ;;",
-          "esac",
-          "",
-        ].join("\n"),
-      );
-      yield* fs.chmod(path.join(bin, "systemctl"), 0o755);
-      host.env["PATH"] = `${bin}:/usr/bin:/bin`;
       const sentPrepared = yield* Deferred.make<void>();
       const send = host.send;
       host.send = (message, callback) => {
@@ -122,10 +130,8 @@ it.effect.each([3])(
         startImmediately: true,
       });
       yield* Deferred.await(sentPrepared);
-      // Nothing runs systemctl after "prepared", so the log is what ran before it.
-      expect(yield* fs.readFileString(calls)).toContain(
-        "--user set-property --runtime -- -.slice ManagedOOMMemoryPressure=kill",
-      );
+      // The restore script itself runs against a stub manager in userManagerOom.test.ts.
+      expect(host.commands).toEqual([["/bin/sh", "-c", RESTORE_OOMD_WATCH_SCRIPT]]);
       expect(host.sent).toEqual([{ type: "prepared", updateId: "update-1" }]);
       assert.equal(yield* fs.readLink(installed), exe("1.0.0"));
 
@@ -139,7 +145,11 @@ it.effect.each([3])(
       expect(yield* Fiber.join(prepared)).toEqual(committed);
       assert.equal(yield* fs.readFileString(installed), posixLauncherScript(exe("1.1.0")));
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const version = yield* spawner.string(ChildProcess.make(recordedLauncher, ["--version"]));
+      const version = yield* spawner.string(
+        (yield* HostProcess.isWindows)
+          ? ChildProcess.make("sh", [recordedLauncher, "--version"])
+          : ChildProcess.make(recordedLauncher, ["--version"]),
+      );
       expect(version.trim()).toBe("1.1.0");
 
       // A later start replays the stored outcome; user pins made since then stay put.
@@ -324,5 +334,40 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
       assert.equal(yield* fs.readFileString(installed), "user-owned file");
       assert.equal(yield* fs.readLink(onPath), foreign);
     }).pipe(Effect.provideService(HostProcess.Platform, "linux")),
+  );
+});
+
+// regression: #37705 a protocol-3 launcher predates the 10 MiB cap on the log launchd appends to
+it.layer(NodeServices.layer)("legacy launcher log", (it) => {
+  it.effect("caps the log a launchd unit appends to, and only for a server the unit started", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-legacy-log-" });
+      const log = path.join(root, "logs/boot-service.log");
+      const plist = path.join(root, "Library/LaunchAgents", BOOT_SERVICE_PLIST_FILE);
+      yield* fs.makeDirectory(path.dirname(log), { recursive: true });
+      yield* fs.makeDirectory(path.dirname(plist), { recursive: true });
+      yield* fs.writeFileString(
+        plist,
+        `<plist><dict>\n<key>StandardOutPath</key>\n<string>${log}</string>\n</dict></plist>\n`,
+      );
+      const oversized = "x".repeat(SERVICE_LOG_MAX_BYTES + 1);
+      yield* fs.writeFileString(log, oversized);
+      const cap = (environment: Record<string, string>) =>
+        ServiceLauncherClient.capLegacyLauncherLog().pipe(
+          Effect.provideService(HostProcess.Environment, environment),
+          Effect.provideService(HostProcess.HomeDirectory, root),
+          Effect.provideService(HostProcess.Platform, "darwin"),
+          Effect.provide(ProcessRunner.layer),
+        );
+
+      yield* cap({});
+      assert.equal((yield* fs.stat(log)).size, BigInt(oversized.length));
+
+      yield* cap({ [SERVICE_UNIT_ENV]: BOOT_SERVICE_PLIST_FILE });
+      assert.equal((yield* fs.stat(log)).size, 0n);
+      assert.equal(yield* fs.readFileString(`${log}.1`), oversized);
+    }),
   );
 });

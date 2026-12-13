@@ -5,10 +5,17 @@ import {
   ProviderDriverKind,
   type ModelCapabilities,
   type ProviderInstanceId,
+  type ProviderOptionSelection,
   type ServerProvider,
   type ServerProviderModel,
 } from "@t3tools/contracts";
-import { createModelCapabilities, resolveSelectableModel } from "@t3tools/shared/model";
+import {
+  buildExplicitProviderOptionSelectionsFromDescriptors,
+  createModelCapabilities,
+  getProviderOptionDescriptors,
+  resolveSelectableModel,
+  withImplicitFastModeDefault,
+} from "@t3tools/shared/model";
 
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
@@ -76,6 +83,58 @@ export function getProviderModelCapabilities(
   return withoutPlanAgentOption(caps);
 }
 
+export interface ProviderModelOptionsInput {
+  provider: ProviderDriverKind;
+  model: string;
+  models: ReadonlyArray<ServerProviderModel>;
+  modelOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined;
+  includePlanAgent?: boolean | undefined;
+}
+
+// A catalog refresh can temporarily omit a saved Codex model. Without its descriptors,
+// keep explicit choices read-only and never infer defaults from a different model.
+export function savedOptionsForMissingModel(
+  input: Omit<ProviderModelOptionsInput, "model"> & { model: string | null | undefined },
+) {
+  const { provider, model, models, modelOptions, includePlanAgent } = input;
+  if (
+    provider !== "codex" ||
+    !model ||
+    !modelOptions?.length ||
+    resolveSelectableModel(provider, model, models) !== null
+  )
+    return undefined;
+  const saved = modelOptions.filter(
+    (option) => includePlanAgent || option.id !== "agent" || option.value !== "plan",
+  );
+  return saved.length > 0 ? saved : undefined;
+}
+
+export function resolveProviderOptionSelections(input: ProviderModelOptionsInput) {
+  const caps = getProviderModelCapabilities(
+    input.models,
+    input.model,
+    input.provider,
+    input.includePlanAgent,
+  );
+  return { caps, selections: withImplicitFastModeDefault(caps, input.modelOptions) };
+}
+
+/** Chat and text generation dispatch the same explicit options for a model. */
+export function resolveProviderDispatchOptions(input: ProviderModelOptionsInput) {
+  const saved = savedOptionsForMissingModel(input);
+  if (saved) return { descriptors: [], modelOptionsForDispatch: saved };
+  const { caps, selections } = resolveProviderOptionSelections(input);
+  const descriptors = getProviderOptionDescriptors({ caps, selections });
+  return {
+    descriptors,
+    modelOptionsForDispatch: buildExplicitProviderOptionSelectionsFromDescriptors(
+      descriptors,
+      selections,
+    ),
+  };
+}
+
 function withoutPlanAgentOption(caps: ModelCapabilities): ModelCapabilities {
   return {
     ...caps,
@@ -87,11 +146,12 @@ function withoutPlanAgentOption(caps: ModelCapabilities): ModelCapabilities {
       if (options.length === 0) {
         return [];
       }
+      const { currentValue: storedValue, ...rest } = descriptor;
       const currentValue =
-        descriptor.currentValue && options.some((option) => option.id === descriptor.currentValue)
-          ? descriptor.currentValue
-          : (options.find((option) => option.isDefault)?.id ?? options[0]?.id);
-      return [{ ...descriptor, options, ...(currentValue ? { currentValue } : {}) }];
+        storedValue && options.some((option) => option.id === storedValue)
+          ? storedValue
+          : options.find((option) => option.isDefault)?.id;
+      return [{ ...rest, options, ...(currentValue ? { currentValue } : {}) }];
     }),
   };
 }

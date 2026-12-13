@@ -96,6 +96,7 @@ const layerDialog = Layer.succeed(ElectronDialog.ElectronDialog, {
       response: await showMessageBox(options, owner),
       checkboxChecked: false,
     })),
+  showMessageBoxSync: () => Effect.die("unused"),
   showErrorBox: (title, content) => Effect.sync(() => showErrorBox(title, content)),
 });
 const layer = BrowserSession.layer.pipe(
@@ -181,7 +182,7 @@ describe("BrowserSession", () => {
           storage.root !== "" && partition.startsWith("persist:")
             ? `${storage.root}/Partitions/${partition.slice("persist:".length)}`
             : null,
-        getUserAgent: vi.fn(() => "Mozilla/5.0 Electron/41.5.0 t3code/0.0.27"),
+        getUserAgent: vi.fn(() => "Mozilla/5.0 Electron/41.5.0 Liverary/2.3.0"),
         setPermissionRequestHandler: vi.fn(),
         setPermissionCheckHandler: vi.fn(),
         setUserAgent: vi.fn(),
@@ -205,6 +206,9 @@ describe("BrowserSession", () => {
       const second = yield* browserSessions.getSession("scope-a");
 
       assert.strictEqual(partition, "persist:t3code-preview-f051bb2c68cb7b2fe969");
+      const ephemeral = yield* browserSessions.getPartition("scope-a", false);
+      assert.strictEqual(ephemeral, "liverary-preview-ephemeral-f051bb2c68cb7b2fe969");
+      assert.isTrue(browserSessions.isPartition(ephemeral));
       assert.strictEqual(first, second);
       assert.strictEqual(fromPartition.mock.calls.length, 1);
     }).pipe(Effect.provide(layer)),
@@ -228,7 +232,7 @@ describe("BrowserSession", () => {
   it.effect("presents preview sessions and their workers as Chrome, not Electron", () =>
     Effect.gen(function* () {
       const nativeUserAgent =
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) T3Code(Alpha)/0.0.33 Chrome/146.0.7680.216 Electron/41.5.0 Safari/537.36";
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Liverary/2.3.0 Chrome/146.0.7680.216 Electron/41.5.0 Safari/537.36";
       const chromeUserAgent = BrowserSession.chromeUserAgent(
         nativeUserAgent,
         process.versions.chrome ?? "",

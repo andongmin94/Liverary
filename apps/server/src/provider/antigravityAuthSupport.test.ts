@@ -38,9 +38,9 @@ const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown
 describe("Antigravity process environment", () => {
   const profile: AntigravityProfile = {
     platform: "linux",
-    geminiHome: "/t3/userdata/providers/antigravity/profile",
-    acpDirectory: "/t3/userdata/providers/antigravity/profile/antigravity-acp",
-    tokenPath: "/t3/userdata/providers/antigravity/profile/antigravity-acp/acp_token.json",
+    geminiHome: "/liverary/userdata/providers/antigravity/profile",
+    acpDirectory: "/liverary/userdata/providers/antigravity/profile/antigravity-acp",
+    tokenPath: "/liverary/userdata/providers/antigravity/profile/antigravity-acp/acp_token.json",
     browserCommand: "managed-browser-helper",
   };
 
@@ -378,11 +378,11 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         profileDirectory: path.join(directory, "profile"),
         baseEnv: { PATH: path.dirname(process.execPath) },
       });
-      expect(profile.browserCommand).not.toContain("/packaged/t3");
+      expect(profile.browserCommand).not.toContain("/packaged/liverary");
       expect(yield* fs.exists(profile.acpDirectory)).toBe(true);
     }).pipe(
       Effect.provideService(HostProcess.IsExecutable, true),
-      Effect.provideService(HostProcess.ExecutablePath, "/packaged/t3"),
+      Effect.provideService(HostProcess.ExecutablePath, "/packaged/liverary"),
     ),
   );
 
@@ -462,7 +462,7 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
   );
 
   it.effect.skipIf(!symlinksSupported)(
-    "links the user's global rule files and never replaces the profile's own",
+    "links the user's global rule files on Linux and never replaces the profile's own",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -479,7 +479,12 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
           JSON.stringify({ entries: [{ path: "/tmp/shared-skills" }] }),
         );
 
-        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        yield* prepareAntigravityProfile({
+          profileDirectory,
+          userHome,
+          platform: "linux",
+          runtimeExecutablePath: "node",
+        });
         expect(yield* fs.readLink(path.join(profileDirectory, "AGENTS.md"))).toBe(
           path.join(userGemini, "AGENTS.md"),
         );
@@ -494,7 +499,12 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         yield* fs.remove(path.join(userGemini, "config", "skills.json"));
         yield* fs.remove(path.join(profileDirectory, "GEMINI.md"));
         yield* fs.writeFileString(path.join(profileDirectory, "GEMINI.md"), "profile's own rule");
-        yield* prepareAntigravityProfile({ profileDirectory, userHome });
+        yield* prepareAntigravityProfile({
+          profileDirectory,
+          userHome,
+          platform: "linux",
+          runtimeExecutablePath: "node",
+        });
         expect(yield* fs.exists(path.join(profileDirectory, "AGENTS.md"))).toBe(false);
         expect(yield* fs.exists(path.join(profileDirectory, "config", "skills.json"))).toBe(false);
         expect(yield* fs.readFileString(path.join(profileDirectory, "GEMINI.md"))).toBe(

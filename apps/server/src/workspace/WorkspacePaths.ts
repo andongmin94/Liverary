@@ -9,6 +9,15 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { routineSpan } from "@t3tools/shared/observability";
 
+/** Resolve candidate and root consistently before checking containment. */
+export const isWithinRoot = (path: Path.Path, candidate: string, root: string) => {
+  const relative = path.relative(root, candidate);
+  return (
+    relative === "" ||
+    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
+};
+
 export class WorkspaceRootNotExistsError extends Schema.TaggedError<WorkspaceRootNotExistsError>()(
   "WorkspaceRootNotExistsError",
   {
@@ -135,7 +144,7 @@ const make = Effect.gen(function* () {
     "WorkspacePaths.normalizeWorkspaceRoot",
   )(function* (workspaceRoot, options) {
     const normalizedWorkspaceRoot = path.resolve(
-      expandHomePath(workspaceRoot.trim(), yield* HostProcess.HomeDirectory),
+      expandHomePath(workspaceRoot, yield* HostProcess.HomeDirectory),
     );
     let workspaceStat = yield* statWorkspaceRoot(
       workspaceRoot,

@@ -18,6 +18,7 @@ import { installDesktopIpcHandlers } from "../ipc/DesktopIpcHandlers.ts";
 import * as DesktopAppActivation from "./DesktopAppActivation.ts";
 import * as DesktopAppIdentity from "./DesktopAppIdentity.ts";
 import * as DesktopAppLinks from "./DesktopAppLinks.ts";
+import * as DesktopCustomFrontend from "./DesktopCustomFrontend.ts";
 import * as DesktopCliShim from "./DesktopCliShim.ts";
 import * as DesktopCliCommand from "./DesktopCliCommand.ts";
 import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
@@ -211,11 +212,13 @@ const startLocalBackend = Effect.gen(function* () {
 
   const settings = yield* desktopSettings.get;
   const electronProtocol = yield* ElectronProtocol.ElectronProtocol;
-  yield* electronProtocol.registerDesktopProtocol(
-    environment.isDevelopment
+  const frontend = yield* DesktopCustomFrontend.DesktopCustomFrontend;
+  yield* electronProtocol.registerDesktopProtocol({
+    custom: frontend.current,
+    ...(environment.isDevelopment
       ? { targetOrigin: Option.getOrThrow(environment.devServerUrl) }
-      : { assetDirectory: environment.clientAssetsDir },
-  );
+      : { assetDirectory: environment.clientAssetsDir }),
+  });
   yield* installDesktopIpcHandlers();
   yield* logBootstrapInfo("bootstrap ipc handlers registered");
 
@@ -235,7 +238,7 @@ const startLocalBackend = Effect.gen(function* () {
   // A backend started while another server holds this home's lock can only exit with code 78.
   if (
     !(settings.wslOnly && settings.wslBackendEnabled) &&
-    !(yield* DesktopHomeOwner.awaitHomeOwnershipRelease())
+    !(yield* DesktopHomeOwner.awaitHomeAvailable())
   ) {
     const owner = yield* DesktopHomeOwner.readLiveHomeOwner();
     yield* logBootstrapWarning("bootstrap found another server owning the Liverary home", {
@@ -261,7 +264,9 @@ const startLocalBackend = Effect.gen(function* () {
     },
   );
 
-  if (settings.serverExposureMode !== environment.defaultDesktopSettings.serverExposureMode) {
+  if (
+    settings.serverExposureMode !== DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS.serverExposureMode
+  ) {
     yield* logBootstrapInfo("bootstrap restoring persisted server exposure mode", {
       mode: settings.serverExposureMode,
     });
@@ -437,10 +442,16 @@ const startup = Effect.gen(function* () {
   yield* updates.configure;
   yield* DesktopRemoteUpdates.listen;
   yield* DesktopStartupRecovery.listen;
+  // Resolve the saved frontend alongside the backend so the first window usually loads it.
+  const frontendStarted = yield* Effect.forkScoped(
+    (yield* DesktopCustomFrontend.DesktopCustomFrontend).start,
+    { startImmediately: true },
+  );
   const backendStarted = yield* startLocalBackend.pipe(
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
   );
   yield* previewPasskeys.configure;
+  yield* Fiber.join(frontendStarted);
   yield* applicationMenu.configure;
   yield* (yield* DesktopTray.DesktopTray).configure.pipe(
     Effect.catchCause((cause) => fatalStartupCause("tray", cause)),

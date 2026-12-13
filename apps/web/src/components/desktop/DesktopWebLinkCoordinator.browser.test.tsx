@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   routeParams: {} as Record<string, string>,
   preview: vi.fn(),
   openLink: vi.fn(async () => undefined),
+  push: vi.fn(),
   navigate: vi.fn(async (): Promise<void> => undefined),
   openScratchProject: vi.fn(async () => null),
   confirm: vi.fn(async (_message: string) => true),
@@ -25,6 +26,7 @@ vi.mock(import("@tanstack/react-router"), async (original) => ({
   ...(await original()),
   useNavigate: (() => state.navigate) as never,
   useRouter: (() => ({
+    history: { push: state.push },
     navigate: state.navigate,
     subscribe: () => () => undefined,
     state: { matches: [{ params: state.routeParams }] },
@@ -73,6 +75,7 @@ vi.mock(import("../../hooks/useScratchProject"), async (original) => ({
   ...(await original()),
   useScratchProject: (() => ({
     scratchEnvironmentId: () => "local",
+    scratchWorkspaceRootFor: () => "/scratch",
     openScratchProject: state.openScratchProject,
   })) as never,
 }));
@@ -207,7 +210,7 @@ it.each(["/settings/providers?instanceId=work", "/welcome#agents:machine-id"])(
   async (href) => {
     setup();
     await using _coordinator = await mount(`liverary://app${href}`);
-    await vi.waitFor(() => expect(state.navigate).toHaveBeenCalledExactlyOnceWith({ href }));
+    await vi.waitFor(() => expect(state.push).toHaveBeenCalledExactlyOnceWith(href));
   },
 );
 
@@ -241,9 +244,10 @@ it.each([["github.com", "pull/9339/commits"]])(
         "diff",
       );
     });
-    expect(
-      selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, threadRef),
-    ).toMatchObject({ kind: "commit", sha });
+    expect(selectThreadDiffPanelSelection(useDiffPanelStore.getState(), threadRef)).toMatchObject({
+      kind: "commit",
+      sha,
+    });
     expect(state.preview).toHaveBeenCalledExactlyOnceWith({
       environmentId,
       input: expect.objectContaining({ cwd: "/workspace/effect", commitSha: sha }),
@@ -252,6 +256,14 @@ it.each([["github.com", "pull/9339/commits"]])(
     expect(state.openLink).not.toHaveBeenCalled();
   },
 );
+
+it("starts a webpage's browser thread on the backend of the thread on screen", async () => {
+  setup();
+  state.routeParams = { environmentId: "vps", threadId: "remote-thread" };
+  await using _coordinator = await mount("https://example.com/docs");
+  await vi.waitFor(() => expect(state.openScratchProject).toHaveBeenCalled());
+  expect(state.openScratchProject).toHaveBeenCalledExactlyOnceWith("vps", expect.any(String));
+});
 
 it("adds the backend from a pairing link after the user confirms its host", async () => {
   setup();

@@ -5,7 +5,7 @@ import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import type { PendingUserInput } from "../../session-logic";
-import type { ChatComposerHandle } from "./ChatComposer";
+import type { ChatComposerHandle } from "../../composerHandleContext";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { useChatShortcuts } from "./useChatShortcuts";
 
@@ -30,10 +30,10 @@ const prompt: PendingUserInput = {
 function panel(onToggleOption: (questionId: string, optionValue: string) => boolean) {
   return (
     <ComposerPendingUserInputPanel
-      pendingUserInputs={[prompt]}
+      prompt={prompt}
       cwd={undefined}
       threadRef={threadRef}
-      respondingRequestIds={[]}
+      isResponding={false}
       answers={{}}
       questionIndex={0}
       onToggleOption={onToggleOption}
@@ -42,6 +42,47 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
     />
   );
 }
+
+it.each([
+  { capability: "not_resumable", readOnly: false, responding: false, allowed: false },
+  { capability: "message", readOnly: true, responding: false, allowed: false },
+  { capability: "message", readOnly: false, responding: true, allowed: false },
+  { capability: "message", readOnly: false, responding: false, allowed: true },
+] as const)(
+  "honors question actions for $capability with readOnly=$readOnly and responding=$responding",
+  async ({ capability, readOnly, responding, allowed }) => {
+    const onDismiss = vi.fn();
+    const onToggleOption = vi.fn(() => true);
+    await using screen = await render(
+      <ComposerPendingUserInputPanel
+        prompt={{
+          ...prompt,
+          responseCapability: capability,
+          dismissible: capability === "message",
+        }}
+        cwd={undefined}
+        threadRef={threadRef}
+        disabled={readOnly}
+        isResponding={responding}
+        answers={{}}
+        questionIndex={0}
+        onToggleOption={onToggleOption}
+        onAdvance={vi.fn()}
+        onDismiss={onDismiss}
+      />,
+    );
+    const option = screen.getByRole("button", { name: /Incremental/ }).element();
+    option.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await userEvent.keyboard("1");
+    expect(onToggleOption).toHaveBeenCalledTimes(allowed ? 2 : 0);
+    const dismiss = screen.container.querySelector<HTMLElement>(
+      "[data-pending-user-input-dismiss]",
+    );
+    dismiss?.click();
+    dismiss?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(onDismiss).toHaveBeenCalledTimes(allowed ? 2 : 0);
+  },
+);
 
 it.each<{ focus: string; control: ReactNode; toggles: boolean }>([
   { focus: "a page button", control: <button type="button" aria-label="Focused" />, toggles: true },
@@ -72,6 +113,33 @@ it.each<{ focus: string; control: ReactNode; toggles: boolean }>([
     expect(onToggleOption.mock.calls).toEqual(toggles ? [["question", "Incremental"]] : []);
   },
 );
+
+it("picks an option with Alt+1 from the answer box while keeping bare digits typing", async () => {
+  const onToggleOption = vi.fn(() => true);
+  await using screen = await render(
+    <>
+      <button type="button" aria-label="Outside" />
+      <div contentEditable data-testid="composer-editor" role="textbox" aria-label="Answer" />
+      {panel(onToggleOption)}
+    </>,
+  );
+  const optionButton = screen.getByRole("button", { name: /Incremental/ });
+  await expect.element(optionButton.getByText(/^1$/)).toBeVisible();
+
+  screen.getByLabelText("Answer").element().focus();
+  await expect.element(optionButton.getByText(/^(?:⌥|Alt\+)1$/)).toBeVisible();
+
+  await userEvent.keyboard("{Alt>}1{/Alt}");
+  expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
+  expect(screen.getByLabelText("Answer").element().textContent).toBe("");
+
+  await userEvent.keyboard("{Meta>}1{/Meta}{Alt>}{Shift>}1{/Shift}{/Alt}1");
+  expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
+  expect(screen.getByLabelText("Answer").element().textContent).toBe("1");
+
+  screen.getByLabelText("Outside").element().focus();
+  await expect.element(optionButton.getByText(/^1$/)).toBeVisible();
+});
 
 it.each<{ focus: string; html: string; nested?: boolean; typed: string; toggles: boolean }>([
   {

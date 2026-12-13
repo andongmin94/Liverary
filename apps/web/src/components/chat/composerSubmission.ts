@@ -1,7 +1,9 @@
+import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { msg, plural, part } from "gt-react";
 
+import type { ComposerSubmissionIntent } from "../../composer-logic";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 type ComposerSubmitEvent = { preventDefault: () => void };
@@ -45,18 +47,52 @@ export function getComposerSubmissionValidationMessage(
     : null;
 }
 
+export interface QueuedEditSubmission {
+  readonly dispatchMode: ComposerDispatchMode;
+  readonly submissionIntent: ComposerSubmissionIntent;
+}
+
+// Enter saves in place even when new follow-ups steer by default.
+export function shouldSteerQueuedEdit(submission: QueuedEditSubmission | undefined): boolean {
+  return submission?.submissionIntent === "alternate" && submission.dispatchMode === "steer";
+}
+
 // Answering a question responds to the open request instead of starting a provider turn, so
 // provider and turn-send state must not block it. Its own attachments and connection still do.
-export function isComposerSubmissionBlocked(input: {
+export function resolveComposerSubmissionState(input: {
   submissionTarget: ComposerSubmissionInput["submissionTarget"];
   noProviderAvailable: boolean;
   sendDisabledReason: string | null;
   attachmentBlockReason: string | null;
   environmentUnavailable: boolean;
+  projectSelectionRequired: boolean;
+}) {
+  const answering = input.submissionTarget === "pending-user-input";
+  const reason = answering ? input.attachmentBlockReason : input.sendDisabledReason;
+  return {
+    blocked:
+      reason !== null || (answering ? input.environmentUnavailable : input.noProviderAvailable),
+    primaryActionReason: reason,
+    primaryActionUnavailable:
+      input.environmentUnavailable ||
+      (!answering && (input.noProviderAvailable || input.projectSelectionRequired)),
+  };
+}
+
+// With a modifier-based send binding, send-and-next can share the queue shortcut.
+// Older non-Mac bindings also keep Ctrl+Enter as an alternate.
+export function isQueuedMessageSteerShortcut(input: {
+  intent: ComposerSubmissionIntent | undefined;
+  dispatchMode: ComposerDispatchMode;
+  requiresModifier: boolean;
+  ctrlEnter: boolean;
+  isMac: boolean;
 }): boolean {
-  return input.submissionTarget === "pending-user-input"
-    ? input.attachmentBlockReason !== null || input.environmentUnavailable
-    : input.noProviderAvailable || input.sendDisabledReason !== null;
+  const legacyCtrlEnter = input.ctrlEnter && !input.isMac;
+  return (
+    (input.intent === "next" && (input.requiresModifier || legacyCtrlEnter)) ||
+    (input.intent === "alternate" && (input.dispatchMode === "steer" || legacyCtrlEnter))
+  );
 }
 
 export function submitComposerDraft(

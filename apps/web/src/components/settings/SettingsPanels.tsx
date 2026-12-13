@@ -282,8 +282,9 @@ function AboutVersionSection() {
   const action = updateState ? resolveDesktopUpdateButtonAction(updateState) : "none";
   const buttonTooltip =
     action !== "none" && updateState
-      ? getDesktopUpdateButtonTooltip(updateState)
-      : gt`Check, download, and install a newly published Liverary.`;
+      ? getDesktopUpdateButtonTooltip(updateState, messages)
+      : (getDesktopUpdateDisabledReason(updateState, updatesDenial, messages) ??
+        gt`Check, download, and install a newly published Liverary.`);
   const buttonDisabled =
     isUpdateActionPending ||
     updatesDenial !== undefined ||
@@ -510,6 +511,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode
       ? [gt`Environment identification`]
       : []),
+    ...(settings.usageLimitsShowUsed ? [gt`Show usage consumed`] : []),
     ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
       ? [gt`Time format`]
       : []),
@@ -568,7 +570,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.diffLayout !== DEFAULT_UNIFIED_SETTINGS.diffLayout ? [gt`Diff layout`] : []),
     ...(settings.proactivePanelsEnabled !== DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled
-      ? [gt`Open pull requests and changes panels proactively`]
+      ? [gt`Open subagents, pull requests, and changes panels proactively`]
       : []),
     ...(settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
       ? [gt`Show skills in slash menu`]
@@ -704,6 +706,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       htmlPreviewWidth: DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth,
       effortDisplay: DEFAULT_UNIFIED_SETTINGS.effortDisplay,
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
+      usageLimitsShowUsed: DEFAULT_UNIFIED_SETTINGS.usageLimitsShowUsed,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
@@ -1131,6 +1134,36 @@ export function GeneralSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="display" title={gt`Display`}>
+        <SettingsRow
+          {...setting("usage-limits-show-used")}
+          description={
+            <T>
+              Fill usage limit bars from 0% to 100% used instead of draining the remaining
+              allowance.
+            </T>
+          }
+          resetAction={
+            settings.usageLimitsShowUsed !== DEFAULT_UNIFIED_SETTINGS.usageLimitsShowUsed ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset usage limit bar direction to default`}
+                onClick={() =>
+                  updateSettings({
+                    usageLimitsShowUsed: DEFAULT_UNIFIED_SETTINGS.usageLimitsShowUsed,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.usageLimitsShowUsed}
+              onCheckedChange={(checked) =>
+                updateSettings({ usageLimitsShowUsed: Boolean(checked) })
+              }
+              aria-label={gt`Show usage consumed`}
+            />
+          }
+        />
         <SettingsRow
           {...setting("time-format")}
           description={gt`Korean default follows the Korean time format and your device time zone.`}
@@ -1738,7 +1771,7 @@ export function DiffsSettingsPanel() {
       <SettingsSection id="pull-requests" title={gt`Pull requests`}>
         <SettingsRow
           {...setting("proactive-panels")}
-          description={gt`Open linked pull requests first. Otherwise, open Changes for edits to at least 3 files or 50 lines.`}
+          description={gt`Open active subagents and linked pull requests first. Otherwise, open Changes for edits to at least 3 files or 50 lines.`}
           resetAction={
             settings.proactivePanelsEnabled !== DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled ? (
               <SettingResetButton
@@ -1757,13 +1790,52 @@ export function DiffsSettingsPanel() {
               onCheckedChange={(checked) =>
                 updateSettings({ proactivePanelsEnabled: Boolean(checked) })
               }
-              aria-label={gt`Open pull requests and changes panels proactively`}
+              aria-label={gt`Open subagents, pull requests, and changes panels proactively`}
             />
           }
         />
         <PullRequestLinksOpenInAppSetting />
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+function PromptSuggestionsRow() {
+  const setting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const mixed = useScopedSettingsMixed(["promptSuggestionsEnabled"]);
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...setting("prompt-suggestions")}
+      settingKeys={["promptSuggestionsEnabled"]}
+      description={gt`Show a predicted next message in the empty composer after a Claude or Codex turn. Tab uses it. Each is an extra cached request on your plan. Needs Codex 0.165+. Claude threads update on restart.`}
+      resetAction={
+        mixed ||
+        settings.promptSuggestionsEnabled !== DEFAULT_UNIFIED_SETTINGS.promptSuggestionsEnabled ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset suggest next prompt to default`}
+            onClick={() =>
+              updateSettings({
+                promptSuggestionsEnabled: DEFAULT_UNIFIED_SETTINGS.promptSuggestionsEnabled,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <ScopedSwitch
+          settingKeys={["promptSuggestionsEnabled"]}
+          checked={settings.promptSuggestionsEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ promptSuggestionsEnabled: Boolean(checked) })
+          }
+          aria-label={gt`Suggest next prompt`}
+        />
+      }
+    />
   );
 }
 
@@ -2217,6 +2289,7 @@ export function ThreadsSettingsPanel() {
             )
           }
         />
+        <PromptSuggestionsRow />
         <AdvancedSettings
           targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}
         >
@@ -2454,7 +2527,12 @@ export function AboutSettingsPanel() {
             {...setting("welcome-page")}
             description={gt`See your agents and import projects.`}
             control={
-              <Button size="sm" variant="outline" render={<Link to="/welcome" />}>
+              // The agents hash opens setup itself, past the first-run sign-in step.
+              <Button
+                size="sm"
+                variant="outline"
+                render={<Link to="/welcome" hash={`agents:${primaryEnvironmentId}`} />}
+              >
                 <T context="verb, opens a page">Open</T>
               </Button>
             }

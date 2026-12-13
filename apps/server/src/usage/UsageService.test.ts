@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the suite seeds and grows real
+// oxlint-disable effecttsgo/node-builtin-import -- the suite seeds and grows real
 // transcript trees on disk, outside the service's Effect FileSystem.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -277,13 +277,14 @@ const makeGates = (paths: readonly string[], lastWriteSeconds: number) =>
         { opened: Promise.withResolvers<void>(), release: Promise.withResolvers<void>() },
       ]),
     );
-    yield* Effect.promise(() =>
-      Promise.all(
-        paths.map(async (path) => {
+    yield* Effect.forEach(
+      paths,
+      (path) =>
+        Effect.promise(async () => {
           await NodeFSP.writeFile(path, "");
           await NodeFSP.utimes(path, lastWriteSeconds, lastWriteSeconds);
         }),
-      ),
+      { concurrency: 8, discard: true },
     );
     const open = vi.spyOn(NodeFSP, "open").mockImplementation(async (path, flags, mode) => {
       const handle = await realOpen(path, flags, mode);
@@ -303,12 +304,6 @@ const makeGates = (paths: readonly string[], lastWriteSeconds: number) =>
         await gate.opened.promise;
         gate.release.resolve();
       });
-  });
-
-const replaceFile = (path: string, content: string) =>
-  Effect.promise(async () => {
-    await NodeFSP.writeFile(path + ".next", content);
-    await NodeFSP.rename(path + ".next", path);
   });
 
 function totalOutputTokens(summary: { buckets: readonly { totals: { outputTokens: number } }[] }) {
@@ -557,13 +552,16 @@ describe("UsageService", () => {
           const openGate = yield* makeGates([probe, hold], BEFORE_NARROW_WINDOW);
           const wide = yield* service.readSummary(WINDOW).pipe(Effect.forkChild);
           yield* openGate(probe);
-          yield* replaceFile(transcript, claudeLine(1, 5) + claudeLine(2, 7));
+          // Keep the wide scan open while the transcript grows. Windows cannot replace its open file.
+          yield* Effect.promise(() => NodeFSP.appendFile(transcript, claudeLine(2, 7)));
           yield* service.readSummary(NARROW_WINDOW);
           yield* openGate(hold);
           assert.strictEqual(totalOutputTokens(yield* Fiber.join(wide)), 12);
 
-          yield* Effect.promise(() =>
-            Promise.all([transcript, probe, hold].map((path) => NodeFSP.rm(path))),
+          yield* Effect.forEach(
+            [transcript, probe, hold],
+            (path) => Effect.promise(() => NodeFSP.rm(path)),
+            { discard: true },
           );
           assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 12);
         }).pipe(
@@ -1719,7 +1717,10 @@ describe("UsageService", () => {
           const first = yield* service.readSummary(window);
           assert.strictEqual(totalOutputTokens(first), 15);
           yield* service.awaitPersisted;
-          yield* Effect.promise(() => Promise.all(files.map((file) => NodeFSP.rm(file.path))));
+          yield* Effect.forEach(files, (file) => Effect.promise(() => NodeFSP.rm(file.path)), {
+            concurrency: "unbounded",
+            discard: true,
+          });
           const restarted = yield* UsageService.make;
           const saved = yield* restarted.readSummary(window);
           assert.strictEqual(totalOutputTokens(saved), expected);

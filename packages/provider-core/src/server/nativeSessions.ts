@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
 export type NativeSessionState = "active" | "archived" | "deleted";
@@ -53,6 +54,8 @@ export interface ProviderNativeSessions {
   /** This integration uses a separate store from the provider's desktop/IDE application. */
   readonly isolatedStore?: boolean;
   readonly watchPaths?: ReadonlyArray<string>;
+  /** The event path is relative to the watched root. */
+  readonly isSessionChange?: (event: FileSystem.WatchEvent) => boolean;
   /** Reuse one management connection while refreshing a catalog and its changed histories. */
   readonly withConnection?: <A, E, R>(
     use: (sessions: ProviderNativeSessions) => Effect.Effect<A, E, R>,

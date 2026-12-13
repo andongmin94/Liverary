@@ -19,6 +19,7 @@ import {
   canCheckForUpdate,
   getArm64IntelBuildWarningDescription,
   getDesktopUpdateButtonTooltip,
+  getDesktopUpdateDisabledReason,
   getDesktopUpdateDownloadedVersion,
   getDesktopUpdateIdleTooltip,
   getDesktopUpdateInstallConfirmationMessage,
@@ -392,7 +393,11 @@ function SidebarUpdateControl() {
     />
   );
 
-  let control: ReactNode;
+  const canShowIdleDesktopUpdate =
+    isElectron &&
+    state !== null &&
+    (manualDownload || getDesktopUpdateDisabledReason(state, updatesDenial, messages) === null);
+  let control: ReactNode = null;
   const statusIcon = (
     <DesktopUpdateStatusIcon
       key={showCheckIcon ? checkAnimationKey : iconStatus}
@@ -439,7 +444,7 @@ function SidebarUpdateControl() {
         />
       </SidebarMenuItem>
     );
-  } else {
+  } else if (canShowIdleDesktopUpdate || showUpdateDetails || showCheckIcon) {
     const updateButton = (
       <button
         type="button"

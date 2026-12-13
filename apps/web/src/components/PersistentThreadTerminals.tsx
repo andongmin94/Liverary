@@ -26,7 +26,6 @@ import { useEnvironmentScope } from "../state/session";
 import { useKnownTerminalSessions, useTerminalDrawerSessions } from "../state/terminalSessions";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
-import { resolveTerminalWorktreePath } from "./ChatView.logic";
 
 const loadThreadTerminalDrawer = () => import("./ThreadTerminalDrawer");
 
@@ -36,16 +35,25 @@ export function preloadThreadTerminalDrawer(): void {
   preloadChunk(loadThreadTerminalDrawer);
 }
 
-/** Where a drawer or panel opens new terminals when a script run overrides the thread's own. */
-export type PersistentTerminalLaunchContext = {
-  readonly cwd: string;
-  readonly worktreePath: string | null;
-};
-
 interface TerminalLaunchLocationWithEnv {
   readonly cwd: string;
   readonly worktreePath: string | null;
   readonly runtimeEnv: Record<string, string>;
+}
+
+function terminalLaunchLocation(
+  workspaceRoot: string,
+  threadWorktreePath: string | null,
+  summary: { readonly cwd: string; readonly worktreePath: string | null } | null,
+): TerminalLaunchLocationWithEnv {
+  // A known session's null worktree identifies the project checkout.
+  const worktreePath = summary === null ? threadWorktreePath : summary.worktreePath;
+  const location = { project: { cwd: workspaceRoot }, worktreePath };
+  return {
+    cwd: summary?.cwd ?? projectScriptCwd(location),
+    worktreePath,
+    runtimeEnv: projectScriptRuntimeEnv(location),
+  };
 }
 
 interface PersistentThreadTerminalDrawerProps {
@@ -53,7 +61,6 @@ interface PersistentThreadTerminalDrawerProps {
   threadId: ThreadId;
   active: boolean;
   composerHeight: number;
-  launchContext: PersistentTerminalLaunchContext | null;
   splitShortcutLabel: string | undefined;
   splitVerticalShortcutLabel: string | undefined;
   newShortcutLabel: string | undefined;
@@ -67,7 +74,6 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   threadId,
   active,
   composerHeight,
-  launchContext,
   splitShortcutLabel,
   splitVerticalShortcutLabel,
   newShortcutLabel,
@@ -113,16 +119,10 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   for (const session of drawerTerminalSessions) {
     const summary = session.state.summary;
     if (!project || !summary) continue;
-    const worktreePathForLaunch =
-      launchContext !== null ? launchContext.worktreePath : summary.worktreePath;
-    terminalLaunchLocationsById.set(session.target.terminalId, {
-      cwd: launchContext?.cwd ?? summary.cwd,
-      worktreePath: worktreePathForLaunch,
-      runtimeEnv: projectScriptRuntimeEnv({
-        project: { cwd: project.workspaceRoot },
-        worktreePath: worktreePathForLaunch,
-      }),
-    });
+    terminalLaunchLocationsById.set(
+      session.target.terminalId,
+      terminalLaunchLocation(project.workspaceRoot, null, summary),
+    );
   }
   const serverOrderedTerminalIds = drawerTerminalSessions.map(
     (session) => session.target.terminalId,
@@ -143,21 +143,10 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     reconcileTerminalIds(threadRef, serverOrderedTerminalIds, snapshotId);
   }, [reconcileTerminalIds, serverOrderedTerminalIds, snapshotId, threadRef]);
   const worktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
-  const effectiveWorktreePath = launchContext !== null ? launchContext.worktreePath : worktreePath;
-  const cwd =
-    launchContext?.cwd ??
-    (project
-      ? projectScriptCwd({
-          project: { cwd: project.workspaceRoot },
-          worktreePath: effectiveWorktreePath,
-        })
-      : null);
-  const runtimeEnv = project
-    ? projectScriptRuntimeEnv({
-        project: { cwd: project.workspaceRoot },
-        worktreePath: effectiveWorktreePath,
-      })
-    : {};
+  const location = project
+    ? terminalLaunchLocation(project.workspaceRoot, worktreePath, null)
+    : null;
+  const cwd = location?.cwd;
 
   const setTerminalHeight = (height: number) => {
     storeSetTerminalHeight(threadRef, height);
@@ -167,7 +156,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     if (!cwd) return;
     const launched = terminalActions.launchTerminal({
       place,
-      location: { cwd, worktreePath: effectiveWorktreePath },
+      location: { cwd, worktreePath },
     });
     if (!launched) return;
     if (visible) focusTerminal(threadRef, launched.terminalId);
@@ -202,7 +191,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     onAddTerminalContext(selection);
   };
 
-  if (!project || (!terminalUiState.terminalOpen && !active) || !cwd) {
+  if (!project || (!terminalUiState.terminalOpen && !active) || !location || !cwd) {
     return null;
   }
 
@@ -222,8 +211,8 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
             threadRef={threadRef}
             threadId={threadId}
             cwd={cwd}
-            worktreePath={effectiveWorktreePath}
-            runtimeEnv={runtimeEnv}
+            worktreePath={worktreePath}
+            runtimeEnv={location.runtimeEnv}
             visible={visible}
             height={terminalUiState.terminalHeight}
             composerHeight={composerHeight}
@@ -259,7 +248,6 @@ export interface PersistentThreadTerminalPanelProps {
   visible: boolean;
   threadRef: ScopedThreadRef;
   surface: Extract<RightPanelSurface, { kind: "terminal" }>;
-  launchContext: PersistentTerminalLaunchContext | null;
   keybindings: ResolvedKeybindingsConfig;
   onAddTerminalContext: (selection: TerminalContextSelection) => void;
   onSplitTerminal: () => void;
@@ -277,7 +265,6 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   visible,
   threadRef,
   surface,
-  launchContext,
   keybindings,
   onAddTerminalContext,
   onSplitTerminal,
@@ -304,51 +291,28 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     threadId: threadRef.threadId,
   });
   const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
-  const activeSummary =
-    knownTerminalSessions?.find((session) => session.target.terminalId === surface.activeTerminalId)
-      ?.state.summary ?? null;
-  const worktreePath = resolveTerminalWorktreePath({
-    launchContext,
-    summary: activeSummary,
-    threadWorktreePath,
-  });
-  const cwd =
-    launchContext?.cwd ??
-    activeSummary?.cwd ??
-    (project ? projectScriptCwd({ project: { cwd: project.workspaceRoot }, worktreePath }) : null);
-  const runtimeEnv = project
-    ? projectScriptRuntimeEnv({ project: { cwd: project.workspaceRoot }, worktreePath })
-    : {};
+  if (!project) return null;
+  const summaries = new Map(
+    knownTerminalSessions?.map((session) => [session.target.terminalId, session.state.summary]),
+  );
   const terminalLabelsById = new Map<string, string>();
   const terminalLaunchLocationsById = new Map<string, TerminalLaunchLocationWithEnv>();
   for (const terminalId of surface.terminalIds) {
-    const summary =
-      knownTerminalSessions?.find((session) => session.target.terminalId === terminalId)?.state
-        .summary ?? null;
+    const summary = summaries.get(terminalId) ?? null;
     terminalLabelsById.set(terminalId, resolveTerminalSessionLabel(terminalId, summary, messages));
-    if (!project) continue;
-    const terminalWorktreePath = resolveTerminalWorktreePath({
-      launchContext,
-      summary,
-      threadWorktreePath,
-    });
-    terminalLaunchLocationsById.set(terminalId, {
-      cwd:
-        launchContext?.cwd ??
-        summary?.cwd ??
-        projectScriptCwd({
-          project: { cwd: project.workspaceRoot },
-          worktreePath: terminalWorktreePath,
-        }),
-      worktreePath: terminalWorktreePath,
-      runtimeEnv: projectScriptRuntimeEnv({
-        project: { cwd: project.workspaceRoot },
-        worktreePath: terminalWorktreePath,
-      }),
-    });
+    terminalLaunchLocationsById.set(
+      terminalId,
+      terminalLaunchLocation(project.workspaceRoot, threadWorktreePath, summary),
+    );
   }
-
-  if (!project || !cwd) return null;
+  const { cwd, worktreePath, runtimeEnv } =
+    terminalLaunchLocationsById.get(surface.activeTerminalId) ??
+    terminalLaunchLocation(
+      project.workspaceRoot,
+      threadWorktreePath,
+      summaries.get(surface.activeTerminalId) ?? null,
+    );
+  if (!cwd) return null;
 
   return (
     <Suspense fallback={null}>

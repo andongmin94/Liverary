@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- runs the restore shell script with spawnSync against stub binaries in a temp dir
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -39,17 +39,23 @@ it.each([
       ].join("\n"),
       { mode: 0o755 },
     );
-    const result = NodeChildProcess.spawnSync("/bin/sh", ["-c", RESTORE_OOMD_WATCH_SCRIPT], {
-      encoding: "utf8",
-      env: {
-        PATH: `${root}:/usr/bin:/bin`,
-        CALLS: calls,
-        CGROUP: system.cgroup,
-        MODE: system.mode,
-        LIMIT: system.limit,
-        DURATION: system.duration,
+    const result = NodeChildProcess.spawnSync(
+      NodePath.delimiter === ";" ? "sh" : "/bin/sh",
+      ["-c", RESTORE_OOMD_WATCH_SCRIPT],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: [root, NodePath.delimiter === ";" ? process.env.PATH : "/usr/bin:/bin"].join(
+            NodePath.delimiter,
+          ),
+          CALLS: calls,
+          CGROUP: system.cgroup,
+          MODE: system.mode,
+          LIMIT: system.limit,
+          DURATION: system.duration,
+        },
       },
-    });
+    );
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
     const setProperty = NodeFS.readFileSync(calls, "utf8")

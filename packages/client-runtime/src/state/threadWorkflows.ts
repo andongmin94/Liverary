@@ -1,6 +1,8 @@
 import {
   type ChatAttachment,
   isCompactionCommandMessage,
+  isOrchestrationV2RunActive,
+  isOrchestrationV2RunLive,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
 } from "@t3tools/contracts";
@@ -17,13 +19,7 @@ type Run = Projection["runs"][number];
 type Message = Projection["messages"][number];
 type ProviderSession = Projection["providerSessions"][number];
 
-const ACTIVE_RUN_STATUSES = new Set<Run["status"]>(["preparing", "starting", "running", "waiting"]);
 const MERGE_BACK_RUN_STATUSES = new Set<Run["status"]>(["waiting", "completed"]);
-const MERGE_BACK_BLOCKING_RUN_STATUSES = new Set<Run["status"]>([
-  "preparing",
-  "starting",
-  "running",
-]);
 
 export interface QueuedThreadRun {
   readonly run: Run;
@@ -33,6 +29,8 @@ export interface QueuedThreadRun {
   readonly context?: Message["context"];
   /** After Stop the server still moves a queued command first, but rejects a steer. */
   readonly stopBlocksPromotion: boolean;
+  /** A fresh session or a requested result needs its own turn: it may skip compaction, not steer. */
+  readonly startsOwnTurn: boolean;
   /** Carries the attribution a sent message shows: automation, agent sender, or guest. */
   readonly message?: Message;
 }
@@ -48,7 +46,7 @@ export interface ThreadQueueWorkflowState {
 }
 
 export function resolveActiveThreadRun(projection: Pick<Projection, "runs">): Run | null {
-  return projection.runs.findLast((run) => ACTIVE_RUN_STATUSES.has(run.status)) ?? null;
+  return projection.runs.findLast(isOrchestrationV2RunActive) ?? null;
 }
 
 /**
@@ -67,9 +65,7 @@ export function resolveLatestMergeBackRun(projection: Projection): Run | null {
   if (latestProviderFinishedRun === null) return null;
 
   const hasNewerActiveRun = projection.runs.some(
-    (run) =>
-      run.ordinal > latestProviderFinishedRun.ordinal &&
-      MERGE_BACK_BLOCKING_RUN_STATUSES.has(run.status),
+    (run) => run.ordinal > latestProviderFinishedRun.ordinal && isOrchestrationV2RunLive(run),
   );
   return hasNewerActiveRun ? null : latestProviderFinishedRun;
 }
@@ -218,6 +214,7 @@ export function deriveThreadQueueWorkflowState(
       attachments: message?.attachments ?? [],
       messageId: run.userMessageId,
       stopBlocksPromotion: stopRequested && !(message !== undefined && isSlashCommand(message)),
+      startsOwnTurn: run.freshContext === true || run.outputSchema !== undefined,
       ...(message?.context ? { context: message.context } : {}),
       ...(message ? { message } : {}),
     };
@@ -238,6 +235,23 @@ export function deriveThreadQueueWorkflowState(
       (hasSteerableProviderTurn && canSteer),
     promoteSkipsCompaction,
   };
+}
+
+/** A move inserts before the destination's successor. Null appends, undefined disables. */
+export function queuedRunMoves(
+  queued: ReadonlyArray<{ readonly run: Pick<Run, "id"> }>,
+  index: number,
+  resolve: M = mFallback,
+) {
+  if (queued.length < 2 || !queued[index]) return [];
+  return [
+    { id: "moveUp", title: resolve(msg("Move up")), beforeRunId: queued[index - 1]?.run.id },
+    {
+      id: "moveDown",
+      title: resolve(msg("Move down")),
+      beforeRunId: queued[index + 1] ? (queued[index + 2]?.run.id ?? null) : undefined,
+    },
+  ] as const;
 }
 
 export function canForkProjectedAssistantItem(input: {

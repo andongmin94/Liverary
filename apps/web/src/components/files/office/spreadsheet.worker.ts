@@ -1,5 +1,4 @@
-import { msg } from "gt-react";
-import { m } from "../../../i18n/messages";
+import { PreviewError } from "../previewFailure";
 
 // Adapted from opencode (MIT). Copyright (c) 2025 opencode. See LICENSE.opencode.
 import {
@@ -25,7 +24,7 @@ import { maximumColumnWidth, maximumRowHeight, minimumTrackSize } from "./sheet-
 import { sheetFonts } from "./sheet-fonts";
 import { frozenSize } from "./sheet-paint";
 import type { SheetLayout, SheetMethods, SheetTab } from "./sheet-protocol";
-import { serveWorker, Transfer } from "./worker-rpc";
+import { Transfer, type WorkerHandlers } from "./worker-rpc";
 
 // One worker holds one open workbook: its engine, recalculation, display lists and the painting of its cells. The
 // window terminates the worker when the workbook closes, which is the only way the engine's memory is given back.
@@ -48,7 +47,7 @@ const state: State = { opened: undefined };
 
 const loadFonts = sheetFonts();
 
-serveWorker<SheetMethods>({
+export const handlers: WorkerHandlers<SheetMethods> = {
   open: async (input) => {
     if (state.opened) throw new Error("The worker already holds a workbook");
 
@@ -83,7 +82,7 @@ serveWorker<SheetMethods>({
     // One sheet that fails to open leaves the others readable: go back to the sheet on show.
     attempt(() => show(opened, current));
 
-    throw new Error(m(msg`Sheet ${{ value0: String(input.sheet) }} could not open`));
+    throw new PreviewError({ code: "sheet-unavailable" });
   },
   resize: (input) => {
     const opened = active(input.sheet);
@@ -199,7 +198,7 @@ serveWorker<SheetMethods>({
       ),
     );
   },
-});
+};
 
 function required() {
   if (!state.opened) throw new Error("The worker holds no workbook");

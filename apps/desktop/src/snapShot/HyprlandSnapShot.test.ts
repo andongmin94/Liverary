@@ -1,7 +1,8 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Isolated installation/config fixtures; no user's desktop state.
+// oxlint-disable effecttsgo/node-builtin-import -- Isolated installation/config fixtures; no user's desktop state.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 const execute = vi.hoisted(() => vi.fn());
 const startEffects = vi.hoisted(() => vi.fn());
@@ -72,7 +73,10 @@ it("installs offline at a stable executable path and probes only capabilities", 
     paths.dataHome,
     "liverary/hyprland-capture/t3-hyprland-snap-shot",
   );
-  expect((await NodeFSP.stat(executable)).mode & 0o777).toBe(0o755);
+  expect(await NodeFSP.readFile(executable, "utf8")).toBe("bundled executable");
+  if (HostProcess.Platform.defaultValue() !== "win32") {
+    expect((await NodeFSP.stat(executable)).mode & 0o777).toBe(0o755);
+  }
   expect(await setup.state()).toMatchObject({ status: "ready", feedbackAvailable: true });
   expect(execute.mock.calls.map(([file, args]) => [file, args])).toEqual([[executable, ["check"]]]);
 });

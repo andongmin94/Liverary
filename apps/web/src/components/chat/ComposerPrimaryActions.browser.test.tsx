@@ -145,6 +145,7 @@ it("keeps a pending stop when the run id clears and resets it for a different ru
 
 it("swaps the collapsed composer's send button for Stop while a turn can be stopped", async () => {
   const onInterrupt = vi.fn();
+  const onSend = vi.fn();
   const collapsed = (overrides: { canInterrupt?: boolean; hasSendableContent?: boolean } = {}) => (
     <CollapsedComposerStopAction
       canOperateThread
@@ -154,12 +155,15 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
       isEditingQueuedMessage={false}
       onInterrupt={onInterrupt}
     >
-      <button type="button">Send message</button>
+      <button type="button" onClick={onSend}>
+        Send message
+      </button>
     </CollapsedComposerStopAction>
   );
   await using screen = await render(collapsed({ hasSendableContent: true }));
   await expect.element(screen.getByRole("button", { name: "Send message" })).toBeVisible();
   await screen.rerender(collapsed());
+  using _timers = fakeTimers();
   await act(() =>
     (screen.getByRole("button", { name: "생성 중지" }).element() as HTMLButtonElement).click(),
   );
@@ -168,5 +172,13 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
     .element(screen.getByRole("button", { name: "중지하는 중", exact: true }))
     .toBeDisabled();
   await screen.rerender(collapsed({ canInterrupt: false }));
-  await expect.element(screen.getByRole("button", { name: "Send message" })).toBeVisible();
+  const send = screen.getByRole("button", { name: "Send message" }).element() as HTMLButtonElement;
+  await act(() => send.click());
+  await act(() => vi.advanceTimersByTime(499));
+  await act(() => send.click());
+  expect(onSend).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTime(1));
+  await act(() => send.click());
+  expect(onSend).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Send message" }).element()).toBe(send);
 });

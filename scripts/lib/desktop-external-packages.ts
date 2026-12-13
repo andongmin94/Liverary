@@ -1,22 +1,9 @@
-/** Keep bundler externals aligned with the staged production dependency list. */
-const DESKTOP_RUNTIME_EXTERNAL_PREFIXES = [
-  "@napi-rs/keyring",
-  "@crowecawcaw/xa11y",
-  "electron-webauthn",
-  "ffi-rs",
-  "@yuuang/",
-  // Playwright reads its runtime bundle/driver from disk; inlining cannot replace those files.
-  "playwright-core",
-] as const;
+import { runtimeExternals } from "./runtime-external-packages.ts";
 
-export function isDesktopRuntimeExternalDependency(id: string): boolean {
-  return DESKTOP_RUNTIME_EXTERNAL_PREFIXES.some((prefix) => id.startsWith(prefix));
-}
-
-export function selectDesktopRuntimeExternalDependencies(
-  dependencies: Readonly<Record<string, string>>,
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(dependencies).filter(([name]) => isDesktopRuntimeExternalDependency(name)),
-  );
-}
+export const {
+  isExternal: isDesktopRuntimeExternalDependency,
+  select: selectDesktopRuntimeExternalDependencies,
+} = runtimeExternals({
+  packages: ["@crowecawcaw/xa11y", "electron-webauthn"],
+  prefixes: ["@crowecawcaw/xa11y-"],
+});

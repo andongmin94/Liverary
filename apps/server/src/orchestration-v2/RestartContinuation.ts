@@ -3,7 +3,6 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
   isOrchestrationV2WorkActive,
-  latestProviderTurnForAttempt,
   MessageId,
   type OrchestrationV2Run,
   type RunId,
@@ -26,69 +25,21 @@ import {
   awaitingProviderThreadId,
   cancelledRosterTaskWork,
   cancelledTurnItemWork,
-  continuationFailedBeforePrompt,
   isAwaitedWork,
-  isRestartContinuationSource,
-  cancelledBeforeStart,
-  isRestartNoteSource,
   neverStarted,
   restartCancelledBackgroundWorkNote,
   restartContinuationNote,
 } from "./RestartBackgroundNote.ts";
+import {
+  restartContinuationBlocked,
+  restartContinuationSource,
+} from "./restartContinuationPolicy.ts";
 
 const CONTINUE_PROMPT =
   "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
 
 const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
-
-export function restartContinuationBlocked(
-  projection: Pick<
-    ProjectionRuntimeRecoveryState,
-    "thread" | "runtimeRequests" | "providerTurns" | "turnItems"
-  >,
-  source: OrchestrationV2Run,
-  now: DateTime.Utc,
-  settled: boolean,
-): boolean {
-  const { thread } = projection;
-  if (
-    thread.archivedAt !== null ||
-    thread.deletedAt !== null ||
-    thread.settledOverride === "settled" ||
-    (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now))
-  )
-    return true;
-  const turn = latestProviderTurnForAttempt(projection.providerTurns, source.activeAttemptId);
-  if (
-    !settled &&
-    turn !== undefined &&
-    (turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted")
-  )
-    return true;
-  const waitingRequest = projection.runtimeRequests.some(
-    (request) =>
-      request.kind !== "dynamic_tool_call" &&
-      request.kind !== "auth_refresh" &&
-      request.responseCapability.type !== "message" &&
-      (request.status === "pending" ||
-        ((request.status === "expired" || request.status === "cancelled") &&
-          request.responseCapability.type === "not_resumable" &&
-          turn !== undefined &&
-          turn.id === request.providerTurnId)),
-  );
-  if (waitingRequest) return true;
-  return projection.turnItems.some(
-    (item) =>
-      item.type === "secret_request" &&
-      item.runId === source.id &&
-      (item.secretStatus === "pending" ||
-        (item.secretStatus === "cancelled" &&
-          item.completedAt !== null &&
-          source.completedAt !== null &&
-          DateTime.Equivalence(item.completedAt, source.completedAt))),
-  );
-}
 
 /** A Stop from the user, or from the parent that delegated the task, that a restart cut short. */
 export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRequested")(
@@ -263,32 +214,8 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     )
       return;
     if (projection.messages.some((message) => message.id === messageId)) return;
-    const source = projection.runs.find((run) => run.id === input.sourceRunId);
-    if (
-      !source ||
-      !(
-        isRestartContinuationSource(source, projection.providerTurns) ||
-        continuationFailedBeforePrompt(source, projection.providerTurns)
-      ) ||
-      restartContinuationBlocked(
-        projection,
-        source,
-        yield* DateTime.now,
-        isRestartNoteSource(source, projection.providerTurns),
-      )
-    )
-      return;
-    if (
-      projection.runs.some(
-        (run) =>
-          run.id !== source.id &&
-          run.status !== "queued" &&
-          !cancelledBeforeStart(run) &&
-          runRanAfter(run, source),
-      )
-    )
-      return;
-    if (projection.thread.providerInstanceId !== source.providerInstanceId) return;
+    const source = restartContinuationSource(projection, input.sourceRunId, yield* DateTime.now);
+    if (!source) return;
     // A turn that keeps crashing the server would otherwise restart it forever.
     let chainLength = 0;
     const loopWindowStart =

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off - Vite's build plugin runs before an Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch -- Vite's build plugin runs before an Effect runtime exists.
 
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -587,10 +587,19 @@ async function collectProductionDependencyPackages(
   };
   const visited = new Set<string>();
 
-  const visitManifest = async (packageJsonPath: string, bundle: string): Promise<void> => {
-    const packageJson = await readPackageJson(packageJsonPath);
-    for (const dependencyName of dependencyNames(packageJson)) {
-      const resolved = await resolveDependencyPackage(dependencyName, packageJsonPath);
+  const visitManifest = async (
+    packageJsonPath: string,
+    packageJson: PackageJson,
+    bundle: string,
+  ): Promise<void> => {
+    const dependencies = await Promise.all(
+      dependencyNames(packageJson).map(async (dependencyName) => ({
+        dependencyName,
+        resolved: await resolveDependencyPackage(dependencyName, packageJsonPath),
+      })),
+    );
+    // Keep the same traversal order when two copies have the same name and version.
+    for (const { dependencyName, resolved } of dependencies) {
       if (!resolved) continue;
       const visitKey = `${bundle}:${resolved.packageRoot}`;
       if (visited.has(visitKey)) continue;
@@ -617,12 +626,13 @@ async function collectProductionDependencyPackages(
         }
       }
 
-      await visitManifest(dependencyPackageJsonPath, bundle);
+      await visitManifest(dependencyPackageJsonPath, resolved.packageJson, bundle);
     }
   };
 
   for (const manifest of packageManifests) {
-    await visitManifest(asPath(manifest.path), manifest.bundle);
+    const manifestPath = asPath(manifest.path);
+    await visitManifest(manifestPath, await readPackageJson(manifestPath), manifest.bundle);
   }
   return collection;
 }
@@ -647,29 +657,45 @@ async function addBundledModulePackages(
   moduleIds: ReadonlyArray<string>,
   bundle: string,
 ): Promise<void> {
-  for (const moduleId of moduleIds) {
+  const roots = new Map<string, ReturnType<typeof findPackageRoot>>();
+  const resolveModule = async (moduleId: string) => {
     const filePath = moduleFilePath(moduleId);
-    if (!filePath) continue;
-    let found: Awaited<ReturnType<typeof findPackageRoot>>;
+    if (!filePath) return null;
     try {
-      found = await findPackageRoot(await NodeFSP.realpath(filePath));
+      // Resolve links before grouping files: adjacent symlinks may belong to different packages.
+      const resolved = await NodeFSP.realpath(filePath);
+      const directory = NodePath.dirname(resolved);
+      // Share the lookup without letting realpath completion order decide which copy wins.
+      let root = roots.get(directory);
+      if (!root) {
+        root = findPackageRoot(resolved);
+        roots.set(directory, root);
+      }
+      return await root;
     } catch (error) {
       const code = isRecord(error) && typeof error.code === "string" ? error.code : null;
-      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      if (code === "ENOENT" || code === "ENOTDIR") return null;
       throw error;
     }
-    if (!found || typeof found.packageJson.name !== "string") continue;
-    if (found.packageJson.name.startsWith(FIRST_PARTY_PACKAGE_PREFIX)) continue;
-    const identity = packageIdentity(found.packageJson, found.packageRoot);
-    const existing = collection.byIdentity.get(identity);
-    if (existing) {
-      existing.bundles.add(bundle);
-    } else {
-      collection.byIdentity.set(identity, {
-        bundles: new Set([bundle]),
-        packageJson: found.packageJson,
-        packageRoot: found.packageRoot,
-      });
+  };
+  // Bound outstanding file operations across thousands of bundled modules.
+  const batchSize = 64;
+  for (let index = 0; index < moduleIds.length; index += batchSize) {
+    const batch = moduleIds.slice(index, index + batchSize);
+    for (const found of await Promise.all(batch.map(resolveModule))) {
+      if (!found || typeof found.packageJson.name !== "string") continue;
+      if (found.packageJson.name.startsWith(FIRST_PARTY_PACKAGE_PREFIX)) continue;
+      const identity = packageIdentity(found.packageJson, found.packageRoot);
+      const existing = collection.byIdentity.get(identity);
+      if (existing) {
+        existing.bundles.add(bundle);
+      } else {
+        collection.byIdentity.set(identity, {
+          bundles: new Set([bundle]),
+          packageJson: found.packageJson,
+          packageRoot: found.packageRoot,
+        });
+      }
     }
   }
 }
@@ -1032,7 +1058,7 @@ function serializeManifest(manifest: ThirdPartyLicenseManifest): string {
 
 export function thirdPartyLicensesPlugin(options: ThirdPartyLicensesPluginOptions): Plugin {
   return {
-    name: "t3code:third-party-licenses",
+    name: "liverary:third-party-licenses",
     configureServer(server) {
       let manifestPromise: Promise<ThirdPartyLicenseManifest> | null = null;
       server.middlewares.use((request, response, next) => {

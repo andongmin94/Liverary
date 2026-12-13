@@ -2,6 +2,7 @@ import { msg } from "gt-react";
 import { m } from "../../i18n/messages";
 
 import { getDocument, GlobalWorkerOptions, PDFWorker } from "pdfjs-dist";
+// oxlint-disable-next-line import/default -- Vite exports the ?url asset path, independent of the worker module exports.
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import fallbackUrl from "pdfjs-dist/wasm/openjpeg_nowasm_fallback.js?url";
 
@@ -11,8 +12,9 @@ const standardFonts = import.meta.glob<string>(
   "../../../node_modules/pdfjs-dist/standard_fonts/*",
   { query: "?url", import: "default", eager: true },
 );
+// BinaryDataFactory only requests the character maps used by the open document.
 const cMaps = import.meta.glob<string>("../../../node_modules/pdfjs-dist/cmaps/*.bcmap", {
-  query: "?url",
+  query: "?url&no-inline",
   import: "default",
   eager: true,
 });

@@ -3,6 +3,7 @@ import { type CSSProperties, memo } from "react";
 import {
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
+  providerInstanceGlyphs,
   providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 
@@ -94,6 +95,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   const iconClassName = cn(props.size === "compact" && "size-3.5", props.iconClassName);
   // A custom OpenAI-compatible endpoint has no brand: show its name, marked with the protocol.
   const isCustomEndpoint = props.driverKind === "openaiCompatible";
+  const [firstGlyph, ...restGlyphs] = isCustomEndpoint
+    ? providerInstanceGlyphs(providerInstanceInitials(props.displayName))
+    : [];
   return (
     <span
       className={cn(
@@ -112,10 +116,8 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
           )}
           aria-hidden
         >
-          {Array.from(providerInstanceInitials(props.displayName))[0]}
-          <span className="@max-[1.1rem]:hidden">
-            {Array.from(providerInstanceInitials(props.displayName)).slice(1).join("")}
-          </span>
+          {firstGlyph}
+          <span className="@max-[1.1rem]:hidden">{restGlyphs.join("")}</span>
           <span
             className={cn(
               "pointer-events-none absolute right-[-0.3125rem] bottom-[-0.3125rem] z-10 flex size-3 items-center justify-center rounded-full border bg-card text-foreground shadow-sm @max-[1.1rem]:hidden",

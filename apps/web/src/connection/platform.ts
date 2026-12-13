@@ -51,7 +51,6 @@ import {
   readPrimaryEnvironmentTarget,
   type PrimaryEnvironmentTarget,
 } from "../environments/primary/target";
-import { clearComposerDraftsEnvironment } from "../composerDraftStore";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { acknowledgeRpcRequest, trackRpcRequestSent } from "../rpc/requestLatencyState";
@@ -802,15 +801,14 @@ const layerPlatformConnectionSource = Layer.effect(
 const layerEnvironmentOwnedDataCleanup = Layer.succeed(
   Persistence.EnvironmentOwnedDataCleanup,
   Persistence.EnvironmentOwnedDataCleanup.of({
-    clear: Effect.fn("Persistence.EnvironmentOwnedDataCleanup.clear")(function (environmentId) {
-      return Effect.sync(() => {
-        clearComposerDraftsEnvironment(environmentId);
-        clearIssueCommentDraftsEnvironment(appAtomRegistry, environmentId);
-      }).pipe(
-        Effect.andThen(
-          Effect.ignore(browserThreadTriageOutboxStore.clearEnvironment(environmentId)),
-        ),
+    clear: Effect.fn("Persistence.EnvironmentOwnedDataCleanup.clear")(function* (environmentId) {
+      // The EPUB window reads environment themes without needing the chat draft store.
+      const { clearComposerDraftsEnvironment } = yield* Effect.promise(
+        () => import("../composerDraftStore"),
       );
+      clearComposerDraftsEnvironment(environmentId);
+      clearIssueCommentDraftsEnvironment(appAtomRegistry, environmentId);
+      yield* Effect.ignore(browserThreadTriageOutboxStore.clearEnvironment(environmentId));
     }),
   }),
 );

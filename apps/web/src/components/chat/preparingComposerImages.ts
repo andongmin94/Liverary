@@ -1,18 +1,20 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import * as Equal from "effect/Equal";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
 import {
   composerDraftHasUserContent,
   composerTargetKey,
-  type ComposerThreadDraftState,
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { composerDraftContentChanged } from "./composerSend.logic";
+import {
+  composerDraftContentChanged,
+  composerSendSettingsChanged,
+  sameDraftWorkspace,
+} from "../../lib/composerDraftChanges";
 
 export interface PreparingComposerImage {
   readonly id: string;
@@ -50,6 +52,7 @@ export function movePreparingComposerImagesToThread(
   const threadKey = scopedThreadKey(thread);
   for (const image of images) movedImageThreads.set(image, thread);
   invalidatePendingSubmit(sourceKey);
+  heldSends.get(threadKey)?.({ status: "cancelled" });
   usePreparingComposerImageStore.setState(({ byTargetKey }) => {
     const next = { ...byTargetKey };
     delete next[sourceKey];
@@ -191,22 +194,6 @@ export function joinPreparedImagesToDraft<T>(insert: () => T): T {
   }
 }
 
-function composerSendSettingsChanged(
-  before: ComposerThreadDraftState | null,
-  after: ComposerThreadDraftState | null,
-): boolean {
-  const modelsChanged =
-    before && after
-      ? !Equal.equals(before.modelSelectionByProvider, after.modelSelectionByProvider)
-      : Object.keys((before ?? after)?.modelSelectionByProvider ?? {}).length > 0;
-  return (
-    modelsChanged ||
-    (before?.activeProvider ?? null) !== (after?.activeProvider ?? null) ||
-    (before?.runtimeMode ?? null) !== (after?.runtimeMode ?? null) ||
-    (before?.interactionMode ?? null) !== (after?.interactionMode ?? null)
-  );
-}
-
 /** Watches for edits and attachment invalidation while a send waits for routing. */
 export function watchComposerSendEdits(
   draftTarget: ComposerThreadTarget,
@@ -252,6 +239,7 @@ export function holdComposerSend(
   if (countPreparingComposerImages(targetKey) === 0) return null;
   if (heldSends.has(targetKey)) return Promise.resolve({ status: "cancelled" });
   return new Promise((resolve) => {
+    const workspace = useComposerDraftStore.getState().getDraftThread(draftTarget);
     let draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
     const settle = (result: HeldComposerSendResult) => {
       if (heldSends.get(targetKey) !== settle) return;
@@ -274,8 +262,9 @@ export function holdComposerSend(
     const stopWatchingDraft = useComposerDraftStore.subscribe((state) => {
       const next = state.getComposerDraft(draftTarget);
       if (
-        !preparedImagesJoiningDraft &&
-        (composerDraftContentChanged(draft, next) || composerSendSettingsChanged(draft, next))
+        (workspace && !sameDraftWorkspace(workspace, state.getDraftThread(draftTarget))) ||
+        (!preparedImagesJoiningDraft &&
+          (composerDraftContentChanged(draft, next) || composerSendSettingsChanged(draft, next)))
       ) {
         settle({ status: "cancelled" });
       }

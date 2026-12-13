@@ -1,9 +1,20 @@
-import { type PreviewAnnotationPayload } from "@t3tools/contracts";
+import { EnvironmentId, type PreviewAnnotationPayload } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ComposerImageAttachment } from "../../composerDraftStore";
-import { buildMessageContext, previewAnnotationContextId } from "../../lib/composerContextRecords";
 import {
+  type ComposerImageAttachment,
+  DraftId,
+  readComposerDraft,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
+import {
+  buildMessageContext,
+  environmentContextRecord,
+  previewAnnotationContextId,
+} from "../../lib/composerContextRecords";
+import {
+  createRetainedContextPayloads,
+  reconcileDraftContextReferences,
   reconcileAttachmentContextReferences,
   type RetainedAttachmentContextPayloads,
 } from "./composerContextUndo";
@@ -39,6 +50,33 @@ const annotation = {
 function retention(): RetainedAttachmentContextPayloads {
   return { files: new Map(), previewAnnotations: new Map(), restoredQueuedImageIds: new Set() };
 }
+
+it("keeps live records in place and restores only deleted records in chip order", () => {
+  const target = DraftId.make("draft-context-undo");
+  const store = useComposerDraftStore.getState();
+  using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
+  const first = environmentContextRecord(EnvironmentId.make("machine-a"), "a");
+  const second = environmentContextRecord(EnvironmentId.make("machine-b"), "b");
+  const third = environmentContextRecord(EnvironmentId.make("machine-c"), "c");
+  store.setEnvironmentContexts(target, [first, second, third]);
+  const retained = createRetainedContextPayloads();
+  const reconcile = (contextIds: string[]) =>
+    reconcileDraftContextReferences({
+      target,
+      draft: readComposerDraft(target),
+      contextIds,
+      retained,
+      fromHistory: true,
+      queuedEdit: null,
+    });
+  reconcile([second.contextId]);
+  expect(readComposerDraft(target).environmentContexts).toEqual([second]);
+  reconcile([third.contextId, first.contextId, second.contextId, first.contextId]);
+  const restored = readComposerDraft(target);
+  expect(restored.environmentContexts).toEqual([second, third, first]);
+  reconcile([first.contextId, second.contextId, third.contextId]);
+  expect(readComposerDraft(target)).toBe(restored);
+});
 
 describe("reconcileAttachmentContextReferences", () => {
   it("restores an annotation and its screenshot attachment after undo", () => {

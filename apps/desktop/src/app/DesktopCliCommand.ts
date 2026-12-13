@@ -1,6 +1,6 @@
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- FileSystem.access has no execute check.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem.access has no execute check.
 import * as NodeFSP from "node:fs/promises";
 
 import type { DesktopCliCommandState } from "@t3tools/contracts";
@@ -49,16 +49,16 @@ const sameWindowsPath = (left: string, right: string) =>
 // Failed reads must exit nonzero to prevent replacing PATH wholesale.
 const WINDOWS_USER_PATH_SCRIPT = `
 $ErrorActionPreference = 'Stop'
-if ($env:T3_SET -eq '1') {
+if ($env:LIVERARY_SET -eq '1') {
   $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
   $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
   if ($key.GetValueNames() -contains 'Path' -and $key.GetValueKind('Path') -eq 'String') {
     $kind = [Microsoft.Win32.RegistryValueKind]::String
   }
-  $key.SetValue('Path', $env:T3_PATH, $kind)
-  Add-Type -Namespace T3 -Name Env -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);'
+  $key.SetValue('Path', $env:LIVERARY_PATH, $kind)
+  Add-Type -Namespace Liverary -Name Env -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);'
   $result = [System.UIntPtr]::Zero
-  [void][T3.Env]::SendMessageTimeout([System.IntPtr]0xffff, 0x1A, [System.UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result)
+  [void][Liverary.Env]::SendMessageTimeout([System.IntPtr]0xffff, 0x1A, [System.UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result)
 } else {
   $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
   $value = if ($key) { $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') } else { '' }
@@ -152,13 +152,13 @@ export const make = Effect.gen(function* () {
         return stdout;
       }),
     );
-  // Explicit, so an inherited T3_SET=1 can never turn a read into a PATH write.
-  const readUserPath = powershell({ T3_SET: "0" }).pipe(
+  // Explicit, so an inherited LIVERARY_SET=1 can never turn a read into a PATH write.
+  const readUserPath = powershell({ LIVERARY_SET: "0" }).pipe(
     Effect.map((encoded) => Buffer.from(encoded.trim(), "base64").toString("utf8")),
     Effect.mapError(() => fail(m(msg("Could not read your PATH, so it was left unchanged.")))),
   );
   const writeUserPath = (value: string) =>
-    powershell({ T3_SET: "1", T3_PATH: value }).pipe(
+    powershell({ LIVERARY_SET: "1", LIVERARY_PATH: value }).pipe(
       Effect.asVoid,
       Effect.mapError(() => fail(m(msg("Could not update your PATH.")))),
     );
@@ -250,14 +250,16 @@ export const make = Effect.gen(function* () {
       windows || (Option.isSome(found) && (yield* leadsHere(found.value)))
         ? found
         : Option.none<string>();
-    const shadowedBy = (yield* foreignFirstOnPath).pipe(
-      Option.filter((first) => first !== Option.getOrUndefined(found)),
-    );
-    const shadow = Option.isSome(shadowedBy) ? { shadowedBy: shadowedBy.value } : {};
-    const first = yield* firstOnPath;
+    // Windows reads the user's PATH from the registry. Only POSIX needs a shell lookup.
+    const first = windows ? Option.none<string>() : yield* firstOnPath;
     const onPath = windows
       ? Option.isSome(installed)
       : Option.isSome(first) && (yield* runsOurLauncher(first.value));
+    const shadowedBy = Option.filter(
+      first,
+      (entry) => !onPath && entry !== Option.getOrUndefined(found),
+    );
+    const shadow = Option.isSome(shadowedBy) ? { shadowedBy: shadowedBy.value } : {};
     // Only a folder missing from PATH, with no other liverary first: with one, the added folder (last
     // on PATH) would still not run this liverary.
     const setup =

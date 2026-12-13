@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 
 import type { ServerInstallation } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveCommandPath } from "@t3tools/shared/shell";
+import { resolveCommandPaths } from "@t3tools/shared/shell";
 
 import {
   findPosixLauncher,
@@ -162,8 +162,9 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
   for (const name of ["liverary", "t3"]) {
     const owner = name === "t3" && own === null && legacyPackage ? yield* real(entry) : own;
     if (name === "t3" && owner === null) continue;
-    const onPath = yield* resolveCommandPath(name);
-    if (onPath !== null && (owner === null || owner === (yield* real(onPath)))) {
+    // A newly installed launcher must take priority over any previously cached alias.
+    const [onPath] = yield* resolveCommandPaths(name, { until: () => true });
+    if (onPath !== undefined && (owner === null || owner === (yield* real(onPath)))) {
       const path = yield* Path.Path;
       const searchPath = (yield* HostProcess.Environment).PATH ?? "";
       // With an empty or relative PATH entry, a plain command name depends on the directory it runs from.

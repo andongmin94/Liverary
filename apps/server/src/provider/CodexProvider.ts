@@ -52,6 +52,7 @@ import {
 } from "@t3tools/provider-core/server/snapshotProbe";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import { buildPendingCliSnapshot } from "./pendingCliSnapshot.ts";
 import {
   codexRateLimitsFailureMessage,
   codexRateLimitsToLimits,
@@ -160,7 +161,7 @@ export interface CodexAppServerProviderSnapshot {
   readonly version: string | undefined;
   readonly models: ReadonlyArray<ServerProviderModel> | undefined;
   readonly serviceTier?: string | undefined;
-  /** Undefined when `config/read` failed, so T3 cannot know Codex's default program. */
+  /** Undefined when `config/read` failed, so Liverary cannot know Codex's default program. */
   readonly daybreakEnabled?: boolean | undefined;
   readonly cyberAccessProgramsUnavailable?: boolean | undefined;
   readonly skills: ReadonlyArray<ServerProviderSkill>;
@@ -351,6 +352,7 @@ function parseCodexModelListResponse(
     name: model.displayName,
     isCustom: false,
     ...(model.isDefault ? { isDefault: true } : {}),
+    ...(model.inputModalities?.includes("audio") ? { supportsAudioInput: true } : {}),
     capabilities: mapCodexModelCapabilities(model),
   }));
 }
@@ -735,18 +737,21 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
   readonly cwd: string;
   readonly environment?: NodeJS.ProcessEnv;
   readonly skipNativeUsage?: boolean;
+  readonly startupWorkScope: Scope.Scope;
 }) {
   const spawnedAtMs = DateTime.toEpochMillis(yield* DateTime.now);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const processScope = yield* Scope.make();
+  // Returning the snapshot must not wait for Codex's own startup work. Codex belongs to the
+  // provider's scope, so closing the provider stops it even mid-probe, when the wait below
+  // can no longer start in the already-closing scope.
+  const processScope = yield* Scope.fork(input.startupWorkScope);
   let pid: number | undefined;
-  // Returning the snapshot must not wait for Codex's own startup work.
   yield* Effect.addFinalizer(() =>
     pid === undefined
       ? Scope.close(processScope, Exit.void)
       : stopCodexAfterStartupWork(pid, processScope).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-          Effect.forkDetach,
+          Effect.forkIn(input.startupWorkScope),
           Effect.asVoid,
         ),
   );
@@ -828,7 +833,7 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
 });
 
 // Old CLIs can exit before initialize reports the version needed for compatibility advice.
-const probeCodexCliVersion = Effect.fn("probeCodexCliVersion")(
+export const probeCodexCliVersion = Effect.fn("probeCodexCliVersion")(
   function* (input: {
     readonly binaryPath: string;
     readonly homePath?: string | undefined;
@@ -1078,40 +1083,12 @@ const CODEX_SLASH_COMMANDS: ServerProvider["slashCommands"] = [
 const makePendingCodexProvider = Effect.fn("CodexProvider.makePendingCodexProvider")(function* (
   codexSettings: CodexSettings,
 ): Effect.fn.Return<ServerProviderDraft> {
-  const checkedAt = yield* Effect.map(DateTime.now, DateTime.formatIso);
-  const models = emptyCodexModelsFromSettings(codexSettings);
-
-  if (!codexSettings.enabled) {
-    return buildServerProvider({
-      presentation: CODEX_PRESENTATION,
-      enabled: false,
-      checkedAt,
-      models,
-      skills: [],
-      probe: {
-        installed: false,
-        version: null,
-        status: "warning",
-        auth: { status: "unknown" },
-        message: "Codex is disabled in Liverary settings.",
-      },
-    });
-  }
-
-  return buildServerProvider({
+  return buildPendingCliSnapshot({
     presentation: CODEX_PRESENTATION,
-    enabled: true,
-    checkedAt,
-    models,
-    skills: [],
+    enabled: codexSettings.enabled,
+    checkedAt: DateTime.formatIso(yield* DateTime.now),
+    models: emptyCodexModelsFromSettings(codexSettings),
     slashCommands: CODEX_SLASH_COMMANDS,
-    probe: {
-      installed: false,
-      version: null,
-      status: "warning",
-      auth: { status: "unknown" },
-      message: "Codex provider status has not been checked in this session yet.",
-    },
   });
 });
 
@@ -1167,6 +1144,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     readonly cwd: string;
     readonly environment?: NodeJS.ProcessEnv;
     readonly skipNativeUsage?: boolean;
+    readonly startupWorkScope: Scope.Scope;
   }) => Effect.Effect<
     CodexAppServerProviderSnapshot,
     CodexErrors.CodexAppServerError,
@@ -1177,28 +1155,13 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
 ): Effect.fn.Return<
   ServerProviderDraft,
   ServerSettingsError,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path | Scope.Scope
 > {
+  if (!codexSettings.enabled) return yield* makePendingCodexProvider(codexSettings);
+
   const resolvedEnvironment = providerProbeEnvironment(environment ?? process.env);
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const emptyModels = emptyCodexModelsFromSettings(codexSettings);
-
-  if (!codexSettings.enabled) {
-    return buildServerProvider({
-      presentation: CODEX_PRESENTATION,
-      enabled: false,
-      checkedAt,
-      models: emptyModels,
-      skills: [],
-      probe: {
-        installed: false,
-        version: null,
-        status: "warning",
-        auth: { status: "unknown" },
-        message: "Codex is disabled in Liverary settings.",
-      },
-    });
-  }
 
   const probeTimeoutMs = resolveProviderProbeTimeoutMs(
     "codex",
@@ -1213,6 +1176,8 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     cwd: process.cwd(),
     environment: resolvedEnvironment,
     ...(managedAuth ? { skipNativeUsage: true } : {}),
+    // The provider's scope, not the probe's: it outlives this check and closes on shutdown.
+    startupWorkScope: yield* Scope.Scope,
   }).pipe(
     // Process teardown can outlast the work budget without discarding a completed snapshot.
     Effect.timeoutOption(Duration.millis(probeTimeoutMs)),

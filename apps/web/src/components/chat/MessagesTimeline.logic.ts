@@ -13,6 +13,7 @@ import {
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import {
   isLiveSubagentTurnItem,
+  createSubagentWakeMatcher,
   waitingOnSubagentsLabel,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import * as Equal from "effect/Equal";
@@ -22,7 +23,6 @@ import {
   IDLE_COMPACTING_LABELS,
   IDLE_COMPACTION_TITLES,
 } from "@t3tools/client-runtime/user-message";
-import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import {
   commandDisplayText,
@@ -75,7 +75,7 @@ import {
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
-import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
+import { resolveLiveraryMcpToolDefinition } from "@t3tools/shared/liveraryMcpToolPresentation";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcpApp";
@@ -389,7 +389,7 @@ const TIMELINE_MINIMAP_MIN_MARK_SPACING = 5;
 
 /** Strips that fit the measured rail; past that, neighbouring items share one. */
 export function resolveTimelineMinimapMarkCount(itemCount: number, railHeight: number): number {
-  if (railHeight <= 0) return itemCount;
+  if (railHeight <= 0) return 0;
   const capacity = Math.floor(railHeight / TIMELINE_MINIMAP_MIN_MARK_SPACING) + 1;
   return Math.min(itemCount, Math.max(2, capacity));
 }
@@ -421,69 +421,58 @@ export function resolveTimelineMinimapIndexFromPointer(input: {
   return Math.max(0, Math.min(input.itemCount - 1, Math.round(progress * (input.itemCount - 1))));
 }
 
-/** Recheck the rendered buffer: LegendList's unbuffered range can lag during scrolling. */
-export function resolveTimelineMinimapVisibleRange(state: {
-  readonly startBuffered: number | null | undefined;
-  readonly endBuffered: number | null | undefined;
-  readonly scroll: number;
-  readonly scrollLength: number;
-  readonly positionAtIndex: (index: number) => number | undefined;
-  readonly sizeAtIndex: (index: number) => number | undefined;
-}) {
-  let start: number | null = null;
-  let end: number | null = null;
-  if (state.startBuffered == null || state.endBuffered == null || state.startBuffered < 0) {
-    return { start, end };
+// Minimap items follow the user messages in row order.
+function firstTurnAtOrAfter(items: ReadonlyArray<{ readonly rowIndex: number }>, row: number) {
+  let lo = 0;
+  let hi = items.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (items[mid]!.rowIndex < row) lo = mid + 1;
+    else hi = mid;
   }
-  const bottom = state.scroll + state.scrollLength;
-  for (let index = state.startBuffered; index <= state.endBuffered; index += 1) {
+  return lo;
+}
+
+/** The list's unbuffered range can lag during scrolling. Measure both navigation and highlights together. */
+export function resolveTimelineMinimapView(
+  state: {
+    readonly startBuffered: number | null | undefined;
+    readonly endBuffered: number | null | undefined;
+    readonly scrollLength: number;
+    readonly positionAtIndex: (index: number) => number | undefined;
+    readonly sizeAtIndex: (index: number) => number | undefined;
+  },
+  scroll: number,
+  items: ReadonlyArray<{ readonly rowIndex: number }>,
+) {
+  const { startBuffered, endBuffered } = state;
+  if (startBuffered == null || endBuffered == null || startBuffered < 0) return null;
+  const bottom = scroll + state.scrollLength;
+  // Ignore the inset left above a navigation target so Next cannot reselect it.
+  const navigationTop = scroll + TIMELINE_MINIMAP_TARGET_OFFSET + 1;
+  let start: number | undefined;
+  let end: number | undefined;
+  let navigationStart: number | undefined;
+  for (let index = startBuffered; index <= endBuffered; index += 1) {
     const top = state.positionAtIndex(index);
+    if (top == null || !Number.isFinite(top) || top >= bottom) continue;
     const height = state.sizeAtIndex(index);
-    if (
-      top != null &&
-      Number.isFinite(top) &&
-      top < bottom &&
-      top + Math.max(1, height != null && Number.isFinite(height) ? height : 1) > state.scroll
-    ) {
-      start ??= index;
-      end = index;
-    }
+    const rowBottom = top + Math.max(1, height != null && Number.isFinite(height) ? height : 1);
+    if (rowBottom <= scroll) continue;
+    start ??= index;
+    end = index;
+    if (rowBottom > navigationTop) navigationStart ??= index;
   }
-  return { start, end };
-}
-
-/** A turn spans its user message up to the next one, so a long reply keeps its strip lit. */
-export function isTimelineMinimapTurnVisible(
-  turnStartRowIndex: number,
-  nextTurnStartRowIndex: number | undefined,
-  visibleStart: number | null | undefined,
-  visibleEnd: number | null | undefined,
-): boolean {
-  return (
-    visibleStart != null &&
-    visibleEnd != null &&
-    turnStartRowIndex <= visibleEnd &&
-    (nextTurnStartRowIndex === undefined || nextTurnStartRowIndex > visibleStart)
-  );
-}
-
-export function resolveTimelineMinimapCurrentIndex(input: {
-  readonly visibleStart: number | null | undefined;
-  readonly visibleEnd: number | null | undefined;
-  readonly rowIndices: ReadonlyArray<number>;
-}): number | null {
-  if (input.visibleStart == null || input.visibleEnd == null) {
-    return null;
-  }
-  let precedingIndex: number | null = null;
-  for (const [index, rowIndex] of input.rowIndices.entries()) {
-    if (rowIndex >= input.visibleStart) {
-      // Prefer the first visible user message, otherwise the turn being read.
-      return rowIndex <= input.visibleEnd ? index : precedingIndex;
-    }
-    precedingIndex = index;
-  }
-  return precedingIndex;
+  if (start === undefined || end === undefined) return null;
+  // A reply belongs to the turn before it, even when its prompt is above the viewport.
+  const last = firstTurnAtOrAfter(items, end + 1) - 1;
+  if (last < 0) return null;
+  const first = Math.max(0, firstTurnAtOrAfter(items, start + 1) - 1);
+  const currentIndex =
+    navigationStart === undefined
+      ? null
+      : Math.min(last, firstTurnAtOrAfter(items, navigationStart));
+  return { first, last, currentIndex };
 }
 
 export function resolveTimelineMinimapHasPersistentGutter(sideGutter: number): boolean {
@@ -659,7 +648,7 @@ type MessagesTimelineRowContent =
       label: string;
       tokenCounts: ReturnType<typeof contextCompactionTokenCounts>;
       active: boolean;
-      /** Replaces "Context compacted" when T3 Code compacted without being asked. */
+      /** Replaces "Context compacted" when Liverary compacted without being asked. */
       title?: string;
       /** The compaction finished, so `title` names it. */
       compacted?: true;
@@ -674,6 +663,8 @@ type MessagesTimelineRowContent =
       message: ChatMessage;
       projectedItem?: OrchestrationV2ProjectedTurnItem;
       showAssistantMeta: boolean;
+      /** The footer moved to an assistant-meta row below this run's trailing rows. */
+      assistantMetaBelow?: boolean;
       suppressEmptyResponse?: boolean;
       showAssistantCopyButton: boolean;
       assistantCopyStreaming: boolean;
@@ -733,6 +724,7 @@ type MessagesTimelineRowContent =
 export interface StableMessagesTimelineRowsState {
   byId: Map<string, MessagesTimelineRow>;
   result: MessagesTimelineRow[];
+  hasHandoff: boolean;
 }
 
 function workGroupId(timelineEntryId: string): string {
@@ -1021,7 +1013,13 @@ export function timelineEntryStartsResponse(entry: TimelineEntry): boolean {
 }
 
 function timelineEntryEnd(entry: TimelineEntry): string {
-  return entry.kind === "message" ? entry.message.updatedAt : entry.createdAt;
+  if (entry.kind === "message") return entry.message.updatedAt;
+  // Work cut short by Stop or a restart ends when it stopped, not when it started.
+  const item = entry.kind === "work" ? entry.entry.projectedItem?.item : undefined;
+  if (!item?.completedAt || (item.status !== "interrupted" && item.status !== "cancelled")) {
+    return entry.createdAt;
+  }
+  return maxIsoTimestamp(entry.createdAt, DateTime.formatIso(item.completedAt)) ?? entry.createdAt;
 }
 
 function timelineEntryIsCompaction(entry: TimelineEntry): boolean {
@@ -1176,6 +1174,7 @@ function groupTimelineEntriesByTurn(
     runlessKey: RunId | null,
     responseKey: RunId | null,
   ) => RunId | null = timelineEntryFoldRunId,
+  separateWakeRunIds: ReadonlySet<RunId> = new Set(),
 ): { groupsByRunId: Map<RunId, TurnGroup>; runlessKey: RunId | null } {
   const promptIndexByRunId = new Map<RunId, number>();
   for (const [index, entry] of timelineEntries.entries()) {
@@ -1188,8 +1187,21 @@ function groupTimelineEntriesByTurn(
   let runlessKey: RunId | null = null;
   let responseKey: RunId | null = null;
   let pendingBoundary: { createdAt: string; anchorEntryId: string } | null = null;
+  const wakeTargetByRunId = new Map<RunId, RunId>();
+  const wakes = createSubagentWakeMatcher();
+  let previousKey: RunId | null = null;
   for (const [index, entry] of timelineEntries.entries()) {
-    if (timelineEntryStartsResponse(entry)) {
+    const wake =
+      entry.kind === "work" && entry.entry.itemType === "notification" ? entry.entry : null;
+    if (
+      previousKey !== null &&
+      wake?.runId != null &&
+      wake.runId !== previousKey &&
+      !separateWakeRunIds.has(wake.runId) &&
+      wakes.matches(wake.projectedItem?.item, previousKey)
+    ) {
+      wakeTargetByRunId.set(wake.runId, previousKey);
+    } else if (timelineEntryStartsResponse(entry)) {
       const nextEntry = timelineEntries[index + 1];
       pendingBoundary = nextEntry
         ? { createdAt: entry.createdAt, anchorEntryId: nextEntry.id }
@@ -1197,10 +1209,13 @@ function groupTimelineEntriesByTurn(
       const boundaryRunId = responseBoundaryRunId(entry);
       runlessKey = boundaryRunId == null ? RunId.make(`runless:${entry.id}`) : null;
       responseKey = boundaryRunId ?? runlessKey;
+      previousKey = responseKey;
       continue;
     }
     if (entry.kind === "message" && timelineEntryIsSteer(entry)) {
-      const steerRunId = entry.message.runId ?? responseKey;
+      const ownSteerRunId = entry.message.runId ?? responseKey;
+      const steerRunId =
+        ownSteerRunId === null ? null : (wakeTargetByRunId.get(ownSteerRunId) ?? ownSteerRunId);
       const group = steerRunId === null ? undefined : groupsByRunId.get(steerRunId);
       if (group !== undefined && group.entries.length > 0) {
         // Back-to-back steers split once, after the last of them.
@@ -1216,10 +1231,13 @@ function groupTimelineEntriesByTurn(
       continue;
     }
     // Resumed subagents keep their position and fold with their original turn.
-    const runId =
+    const resolvedRunId =
       responseKey !== null && (promptIndexByRunId.get(ownRunId) ?? -1) > index
         ? responseKey
         : ownRunId;
+    const runId = wakeTargetByRunId.get(resolvedRunId) ?? resolvedRunId;
+    if (entry.kind === "event") wakes.record(entry.projectedItem.item, runId);
+    previousKey = runId;
     let group = groupsByRunId.get(runId);
     if (!group) {
       group = {
@@ -1247,6 +1265,7 @@ function turnGroupIsStreaming(group: TurnGroup): boolean {
  */
 function deriveFoldRetainedAssistantEntryIds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
+  separateWakeRunIds?: ReadonlySet<RunId>,
 ): ReadonlySet<string> {
   // Cards and events that never fold are still work in the response they sit in.
   const { groupsByRunId } = groupTimelineEntriesByTurn(
@@ -1254,6 +1273,7 @@ function deriveFoldRetainedAssistantEntryIds(
     (entry, runlessKey, responseKey) =>
       timelineEntryFoldRunId(entry, runlessKey) ??
       (entry.kind === "work" || entry.kind === "message" ? null : responseKey),
+    separateWakeRunIds,
   );
   const retained = new Set<string>();
   for (const group of groupsByRunId.values()) {
@@ -1305,6 +1325,15 @@ function deriveStandaloneTrailingWorkEntryIds(input: {
   return standaloneIds;
 }
 
+/** Wakes that keep their own response: the one still answering, and a latest run that did not complete. */
+function separateSubagentWakeRunIds(
+  latestRun: TimelineLatestRun | null,
+  unfoldedRunIds: ReadonlySet<RunId>,
+): ReadonlySet<RunId> {
+  if (latestRun === null || latestRun.status === "completed") return unfoldedRunIds;
+  return new Set(unfoldedRunIds).add(latestRun.runId);
+}
+
 function deriveTurnFolds(input: {
   timelineEntries: ReadonlyArray<TimelineEntry>;
   turnGroups?: ReturnType<typeof groupTimelineEntriesByTurn>;
@@ -1317,6 +1346,8 @@ function deriveTurnFolds(input: {
   resolve: MessageResolver;
 }): ReadonlyMap<string, TurnFold> {
   const interruptedRunIds = new Set<RunId>();
+  // Interrupt events stay out of turn groups, but a stopped turn ran until its stop landed.
+  const stoppedAtByRunId = new Map<RunId, string>();
   for (const entry of input.timelineEntries) {
     if (
       entry.kind === "event" &&
@@ -1324,11 +1355,23 @@ function deriveTurnFolds(input: {
       (entry.projectedItem.item.type === "run_interrupt_request" ||
         entry.projectedItem.item.type === "run_interrupt_result")
     ) {
-      interruptedRunIds.add(entry.projectedItem.item.runId);
+      const { runId } = entry.projectedItem.item;
+      interruptedRunIds.add(runId);
+      if (entry.projectedItem.item.type === "run_interrupt_result") {
+        stoppedAtByRunId.set(
+          runId,
+          maxIsoTimestamp(stoppedAtByRunId.get(runId) ?? null, entry.createdAt) ?? entry.createdAt,
+        );
+      }
     }
   }
   const { groupsByRunId, runlessKey } =
-    input.turnGroups ?? groupTimelineEntriesByTurn(input.timelineEntries);
+    input.turnGroups ??
+    groupTimelineEntriesByTurn(
+      input.timelineEntries,
+      undefined,
+      separateSubagentWakeRunIds(input.latestRun, input.unfoldedRunIds),
+    );
 
   const foldsByAnchorEntryId = new Map<string, TurnFold>();
   for (const [runId, group] of groupsByRunId) {
@@ -1373,7 +1416,13 @@ function deriveTurnFolds(input: {
         continue;
       }
       if (timelineEntryFailedItem(entry) !== null) continue;
-      if (entry.kind === "work" && entry.entry.itemType === "notification") continue;
+      if (
+        entry.kind === "work" &&
+        entry.entry.itemType === "notification" &&
+        entry.entry.runId === runId
+      ) {
+        continue;
+      }
       if (entry.kind === "work" && entry.entry.questionAnswer !== undefined) continue;
       hiddenEntryIds.add(entry.id);
     }
@@ -1409,7 +1458,9 @@ function deriveTurnFolds(input: {
     );
     const lastTurnEntry =
       group.entries.findLast((entry) => !lateSubagentIds.has(entry.id)) ?? lastEntry;
-    const lastEntryEnd = timelineEntryEnd(lastTurnEntry);
+    const stoppedAt = stoppedAtByRunId.get(runId) ?? null;
+    const lastWorkEnd = timelineEntryEnd(lastTurnEntry);
+    const lastEntryEnd = maxIsoTimestamp(lastWorkEnd, stoppedAt) ?? lastWorkEnd;
     const elapsedMs =
       input.latestRun?.runId === runId && input.latestRun.startedAt && input.latestRun.completedAt
         ? computeElapsedMs(input.latestRun.startedAt, input.latestRun.completedAt)
@@ -1450,7 +1501,10 @@ function deriveTurnFolds(input: {
         entries
           .filter((entry) => !lateSubagentIds.has(entry.id))
           .map(timelineEntryEnd)
-          .reduce<string | null>(maxIsoTimestamp, null) ?? steer.createdAt,
+          .reduce<string | null>(
+            maxIsoTimestamp,
+            index === group.steerSegments.length - 1 ? stoppedAt : null,
+          ) ?? steer.createdAt,
       );
       foldsByAnchorEntryId.set(anchorEntry.id, {
         runId: RunId.make(`${runId}:steer:${steer.id}`),
@@ -1502,7 +1556,8 @@ function attachTrailingToolGroupsToAssistant(
       }
       if (
         candidate.kind === "event" &&
-        candidate.resourceSummary &&
+        (candidate.resourceSummary ||
+          candidate.projectedItem.item.type === "run_interrupt_result") &&
         candidate.projectedItem.item.runId === runId
       ) {
         hasTrailingToolGroup = true;
@@ -1549,7 +1604,12 @@ function attachTrailingToolGroupsToAssistant(
   const result: MessagesTimelineRow[] = [];
   for (const [index, row] of rows.entries()) {
     if (row.kind === "message" && messageRowsWithoutMeta.has(row.id)) {
-      result.push({ ...row, showAssistantMeta: false, showAssistantCopyButton: false });
+      result.push({
+        ...row,
+        showAssistantMeta: false,
+        showAssistantCopyButton: false,
+        assistantMetaBelow: true,
+      });
     } else {
       result.push(row);
     }
@@ -1579,7 +1639,7 @@ function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
       item?.type !== "dynamic_tool" ||
       item.runId === null ||
       (item.status !== "running" && item.status !== "completed") ||
-      resolveT3McpToolDefinition(item.toolName)?.summaryAction !== "delegate"
+      resolveLiveraryMcpToolDefinition(item.toolName)?.summaryAction !== "delegate"
     )
       return true;
     const output = compactDynamicToolOutput(item.output);
@@ -1772,7 +1832,10 @@ function deriveTimelineTurnFolds(
     liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
     retainedAssistantReplyEntryIds: new Set([
       ...retainedAssistantReplyEntryIds(timelineEntries),
-      ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries),
+      ...deriveFoldRetainedAssistantEntryIds(
+        input.timelineEntries,
+        separateSubagentWakeRunIds(input.latestRun ?? null, activeVisualResponseRunIds),
+      ),
     ]),
     resolve: m,
   });
@@ -1780,6 +1843,7 @@ function deriveTimelineTurnFolds(
 
 export function deriveMessagesTimelineRows(
   input: {
+    locale?: string;
     timelineEntries: ReadonlyArray<TimelineEntry>;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
     latestRun?: TimelineLatestRun | null;
@@ -1847,8 +1911,14 @@ export function deriveMessagesTimelineRows(
     isWorking: input.isWorking,
   });
   const runlessWorkActive = input.isWorking && input.runlessWorkActive === true;
+  const separateWakeRunIds = separateSubagentWakeRunIds(
+    input.latestRun ?? null,
+    activeVisualResponseRunIds,
+  );
   const turnGroups =
-    input.toolCallVisibility === "zen" ? null : groupTimelineEntriesByTurn(timelineEntries);
+    input.toolCallVisibility === "zen"
+      ? null
+      : groupTimelineEntriesByTurn(timelineEntries, undefined, separateWakeRunIds);
   const foldsByAnchorEntryId =
     turnGroups === null
       ? new Map<string, TurnFold>()
@@ -1862,7 +1932,7 @@ export function deriveMessagesTimelineRows(
           liveSubagentEntryIds,
           retainedAssistantReplyEntryIds: new Set([
             ...retainedAssistantReplyIds,
-            ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries),
+            ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries, separateWakeRunIds),
           ]),
           resolve,
         });
@@ -2357,7 +2427,7 @@ export function deriveMessagesTimelineRows(
           const singleEntry = visibleGroupedEntries[0]!;
           const displayLabel =
             toolGroupAction(singleEntry) === "edit"
-              ? summarizeToolGroup(visibleGroupedEntries, resolve).summary
+              ? summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary
               : singleToolCallLabel(singleEntry, resolve);
           nextRows.push({
             kind: "work",
@@ -2402,7 +2472,7 @@ export function deriveMessagesTimelineRows(
             summary:
               singleEntry !== null && !workLogEntryIsToolLike(singleEntry)
                 ? singleEntry.label
-                : summarizeToolGroup(visibleGroupedEntries, resolve).summary,
+                : summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary,
             summaryKind,
             ...(groupToolSurface ? { toolSurface: groupToolSurface } : {}),
             ...(groupToolIcon ? { toolIcon: groupToolIcon } : {}),
@@ -2659,7 +2729,10 @@ export function deriveMessagesTimelineRows(
       const waitingOn =
         unsettledRunId === null
           ? 0
-          : runningSubagentsAtRunTail(input.timelineEntries, unsettledRunId);
+          : runningSubagentsAtRunTail(
+              withoutSubagentDelegationRows(input.timelineEntries),
+              unsettledRunId,
+            );
       nextRows.push({
         kind: "thinking",
         id: LIVE_ACTIVITY_ROW_ID,
@@ -2707,7 +2780,8 @@ function timelineRowIsWorkLog(row: MessagesTimelineRow | undefined): boolean {
     (row.kind === "work" ||
       row.kind === "work-toggle" ||
       row.kind === "work-live" ||
-      row.kind === "thinking")
+      row.kind === "thinking" ||
+      (row.kind === "event" && row.projectedItem.item.type === "run_interrupt_result"))
   );
 }
 
@@ -2997,187 +3071,160 @@ export function deriveMessagesTimelineRowsWithState(
 
 export function computeStableMessagesTimelineRows(
   rows: MessagesTimelineRow[],
-  previous: StableMessagesTimelineRowsState,
+  previous?: StableMessagesTimelineRowsState,
 ): StableMessagesTimelineRowsState {
   const next = new Map<string, MessagesTimelineRow>();
-  let anyChanged = rows.length !== previous.byId.size;
+  let anyChanged = rows.length !== previous?.result.length;
+  let hasHandoff = false;
 
   const result = rows.map((row, index) => {
-    const prevRow = previous.byId.get(row.id);
+    if (row.kind === "event" && row.projectedItem.item.type === "handoff") hasHandoff = true;
+    const prevRow = previous?.byId.get(row.id);
     const nextRow = prevRow && isRowUnchanged(prevRow, row) ? prevRow : row;
     next.set(row.id, nextRow);
-    if (!anyChanged && previous.result[index] !== nextRow) {
+    if (!anyChanged && previous?.result[index] !== nextRow) {
       anyChanged = true;
     }
     return nextRow;
   });
 
-  return anyChanged ? { byId: next, result } : previous;
+  return anyChanged || !previous ? { byId: next, result, hasHandoff } : previous;
 }
 
 function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean {
-  if (a.kind !== b.kind || a.id !== b.id || a.continuesWorkLog !== b.continuesWorkLog) return false;
+  if (a === b) return true;
+  if (
+    a.id !== b.id ||
+    a.createdAt !== b.createdAt ||
+    a.continuesWorkLog !== b.continuesWorkLog ||
+    a.historyEndOrdinal !== b.historyEndOrdinal
+  )
+    return false;
 
   switch (a.kind) {
     case "working":
+      return b.kind === a.kind && a.compacting === b.compacting;
+    case "thinking":
       return (
-        a.createdAt === (b as typeof a).createdAt && a.compacting === (b as typeof a).compacting
+        b.kind === a.kind &&
+        a.groupId === b.groupId &&
+        a.expanded === b.expanded &&
+        a.label === b.label
       );
-    case "thinking": {
-      const bt = b as typeof a;
+    case "worktree-setup":
+      return b.kind === a.kind && a.snapshot === b.snapshot && a.embedded === b.embedded;
+    case "assistant-meta":
       return (
-        a.createdAt === bt.createdAt &&
-        a.groupId === bt.groupId &&
-        a.expanded === bt.expanded &&
-        a.label === bt.label
+        b.kind === a.kind &&
+        a.projectedItem === b.projectedItem &&
+        a.message === b.message &&
+        a.showAssistantCopyButton === b.showAssistantCopyButton &&
+        a.assistantCopyStreaming === b.assistantCopyStreaming
       );
-    }
-    case "worktree-setup": {
-      const bw = b as typeof a;
-      return a.snapshot === bw.snapshot && a.embedded === bw.embedded;
-    }
-
-    case "assistant-meta": {
-      const bm = b as typeof a;
-      return (
-        a.createdAt === bm.createdAt &&
-        a.projectedItem === bm.projectedItem &&
-        a.message === bm.message &&
-        a.showAssistantCopyButton === bm.showAssistantCopyButton &&
-        a.assistantCopyStreaming === bm.assistantCopyStreaming
-      );
-    }
-
     case "attempt-fold":
     case "turn-fold": {
-      const bf = b as typeof a;
+      if (a.kind !== b.kind || a.runId !== b.runId) return false;
+      if (a.kind === "attempt-fold" && (b.kind !== "attempt-fold" || a.attemptId !== b.attemptId))
+        return false;
       const anchors = a.deferredWorkItemIds ?? [];
-      const nextAnchors = bf.deferredWorkItemIds ?? [];
+      const nextAnchors = b.deferredWorkItemIds ?? [];
       return (
-        a.createdAt === bf.createdAt &&
-        a.label === bf.label &&
-        a.expanded === bf.expanded &&
+        a.label === b.label &&
+        a.expanded === b.expanded &&
         anchors.length === nextAnchors.length &&
         anchors.every((id, index) => id === nextAnchors[index])
       );
     }
-
-    case "context-compaction": {
-      const bc = b as typeof a;
+    case "context-compaction":
       return (
-        a.createdAt === bc.createdAt &&
-        a.label === bc.label &&
-        a.active === bc.active &&
-        a.title === bc.title &&
-        a.failed === bc.failed &&
-        a.failure === bc.failure
+        b.kind === a.kind &&
+        a.label === b.label &&
+        a.active === b.active &&
+        a.title === b.title &&
+        a.compacted === b.compacted &&
+        a.tokenCounts?.before === b.tokenCounts?.before &&
+        a.tokenCounts?.after === b.tokenCounts?.after &&
+        a.failed === b.failed &&
+        a.failure === b.failure
       );
-    }
-
     case "proposed-plan":
-      return a.proposedPlan === (b as typeof a).proposedPlan;
-
-    case "viewed-images": {
-      const bv = b as typeof a;
+      return b.kind === a.kind && a.proposedPlan === b.proposedPlan;
+    case "viewed-images":
       return (
-        a.createdAt === bv.createdAt &&
-        a.images.length === bv.images.length &&
+        b.kind === a.kind &&
+        a.images.length === b.images.length &&
         a.images.every(
           (image, index) =>
-            image.path === bv.images[index]?.path && image.pending === bv.images[index]?.pending,
+            image.path === b.images[index]?.path && image.pending === b.images[index]?.pending,
         )
       );
-    }
-
-    case "html-render": {
-      // Tool updates rebuild entries; preserve frames for unchanged pages.
-      const bh = b as typeof a;
-      return a.createdAt === bh.createdAt && htmlRenderReferencesEqual(a.htmlRender, bh.htmlRender);
-    }
-
-    case "sent-message": {
-      const bs = b as typeof a;
-      return a.createdAt === bs.createdAt && a.text === bs.text;
-    }
-
-    case "mcp-app": {
-      const bm = b as typeof a;
+    case "html-render":
+      // Tool updates rebuild entries. Preserve frames for unchanged pages.
+      return b.kind === a.kind && htmlRenderReferencesEqual(a.htmlRender, b.htmlRender);
+    case "sent-message":
+      return b.kind === a.kind && a.text === b.text;
+    case "mcp-app":
       return (
-        a.createdAt === bm.createdAt &&
-        a.revision === bm.revision &&
-        mcpAppReferencesEqual(a.mcpApp, bm.mcpApp)
+        b.kind === a.kind &&
+        a.sourceThreadId === b.sourceThreadId &&
+        a.itemId === b.itemId &&
+        a.revision === b.revision &&
+        mcpAppReferencesEqual(a.mcpApp, b.mcpApp)
       );
-    }
-
     case "event":
       return (
-        a.projectedItem === (b as typeof a).projectedItem &&
-        a.resourceSummary === (b as typeof a).resourceSummary &&
-        Equal.equals(a.subagents, (b as typeof a).subagents)
+        b.kind === a.kind &&
+        a.projectedItem === b.projectedItem &&
+        a.resourceSummary === b.resourceSummary &&
+        Equal.equals(a.subagents, b.subagents)
       );
-
-    case "work": {
-      const bw = b as typeof a;
+    case "work":
       return (
-        a.isExpandedToolGroup === bw.isExpandedToolGroup &&
-        a.displayLabel === bw.displayLabel &&
-        Equal.equals(a.groupedEntries, bw.groupedEntries)
+        b.kind === a.kind &&
+        a.isExpandedToolGroup === b.isExpandedToolGroup &&
+        a.displayLabel === b.displayLabel &&
+        Equal.equals(a.groupedEntries, b.groupedEntries)
       );
-    }
-
-    case "work-live": {
-      const bw = b as typeof a;
+    case "work-live":
       return (
-        a.createdAt === bw.createdAt &&
-        a.groupId === bw.groupId &&
-        a.expanded === bw.expanded &&
-        a.active === bw.active &&
-        Equal.equals(a.entry, bw.entry) &&
-        Equal.equals(a.groupedEntries, bw.groupedEntries)
+        b.kind === a.kind &&
+        a.groupId === b.groupId &&
+        a.expanded === b.expanded &&
+        a.active === b.active &&
+        Equal.equals(a.entry, b.entry) &&
+        Equal.equals(a.thought, b.thought) &&
+        Equal.equals(a.groupedEntries, b.groupedEntries)
       );
-    }
-
-    case "work-toggle": {
-      const bw = b as typeof a;
+    case "work-toggle":
       return (
-        a.createdAt === bw.createdAt &&
-        a.runId === bw.runId &&
-        a.groupId === bw.groupId &&
-        a.hiddenCount === bw.hiddenCount &&
-        a.expanded === bw.expanded &&
-        a.summary === bw.summary &&
-        a.summaryKind === bw.summaryKind &&
-        a.toolSurface === bw.toolSurface &&
-        Equal.equals(a.toolIcon, bw.toolIcon) &&
-        a.hasFailure === bw.hasFailure
+        b.kind === a.kind &&
+        a.runId === b.runId &&
+        a.groupId === b.groupId &&
+        a.hiddenCount === b.hiddenCount &&
+        a.expanded === b.expanded &&
+        a.summary === b.summary &&
+        a.summaryKind === b.summaryKind &&
+        a.toolSurface === b.toolSurface &&
+        a.toolSourceKey === b.toolSourceKey &&
+        Equal.equals(a.toolIcon, b.toolIcon) &&
+        a.hasFailure === b.hasFailure
       );
-    }
-
-    case "message": {
-      const bm = b as typeof a;
+    case "message":
       return (
-        a.message === bm.message &&
-        a.projectedItem === bm.projectedItem &&
-        a.showAssistantMeta === bm.showAssistantMeta &&
-        a.suppressEmptyResponse === bm.suppressEmptyResponse &&
-        a.showAssistantCopyButton === bm.showAssistantCopyButton &&
-        a.assistantCopyStreaming === bm.assistantCopyStreaming &&
-        a.revertTurnCount === bm.revertTurnCount &&
-        a.groupedWithNext === bm.groupedWithNext &&
-        a.groupedWithPrevious === bm.groupedWithPrevious &&
-        a.continuesSteer === bm.continuesSteer
+        b.kind === a.kind &&
+        a.message === b.message &&
+        a.projectedItem === b.projectedItem &&
+        a.showAssistantMeta === b.showAssistantMeta &&
+        a.assistantMetaBelow === b.assistantMetaBelow &&
+        a.suppressEmptyResponse === b.suppressEmptyResponse &&
+        a.showAssistantCopyButton === b.showAssistantCopyButton &&
+        a.assistantCopyStreaming === b.assistantCopyStreaming &&
+        a.revertTurnCount === b.revertTurnCount &&
+        a.groupedWithNext === b.groupedWithNext &&
+        a.groupedWithPrevious === b.groupedWithPrevious &&
+        a.continuesSteer === b.continuesSteer
       );
-    }
   }
-}
-
-export function handoffRunsSignature(runs: ReadonlyArray<HandoffTimelineRun>): string {
-  return runs
-    .map(
-      (run) =>
-        `${run.id}\0${run.providerInstanceId}\0${run.ordinal}\0${run.modelSelection.instanceId}\0${run.modelSelection.model}`,
-    )
-    .join("\n");
 }
 
 // Expanded-id sets can be rebuilt during render without changing which rows are visible.

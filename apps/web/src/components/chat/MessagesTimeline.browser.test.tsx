@@ -1,5 +1,5 @@
 import { AudioPreview } from "../files/AudioPreview";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { RegistryContext } from "@effect/atom-react";
 import {
   CheckpointId,
@@ -526,7 +526,11 @@ describe("MessagesTimeline work rows", () => {
       const tasks = [
         task("original", "interrupted", "Old interrupted progress"),
         task("continued", "completed", "Final implementation report"),
-        task("follow-up", "completed", "Follow-up explanation"),
+        task(
+          "follow-up",
+          "completed",
+          "## Follow-up\n**Result:** `#` starts a comment in <Config>",
+        ),
       ];
       using _threadAtom = vi.spyOn(environmentThreadDetails, "threadAtom").mockReturnValue(
         Atom.make({
@@ -555,7 +559,8 @@ describe("MessagesTimeline work rows", () => {
       );
       if (source === "delegated") {
         expect(screen.text()).toContain("Final implementation report");
-        expect(screen.text()).toContain("Follow-up explanation");
+        // A result is Markdown: the row shows its text, and text that is not syntax stays.
+        expect(screen.text()).toContain("Follow-up Result: # starts a comment in <Config>");
         expect(screen.text()).not.toContain("Old interrupted progress");
         await click(screen.buttons("Simplify delivery 열기")[0]!);
         // A subagent's card says how it was clicked, so it opens beside the thread or in its place.
@@ -568,6 +573,50 @@ describe("MessagesTimeline work rows", () => {
       }
     },
   );
+
+  it("keeps a subagent group's disclosure per thread when a fork shares its rows", async () => {
+    setup();
+    using _threadAtom = vi
+      .spyOn(environmentThreadDetails, "threadAtom")
+      .mockReturnValue(Atom.make({ projection: { subagents: [] } }) as never);
+    const subagent = (id: string) =>
+      ({
+        id,
+        kind: "event",
+        createdAt: CREATED_AT,
+        projectedItem: v2Item("subagent", {
+          id,
+          status: "running",
+          subagentId: id,
+          origin: "app_owned",
+          driver: "codex",
+          providerInstanceId: "codex",
+          childThreadId: `${id}-thread`,
+          prompt: `Inspect ${id}`,
+          result: null,
+        }),
+      }) as Entry;
+    const props = baseProps();
+    const parent = props.routeThreadKey;
+    const fork = `${parent}-fork`;
+    const timeline = (routeThreadKey: string) => (
+      <MessagesTimeline
+        {...props}
+        routeThreadKey={routeThreadKey}
+        timelineEntries={[subagent("child-a"), subagent("child-b")]}
+      />
+    );
+    await using screen = await renderElement(timeline(parent));
+    const group = screen.getByRole("button", { name: "서브에이전트 2개" });
+    await group.click();
+    await expect.element(group).toHaveAttribute("aria-expanded", "true");
+
+    await screen.rerender(timeline(fork));
+    await expect.element(group).toHaveAttribute("aria-expanded", "false");
+
+    await screen.rerender(timeline(parent));
+    await expect.element(group).toHaveAttribute("aria-expanded", "true");
+  });
 
   it("wraps fetched file reads and highlights more lines as they scroll into view", async () => {
     setup();
@@ -1188,6 +1237,66 @@ describe("MessagesTimeline citations", () => {
       .element(screen.getByRole("button", { name: "끝으로 스크롤" }))
       .not.toBeInTheDocument();
   });
+
+  it("shows Scroll to end after a text selection drag scrolls the timeline up", async () => {
+    setup();
+    const routeThreadKey = `environment-local:thread-select-${Math.random().toString(36).slice(2)}`;
+    const entries = Array.from({ length: 16 }, (_, index) => [
+      message(`Question ${index}`, {}, `select-user-${index}`),
+      message(`Answer ${index} `.repeat(40), { role: "assistant" }, `select-assistant-${index}`),
+    ]).flat();
+    await using screen = await renderElement(
+      <CitationFollowTimeline
+        entries={entries}
+        routeThreadKey={routeThreadKey}
+        citationRequest={null}
+      />,
+    );
+    const viewport = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll")!;
+    const distanceFromEnd = () =>
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+    await vi.waitFor(() => {
+      expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight * 3);
+      expect(distanceFromEnd()).toBeLessThanOrEqual(2);
+    });
+    const lastAnswer = screen.container.querySelector<HTMLElement>(
+      '[data-timeline-row-id="entry-select-assistant-15"]',
+    )!;
+    const answerBox = lastAnswer.getBoundingClientRect();
+    const box = viewport.getBoundingClientRect();
+    const x = Math.round(answerBox.left + 60);
+    const startY = Math.round(Math.min(answerBox.bottom, box.bottom) - 30);
+    const mouse = (
+      type: "mousePressed" | "mouseMoved" | "mouseReleased",
+      y: number,
+      buttons: number,
+    ) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        buttons,
+        clickCount: 1,
+      });
+    await mouse("mousePressed", startY, 1);
+    await mouse("mouseMoved", startY - 20, 1);
+    // Holding the drag above the viewport makes the browser scroll the selection into history.
+    let step = 0;
+    await vi.waitFor(
+      async () => {
+        step += 1;
+        await mouse("mouseMoved", Math.max(1, Math.round(box.top) - 30 - (step % 2)), 1);
+        expect(distanceFromEnd()).toBeGreaterThan(viewport.clientHeight * 2);
+      },
+      { timeout: 5_000, interval: 50 },
+    );
+    await mouse("mouseReleased", Math.max(1, Math.round(box.top) - 30), 0);
+    expect(distanceFromEnd()).toBeGreaterThan(viewport.clientHeight);
+    expect(String(getSelection()).length).toBeGreaterThan(0);
+
+    await expect.element(screen.getByRole("button", { name: "끝으로 스크롤" })).toBeVisible();
+  });
 });
 
 describe("MessagesTimeline automation prompts", () => {
@@ -1276,6 +1385,10 @@ describe("MessagesTimeline agent messages", () => {
     expect(range.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       body.getBoundingClientRect().bottom,
     );
+    // The find ::highlight rules match only under this marker.
+    expect(
+      range.startContainer.parentElement?.closest("[data-thread-find-highlights]"),
+    ).not.toBeNull();
   });
 });
 
@@ -1660,9 +1773,13 @@ describe("MessagesTimeline thread find", () => {
       const node = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll");
       expect(node).not.toBeNull();
       expect(node!.scrollTop).toBeGreaterThan(200);
-      expect(screen.container.querySelector('[data-in-view="true"]')).not.toBeNull();
+      const marks = screen.container.querySelectorAll("[data-minimap-strip]");
+      expect(marks[marks.length - 1]?.getAttribute("data-in-view")).toBe("true");
       return node!;
     });
+    const nextTurn = screen.getByRole("button", { name: "다음 턴" });
+    await expect.element(screen.getByRole("button", { name: "이전 턴" })).toBeEnabled();
+    await expect.element(nextTurn).toBeDisabled();
     expect(onLoadEarlier).not.toHaveBeenCalled();
 
     // Scroll upward into the prefetch zone while staying well below the top wall.
@@ -1673,8 +1790,16 @@ describe("MessagesTimeline thread find", () => {
     });
     await vi.waitFor(() => {
       expect(onLoadEarlier).toHaveBeenCalledTimes(1);
+      const marks = screen.container.querySelectorAll("[data-minimap-strip]");
+      expect(marks[marks.length - 1]?.getAttribute("data-in-view")).toBe("false");
+      expect(screen.container.querySelector('[data-in-view="true"]')).not.toBeNull();
     });
     expect(scroller.scrollTop).toBeGreaterThan(0);
+    await expect.element(nextTurn).toBeEnabled();
+    const beforeNavigation = scroller.scrollTop;
+    nextTurn.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(beforeNavigation));
   });
   it("prefetches a detached history gap when scrolling down toward it", async () => {
     setup();

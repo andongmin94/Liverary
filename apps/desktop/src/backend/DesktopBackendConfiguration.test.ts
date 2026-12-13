@@ -318,7 +318,7 @@ describe("DesktopBackendConfiguration", () => {
                     ok: true,
                     nodePath: "/usr/bin/node",
                     resolvedPath: "/usr/bin:/bin",
-                    t3Home: null,
+                    liveraryHome: null,
                   };
                 },
                 getDistroIp: (distro) => {
@@ -350,12 +350,12 @@ describe("DesktopBackendConfiguration", () => {
       windowsArchivePath: string;
       runtimeId: string;
       sha256: string;
-      t3Home: string | null;
+      liveraryHome: string | null;
     }> = [];
     let probeCount = 0;
     let legacyCleanupCount = 0;
-    const t3Home = "/home/test/.config/liverary";
-    const linuxAppRoot = `${t3Home}/wsl-runtime/1.2.3-x64`;
+    const liveraryHome = "/home/test/.config/liverary";
+    const linuxAppRoot = `${liveraryHome}/wsl-runtime/1.2.3-x64`;
     const resolvedPath = "/home/test/.local/bin:/usr/bin:/bin";
 
     return withPackagedWslHarness(
@@ -366,18 +366,18 @@ describe("DesktopBackendConfiguration", () => {
           legacyCleanupCount += 1;
         }),
         wsl: () => ({
-          prepareRuntime: (_distro, archive, archiveT3Home) => {
+          prepareRuntime: (_distro, archive, archiveLiveraryHome) => {
             observedArchives.push({
               windowsArchivePath: archive.windowsPath,
               runtimeId: archive.runtimeId,
               sha256: archive.sha256,
-              t3Home: archiveT3Home,
+              liveraryHome: archiveLiveraryHome,
             });
             return { ok: true, linuxAppRoot };
           },
           probeRuntime: () => {
             probeCount += 1;
-            return { ok: true, resolvedPath, t3Home };
+            return { ok: true, resolvedPath, liveraryHome };
           },
           ensureNodePty: () => {
             throw new Error("the staged runtime must not probe for node-pty");
@@ -395,7 +395,7 @@ describe("DesktopBackendConfiguration", () => {
               windowsArchivePath: archivePath,
               runtimeId: `sha256-${archiveHash}`,
               sha256: archiveHash,
-              t3Home,
+              liveraryHome,
             },
           ]);
           assert.equal(probeCount, 1);
@@ -411,7 +411,7 @@ describe("DesktopBackendConfiguration", () => {
             "--exec",
             "env",
             `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${resolvedPath}`,
-            `T3CODE_HOME=${t3Home}`,
+            `T3CODE_HOME=${liveraryHome}`,
             `${linuxAppRoot}/liverary`,
             "--bootstrap-fd",
             "0",
@@ -419,7 +419,7 @@ describe("DesktopBackendConfiguration", () => {
           assert.notInclude(config.args, "/usr/bin/node");
           assert.isUndefined(config.bootstrap.computerUseRuntimePath);
           assert.equal(config.wslRuntimeId, `sha256-${archiveHash}`);
-          assert.equal(config.wslT3Home, t3Home);
+          assert.equal(config.wslLiveraryHome, liveraryHome);
           assert.equal(legacyCleanupCount, 1);
           assert.isTrue(Option.isNone(config.preflightFailure));
         }),
@@ -442,7 +442,7 @@ describe("DesktopBackendConfiguration", () => {
             ok: true,
             nodePath: "/usr/bin/node",
             resolvedPath: "/usr/bin:/bin",
-            t3Home: null,
+            liveraryHome: null,
           }),
         }),
       },
@@ -481,7 +481,7 @@ describe("DesktopBackendConfiguration", () => {
               ok: true,
               nodePath: "/usr/bin/node",
               resolvedPath: "/usr/bin:/bin",
-              t3Home: null,
+              liveraryHome: null,
             };
           },
         }),
@@ -643,24 +643,43 @@ describe("DesktopBackendConfiguration", () => {
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it("resolvePrimaryLabel is runSync-safe against the real WSL availability probe", async () => {
+  it("resolvePrimaryLabel synchronously reuses the cached WSL availability probe", async () => {
+    let probes = 0;
     // oxlint-disable-next-line t3code/no-manual-effect-runtime-in-tests -- This test intentionally replicates the sync IPC handler's runSync path to catch a regression to async-only resolution; it.effect would mask it.
     const runtime = ManagedRuntime.make(
       layerBackendConfiguration().pipe(
         Layer.provideMerge(layerServerExposure),
-        Layer.provideMerge(DesktopAppSettings.layerTest()),
+        Layer.provideMerge(
+          DesktopAppSettings.layerTest({
+            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+            wslBackendEnabled: true,
+            wslOnly: true,
+          }),
+        ),
         Layer.provideMerge(DesktopWslServerTree.layerTest()),
-        Layer.provideMerge(DesktopWslEnvironment.layer),
+        Layer.provideMerge(
+          DesktopWslEnvironment.layer.pipe(
+            Layer.provide(
+              FileSystem.layerNoop({
+                exists: () =>
+                  Effect.sync(() => {
+                    probes++;
+                    return false;
+                  }),
+              }),
+            ),
+          ),
+        ),
         Layer.provideMerge(DesktopManagedPolicy.layerTest()),
         Layer.provideMerge(
           Layer.succeed(
             ChildProcessSpawner.ChildProcessSpawner,
-            ChildProcessSpawner.make(() =>
-              Effect.die("spawner should not be used while probing WSL availability"),
-            ),
+            ChildProcessSpawner.make(() => Effect.die("registry probes require wsl.exe")),
           ),
         ),
-        Layer.provideMerge(layerEnvironment("/tmp/t3-wsl-isavailable", { platform: "win32" })),
+        Layer.provideMerge(
+          layerEnvironment("/tmp/liverary-wsl-isavailable", { platform: "win32" }),
+        ),
         Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
     );
@@ -668,9 +687,11 @@ describe("DesktopBackendConfiguration", () => {
       const configuration = await runtime.runPromise(
         DesktopBackendConfiguration.DesktopBackendConfiguration,
       );
+      assert.equal(probes, 1);
       // oxlint-disable-next-line t3code/no-manual-effect-runtime-in-tests -- Same reason: this is the synchronous resolution the IPC handler performs.
       const label = Effect.runSync(configuration.resolvePrimaryLabel);
-      assert.equal(typeof label, "string");
+      assert.equal(label, "Windows");
+      assert.equal(probes, 1);
     } finally {
       await runtime.dispose();
     }

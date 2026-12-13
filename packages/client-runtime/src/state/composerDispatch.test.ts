@@ -50,7 +50,8 @@ it("blocks steering for explicit compaction, and for automatic compaction unless
 
 it("treats only the commands the composer runs itself as local", () => {
   const none = {
-    holdsOnlyText: true,
+    hasAttachedContext: false,
+    hasReply: false,
     sideChat: false,
     usageLimits: false,
     codexFeedback: false,
@@ -68,6 +69,12 @@ it("treats only the commands the composer runs itself as local", () => {
     expect(composerRunsDraftLocally({ ...none, text })).toBe(false);
   }
   expect(composerRunsDraftLocally({ ...all, text: "fix the bug" })).toBe(false);
-  expect(composerRunsDraftLocally({ ...all, holdsOnlyText: false, text: "/clear" })).toBe(false);
-  expect(composerRunsDraftLocally({ ...all, holdsOnlyText: false, text: "/side why?" })).toBe(true);
+  const attached = { ...all, hasAttachedContext: true };
+  const replying = { ...all, hasReply: true };
+  expect(composerRunsDraftLocally({ ...attached, text: "/clear" })).toBe(false);
+  expect(composerRunsDraftLocally({ ...attached, text: "/feedback slow" })).toBe(false);
+  expect(composerRunsDraftLocally({ ...attached, text: "/side why?" })).toBe(true);
+  expect(composerRunsDraftLocally({ ...replying, text: "/clear" })).toBe(false);
+  expect(composerRunsDraftLocally({ ...replying, text: "/usage-limits" })).toBe(false);
+  expect(composerRunsDraftLocally({ ...replying, text: "/feedback slow" })).toBe(true);
 });

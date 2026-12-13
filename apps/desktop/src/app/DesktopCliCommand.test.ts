@@ -1,10 +1,13 @@
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -42,7 +45,7 @@ const commandIn = (
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const fs = yield* FileSystem.FileSystem;
-    const baseDir = input.baseDir ?? path.join(input.home, ".t3");
+    const baseDir = input.baseDir ?? path.join(input.home, ".liverary");
     yield* fs.makeDirectory(path.join(baseDir, "data"), { recursive: true });
     const make = DesktopCliCommand.make.pipe(
       Effect.provideService(
@@ -73,11 +76,11 @@ const fakePowerShell = (initial: string, inherited: Record<string, string> = {})
       const env = { ...(options.extendEnv ? inherited : {}), ...options.env };
       let exitCode = 0;
       let stdout = "";
-      if (env.T3_SET === "1" && registry.failWrites) {
+      if (env.LIVERARY_SET === "1" && registry.failWrites) {
         exitCode = 1;
         registry.failReads = true;
-      } else if (env.T3_SET === "1") {
-        registry.path = env.T3_PATH ?? "";
+      } else if (env.LIVERARY_SET === "1") {
+        registry.path = env.LIVERARY_PATH ?? "";
         registry.writes += 1;
         if (registry.failAfterWrite) exitCode = 1;
       } else if (registry.failReads) {
@@ -107,7 +110,32 @@ const fakePowerShell = (initial: string, inherited: Record<string, string> = {})
   return { registry, spawner };
 };
 
-it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
+// The Unix CLI tests use real files and symlinks. Keep them on the working drive
+// and present both the home and Windows readlink results as absolute POSIX paths.
+const posixPath = (value: string) => value.replace(/^[a-z]:/i, "").replaceAll("\\", "/");
+const posixServices =
+  HostProcess.Platform.defaultValue() === "win32"
+    ? Layer.merge(
+        NodePath.layerPosix,
+        Layer.effect(
+          FileSystem.FileSystem,
+          Effect.map(FileSystem.FileSystem, (fs) => ({
+            ...fs,
+            makeTempDirectoryScoped: (options) =>
+              fs
+                .makeTempDirectoryScoped({
+                  directory: HostProcess.WorkingDirectory.defaultValue(),
+                  prefix: ".liverary-cli-",
+                  ...options,
+                })
+                .pipe(Effect.map(posixPath)),
+            readLink: (link) => fs.readLink(link).pipe(Effect.map(posixPath)),
+          })),
+        ),
+      ).pipe(Layer.provideMerge(NodeServices.layer))
+    : NodeServices.layer;
+
+it.layer(posixServices)("DesktopCliCommand (POSIX)", (it) => {
   it.effect("links the launcher onto PATH and removes only that link", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { PATH: "", SHELL: "/bin/zsh" };
@@ -127,14 +155,14 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       expect((yield* command.state).installedPath).toBe(link);
       const installed = yield* command.install;
       expect(installed.installedPath).toBe(link);
-      expect(installed.launcherPath).toBe(path.join(home, ".t3", "bin", "liverary"));
-      expect(yield* fs.readLink(link)).toBe(path.join(home, ".t3", "bin", "liverary"));
+      expect(installed.launcherPath).toBe(path.join(home, ".liverary", "bin", "liverary"));
+      expect(yield* fs.readLink(link)).toBe(path.join(home, ".liverary", "bin", "liverary"));
       const legacyLink = path.join(home, ".local", "bin", "t3");
       expect(yield* fs.readLink(legacyLink).pipe(Effect.option)).toEqual(Option.none());
-      expect(yield* fs.exists(path.join(home, ".t3", "bin", "t3"))).toBe(false);
+      expect(yield* fs.exists(path.join(home, ".liverary", "bin", "t3"))).toBe(false);
       expect((yield* command.install).installedPath).toBe(link);
 
-      yield* fs.symlink(path.join(home, ".t3", "bin", "t3"), legacyLink);
+      yield* fs.symlink(path.join(home, ".liverary", "bin", "t3"), legacyLink);
       const foreignTarget = path.join(home, "other-cli");
       const foreignLegacyLink = path.join(home, "bin", "t3");
       yield* fs.makeDirectory(path.dirname(foreignLegacyLink), { recursive: true });
@@ -161,7 +189,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       expect((yield* command.uninstall).installedPath).toBeNull();
       expect(yield* fs.exists(link)).toBe(false);
       expect(yield* fs.exists(legacyLink)).toBe(false);
-      expect(yield* fs.exists(path.join(home, ".t3", "bin", "liverary"))).toBe(true);
+      expect(yield* fs.exists(path.join(home, ".liverary", "bin", "liverary"))).toBe(true);
       // Removed stays removed: first launch never installs again.
       yield* command.installOnFirstLaunch;
       expect(yield* fs.exists(link)).toBe(false);
@@ -178,7 +206,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       // chosen another, so first launch leaves it to Settings, where Install still works.
       for (const left of ["data/desktop-settings.json", "bin/liverary"]) {
         const upgradedHome = yield* fs.makeTempDirectoryScoped();
-        const leftFile = path.join(upgradedHome, ".t3", left);
+        const leftFile = path.join(upgradedHome, ".liverary", left);
         yield* fs.makeDirectory(path.dirname(leftFile), { recursive: true });
         yield* fs.writeFileString(
           leftFile,
@@ -225,13 +253,60 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         expect(yield* fs.exists(path.join(besideHome, "bin", "liverary"))).toBe(false);
       }
 
-      const launcher = path.join(home, ".t3", "bin", "liverary");
+      const launcher = path.join(home, ".liverary", "bin", "liverary");
       yield* fs.writeFileString(launcher, "npm's t3\n");
       env.PATH = path.dirname(launcher);
       expect(yield* command.state).toMatchObject({ onPath: false, shadowedBy: launcher });
       expect((yield* Effect.flip(command.install)).message).toContain("설정하지 못했습니다");
       yield* command.uninstall;
       expect(yield* fs.readFileString(launcher)).toBe("npm's t3\n");
+    }),
+  );
+});
+
+it.layer(NodeServices.layer)("DesktopCliCommand (Windows)", (it) => {
+  it.effect("replaces a locked launcher only if it is still ours when the lock clears", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const environment = environmentFor(path, { home, baseDir: home, platform: "win32" });
+      const launcher = DesktopCliShim.launcherPath(environment);
+      const install = DesktopCliShim.install.pipe(
+        Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
+        Effect.provideService(HostProcess.Platform, "win32"),
+      );
+      const denied = (method: string) =>
+        Effect.fail(
+          PlatformError.systemError({
+            _tag: "PermissionDenied",
+            module: "FileSystem",
+            method,
+            pathOrDescriptor: launcher,
+            cause: { code: "EPERM" },
+          }),
+        );
+      const locked = denied("rename");
+      using rename = vi.spyOn(fs, "rename").mockReturnValueOnce(locked);
+      expect(yield* install).toEqual(Option.some(launcher));
+      expect(yield* fs.readFileString(launcher)).toContain("Written by Liverary:");
+
+      // An update that encounters a new owner must leave their file and remove its own staging file.
+      yield* fs.writeFileString(
+        launcher,
+        "rem Written by Liverary: runs the desktop app's bundled Liverary CLI.\r\n",
+      );
+      rename.mockReturnValueOnce(
+        fs.writeFileString(launcher, "another CLI").pipe(Effect.andThen(locked)),
+      );
+      expect(yield* install).toEqual(Option.none());
+      expect(yield* fs.readFileString(launcher)).toBe("another CLI");
+      expect(yield* fs.readDirectory(path.dirname(launcher))).toEqual(["liverary.cmd"]);
+
+      // An unreadable launcher cannot prove ownership.
+      using _read = vi.spyOn(fs, "readFileString").mockReturnValueOnce(denied("readFile"));
+      expect(yield* install).toEqual(Option.none());
+      expect(yield* fs.readFileString(launcher)).toBe("another CLI");
     }),
   );
 
@@ -251,9 +326,9 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
 
       registry.failReads = false;
       const launcher = DesktopCliShim.launcherPath(
-        environmentFor(yield* Path.Path, { home, baseDir: `${home}/.t3`, platform: "win32" }),
+        environmentFor(yield* Path.Path, { home, baseDir: `${home}/.liverary`, platform: "win32" }),
       );
-      expect(launcher).toBe(path.join(home, ".t3", "bin", "liverary.cmd"));
+      expect(launcher).toBe(path.join(home, ".liverary", "bin", "liverary.cmd"));
       const launcherDir = path.dirname(launcher);
       const legacy = path.join(launcherDir, "t3.cmd");
       expect(yield* fs.exists(legacy)).toBe(false);
@@ -264,7 +339,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const previousDirectory = path.join(home, "old-profile", "bin");
       registry.path = `${userPath};${previousDirectory}`;
       yield* fs.writeFileString(
-        path.join(home, ".t3", "data", "cli-command-path-entry"),
+        path.join(home, ".liverary", "data", "cli-command-path-entry"),
         `${previousDirectory}\n`,
       );
       yield* command.install;
@@ -283,14 +358,14 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       // A `;` in the folder would split it into two PATH entries, so nothing is written.
       const split = fakePowerShell(userPath);
       const semicolon = yield* commandIn(
-        { home, baseDir: `${home}\\T3;Home`, platform: "win32" },
+        { home, baseDir: `${home}\\Liverary;Home`, platform: "win32" },
         split.spawner,
       );
       expect((yield* Effect.flip(semicolon.install)).message).toContain('";"가 포함되어');
       expect(split.registry).toMatchObject({ path: userPath, writes: 0 });
 
-      // An inherited T3_SET=1 never turns a read into a write of the whole PATH.
-      const inherited = fakePowerShell(userPath, { T3_SET: "1", T3_PATH: "C:\\other" });
+      // An inherited LIVERARY_SET=1 never turns a read into a write of the whole PATH.
+      const inherited = fakePowerShell(userPath, { LIVERARY_SET: "1", LIVERARY_PATH: "C:\\other" });
       const reader = yield* commandIn({ home, platform: "win32" }, inherited.spawner);
       yield* reader.install;
       expect(inherited.registry).toMatchObject({ path: `${userPath};${launcherDir}`, writes: 1 });

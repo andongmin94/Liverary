@@ -9,14 +9,37 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { cliArchiveFileName as downloadFileName } from "@t3tools/shared/cliRelease";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
   archiveCliContents,
   awaitCliNotarization,
+  cliArchiveFileName,
+  cliArchiveStem,
   signMacArchiveContents,
 } from "./build-cli-archive.ts";
+import { wslRuntimeArchiveStem } from "./build-desktop-artifact.ts";
 import { windowsSystemTar } from "./lib/windows-tar.ts";
+
+it("matches release download names and the WSL runtime across CLI targets", () => {
+  const version = "1.2.3";
+  for (const arch of ["arm64", "x64"] as const) {
+    assert.equal(
+      cliArchiveFileName(version, "win", arch),
+      downloadFileName(version, `win32-${arch}`),
+    );
+    assert.equal(
+      cliArchiveFileName(version, "linux", arch),
+      downloadFileName(version, `linux-${arch}`),
+    );
+    assert.equal(wslRuntimeArchiveStem(version, arch), cliArchiveStem(version, "linux", arch));
+  }
+  assert.equal(
+    cliArchiveFileName(version, "mac", "arm64"),
+    downloadFileName(version, "darwin-arm64"),
+  );
+});
 
 const signedEnv = {
   T3CODE_CLI_MAC_SIGN_IDENTITY: "Developer ID Application: Test (TEAM)",

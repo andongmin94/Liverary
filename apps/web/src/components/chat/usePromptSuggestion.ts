@@ -1,21 +1,19 @@
-import type { EnvironmentId, OrchestrationV2Run, RunId } from "@t3tools/contracts";
+import type { EnvironmentId, OrchestrationV2Run, RunId, ThreadId } from "@t3tools/contracts";
 import { useSyncExternalStore } from "react";
 
 import type { Thread } from "../../types";
-import { useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { announcedRun } from "@t3tools/client-runtime/state/thread-activity-announcement";
 
 // Dismissed suggestions, keyed by environment and run, shared by every mounted composer and kept
 // across remounts. Run ids derive from thread ids, which can repeat across environments.
-let dismissedKeys: ReadonlySet<string> = new Set();
+const dismissedKeys = new Set<string>();
 const listeners = new Set<() => void>();
 const subscribeDismissed = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
-const readDismissed = () => dismissedKeys;
 const dismissKey = (environmentId: EnvironmentId, runId: RunId) => `${environmentId}\u0000${runId}`;
 
 /**
@@ -24,11 +22,10 @@ const dismissKey = (environmentId: EnvironmentId, runId: RunId) => `${environmen
  * the comparison skips to the last run that ran. Detail can lag the shell, so it skips only once
  * the runs include that cancelled run.
  */
-function offeredPromptSuggestion<Suggestion extends { readonly runId: RunId }>(
-  suggestion: Suggestion | null | undefined,
-  latestRun: Thread["latestRun"] | undefined,
+export function promptSuggestionRunId(
+  latestRun: Thread["latestRun"],
   runs: ReadonlyArray<OrchestrationV2Run>,
-): Suggestion | null {
+): RunId | null {
   const run = announcedRun(latestRun ?? null, runs);
   const skippedUnseenRun =
     latestRun != null &&
@@ -39,12 +36,7 @@ function offeredPromptSuggestion<Suggestion extends { readonly runId: RunId }>(
         candidate.status === "cancelled" &&
         candidate.startedAt === null,
     );
-  return suggestion &&
-    !skippedUnseenRun &&
-    run?.runId === suggestion.runId &&
-    run.status === "completed"
-    ? suggestion
-    : null;
+  return !skippedUnseenRun && run?.status === "completed" ? run.runId : null;
 }
 
 /**
@@ -61,28 +53,28 @@ export function promptSuggestionToAccept(suggestion: string | null, draft: strin
  */
 export function usePromptSuggestion(
   environmentId: EnvironmentId,
-  thread: Thread | undefined,
-  runs: ReadonlyArray<OrchestrationV2Run>,
+  threadId: ThreadId | null,
+  runId: RunId | null,
 ): { readonly suggestion: string | null; readonly dismiss: () => void } {
-  // Older servers decode the missing setting as false, so true also proves the method exists.
-  const enabled = useServerConfigs().get(environmentId)?.settings.promptSuggestionsEnabled === true;
   const { data } = useEnvironmentQuery(
     // A local draft has no run, and so no suggestion, until its first send.
-    enabled && thread?.latestRun
+    threadId !== null && runId !== null
       ? orchestrationEnvironment.v2.promptSuggestion({
           environmentId,
-          input: { threadId: thread.id },
+          input: { threadId },
         })
       : null,
   );
-  const dismissed = useSyncExternalStore(subscribeDismissed, readDismissed);
-  const offered = offeredPromptSuggestion(data, thread?.latestRun, runs);
+  const key = runId !== null && data?.runId === runId ? dismissKey(environmentId, runId) : null;
+  const dismissed = useSyncExternalStore(
+    subscribeDismissed,
+    () => key !== null && dismissedKeys.has(key),
+  );
   return {
-    suggestion:
-      offered && !dismissed.has(dismissKey(environmentId, offered.runId)) ? offered.text : null,
+    suggestion: key !== null && !dismissed ? (data?.text ?? null) : null,
     dismiss: () => {
-      if (offered === null) return;
-      dismissedKeys = new Set(dismissedKeys).add(dismissKey(environmentId, offered.runId));
+      if (key === null || dismissedKeys.has(key)) return;
+      dismissedKeys.add(key);
       for (const listener of listeners) listener();
     },
   };

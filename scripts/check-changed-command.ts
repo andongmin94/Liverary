@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import * as NodeURL from "node:url";
 
 export function vitePlusCommand(
@@ -10,6 +9,11 @@ export function vitePlusCommand(
   // Use Vite+'s exported JS entry with this Node instead, keeping paths and
   // arguments literal. Resolve here, not from the patch check's temporary cwd.
   if (platform === "win32") {
+    // The nested effect-tsgo.cmd shim exceeds the 8K command limit in cmd.exe on large batches.
+    if (args[0] === "exec" && args[1] === "effect-tsgo") {
+      const cli = new URL("../node_modules/@effect/tsgo/dist/effect-tsgo.cjs", import.meta.url);
+      return [process.execPath, [NodeURL.fileURLToPath(cli), ...args.slice(2)]];
+    }
     return [
       process.execPath,
       [NodeURL.fileURLToPath(import.meta.resolve("vite-plus/bin")), ...args],

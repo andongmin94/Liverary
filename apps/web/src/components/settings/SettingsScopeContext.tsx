@@ -2,20 +2,17 @@ import {
   type EnvironmentId,
   LIVERARY_PROJECT_FILE_NAME,
   LEGACY_PROJECT_FILE_NAME,
-  type T3ProjectFile,
+  type LiveraryProjectFile,
 } from "@t3tools/contracts";
-import { parseT3ProjectFile } from "@t3tools/shared/liveraryProjectFile";
+import { parseLiveraryProjectFile } from "@t3tools/shared/liveraryProjectFile";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
 import { createContext, type ReactNode, useContext } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
-import {
-  type EnvironmentPresentation,
-  useEnvironments,
-  usePrimaryEnvironmentId,
-} from "../../state/environments";
+import { type EnvironmentPresentation, useEnvironments } from "../../state/environments";
+import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { getProjectFileQueryAtom, optimisticFileAtom } from "../files/projectFilesQueryState";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
 import {
@@ -36,7 +33,7 @@ type ProjectFileMember = readonly [
 const memberProjectFilesAtom = Atom.family((membersKey: string) => {
   const members = JSON.parse(membersKey) as ReadonlyArray<ProjectFileMember>;
   return Atom.make((get) => {
-    const files = new Map<string, T3ProjectFile | null>();
+    const files = new Map<string, LiveraryProjectFile | null>();
     for (const [environmentId, workspaceRoot, physicalProjectKey] of members) {
       let result = get(
         getProjectFileQueryAtom(environmentId, workspaceRoot, LIVERARY_PROJECT_FILE_NAME),
@@ -59,7 +56,7 @@ const memberProjectFilesAtom = Atom.family((membersKey: string) => {
         physicalProjectKey,
         data === null || data.exists === false || data.truncated
           ? null
-          : parseT3ProjectFile(data.contents),
+          : parseLiveraryProjectFile(data.contents),
       );
     }
     return files;
@@ -96,14 +93,14 @@ function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironm
     catalogOrderedEnvironments.length === orderedEnvironments.length
       ? catalogOrderedEnvironments
       : orderedEnvironments;
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
   const m = useMessages();
   const search = singleEnvironment
     ? selectSingleEnvironmentScope(
         rawSearch,
         resolveSettingsScope(rawSearch, groups, availableEnvironments, m),
         availableEnvironments,
-        primaryEnvironmentId,
+        localEnvironmentId,
       )
     : rawSearch;
   const scope = resolveSettingsScope(search, groups, availableEnvironments, m);
@@ -112,7 +109,7 @@ function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironm
   const selected = selectScopedSettingsEnvironments(
     scope,
     availableEnvironments,
-    primaryEnvironmentId,
+    localEnvironmentId,
   );
   const targets = resolveScopedSettingsTargets(
     scope,

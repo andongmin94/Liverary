@@ -178,11 +178,7 @@ type ServerState = {
   current: { readonly id: number; readonly controller: AbortController } | undefined;
 };
 
-/**
- * The worker's end: runs calls one at a time, in order, letting messages through between them. A handler's signal
- * aborts when its caller aborts the call.
- */
-export function serveWorker<M extends Methods>(handlers: {
+export type WorkerHandlers<M extends Methods> = {
   readonly [K in keyof M]: (
     input: M[K]["input"],
     signal: AbortSignal,
@@ -190,7 +186,16 @@ export function serveWorker<M extends Methods>(handlers: {
     | M[K]["output"]
     | Transfer<M[K]["output"]>
     | Promise<M[K]["output"] | Transfer<M[K]["output"]>>;
-}) {
+};
+
+/**
+ * The worker's end: runs calls one at a time, in order, letting messages through between them. A handler's signal
+ * aborts when its caller aborts the call.
+ */
+export function serveWorker<M extends Methods>(
+  load: () => Promise<{ handlers: WorkerHandlers<M> }>,
+) {
+  let handlers: WorkerHandlers<M> | undefined;
   const queue: Request[] = [];
 
   const state: ServerState = { running: false, current: undefined };
@@ -211,27 +216,20 @@ export function serveWorker<M extends Methods>(handlers: {
 
       if (!request) break;
 
-      const handler = handlers[request.method];
       const controller = new AbortController();
 
       state.current = { id: request.id, controller };
-
-      if (!handler) {
-        reply({
-          id: request.id,
-          ok: false,
-          superseded: false,
-          // oxlint-disable-next-line t3code/no-untranslated-copy -- internal worker RPC error, never shown
-          message: `Unknown method ${request.method}`,
-        });
-        continue;
-      }
 
       // SAFETY: the client sends each method the input its `Methods` entry declares (see `createWorkerClient`).
       const input = request.input as never;
 
       await Promise.resolve()
-        .then(() => handler(input, controller.signal))
+        .then(async () => {
+          handlers ??= (await load()).handlers;
+          const handler = handlers[request.method];
+          if (!handler) throw new Error(`Unknown method ${request.method}`);
+          return handler(input, controller.signal);
+        })
         .then(
           (result) => {
             const transfer = result instanceof Transfer ? result.transfer : [];

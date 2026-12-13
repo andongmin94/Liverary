@@ -1,5 +1,6 @@
 import type {
   EnvironmentId,
+  ProjectId,
   ProviderInstanceId,
   ProviderRuntimeModeLimit,
 } from "@t3tools/contracts";
@@ -16,8 +17,12 @@ export interface RuntimeModeLimitsTarget {
 
 const NO_LIMITS: ReadonlyArray<ProviderRuntimeModeLimit> = [];
 
-/** The folder and provider whose limits an open mode picker should check again. */
-export const RuntimeModeLimitsTargetContext = createContext<RuntimeModeLimitsTarget | null>(null);
+// A multi-provider draft still has a settings scope without a single target for limits.
+export const ComposerPermissionsContext = createContext<{
+  readonly environmentId: EnvironmentId | null;
+  readonly projectId: ProjectId | null;
+  readonly limitsFor: RuntimeModeLimitsTarget | null;
+}>({ environmentId: null, projectId: null, limitsFor: null });
 
 export function runtimeModeLimitsTarget(
   environmentId: EnvironmentId | null,

@@ -126,7 +126,7 @@ function DiskTooltip({
             <div key={disk.mount} className="col-span-3 grid grid-cols-subgrid items-baseline">
               <span className="flex min-w-0 items-baseline gap-1.5">
                 <span className="truncate text-foreground">{disk.displayName}</span>
-                {disk.isT3Storage ? (
+                {disk.isLiveraryStorage ? (
                   <span className="shrink-0 text-3xs text-muted-foreground">Liverary</span>
                 ) : null}
               </span>
@@ -191,7 +191,7 @@ export function ThreadDetailsMachineLoad({
       showHeading={false}
       data-thread-details-compact-rows
     >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
+      <div className="grid grid-cols-[auto_minmax(1.5rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
           label={gt({ context: "machine load row label" })`CPU`}
           fill={snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization)}

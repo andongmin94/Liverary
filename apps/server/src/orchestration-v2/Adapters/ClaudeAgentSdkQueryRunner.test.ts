@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the fake CLI and its leftover child are real processes.
+// oxlint-disable effecttsgo/node-builtin-import -- the fake CLI and its leftover child are real processes.
 import * as ClaudeSdk from "@anthropic-ai/claude-agent-sdk";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -29,9 +29,12 @@ import {
   ClaudeAgentSdkQueryRunner,
   type ClaudeAgentSdkQueryOpenInput,
   layerQueryRunner,
+} from "./ClaudeAgentSdkQueryRunner.ts";
+import {
   makeClaudeDescendantPoll,
+  selectMarkedMacOsDescendants,
   spawnClaudeProcessGroup,
-} from "./ClaudeAdapterV2.ts";
+} from "./claudeProcess.ts";
 
 vi.mock("@anthropic-ai/claude-agent-sdk", { spy: true });
 
@@ -341,6 +344,84 @@ const openFakeCli = (cli: string) =>
     });
   });
 
+describe("Claude CLI startup", () => {
+  const rootRefusal =
+    "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons";
+
+  const startupFailureMessage = (stderr: string, stdout = "") =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-claude-startup-" });
+      const cli = NodePath.join(dir, "claude.js");
+      yield* fs.writeFileString(
+        cli,
+        [
+          `process.stdout.write(${JSON.stringify(stdout)});`,
+          `process.stderr.write(${JSON.stringify(stderr)});`,
+          "process.exitCode = 1;",
+        ].join("\n"),
+      );
+      const session = yield* openFakeCli(cli);
+      yield* Effect.addFinalizer(() => session.close.pipe(Effect.orDie));
+      const exit = yield* Stream.runDrain(session.messages).pipe(Effect.exit);
+      assert.isTrue(Exit.isFailure(exit));
+      return Exit.isFailure(exit)
+        ? makeProviderFailure({ cause: exit.cause, class: "transport_error" }).message
+        : "";
+    });
+
+  // Startup stderr can carry paths, tokens, or settings, so only the known
+  // refusal reaches the failure the client shows.
+  it.effect("keeps other startup stderr out of the turn failure", () =>
+    Effect.gen(function* () {
+      const surrounded = yield* startupFailureMessage(
+        `token=sk-private-123\n${rootRefusal}\nat /home/private/settings.json`,
+      );
+      assert.include(surrounded, rootRefusal);
+      assert.notInclude(surrounded, "sk-private-123");
+      assert.notInclude(surrounded, "/home/private");
+
+      const unknown = yield* startupFailureMessage("token=sk-private-123");
+      assert.notInclude(unknown, "sk-private-123");
+      // The exit status carries no private text and tells the user the CLI itself died.
+      assert.include(unknown, "Claude Code process exited with code 1");
+      assert.include(unknown, "Check that Claude Code starts in the project folder");
+
+      const missingConversation = yield* startupFailureMessage(
+        "No conversation found with session ID: sk-private-123",
+      );
+      assert.include(missingConversation, "could not find this conversation");
+      assert.notInclude(missingConversation, "sk-private-123");
+    }).pipe(Effect.provide(Layer.merge(realQueryRunner, NodeServices.layer))),
+  );
+
+  // What Claude Code writes when the session store behind --resume is gone.
+  it.effect("names a resumed conversation Claude Code cannot find", () =>
+    Effect.gen(function* () {
+      const missing = "No conversation found with session ID: native-session-fake-cli";
+      const result = JSON.stringify({
+        type: "result",
+        subtype: "error_during_execution",
+        is_error: true,
+        num_turns: 0,
+        duration_ms: 0,
+        duration_api_ms: 0,
+        total_cost_usd: 0,
+        usage: {},
+        modelUsage: {},
+        permission_denials: [],
+        errors: [missing],
+        session_id: "native-session-fake-cli",
+        uuid: "00000000-0000-4000-8000-000000000000",
+      });
+      assert.include(
+        yield* startupFailureMessage(missing, result + "\n"),
+        "could not find this conversation",
+      );
+    }).pipe(Effect.provide(Layer.merge(realQueryRunner, NodeServices.layer))),
+  );
+});
+
 describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI process", () => {
   // The leftover child holds a FIFO open; its death produces EOF without polling.
   it.effect("stops what the CLI left running when the session closes", () =>
@@ -533,82 +614,42 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     });
   });
 
-  const rootRefusal =
-    "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons";
-
-  const startupFailureMessage = (stderr: string) =>
+  it.effect("spares LaunchServices .app bundles but still stops other marked macOS jobs", () =>
     Effect.gen(function* () {
-      const cli = fakeClaudeCli(`printf '%s\\n' '${stderr}' >&2\nexit 1`);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => NodeFS.rmSync(NodePath.dirname(cli), { recursive: true, force: true })),
-      );
-      const session = yield* openFakeCli(cli);
-      const exit = yield* Stream.runDrain(session.messages).pipe(Effect.exit);
-      assert.isTrue(Exit.isFailure(exit));
-      return Exit.isFailure(exit)
-        ? makeProviderFailure({ cause: exit.cause, class: "transport_error" }).message
-        : "";
-    });
+      const marker = "T3CODE_CLAUDE_CLI=cli-test-id";
+      const rows = [
+        processRow(4728, 1, 10),
+        processRow(4729, 4728, 11),
+        processRow(5100, 1, 10),
+        processRow(6001, 6000, 10),
+        processRow(7000, 1, 10),
+      ];
+      const psEnvOutput = [
+        ` 4728 /Applications/My App.app/Contents/MacOS/My App PATH=/usr/bin ${marker}`,
+        ` 4729 /Applications/My App.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper ${marker}`,
+        ` 5100 /usr/local/bin/node server.js /Applications/My App.app/Contents/MacOS/My App ${marker}`,
+        ` 6001 /Applications/My App.app/Contents/MacOS/My App ${marker}`,
+        " 7000 /usr/local/bin/node unrelated.js PATH=/usr/bin",
+      ].join("\n");
+      const select = (comm: string) =>
+        selectMarkedMacOsDescendants(rows, psEnvOutput, marker, () => Effect.succeed(comm));
 
-  // Startup stderr can carry paths, tokens, or settings, so only the known
-  // refusal reaches the failure the client shows.
-  it.effect("keeps other startup stderr out of the turn failure", () =>
-    Effect.gen(function* () {
-      const surrounded = yield* startupFailureMessage(
-        `token=sk-private-123\n${rootRefusal}\nat /home/private/settings.json`,
+      const selected = yield* select(
+        [" 4728 /Applications/My App.app/Contents/MacOS/My App", " 5100 /usr/local/bin/node"].join(
+          "\n",
+        ),
       );
-      assert.include(surrounded, rootRefusal);
-      assert.notInclude(surrounded, "sk-private-123");
-      assert.notInclude(surrounded, "/home/private");
-
-      const unknown = yield* startupFailureMessage("token=sk-private-123");
-      assert.notInclude(unknown, "sk-private-123");
-      // The exit status carries no private text and tells the user the CLI itself died.
-      assert.include(unknown, "Claude Code process exited with code 1");
-
-      const missingConversation = yield* startupFailureMessage(
-        "No conversation found with session ID: sk-private-123",
+      assert.deepStrictEqual(
+        selected.map((row) => row.pid),
+        [5100, 6001],
       );
-      assert.include(missingConversation, "could not find this conversation");
-      assert.notInclude(missingConversation, "sk-private-123");
-    }).pipe(Effect.provide(realQueryRunner)),
-  );
-
-  // What Claude Code writes when the session store behind --resume is gone.
-  it.effect("names a resumed conversation Claude Code cannot find", () =>
-    Effect.gen(function* () {
-      const missing = "No conversation found with session ID: native-session-fake-cli";
-      const result = JSON.stringify({
-        type: "result",
-        subtype: "error_during_execution",
-        is_error: true,
-        num_turns: 0,
-        duration_ms: 0,
-        duration_api_ms: 0,
-        total_cost_usd: 0,
-        usage: {},
-        modelUsage: {},
-        permission_denials: [],
-        errors: [missing],
-        session_id: "native-session-fake-cli",
-        uuid: "00000000-0000-4000-8000-000000000000",
-      });
-      const cli = fakeClaudeCli(
-        `printf '%s\\n' '${result}'\nprintf '%s\\n' '${missing}' >&2\nexit 1`,
+      // An unknown executable spares the launchd root, never a job under a live parent.
+      const unknown = yield* select("");
+      assert.deepStrictEqual(
+        unknown.map((row) => row.pid),
+        [6001],
       );
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => NodeFS.rmSync(NodePath.dirname(cli), { recursive: true, force: true })),
-      );
-      const session = yield* openFakeCli(cli);
-      const exit = yield* Stream.runDrain(session.messages).pipe(Effect.exit);
-      assert.isTrue(Exit.isFailure(exit));
-      if (Exit.isFailure(exit)) {
-        assert.include(
-          makeProviderFailure({ cause: exit.cause, class: "transport_error" }).message,
-          "could not find this conversation",
-        );
-      }
-    }).pipe(Effect.provide(realQueryRunner)),
+    }),
   );
 
   // The CLI keeps running its turn after its pipes close, so a server that
@@ -623,7 +664,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
         args: [],
         cwd: dir,
         env: process.env,
-        // @effect-diagnostics-next-line abortControllerInEffect:off - This crash fixture closes pipes itself; aborting on test teardown raises an unrelated process error.
+        // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- This crash fixture closes pipes itself; aborting on test teardown raises an unrelated process error.
         signal: new AbortController().signal,
       }) as NodeChildProcess.ChildProcess;
       yield* Effect.addFinalizer(() =>

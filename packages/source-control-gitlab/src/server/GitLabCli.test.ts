@@ -60,12 +60,10 @@ layer("GitLabCli.layer", (it) => {
         ),
       );
 
-      const result = yield* Effect.gen(function* () {
-        const glab = yield* GitLabCli.GitLabCli;
-        return yield* glab.getMergeRequest({
-          cwd: "/repo",
-          reference: "42",
-        });
+      const glab = yield* GitLabCli.GitLabCli;
+      const result = yield* glab.getMergeRequest({
+        cwd: "/repo",
+        reference: "42",
       });
 
       assert.deepStrictEqual(result, {
@@ -175,14 +173,12 @@ layer("GitLabCli.layer", (it) => {
         return Effect.succeed(processOutput(JSON.stringify(page)));
       });
 
-      const result = yield* Effect.gen(function* () {
-        const glab = yield* GitLabCli.GitLabCli;
-        return yield* glab.listMergeRequests({
-          cwd: "/repo",
-          headSelector: "feature/mr-list",
-          state: "all",
-          limit: 2,
-        });
+      const glab = yield* GitLabCli.GitLabCli;
+      const result = yield* glab.listMergeRequests({
+        cwd: "/repo",
+        headSelector: "feature/mr-list",
+        state: "all",
+        limit: 2,
       });
 
       assert.deepStrictEqual(result, [

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- lays out fake install trees with symlinks and executable bits synchronously
 import { expect, it } from "@effect/vitest";
 import * as NodeFS from "node:fs";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -105,7 +105,7 @@ function writeExecutable(path: string) {
 function linkIntoPackage(tempDir: string, name: string, packageSegments: ReadonlyArray<string>) {
   const target = NodePath.join(tempDir, ...packageSegments, "bin", `${name}.js`);
   writeExecutable(target);
-  const link = NodePath.join(tempDir, "bin", name);
+  const link = NodePath.join(tempDir, "bin", windowsHost ? name + ".cmd" : name);
   NodeFS.mkdirSync(NodePath.dirname(link), { recursive: true });
   NodeFS.symlinkSync(target, link);
   return link;
@@ -449,7 +449,7 @@ it.layer(
     "pins npm updates to the global prefix that owns the package and the provider's PATH",
     () =>
       Effect.gen(function* () {
-        const tempDir = yield* makeTempDir("t3-npm-capabilities");
+        const tempDir = (yield* makeTempDir("liverary-npm-capabilities")).replaceAll("\\", "/");
         const link = linkIntoPackage(tempDir, "package-tool", [
           "lib",
           "node_modules",
@@ -488,6 +488,39 @@ it.layer(
             env: providerEnv,
           },
         });
+      }),
+  );
+
+  // Omarchy puts a plain-script dispatcher first on PATH; it drops its own folder from PATH and execs the next match.
+  it.effect.skipIf(!symlinksSupported)(
+    "sees past Omarchy's account dispatcher to the npm install it runs",
+    () =>
+      Effect.gen(function* () {
+        const tempDir = yield* makeTempDir("liverary-omarchy-dispatcher");
+        linkIntoPackage(tempDir, "package-tool", [
+          "lib",
+          "node_modules",
+          "@example",
+          "package-tool",
+        ]);
+        const dispatcherDir = NodePath.join(tempDir, ".local/share/omarchy/agent-accounts/bin");
+        NodeFS.mkdirSync(dispatcherDir, { recursive: true });
+        NodeFS.writeFileSync(
+          NodePath.join(dispatcherDir, windowsHost ? "package-tool.cmd" : "package-tool"),
+          '#!/bin/bash\nexec omarchy-agent-account-exec package-tool "$@"\n',
+          { mode: 0o755 },
+        );
+        const env = {
+          HOME: tempDir,
+          PATH: [dispatcherDir, NodePath.join(tempDir, "bin")].join(NodePath.delimiter),
+        };
+
+        const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
+          packageToolUpdate,
+          { binaryPath: "package-tool", env },
+        ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
+
+        expect(capabilities.update?.lockKey).toBe(`npm-global:${normalizeCommandPath(tempDir)}`);
       }),
   );
 
@@ -637,7 +670,7 @@ it.layer(
     "switches to pnpm updates when the real path lives in pnpm's global store",
     () =>
       Effect.gen(function* () {
-        const tempDir = yield* makeTempDir("t3-pnpm-capabilities");
+        const tempDir = yield* makeTempDir("liverary-pnpm-capabilities");
         const link = linkIntoPackage(tempDir, "package-tool", [
           ".local",
           "share",
@@ -771,6 +804,18 @@ it.layer(
     {
       case: "the eligible release",
       outdated: { "@example/package-tool": { current: "1.0.0", wanted: "1.1.0", latest: "1.1.0" } },
+      exitCode: 1,
+      status: "behind_latest",
+      latestVersion: "1.1.0",
+    },
+    {
+      case: "the eligible release beside an outdated nested copy",
+      outdated: {
+        "@example/package-tool": [
+          { current: "0.9.0", wanted: "0.9.0", latest: "1.1.0", dependent: "other-tool" },
+          { current: "1.0.0", wanted: "1.1.0", latest: "1.1.0", dependent: "lib" },
+        ],
+      },
       exitCode: 1,
       status: "behind_latest",
       latestVersion: "1.1.0",
@@ -940,6 +985,7 @@ it.layer(
         expect(capabilities.update).toMatchObject({
           command: "bun i -g @example/package-tool@latest",
           lockKey: "bun-global",
+          env: { PATH: bunBinDir, BUN_INSTALL: NodePath.join(tempDir, ".bun") },
         });
       }),
   );

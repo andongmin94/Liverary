@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- FileSystem.copyFile cannot request an exclusive copy.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem.copyFile cannot request an exclusive copy.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeZlib from "node:zlib";
 
@@ -66,6 +66,7 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import {
@@ -97,6 +98,12 @@ import {
 import { isPreviewAnnotationPayload } from "./PickedElementPayload.ts";
 import { captureFavicon, safeHttpOrigin, selectFaviconCandidates } from "./FaviconCapture.ts";
 import { DEFAULT_RECORDING_INPUT_OPTIONS, type RecordingInputOptions } from "./RecordingInput.ts";
+import {
+  makeRecordingSessions,
+  PreviewRecordingArmConflictError,
+  PreviewRecordingCaptureUnavailableError,
+} from "./RecordingSessions.ts";
+import { holdBackgroundThrottlingOff } from "../window/backgroundThrottling.ts";
 
 export type PreviewNavStatus =
   | { kind: "Idle" }
@@ -135,7 +142,6 @@ const ZOOM_LEVELS: ReadonlyArray<number> = [
 
 const DEFAULT_ZOOM_FACTOR = 1.0;
 const ZOOM_EPSILON = 0.001;
-const RECORDING_ARM_GRACE_MS = 10_000;
 const PICTURE_IN_PICTURE_FRAME_INTERVAL_MS = Math.ceil(1_000 / 12);
 const PICTURE_IN_PICTURE_JPEG_QUALITY = 80;
 // Cold guests can reject capturePage with UnknownVizError or stall; bound each attempt.
@@ -412,7 +418,7 @@ interface ManagedListeners {
 type FrameCaptureConsumer = "picture-in-picture" | "recording" | symbol;
 
 interface FrameCaptureSession {
-  readonly recordingInputOptions?: RecordingInputOptions;
+  readonly recordingInputOptions: RecordingInputOptions | undefined;
   readonly scope: Scope.Closeable | null;
   readonly consumers: ReadonlySet<FrameCaptureConsumer>;
   readonly unthrottledWebContentsIds: ReadonlySet<number>;
@@ -424,13 +430,6 @@ interface PictureInPictureSession {
   readonly webContentsId: number;
   readonly ready: Deferred.Deferred<void, PreviewManagerError>;
   readonly initializationScope: Scope.Closeable;
-}
-
-interface PendingRecording {
-  readonly tabId: string;
-  readonly webContents: Electron.WebContents;
-  readonly requestingFrameTreeNodeId: number;
-  readonly armedAtMillis: number;
 }
 
 interface PickSession {
@@ -587,6 +586,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const parentScope = yield* Scope.Scope;
   const browserHost = yield* DesktopBrowserHost.DesktopBrowserHost;
   const browserSession = yield* BrowserSession.BrowserSession;
+  const electronDialog = yield* ElectronDialog.ElectronDialog;
   const passkeys = yield* PreviewPasskeys.PreviewPasskeys;
   const context = yield* Effect.context<never>();
   const runFork = Effect.runForkWith(context);
@@ -632,7 +632,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   let forwardedShortcuts: ReadonlyArray<PreviewForwardedShortcut> = [];
   const annotationThemeRef = yield* Ref.make(DEFAULT_ANNOTATION_THEME);
   const annotationSendEnabled = new Map<string, boolean>();
-  const mainWindowRef = yield* Ref.make<Option.Option<BrowserWindow>>(Option.none());
   const tabsRef = yield* SynchronizedRef.make<ReadonlyMap<string, PreviewTabState>>(new Map());
   const attachedRef = yield* Ref.make<ReadonlyMap<number, ManagedListeners>>(new Map());
   const listenersRef = yield* Ref.make<ReadonlySet<Listener>>(new Set());
@@ -655,17 +654,18 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const pictureInPictureAspectRatiosRef = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
   const pictureInPictureMutationSemaphore = yield* Semaphore.make(1);
   const closingTabIdsRef = yield* Ref.make<ReadonlySet<string>>(new Set());
-  // Legacy tab capture is unsupported (electron/electron#44618); recording uses setDisplayMediaRequestHandler.
-  let pendingRecording: PendingRecording | null = null;
-  const displayMediaHandlerSessions = new WeakSet<Session>();
-  let frameCaptureWindowOpen = true;
-  let currentMainWindow: BrowserWindow | undefined;
+  const recordingSessions = yield* makeRecordingSessions;
+  // Undefined before the first host is set. A closed host rejects new work until replaced.
+  let currentMainWindow: BrowserWindow | null | undefined;
+  /** Guests this window's toolbar, shortcut or mouse buttons are leaving, until the navigation starts or the page blocks it. */
+  const leavingGuests = new Set<number>();
   let mainWindowCleanupFiber: Fiber.Fiber<void, never> | undefined;
   const tabLifecycleLocks = new Map<
     string,
     { readonly semaphore: Semaphore.Semaphore; users: number }
   >();
-  const tabLifecycleGenerations = new Map<string, number>();
+  // A queued registration belongs to the original tab, even if its ID is reused.
+  const tabLifecycleGenerations = new Map<string, symbol>();
   // A guest can fail its first load before registerWebview installs its tab listeners.
   const guestLoadFailures = new Map<number, PreviewAutomationLoadError>();
 
@@ -682,6 +682,14 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       try: evaluate,
       catch: (cause) => new PreviewOperationError({ ...errorContext, cause }),
     });
+  // Electron cannot cancel capturePage. Bound each wait so a stalled guest cannot hold a tab lock.
+  const capturePageOnce = (wc: Electron.WebContents, context: PreviewOperationContext) =>
+    attemptPromise(context, () => wc.capturePage()).pipe(
+      Effect.timeout(CAPTURE_PAGE_ATTEMPT_TIMEOUT_MS),
+      Effect.catchTags({
+        TimeoutError: (cause) => Effect.fail(new PreviewOperationError({ ...context, cause })),
+      }),
+    );
   const capturePageWithRetry = Effect.fn("PreviewManager.capturePageWithRetry")(function* (
     errorContext: PreviewOperationContext,
     tabId: string,
@@ -695,16 +703,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     });
     const capture = Effect.gen(function* () {
       yield* requireCurrentGuest;
-      const image = yield* Effect.tryPromise({
-        try: (_signal) => wc.capturePage(),
-        catch: (cause) => new PreviewOperationError({ ...errorContext, cause }),
-      }).pipe(
-        Effect.timeout(CAPTURE_PAGE_ATTEMPT_TIMEOUT_MS),
-        Effect.catchTags({
-          TimeoutError: (cause) =>
-            Effect.fail(new PreviewOperationError({ ...errorContext, cause })),
-        }),
-      );
+      const image = yield* capturePageOnce(wc, errorContext);
       yield* requireCurrentGuest;
       return image;
     });
@@ -754,13 +753,11 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   ) {
     if (window.isDestroyed()) return;
     yield* attempt({ operation: "frameCapture.setBackgroundThrottling" }, () =>
-      window.webContents.setBackgroundThrottling(enabled),
+      holdBackgroundThrottlingOff(window.webContents, "frame-capture", !enabled),
     );
   });
   const setFrameCaptureBackgroundThrottling = Effect.fnUntraced(function* (enabled: boolean) {
-    const mainWindow = yield* Ref.get(mainWindowRef);
-    if (Option.isNone(mainWindow)) return;
-    yield* setWindowBackgroundThrottling(mainWindow.value, enabled);
+    if (currentMainWindow) yield* setWindowBackgroundThrottling(currentMainWindow, enabled);
   });
   const setFrameCaptureWebContentsBackgroundThrottling = Effect.fnUntraced(function* (
     wc: Electron.WebContents,
@@ -818,7 +815,11 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
                 tab?.controller,
               ),
             );
-          }),
+          }).pipe(
+            Effect.onError(() =>
+              setFrameCaptureWebContentsBackgroundThrottling(wc, true).pipe(Effect.ignore),
+            ),
+          ),
         ),
         Effect.map(
           () =>
@@ -863,6 +864,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               copy.set(tabId, {
                 ...current,
                 scope: consumer === "picture-in-picture" ? null : current.scope,
+                recordingInputOptions:
+                  consumer === "recording" ? undefined : current.recordingInputOptions,
                 consumers,
                 lastPictureInPictureFingerprint:
                   consumer === "picture-in-picture"
@@ -897,7 +900,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   });
 
   const stopAllRecordings = Effect.fn("PreviewManager.stopAllRecordings")(function* () {
-    pendingRecording = null;
+    recordingSessions.cancelAll();
     const sessions = yield* SynchronizedRef.get(frameCaptureSessionsRef);
     yield* Effect.forEach(sessions.keys(), (tabId) => stopFrameCapture(tabId, "recording"), {
       concurrency: "unbounded",
@@ -1168,13 +1171,12 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
             scope,
             onMessage,
           };
-          // Electron emits `detach` when Chromium closes the debugger session on its
-          // own. The cached session would then fail every command until the webview
-          // is replaced.
+          // Electron emits `detach` ("target closed") when Chromium closes the debugger target,
+          // before `destroyed` flips `wc.isDestroyed()`. Drop the dead session without reattaching.
           let dropped = false;
           const onDetach = () => {
             dropped = true;
-            runFork(recoverDetachedControlSession(wc, control));
+            runFork(dropDetachedControlSession(wc.id, control));
           };
           // The listener comes off before detach() so a detach this manager requested
           // never looks like a dropped one. A dropped session has nothing left to
@@ -1237,6 +1239,22 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       managed.cancelFaviconCapture();
       yield* Scope.close(managed.scope, Exit.void).pipe(Effect.ignore);
     }
+  });
+
+  // Guest replacement revokes its outstanding grant, but a running recording belongs to the tab.
+  const detachGuest = Effect.fn("PreviewManager.detachGuest")(function* (
+    tabId: string,
+    webContentsId: number,
+  ) {
+    recordingSessions.cancel(tabId);
+    yield* Effect.all(
+      [
+        detachControlSession(webContentsId),
+        detachListeners(webContentsId),
+        cancelPickElement(tabId),
+      ],
+      { concurrency: 3, discard: true },
+    );
   });
 
   const computeNavStatus = (wc: Electron.WebContents): PreviewNavStatus => {
@@ -1333,7 +1351,36 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     const navigationStarted = (
       event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
     ) => {
+      if (event.isMainFrame) leavingGuests.delete(wc.id);
       if (event.isMainFrame && !event.isSameDocument) cancelFaviconCapture();
+    };
+    // Electron drops a blocked unload unless this prevents the default before it returns, so the
+    // box is synchronous. Only for this window's own toolbar: a viewer or agent is asked by the server.
+    const unloadBlocked = (event: Electron.Event): void => {
+      if (!leavingGuests.delete(wc.id)) return;
+      const leave = Effect.runSyncWith(context)(
+        electronDialog
+          .showMessageBoxSync(
+            {
+              type: "question",
+              buttons: [
+                m(msg({ context: "button, leaves a page with unsaved changes" })`Leave`),
+                m(msg({ context: "button, stays on a page with unsaved changes" })`Stay`),
+              ],
+              defaultId: 0,
+              cancelId: 1,
+              message: m(msg("Leave this page?")),
+              detail: m(msg("Changes you made may not be saved.")),
+            },
+            // A box owned by the host window took no mouse input on Windows.
+            hostPlatform === "win32" ? undefined : (currentMainWindow ?? undefined),
+          )
+          .pipe(
+            Effect.map((response) => response === 0),
+            Effect.orElseSucceed(() => false),
+          ),
+      );
+      if (leave) event.preventDefault();
     };
     const audioStateChanged = (
       event: Electron.Event<Electron.WebContentsAudioStateChangedEventParams>,
@@ -1596,11 +1643,11 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       if (phase !== "up") return;
       runFork(
         attempt({ operation: "mouseNavigate", tabId, webContentsId: wc.id }, () => {
-          if (button === "back") {
-            if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
-          } else if (wc.navigationHistory.canGoForward()) {
-            wc.navigationHistory.goForward();
-          }
+          const history = wc.navigationHistory;
+          if (!(button === "back" ? history.canGoBack() : history.canGoForward())) return;
+          leavingGuests.add(wc.id);
+          if (button === "back") history.goBack();
+          else history.goForward();
         }).pipe(Effect.ignore),
       );
     };
@@ -1669,7 +1716,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           if (
             forwarded.command === "workspace.focusNext" ||
             forwarded.command === "workspace.focusPrevious" ||
-            forwarded.command === "preview.focusUrl"
+            forwarded.command === "preview.focusUrl" ||
+            forwarded.command === "thread.copyReference"
           ) {
             // DOM focus in the renderer cannot by itself release the guest's native keyboard focus.
             host.focus();
@@ -1683,9 +1731,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         runFork(
           leaveBusyPage(wc).pipe(
             Effect.andThen(
-              attempt({ operation: "shortcut.refresh", tabId, webContentsId: wc.id }, () =>
-                wc.reload(),
-              ),
+              attempt({ operation: "shortcut.refresh", tabId, webContentsId: wc.id }, () => {
+                leavingGuests.add(wc.id);
+                wc.reload();
+              }),
             ),
             Effect.ignore,
           ),
@@ -1706,7 +1755,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       scope,
       attempt({ operation: "detachListeners", tabId, webContentsId: wc.id }, () => {
         cancelFaviconCapture();
+        leavingGuests.delete(wc.id);
         wc.off("did-start-navigation", navigationStarted);
+        wc.off("will-prevent-unload", unloadBlocked);
         wc.off("did-navigate", syncNavigation);
         wc.off("did-navigate-in-page", syncInPageNavigation);
         wc.off("page-title-updated", sync);
@@ -1730,6 +1781,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       yield* attempt({ operation: "attachListeners", tabId, webContentsId: wc.id }, () => {
         wc.setIgnoreMenuShortcuts(true);
         wc.on("did-start-navigation", navigationStarted);
+        wc.on("will-prevent-unload", unloadBlocked);
         wc.on("did-navigate", syncNavigation);
         wc.on("did-navigate-in-page", syncInPageNavigation);
         wc.on("page-title-updated", sync);
@@ -1802,17 +1854,15 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     yield* SynchronizedRef.modifyEffect(frameCaptureSessionsRef, (sessions) =>
       Effect.gen(function* () {
         // Cleanup or lock acquisition can outlive the replacement window.
-        if (window.isDestroyed()) return [undefined, sessions] as const;
+        if (window.isDestroyed() || currentMainWindow === window)
+          return [undefined, sessions] as const;
         if (sessions.size > 0) {
           yield* setWindowBackgroundThrottling(window, false);
         }
-        yield* Ref.set(mainWindowRef, Option.some(window));
         currentMainWindow = window;
-        frameCaptureWindowOpen = true;
         window.once("closed", () => {
           if (currentMainWindow !== window) return;
-          currentMainWindow = undefined;
-          frameCaptureWindowOpen = false;
+          currentMainWindow = null;
           mainWindowCleanupFiber = runFork(
             Effect.all([closeAllPictureInPicture(), stopAllRecordings()], {
               concurrency: "unbounded",
@@ -1866,7 +1916,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       },
     );
     if (result.created) {
-      tabLifecycleGenerations.set(tabId, (tabLifecycleGenerations.get(tabId) ?? 0) + 1);
+      tabLifecycleGenerations.set(tabId, Symbol());
     }
     yield* emit(tabId, result.state);
     return result.state;
@@ -1881,14 +1931,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
 
   const closeTabUnlocked = Effect.fn("PreviewManager.closeTabUnlocked")(function* (tabId: string) {
     if (!(yield* SynchronizedRef.get(tabsRef)).has(tabId)) return;
-    clearPendingRecording(tabId);
     annotationSendEnabled.delete(tabId);
     yield* Effect.all(
-      [
-        cancelPickElement(tabId),
-        closePictureInPicture(tabId),
-        stopFrameCapture(tabId, "recording"),
-      ],
+      [cancelPickElement(tabId), closePictureInPicture(tabId), releaseRecording(tabId)],
       {
         concurrency: 3,
         discard: true,
@@ -1897,6 +1942,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     const tab = yield* SynchronizedRef.modify(tabsRef, (tabs) => {
       const current = tabs.get(tabId);
       if (!current) return [Option.none<PreviewTabState>(), tabs] as const;
+      tabLifecycleGenerations.delete(tabId);
       return [
         Option.some(current),
         replaceMap(tabs, (copy) => {
@@ -1945,6 +1991,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return [true, new Set([...closingTabIds, tabId])] as const;
     });
     if (!claimed) return;
+    recordingSessions.cancel(tabId);
     return yield* withTabLifecycleLock(tabId, closeTabUnlocked(tabId)).pipe(
       Effect.ensuring(
         Ref.update(closingTabIdsRef, (closingTabIds) => {
@@ -1960,7 +2007,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const registerWebviewUnlocked = Effect.fn("PreviewManager.registerWebviewUnlocked")(function* (
     tabId: string,
     webContentsId: number,
-    expectedGeneration: number | undefined,
+    expectedGeneration: symbol | undefined,
   ) {
     const tab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
     if (
@@ -1971,12 +2018,14 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return yield* new PreviewTabNotFoundError({ tabId });
     }
     const wc = webContents.fromId(webContentsId);
-    const mainWindow = yield* Ref.get(mainWindowRef);
+    if (currentMainWindow === null || currentMainWindow?.isDestroyed()) {
+      return yield* new PreviewMainWindowClosedError({ tabId });
+    }
     if (
       !wc ||
       wc.isDestroyed() ||
       wc.getType() !== "webview" ||
-      (Option.isSome(mainWindow) && wc.hostWebContents !== mainWindow.value.webContents)
+      (currentMainWindow && wc.hostWebContents !== currentMainWindow.webContents)
     ) {
       return yield* new PreviewWebContentsNotFoundError({ tabId, webContentsId });
     }
@@ -1999,15 +2048,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         ? tab.webContentsId
         : null;
     if (replacedWebContentsId !== null) {
-      clearPendingRecording(tabId);
-      yield* Effect.all(
-        [
-          detachControlSession(replacedWebContentsId),
-          detachListeners(replacedWebContentsId),
-          cancelPickElement(tabId),
-        ],
-        { concurrency: 3, discard: true },
-      );
+      yield* detachGuest(tabId, replacedWebContentsId);
     }
     const currentTab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
     if (
@@ -2135,14 +2176,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           ) {
             return;
           }
-          yield* Effect.all(
-            [
-              detachControlSession(webContentsId),
-              detachListeners(webContentsId),
-              cancelPickElement(tabId),
-            ],
-            { concurrency: 3, discard: true },
-          );
+          yield* detachGuest(tabId, webContentsId);
           const detached = yield* SynchronizedRef.modify(tabsRef, (tabs) => {
             const current = tabs.get(tabId);
             if (current?.webContentsId !== webContentsId) {
@@ -2233,6 +2267,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     const updatedAt = yield* currentIso;
     const pending = yield* SynchronizedRef.modify(tabsRef, (tabs) => {
       const current = tabs.get(tabId);
+      if (!current) tabLifecycleGenerations.set(tabId, Symbol());
       const next: PreviewTabState = {
         tabId,
         webContentsId: current?.webContentsId ?? null,
@@ -2272,29 +2307,21 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return;
     }
     yield* leaveBusyPage(wc);
+    leavingGuests.add(wc.id);
     if (wc.getURL() === url) {
       yield* attempt({ operation: "navigate.reload", tabId, webContentsId: wc.id }, () =>
         wc.reload(),
       );
       return;
     }
-    let unloadPrevented = false;
-    const onPreventUnload = () => {
-      unloadPrevented = true;
-    };
-    yield* attemptPromise({ operation: "navigate.loadURL", tabId, webContentsId: wc.id }, () => {
-      wc.on("will-prevent-unload", onPreventUnload);
-      return wc.loadURL(url);
-    }).pipe(
-      // Blocked unloads and superseding navigations both reject with ERR_ABORTED.
+    yield* attemptPromise({ operation: "navigate.loadURL", tabId, webContentsId: wc.id }, () =>
+      wc.loadURL(url),
+    ).pipe(
+      // Choosing to stay and superseding navigations both reject with ERR_ABORTED.
       Effect.catchIf(
-        (error) =>
-          !unloadPrevented &&
-          Predicate.hasProperty(error.cause, "errno") &&
-          error.cause.errno === -3,
+        (error) => Predicate.hasProperty(error.cause, "errno") && error.cause.errno === -3,
         () => Effect.void,
       ),
-      Effect.ensuring(Effect.sync(() => wc.off("will-prevent-unload", onPreventUnload))),
     );
   });
 
@@ -2314,16 +2341,21 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   ) {
     const wc = yield* requireWebContents(tabId);
     yield* leaveBusyPage(wc);
-    yield* attempt({ operation, tabId, webContentsId: wc.id }, () => use(wc));
+    yield* attempt({ operation, tabId, webContentsId: wc.id }, () => {
+      leavingGuests.add(wc.id);
+      use(wc);
+    });
   });
 
   const goBack = (tabId: string) =>
     leavePage("goBack", tabId, (wc) => {
       if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+      else leavingGuests.delete(wc.id);
     });
   const goForward = (tabId: string) =>
     leavePage("goForward", tabId, (wc) => {
       if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+      else leavingGuests.delete(wc.id);
     });
   const refresh = (tabId: string) => leavePage("refresh", tabId, (wc) => wc.reload());
   const stopLoading = (tabId: string) => withWebContents("stopLoading", tabId, (wc) => wc.stop());
@@ -2548,10 +2580,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           if (decoded.value.sessionId !== voice.sessionId) return;
           runFork(
             Effect.gen(function* () {
-              const window = yield* Ref.get(mainWindowRef);
-              if (Option.isNone(window) || window.value.isDestroyed()) return;
+              const window = currentMainWindow;
+              if (!window || window.isDestroyed()) return;
               yield* attempt({ operation: "annotationVoice.forward", tabId }, () =>
-                window.value.webContents.send(
+                window.webContents.send(
                   PREVIEW_ANNOTATION_VOICE_EVENT_CHANNEL,
                   tabId,
                   decoded.value,
@@ -2564,7 +2596,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         const onNavigated = (
           event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
         ) => {
-          if (event.isMainFrame) settle(null);
+          if (event.isMainFrame && !event.isSameDocument) settle(null);
         };
         const registerPickElement = Effect.fn("PreviewManager.registerPickElement")(function* () {
           // Atomically swap/cancel overlapping picks so another pick cannot claim a transient empty slot.
@@ -2695,28 +2727,24 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     (effect, _tabId, _wc) => effect.pipe(Effect.ignore),
   );
 
-  // Only the session that saw the detach is replaced: by the time the event is
+  // Only the session that saw the detach is removed: by the time the event is
   // handled the guest may already hold a newer one, which must stay.
-  const recoverDetachedControlSession = Effect.fn("PreviewManager.recoverDetachedControlSession")(
-    function* (wc: Electron.WebContents, detached: BrowserControlSession) {
+  const dropDetachedControlSession = Effect.fn("PreviewManager.dropDetachedControlSession")(
+    function* (webContentsId: number, detached: BrowserControlSession) {
       const removed = yield* SynchronizedRef.modify(controlSessionsRef, (sessions) =>
-        sessions.get(wc.id) === detached
+        sessions.get(webContentsId) === detached
           ? ([
               true,
               replaceMap(sessions, (copy) => {
-                copy.delete(wc.id);
+                copy.delete(webContentsId);
               }),
             ] as const)
           : ([false, sessions] as const),
       );
       if (!removed) return;
       yield* releaseControlSession(detached);
-      if (wc.isDestroyed()) return;
-      const tabId = yield* tabIdForWebContents(wc.id);
-      if (tabId === null) return;
-      yield* restoreControlSession(tabId, wc);
     },
-    (recover) => Effect.ignore(recover),
+    (drop) => Effect.ignore(drop),
   );
 
   const setColorScheme = Effect.fn("PreviewManager.setColorScheme")(function* (
@@ -2872,7 +2900,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               });
             const world = (yield* send("Page.createIsolatedWorld", {
               frameId,
-              worldName: "t3-preview-still-image",
+              worldName: "liverary-preview-still-image",
             })) as { executionContextId?: number } | undefined;
             if (typeof world?.executionContextId !== "number")
               return yield* new PreviewOperationError({
@@ -2942,13 +2970,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return;
     const wc = yield* requireWebContents(tabId);
     const captureContext = { operation: "frameCapture.capturePage", tabId, webContentsId: wc.id };
-    const image = yield* attemptPromise(captureContext, () => wc.capturePage()).pipe(
-      Effect.timeout(CAPTURE_PAGE_ATTEMPT_TIMEOUT_MS),
-      Effect.catchTags({
-        TimeoutError: (cause) =>
-          Effect.fail(new PreviewOperationError({ ...captureContext, cause })),
-      }),
-    );
+    const image = yield* capturePageOnce(wc, captureContext);
     const currentCaptureSession = yield* Effect.all(
       [SynchronizedRef.get(frameCaptureSessionsRef), SynchronizedRef.get(tabsRef)],
       { concurrency: 2 },
@@ -3068,92 +3090,62 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const startFrameCapture = Effect.fn("PreviewManager.startFrameCapture")(function* (
     tabId: string,
     consumer: FrameCaptureConsumer,
+    recordingInputOptions?: RecordingInputOptions,
   ) {
-    const captureNextFrame = Effect.sleep(PICTURE_IN_PICTURE_FRAME_INTERVAL_MS).pipe(
-      Effect.andThen(capturePreviewFrame(tabId)),
-      Effect.catch((error) =>
-        Effect.logWarning("Background preview frame capture failed.", {
-          tabId,
-          error,
-        }),
-      ),
-    );
-    const captureInitialFrame = yield* SynchronizedRef.modifyEffect(
+    const pictureInPictureScope = yield* SynchronizedRef.modifyEffect(
       frameCaptureSessionsRef,
-      (sessions) => {
-        return Effect.gen(function* () {
-          if (!frameCaptureWindowOpen) {
+      (sessions) =>
+        Effect.gen(function* () {
+          if (currentMainWindow === null) {
             return yield* new PreviewMainWindowClosedError({ tabId });
           }
-          const tab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
-          if (!tab || (yield* Ref.get(closingTabIdsRef)).has(tabId)) {
+          if ((yield* Ref.get(closingTabIdsRef)).has(tabId)) {
             return yield* new PreviewTabNotFoundError({ tabId });
           }
           const wc = yield* requireWebContents(tabId);
           const current = sessions.get(tabId);
-          if (current) {
-            if (current.consumers.has(consumer)) {
-              return [false, sessions] as const;
-            }
-            if (!current.unthrottledWebContentsIds.has(wc.id)) {
-              yield* setFrameCaptureWebContentsBackgroundThrottling(wc, false);
-            }
-            let scope = current.scope;
-            if (consumer === "picture-in-picture" && scope === null) {
-              scope = yield* Scope.fork(parentScope, "sequential");
-              yield* Effect.forkIn(Effect.forever(captureNextFrame), scope);
-            }
-            return [
-              consumer === "picture-in-picture",
-              replaceMap(sessions, (copy) => {
-                copy.set(tabId, {
-                  ...current,
-                  scope,
-                  consumers: new Set([...current.consumers, consumer]),
-                  unthrottledWebContentsIds: new Set([...current.unthrottledWebContentsIds, wc.id]),
-                });
-              }),
-            ] as const;
+          if (current?.consumers.has(consumer) && consumer !== "recording")
+            return [null, sessions] as const;
+          if (sessions.size === 0) yield* setFrameCaptureBackgroundThrottling(false);
+          if (!current?.unthrottledWebContentsIds.has(wc.id)) {
+            yield* setFrameCaptureWebContentsBackgroundThrottling(wc, false).pipe(
+              Effect.onError(() =>
+                sessions.size === 0
+                  ? setFrameCaptureBackgroundThrottling(true).pipe(Effect.ignore)
+                  : Effect.void,
+              ),
+            );
           }
-          if (sessions.size === 0) {
-            yield* setFrameCaptureBackgroundThrottling(false);
-          }
-          yield* setFrameCaptureWebContentsBackgroundThrottling(wc, false).pipe(
-            Effect.onError(() =>
-              sessions.size === 0
-                ? setFrameCaptureBackgroundThrottling(true).pipe(Effect.ignore)
-                : Effect.void,
-            ),
-          );
           const scope =
             consumer === "picture-in-picture" ? yield* Scope.fork(parentScope, "sequential") : null;
-          if (scope !== null) {
-            yield* Effect.forkIn(Effect.forever(captureNextFrame), scope);
-          }
           return [
-            consumer === "picture-in-picture",
+            scope,
             replaceMap(sessions, (copy) => {
               copy.set(tabId, {
-                scope,
-                consumers: new Set([consumer]),
-                unthrottledWebContentsIds: new Set([wc.id]),
-                lastPictureInPictureFingerprint: null,
+                ...current,
+                scope: scope ?? current?.scope ?? null,
+                recordingInputOptions: recordingInputOptions ?? current?.recordingInputOptions,
+                consumers: new Set(current?.consumers).add(consumer),
+                unthrottledWebContentsIds: new Set(current?.unthrottledWebContentsIds).add(wc.id),
+                lastPictureInPictureFingerprint: current?.lastPictureInPictureFingerprint ?? null,
               });
             }),
           ] as const;
-        });
-      },
-    ).pipe(Effect.uninterruptible);
-    if (!captureInitialFrame) return;
-    yield* capturePreviewFrame(tabId).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning("Initial background preview frame was not ready; capture will retry.", {
-          tabId,
-          consumer,
-          error,
         }),
+    ).pipe(Effect.uninterruptible);
+    if (!pictureInPictureScope) return;
+
+    // Finish the first frame before polling, so a slow opening frame cannot overwrite a newer one.
+    const capture = capturePreviewFrame(tabId).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Background preview frame capture failed.", { tabId, error }),
       ),
     );
+    yield* capture;
+    const nextFrame = Effect.sleep(PICTURE_IN_PICTURE_FRAME_INTERVAL_MS).pipe(
+      Effect.andThen(capture),
+    );
+    yield* Effect.forkIn(Effect.forever(nextFrame), pictureInPictureScope);
   });
 
   const releasePictureInPicture = Effect.fn("PreviewManager.releasePictureInPicture")(function* (
@@ -3455,73 +3447,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     return yield* Effect.failCause(initializationExit.cause);
   });
 
-  const clearPendingRecording = (tabId: string) => {
-    if (pendingRecording?.tabId === tabId) pendingRecording = null;
-  };
-
-  /** Display-media requests lack tab identity; only one tab may arm a recording to prevent stream redirection. */
-  const armPendingRecording = Effect.fn("PreviewManager.armPendingRecording")(function* (
-    tabId: string,
-    wc: Electron.WebContents,
-    requestingFrameTreeNodeId: number,
-  ) {
-    const now = yield* Clock.currentTimeMillis;
-    const previous = pendingRecording;
-    if (
-      previous !== null &&
-      previous.tabId !== tabId &&
-      !previous.webContents.isDestroyed() &&
-      now - previous.armedAtMillis < RECORDING_ARM_GRACE_MS
-    ) {
-      return yield* new PreviewRecordingArmConflictError({
-        tabId,
-        webContentsId: wc.id,
-        armedTabId: previous.tabId,
-      });
-    }
-    const armed: PendingRecording = {
-      tabId,
-      webContents: wc,
-      requestingFrameTreeNodeId,
-      armedAtMillis: now,
-    };
-    pendingRecording = armed;
-    // The synchronous callback cannot read a clock. Compare identity so expiry cannot clobber a re-arm.
-    yield* Effect.forkIn(
-      Effect.sleep(RECORDING_ARM_GRACE_MS).pipe(
-        Effect.andThen(
-          Effect.sync(() => {
-            if (pendingRecording === armed) pendingRecording = null;
-          }),
-        ),
-      ),
-      parentScope,
-    );
+  const releaseRecording = Effect.fn("PreviewManager.releaseRecording")(function* (tabId: string) {
+    recordingSessions.cancel(tabId);
+    yield* stopFrameCapture(tabId, "recording");
   });
-
-  // Only serve the tab armed by startRecording; pages must not capture independently.
-  const installDisplayMediaRequestHandler = (session: Session) => {
-    if (displayMediaHandlerSessions.has(session)) return;
-    displayMediaHandlerSessions.add(session);
-    session.setDisplayMediaRequestHandler((request, callback) => {
-      const armed = pendingRecording;
-      if (!armed) {
-        callback({});
-        return;
-      }
-      if (armed.webContents.isDestroyed()) {
-        pendingRecording = null;
-        callback({});
-        return;
-      }
-      if (request.frame?.frameTreeNodeId !== armed.requestingFrameTreeNodeId) {
-        callback({});
-        return;
-      }
-      pendingRecording = null;
-      callback({ video: armed.webContents.mainFrame });
-    });
-  };
 
   const startRecording = Effect.fn("PreviewManager.startRecording")(function* (
     tabId: string,
@@ -3533,81 +3462,40 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     return yield* withTabLifecycleLock(
       tabId,
       Effect.gen(function* () {
-        yield* startFrameCapture(tabId, "recording");
-        yield* SynchronizedRef.update(frameCaptureSessionsRef, (sessions) =>
-          replaceMap(sessions, (copy) => {
-            const current = copy.get(tabId);
-            if (current) copy.set(tabId, { ...current, recordingInputOptions: options });
-          }),
-        );
         const wc = yield* requireWebContents(tabId);
-        const requestWebContents = wc.hostWebContents;
-        if (requestWebContents === null) {
-          return yield* new PreviewMainWindowClosedError({ tabId });
-        }
-        const tab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
-        yield* attempt({ operation: "recording.cursor", tabId, webContentsId: wc.id }, () =>
-          wc.send(RECORDING_CURSOR_CHANNEL, true, options, tab?.controller),
+        const host = wc.hostWebContents;
+        if (host === null) return yield* new PreviewMainWindowClosedError({ tabId });
+        const prepare = Effect.gen(function* () {
+          yield* startFrameCapture(tabId, "recording", options);
+          const tab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
+          yield* attempt({ operation: "recording.cursor", tabId, webContentsId: wc.id }, () =>
+            wc.send(RECORDING_CURSOR_CHANNEL, true, options, tab?.controller),
+          );
+          const warmupContext = { operation: "recording.warmSource", tabId, webContentsId: wc.id };
+          yield* capturePageOnce(wc, warmupContext).pipe(Effect.retry({ times: 1 }), Effect.ignore);
+          if ((yield* requireWebContents(tabId)) !== wc || wc.isDestroyed()) {
+            return yield* new PreviewWebContentsNotFoundError({ tabId, webContentsId: wc.id });
+          }
+          if (currentMainWindow === null || host.isDestroyed()) {
+            return yield* new PreviewMainWindowClosedError({ tabId });
+          }
+        });
+        const trigger = attemptPromise(
+          { operation: "recording.requestCapture", tabId, webContentsId: host.id },
+          () => host.executeJavaScript(requestRecordingCaptureExpression(tabId), true),
         );
-        const warmupContext = { operation: "recording.warmSource", tabId, webContentsId: wc.id };
-        yield* Effect.tryPromise({
-          // Electron cannot cancel capturePage, but a stalled warmup must release the tab lock.
-          try: (_signal) => wc.capturePage(),
-          catch: (cause) => new PreviewOperationError({ ...warmupContext, cause }),
-        }).pipe(
-          Effect.timeout(CAPTURE_PAGE_ATTEMPT_TIMEOUT_MS),
-          Effect.catchTags({
-            TimeoutError: (cause) =>
-              Effect.fail(new PreviewOperationError({ ...warmupContext, cause })),
-          }),
-          Effect.retry({ times: 1 }),
-          Effect.ignore,
-        );
-        const currentWebContents = yield* requireWebContents(tabId);
-        if (currentWebContents !== wc || wc.isDestroyed()) {
-          return yield* new PreviewWebContentsNotFoundError({
-            tabId,
-            webContentsId: wc.id,
-          });
-        }
-        if (!frameCaptureWindowOpen || requestWebContents.isDestroyed()) {
-          return yield* new PreviewMainWindowClosedError({ tabId });
-        }
-        installDisplayMediaRequestHandler(requestWebContents.session);
-        yield* armPendingRecording(tabId, wc, requestWebContents.mainFrame.frameTreeNodeId);
-        const captureRequested = yield* attemptPromise(
-          {
-            operation: "recording.requestCapture",
-            tabId,
-            webContentsId: requestWebContents.id,
-          },
-          () =>
-            requestWebContents.executeJavaScript(requestRecordingCaptureExpression(tabId), true),
-        );
-        if (captureRequested !== true) {
-          return yield* new PreviewRecordingCaptureUnavailableError({
-            tabId,
-            webContentsId: requestWebContents.id,
-          });
-        }
-      }).pipe(
-        Effect.onError(() => {
-          clearPendingRecording(tabId);
-          return stopFrameCapture(tabId, "recording").pipe(Effect.ignore);
-        }),
-      ),
+        yield* recordingSessions
+          .start(tabId, wc, host, prepare, trigger)
+          .pipe(Effect.onError(() => releaseRecording(tabId)));
+      }),
     );
   });
 
   const stopRecording = Effect.fn("PreviewManager.stopRecording")(function* (tabId: string) {
-    // Clearing runs under the tab lock so it cannot land before an in-flight start arms.
-    yield* withTabLifecycleLock(
-      tabId,
-      Effect.suspend(() => {
-        clearPendingRecording(tabId);
-        return stopFrameCapture(tabId, "recording");
-      }),
-    );
+    // Wake an in-flight start before waiting for its lock. A previously queued
+    // start can still arm first, so release under the same lock as acquisition.
+    recordingSessions.cancel(tabId);
+    yield* withTabLifecycleLock(tabId, releaseRecording(tabId));
   });
 
   const saveRecording = Effect.fn("PreviewManager.saveRecording")(function* (
@@ -3981,30 +3869,7 @@ export class PreviewMainWindowClosedError extends Schema.TaggedError<PreviewMain
   }
 }
 
-export class PreviewRecordingArmConflictError extends Schema.TaggedError<PreviewRecordingArmConflictError>()(
-  "PreviewRecordingArmConflictError",
-  {
-    tabId: Schema.String,
-    webContentsId: Schema.Number,
-    armedTabId: Schema.String,
-  },
-) {
-  override get message(): string {
-    return `Preview tab ${this.armedTabId} is still claiming the capture stream, so recording could not start for tab ${this.tabId}`;
-  }
-}
-
-export class PreviewRecordingCaptureUnavailableError extends Schema.TaggedError<PreviewRecordingCaptureUnavailableError>()(
-  "PreviewRecordingCaptureUnavailableError",
-  {
-    tabId: Schema.String,
-    webContentsId: Schema.Number,
-  },
-) {
-  override get message(): string {
-    return `Preview recording capture is unavailable for tab ${this.tabId} in WebContents ${this.webContentsId}`;
-  }
-}
+export { PreviewRecordingArmConflictError, PreviewRecordingCaptureUnavailableError };
 
 export class PreviewOperationError extends Schema.TaggedError<PreviewOperationError>()(
   "PreviewOperationError",

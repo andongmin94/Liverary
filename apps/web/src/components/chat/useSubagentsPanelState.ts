@@ -1,0 +1,79 @@
+import type {
+  EnvironmentThreadShell,
+  EnvironmentThreadStructure,
+} from "@t3tools/client-runtime/state/shell";
+import {
+  filterNonRolledBackSubagentShells,
+  hasAnyThreadSubagents,
+  partitionProjectionSubagents,
+} from "@t3tools/client-runtime/state/thread-subagents";
+import {
+  deriveProactiveSubagentsKey,
+  hasActiveFamilySubagents,
+} from "./threadSubagentsPanel.logic";
+import { subagentRequest } from "@t3tools/client-runtime/state/threads";
+import { type ScopedThreadRef } from "@t3tools/contracts";
+import { useDescendantSubagentShells, useReopenedRemoteTasks } from "../../state/entities";
+
+export function useSubagentsPanelState({
+  activeThreadRef,
+  activeThreadShell,
+  serverProjection,
+  embedded,
+}: {
+  readonly activeThreadRef: ScopedThreadRef | null;
+  readonly activeThreadShell: EnvironmentThreadShell | null;
+  readonly serverProjection: EnvironmentThreadStructure["projection"] | null;
+  readonly embedded: boolean;
+}) {
+  const isServerThread = activeThreadShell !== null;
+  const activeThreadId = activeThreadRef?.threadId ?? null;
+  const { eligible: projectedSubagents, rolledBackOnlyChildThreadIds } =
+    partitionProjectionSubagents(serverProjection);
+  const pendingSubagentTasks = (activeThreadShell?.pendingBackgroundTasks ?? []).flatMap((task) =>
+    task.kind === "subagent" ? [task] : [],
+  );
+  const subagentsOwnerRef = isServerThread && !embedded ? activeThreadRef : null;
+  const rawChildSubagentShells = useDescendantSubagentShells(subagentsOwnerRef);
+  const childSubagentShells = filterNonRolledBackSubagentShells(
+    rawChildSubagentShells,
+    rolledBackOnlyChildThreadIds,
+  );
+  const reopenedRemoteTasks = useReopenedRemoteTasks(subagentsOwnerRef);
+  const hasActiveSubagents = hasActiveFamilySubagents({
+    projectedSubagents,
+    pendingSubagentTasks,
+    runningSubagentCount: activeThreadShell?.runningSubagentCount ?? 0,
+    childSubagentShells,
+    reopenedRemoteTaskIds: reopenedRemoteTasks,
+  });
+  const subagentsSurfaceAvailable =
+    isServerThread &&
+    activeThreadId !== null &&
+    (pendingSubagentTasks.length > 0 ||
+      (activeThreadShell?.runningSubagentCount ?? 0) > 0 ||
+      hasAnyThreadSubagents({
+        currentThreadId: activeThreadId,
+        projection: serverProjection,
+        shells: childSubagentShells,
+      }));
+  const childSubagentPendingRequest = childSubagentShells.reduce<"approval" | "user_input" | null>(
+    (acc, shell) => {
+      if (acc === "approval") return acc;
+      const kind = subagentRequest(shell);
+      return kind === "approval" ? "approval" : (acc ?? kind);
+    },
+    null,
+  );
+  const subagentsTabStatus =
+    childSubagentPendingRequest ?? (hasActiveSubagents ? ("running" as const) : null);
+  const proactiveSubagents =
+    isServerThread && !embedded
+      ? deriveProactiveSubagentsKey({
+          subagents: projectedSubagents,
+          childSubagentShells,
+          reopenedRemoteTaskIds: reopenedRemoteTasks,
+        })
+      : { key: null, activeKey: null };
+  return { subagentsSurfaceAvailable, subagentsTabStatus, hasActiveSubagents, proactiveSubagents };
+}

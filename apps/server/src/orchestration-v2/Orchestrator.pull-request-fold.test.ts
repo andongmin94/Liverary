@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import type { ThreadPullRequestLink, ThreadPullRequestWatch } from "@t3tools/contracts";
 
-import { foldDuplicatesInto } from "./Orchestrator.ts";
+import { foldDuplicatesInto } from "./threadPullRequestState.ts";
 
 const at = "2026-12-04T12:00:00.000Z";
 const watch: ThreadPullRequestWatch = {

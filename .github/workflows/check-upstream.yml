@@ -113,7 +113,7 @@ jobs:
           - 미발행 릴리스 요청: \`$release_requested\` (v$requested_version)
           - [이번 정식 릴리스 확인]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)
 
-          Liverary의 **T3 기능 업데이트**에서 소스 프로젝트와 연결된 AI 제공자·모델을 선택해 작업을 시작하세요.
+          Liverary의 **T3 Code 기능 반영**에서 소스 프로젝트와 연결된 AI 제공자·모델을 선택해 작업을 시작하세요.
           에이전트가 .github/upstream-maintenance.md를 따라 정식 릴리스 통합·한국어화를 진행합니다.
           이 GitHub 워크플로는 수동으로 실행한 릴리스 확인·상태 기록만 하며 AI API를 호출하지 않습니다.
           통합과 검사 뒤 main의 릴리스 요청 파일이 변경되면 Windows·Linux 빌드·검증·발행이 자동으로 이어집니다.
@@ -135,4 +135,4 @@ jobs:
             fi
           fi
 
-          printf '\nLiverary의 T3 기능 업데이트에서 통합·한국어화를 시작하세요. 이 수동 워크플로는 AI API를 호출하거나 소스를 변경하지 않습니다.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\nLiverary의 T3 Code 기능 반영에서 통합·한국어화를 시작하세요. 이 수동 워크플로는 AI API를 호출하거나 소스를 변경하지 않습니다.\n' >> "$GITHUB_STEP_SUMMARY"

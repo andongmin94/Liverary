@@ -14,7 +14,7 @@ import type { SlideMethods, SlidePainted, SlideSummary } from "./slide-protocol"
 import { maxImageSide, type VectorBitmap, type VectorRequest } from "./vector-pictures";
 import { deckText } from "./slide-text";
 import { officeImageBitmap } from "./image-bitmap";
-import { serveWorker, Transfer } from "./worker-rpc";
+import { Transfer, type WorkerHandlers } from "./worker-rpc";
 import { PreviewError } from "../previewFailure";
 
 // One worker holds one open PowerPoint deck: its engine, fonts, laid-out slides, decoded pictures and painting. The
@@ -64,7 +64,7 @@ type WorkerState = { deck: Deck | undefined };
 
 const state: WorkerState = { deck: undefined };
 
-serveWorker<SlideMethods>({
+export const handlers: WorkerHandlers<SlideMethods> = {
   open: async (input) => {
     if (state.deck) throw new Error("The worker already holds a deck");
 
@@ -98,7 +98,7 @@ serveWorker<SlideMethods>({
     return painted.kind === "painted" ? new Transfer(painted, [painted.bitmap]) : painted;
   },
   vectors: (input) => required().vectors(input),
-});
+};
 
 function required() {
   if (!state.deck) throw new Error("The worker holds no deck");

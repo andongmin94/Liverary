@@ -3,8 +3,8 @@ export const LIVERARY_RELEASES_URL = `https://github.com/${CLI_RELEASE_REPOSITOR
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
 
-// Keep archive keys aligned with the Linux matrix, Windows ARM64 build, and cli_archive rows in release.yml,
-// and with the SSH runner's host check in packages/ssh/src/tunnel.ts.
+// CLI targets recognized by the downloader and SSH runner. Liverary publishes only
+// the subset selected in release.yml. Keep the host check in packages/ssh/src/tunnel.ts aligned.
 // Node single-executables do not support darwin-x64 and segfault at startup.
 const CLI_ARCHIVE_PLATFORM_KEYS = [
   "darwin-arm64",
@@ -33,8 +33,18 @@ export function cliArchiveTarCommand(
   return `${systemRoot}\\System32\\tar.exe`;
 }
 
+// Build targets also include local builds outside the published release matrix.
+export function cliArchiveNames(
+  version: string,
+  platformKey: `${"darwin" | "linux" | "win32"}-${string}`,
+) {
+  const stem = `liverary-${version}-${platformKey}`;
+  const extension = platformKey.startsWith("win32") ? "zip" : "tar.gz";
+  return { stem, fileName: `${stem}.${extension}` };
+}
+
 export function cliArchiveFileName(version: string, platformKey: CliArchivePlatformKey): string {
-  return `liverary-${version}-${platformKey}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
+  return cliArchiveNames(version, platformKey).fileName;
 }
 
 export function legacyCliArchiveFileName(

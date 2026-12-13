@@ -1,4 +1,4 @@
-const PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES = 32 * 1024;
+export const PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES = 32 * 1024;
 
 const textEncoder = new TextEncoder();
 

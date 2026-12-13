@@ -10,7 +10,6 @@ import { ChildProcessSpawner } from "effect/process";
 import * as CodexError from "../errors.ts";
 import * as CodexProtocol from "../protocol.ts";
 import {
-  appendStderrTail,
   makeTerminationError,
   stderrExcerpt,
   makeInMemoryStdio,
@@ -149,11 +148,20 @@ describe("Codex App Server stderr excerpt", () => {
     assert.include(excerpt, "thread 'main' panicked at");
   });
 
-  it("keeps only the newest stderr", () => {
-    const tail = appendStderrTail("a".repeat(8_000), `${"b".repeat(400)}\nError: last`);
-
-    assert.equal(tail.length, 8_192);
-    assert.isTrue(tail.endsWith("Error: last"));
-    assert.equal(stderrExcerpt(tail), "Error: last");
-  });
+  it.effect.each([
+    { boundary: "a", retained: "a" },
+    { boundary: "😀", retained: "" },
+  ])("keeps only the newest stderr without splitting $boundary", ({ boundary, retained }) =>
+    Effect.gen(function* () {
+      const error = "\nError: last";
+      const body = "b".repeat(8_191 - error.length);
+      const tail = yield* makeStderrTail(
+        Stream.encodeText(Stream.make("x".repeat(8_192) + boundary, body, "\nErr", "or: last")),
+      );
+      yield* tail.awaitDrained;
+      const text = yield* tail.read;
+      assert.equal(text, retained + body + error);
+      assert.equal(stderrExcerpt(text), "Error: last");
+    }),
+  );
 });

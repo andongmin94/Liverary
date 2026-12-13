@@ -1,15 +1,17 @@
 import { use, type CSSProperties } from "react";
 
-import {
-  withEmbeddedScripts,
-  type EmbeddedScript,
-  type SyntaxToken,
-} from "@t3tools/client-runtime/work-log/embedded-scripts";
+import type { SyntaxToken } from "@t3tools/client-runtime/work-log/embedded-scripts";
 
 import { useDiffThemeName } from "../../lib/diffRendering";
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 
-const NO_EMBEDDED_SCRIPTS: ReadonlyArray<EmbeddedScript> = [];
+let embeddedScriptsModule:
+  | Promise<typeof import("@t3tools/client-runtime/work-log/embedded-scripts")>
+  | undefined;
+function loadEmbeddedScripts() {
+  embeddedScriptsModule ??= import("@t3tools/client-runtime/work-log/embedded-scripts");
+  return embeddedScriptsModule;
+}
 
 function syntaxTokenStyle(token: SyntaxToken): CSSProperties {
   const fontStyle = token.fontStyle ?? 0;
@@ -25,24 +27,25 @@ function syntaxTokenStyle(token: SyntaxToken): CSSProperties {
 export function HighlightedTokens({
   code,
   language,
-  embedded = NO_EMBEDDED_SCRIPTS,
   theme,
   wordClassName,
 }: {
   code: string;
   language: string;
-  embedded?: ReadonlyArray<EmbeddedScript>;
   theme: "light" | "dark";
   wordClassName?: string;
 }) {
   const themeName = useDiffThemeName(theme);
+  const scripts = language === "shellscript" ? use(loadEmbeddedScripts()) : null;
+  const embedded = scripts?.embeddedScripts(code) ?? [];
   const highlighter = use(getSyntaxHighlighterPromise(language));
   for (const script of embedded) use(getSyntaxHighlighterPromise(script.language));
   const tokenize = (text: string, lang: string) =>
     highlighter.codeToTokens(text, { lang, theme: themeName }).tokens;
+  const tokens = tokenize(code, language);
   const lines = keyedLines(
     code,
-    withEmbeddedScripts(code, tokenize(code, language), embedded, tokenize),
+    scripts ? scripts.withEmbeddedScripts(code, tokens, embedded, tokenize) : tokens,
   );
 
   // The compiler requires JSX to recognize this component; `use` alone does not suffice.

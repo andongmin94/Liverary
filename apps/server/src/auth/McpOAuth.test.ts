@@ -37,7 +37,7 @@ class AuthTestApi extends HttpApi.make("environment")
   .add(EnvironmentHttpApi.groups.auth)
   .add(EnvironmentHttpApi.groups.mcpOAuth) {}
 
-const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-oauth-test-" });
+const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "liverary-mcp-oauth-test-" });
 const layerEnvironmentAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ManagedPolicy.layerTest()),
   Layer.provide(Sqlite.layerMemory),
@@ -55,7 +55,7 @@ const makeLayerRoutes = (capture: (auth: EnvironmentAuth.EnvironmentAuth["Servic
       Layer.provide(
         McpOAuthHttp.layer.pipe(
           Layer.provide(McpOAuth.layer),
-          Layer.provide(ServerSettings.layerTest({ linkedEnvironmentsEnabled: true })),
+          Layer.provide(ServerSettings.layerTest()),
         ),
       ),
       Layer.provide(AuthHttp.layerAuthenticatedAuth),
@@ -786,16 +786,16 @@ it.live("one-click approves only access the browser session holds the scopes for
       expect(new URL(readOnly.redirectTo!).searchParams.get("code")).toEqual(expect.any(String));
 
       // Bearer clients approve without a browser cookie.
-      const connect = `Bearer ${(yield* auth.issueSession({ scopes: [...AuthStandardClientScopes] })).token}`;
-      const connectDetails = yield* details(connect);
-      expect(connectDetails.oneClickAccess).toContain("full-access");
-      const viaConnect = yield* decide(
+      const bearerToken = `Bearer ${(yield* auth.issueSession({ scopes: [...AuthStandardClientScopes] })).token}`;
+      const bearerDetails = yield* details(bearerToken);
+      expect(bearerDetails.oneClickAccess).toContain("full-access");
+      const viaBearer = yield* decide(
         handler,
         params,
-        { _tag: "browser-session", access: "auto", csrfToken: connectDetails.csrfToken! },
-        connect,
+        { _tag: "browser-session", access: "auto", csrfToken: bearerDetails.csrfToken! },
+        bearerToken,
       );
-      expect(new URL(viaConnect.redirectTo!).searchParams.get("code")).toEqual(expect.any(String));
+      expect(new URL(viaBearer.redirectTo!).searchParams.get("code")).toEqual(expect.any(String));
 
       // Two credentials bound to the same key may load and decide.
       const key = makeDpopKey();

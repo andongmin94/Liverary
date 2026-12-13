@@ -86,6 +86,13 @@ export function makeCodexNativeSessions<E>(input: {
   return {
     scope: "global",
     watchPaths: [input.homePath],
+    // Opening app-server itself touches logs, locks, SQLite shared memory and empty WAL files.
+    isSessionChange: ({ path, _tag }) =>
+      /^(?:sessions|archived_sessions)(?:[\\/]|$)/.test(path) ||
+      path === ".codex-global-state.json" ||
+      path === "session_index.jsonl" ||
+      /^(?:state|thread_history)_\d+\.sqlite$/.test(path) ||
+      (_tag === "Update" && /^(?:state|thread_history)_\d+\.sqlite-wal$/.test(path)),
     deletionScope: "session",
     withConnection,
     list: Effect.fn("CodexNativeSessions.list")(

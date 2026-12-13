@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures a checkout's server process (CPU, wakeups, memory, time to the API) against a fake
 // Anthropic API and the real `claude` CLI. See docs/internals/16_performance-regressions.md.
-// @effect-diagnostics nodeBuiltinImport:off - Windows fixture links need typed junctions.
+// oxlint-disable effecttsgo/node-builtin-import -- Windows fixture links need typed junctions.
 import * as NodeFSP from "node:fs/promises";
 
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
@@ -666,7 +666,7 @@ const seedBaseDir = Effect.fn("serverMetrics.seedBaseDir")(function* (
       pathRewrites(prefix, path.join(gone, `root-${index}`)).map(([from, to], spelling) => ({
         from,
         to,
-        marker: `«t3-bench-gone-${index}-${spelling}»`,
+        marker: `«liverary-bench-gone-${index}-${spelling}»`,
       })),
     );
     for (const { table, column } of columns) {
@@ -744,7 +744,7 @@ const prepareSeed = Effect.fn("serverMetrics.prepareSeed")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const node = yield* HostProcess.ExecutablePath;
-  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-server-metrics-seed-" });
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-server-metrics-seed-" });
   yield* Console.error(`seeding ${checkout} from the real database (read-only)...`);
   // Its output names the kept projects, so it stays out of ours.
   const seeded = yield* run(
@@ -1538,7 +1538,6 @@ const workingWindow = Effect.fn("serverMetrics.workingWindow")(function* (
   let stopping = false;
   let sequence = 0;
   const work = Effect.fn("serverMetrics.workingThread")(function* (threadId: string) {
-    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- The measuring fiber sets stopping when its sample window ends.
     while (!stopping) {
       const marker = `bench-run-${firstMarker + sequence++}`;
       const messageId = `bench-message-${marker}`;
@@ -1644,7 +1643,7 @@ const runOnce = Effect.fn("serverMetrics.runOnce")(function* (options: RunOption
   const platform = yield* HostProcess.Platform;
   const path = yield* Path.Path;
   const machine = yield* watchMachine;
-  const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-server-metrics-" });
+  const home = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-server-metrics-" });
   const api = yield* serveFakeAnthropic();
   const environment: Environment = {
     home,
@@ -2227,7 +2226,7 @@ const runFlags = {
   soak: Flag.Int("soak").pipe(
     Flag.withSchema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     Flag.withDescription(
-      "Minutes of soak: 10 threads under one web client, a short turn every 30 s in a project with 3,000 loose remote refs that gains one per turn. From minute 2, every 2 minutes a new thread replaces the oldest (archived, then deleted), the client reconnects and a fake GitHub remote gains a commit; the client polls that host's pull requests and checks. Reports heap, RSS and child-process slopes per hour, the constructors that grew, and the objects whose retained size grew at each of three snapshots with the path that holds them. Needs openssl on PATH and Node 24.5 or later. Runs alone unless --only names more.",
+      "Minutes of soak: 10 threads under one web client, a short turn every 30 s in a project with 3,000 loose remote refs that gains one per turn. From minute 2, every 2 minutes a new thread replaces the oldest (archived, then deleted), the client reconnects and a fake GitHub remote gains a commit; the client polls that host's pull requests and checks. Reports heap, RSS and child-process slopes per hour, the constructors that grew, and the objects whose retained size grew at each of three snapshots with the path that holds them. Needs OpenSSL (on PATH or bundled with Git for Windows) and Node 24.5 or later. Runs alone unless --only names more.",
     ),
     Flag.withDefault(0),
   ),

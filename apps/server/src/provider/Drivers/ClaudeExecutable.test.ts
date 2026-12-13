@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- lays out fake launcher scripts and symlinks synchronously for the resolver to find
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -100,7 +100,7 @@ describe("claudeProgramReader", () => {
     const fileSystem = yield* FileSystem.FileSystem;
     const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "claude-program-" });
     const bin = NodePath.join(root, "bin");
-    const link = NodePath.join(bin, "claude");
+    const link = NodePath.join(bin, (yield* HostProcess.isWindows) ? "claude.exe" : "claude");
     const version = (name: string) => {
       const file = NodePath.join(root, "versions", name);
       NodeFS.mkdirSync(NodePath.dirname(file), { recursive: true });

@@ -10,7 +10,7 @@ import {
   type ConnectionRoute,
 } from "./catalog.ts";
 
-import { BearerConnectionTarget } from "./model.ts";
+import { BearerConnectionTarget, SshConnectionTarget } from "./model.ts";
 import {
   connectionRouteId,
   connectionRouteKind,
@@ -20,6 +20,7 @@ import {
   isNearbyAddress,
   entryWithRoutes,
   mergeLearnedRoutes,
+  isDirectUploadConnection,
   routeKeepsItsHost,
   upsertRoute,
 } from "./routes.ts";
@@ -102,6 +103,31 @@ describe("connection routes", () => {
     expect(isNearbyAddress("https://desk.tail1234.ts.net/")).toBe(false);
     expect(isNearbyAddress("https://desk.example.com/")).toBe(false);
     expect(isNearbyAddress("not a url")).toBe(false);
+  });
+
+  it("takes large uploads only on loopback and Tailscale routes it reaches itself", () => {
+    const connection = (route: ConnectionRoute, httpBaseUrl: string) => ({
+      target: route.target,
+      httpBaseUrl,
+    });
+    const direct = (httpBaseUrl: string) => isDirectUploadConnection(connection(LAN, httpBaseUrl));
+    expect(direct("http://127.0.0.1:3773/")).toBe(true);
+    expect(direct("https://desk.tail1234.ts.net/")).toBe(true);
+    expect(direct("http://100.101.102.103:3773/")).toBe(true);
+    expect(direct("http://192.168.1.10:3773/")).toBe(false);
+    expect(direct("https://desk.example.com/")).toBe(false);
+    // A short MagicDNS name also resolves on a LAN, so only the server's view of the peer counts.
+    expect(direct("http://desk:3773/")).toBe(false);
+    expect(isDirectUploadConnection(connection(LAN, "http://desk:3773/"), true)).toBe(true);
+    const tunnel = new SshConnectionTarget({
+      environmentId: ENVIRONMENT_ID,
+      label: "Desk",
+      connectionId: "ssh",
+    });
+    expect(
+      isDirectUploadConnection({ target: tunnel, httpBaseUrl: "http://127.0.0.1:3773/" }, true),
+    ).toBe(false);
+    expect(isDirectUploadConnection(null)).toBe(false);
   });
 
   it("translates the Tailscale HTTPS label", () => {

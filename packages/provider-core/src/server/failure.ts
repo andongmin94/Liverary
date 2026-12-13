@@ -20,19 +20,19 @@ import * as IdAllocator from "./IdAllocator.ts";
 import type { ProviderAdapterFailureReason } from "./ProviderAdapter.ts";
 import * as Schema from "effect/Schema";
 
-export class ContextHandoffBudgetError extends Schema.TaggedError<ContextHandoffBudgetError>()(
-  "ContextHandoffBudgetError",
-  {},
-) {
+export class ContextHandoffBudgetError extends Schema.TaggedError<
+  ContextHandoffBudgetError,
+  { readonly brand: unique symbol }
+>()("ContextHandoffBudgetError", {}) {
   override get message() {
     return "The request leaves too little context for a provider handoff. Shorten the request or use a larger-context model; the current request has not been truncated.";
   }
 }
 
-export class ContextHandoffBackgroundWorkError extends Schema.TaggedError<ContextHandoffBackgroundWorkError>()(
-  "ContextHandoffBackgroundWorkError",
-  {},
-) {
+export class ContextHandoffBackgroundWorkError extends Schema.TaggedError<
+  ContextHandoffBackgroundWorkError,
+  { readonly brand: unique symbol }
+>()("ContextHandoffBackgroundWorkError", {}) {
   override get message() {
     return "The target provider still has background work running. Wait for it to finish or stop it before retrying the handoff.";
   }
@@ -77,10 +77,13 @@ const PERMISSION_DENIED_OUTPUT = /\bEPERM\b|Operation not permitted/u;
  * What to do after a provider CLI exits on its own. Only recognises the
  * output; the output itself stays out of the message.
  */
-export function providerProcessExitGuidance(output: unknown): string {
+export function providerProcessExitGuidance(
+  output: unknown,
+  genericGuidance = "Check the server logs for the provider's output, then retry the turn.",
+): string {
   return typeof output === "string" && PERMISSION_DENIED_OUTPUT.test(output)
     ? "It was denied access to a file or folder (EPERM). On macOS, allow Liverary under System Settings > Privacy & Security > Files and Folders, or move the project out of Desktop, Documents, or Downloads, then retry the turn."
-    : "Check the server logs for the provider's output, then retry the turn.";
+    : genericGuidance;
 }
 
 // codex_protocol::protocol::validate_thread_goal_objective
@@ -91,6 +94,10 @@ const CODEX_GOAL_VALIDATION_MESSAGE =
 const CODEX_ACCESS_REQUIREMENT_REJECTION =
   /invalid value for `(approval_policy|sandbox_mode)`: `([A-Za-z]{1,32})(?:\([^`]{0,512}\)| \{[^`]{0,512}\})?` is not in the allowed set /u;
 
+// Codex 0.177+ checks access against managed `allowed_permission_profiles` instead.
+const CODEX_PERMISSION_PROFILE_REJECTION =
+  /managed requirements do not allow `(:?[A-Za-z][\w-]{0,63})`/u;
+
 const PROVIDER_FAILURE_REASONS: Record<ProviderAdapterFailureReason, string> = {
   previous_turn_active: "the previous turn is still running",
   attachment_unreadable: "an attachment could not be read",
@@ -98,7 +105,7 @@ const PROVIDER_FAILURE_REASONS: Record<ProviderAdapterFailureReason, string> = {
 
 /**
  * Walks a cause chain for curated text without reading arbitrary provider
- * defect text. `known` is the message of a domain error T3 raised itself;
+ * defect text. `known` is the message of a domain error Liverary raised itself;
  * `category` is the generic message of the innermost provider wrapper seen.
  */
 function curatedCauseMessages(cause: unknown): {
@@ -164,6 +171,14 @@ function curatedCauseMessages(cause: unknown): {
           if (access !== null) {
             return {
               known: `Codex's managed requirements do not allow \`${access[1]}\` \`${access[2]}\`, which this thread's access mode uses. Switch the thread to an access mode the policy allows.`,
+              category: categoryMessage(),
+            };
+          }
+          const profile =
+            rejection === undefined ? null : CODEX_PERMISSION_PROFILE_REJECTION.exec(rejection);
+          if (profile !== null) {
+            return {
+              known: `Codex's managed requirements do not allow the \`${profile[1]}\` permission profile, which this thread's access mode uses. Switch the thread to an access mode the policy allows.`,
               category: categoryMessage(),
             };
           }
@@ -292,15 +307,18 @@ function redactProviderFailureText(value: string): string {
     .trim();
 }
 
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function boundedText(value: string, maxLength: number): string {
   const redacted = redactProviderFailureText(value);
   if (redacted.length <= maxLength) return redacted;
-  let end = Math.max(0, maxLength - 1);
-  const finalCodeUnit = redacted.charCodeAt(end - 1);
-  if (finalCodeUnit >= 0xd800 && finalCodeUnit <= 0xdbff) {
-    end -= 1;
+  const limit = Math.max(0, maxLength - 1);
+  let prefix = "";
+  for (const { segment } of graphemeSegmenter.segment(redacted)) {
+    if (prefix.length + segment.length > limit) break;
+    prefix += segment;
   }
-  return `${redacted.slice(0, end)}…`;
+  return `${prefix}…`;
 }
 
 const decodeVerificationUrl = Schema.decodeUnknownOption(GoogleAccountVerificationUrl);

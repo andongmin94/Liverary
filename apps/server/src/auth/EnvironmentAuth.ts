@@ -19,8 +19,8 @@ import {
   type ServerAuthSessionMethod,
   type AuthWebSocketTicketResult,
   type AuthWebSocketTicketUse,
-  DpopFailureReason,
   type DpopFailureReason as DpopFailureReasonType,
+  type EnvironmentAuthCredentialFailureReason as EnvironmentAuthCredentialFailureReasonType,
   mcpClientScopes,
 } from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
@@ -45,6 +45,12 @@ import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
 import { REUSABLE_DEV_SESSION_EXPIRES_AT, resolveReusableDevAuth } from "./ReusableDevAuth.ts";
+import {
+  serverAuthInternalErrorContext,
+  ServerAuthDpopReplayKeyCalculationError,
+  ServerAuthDpopReplayStateRecordError,
+  ServerAuthInvalidCredentialError,
+} from "./CredentialErrors.ts";
 import { verifyRequestDpopProof } from "./dpop.ts";
 import { DESKTOP_RENDERER_ORIGIN } from "../httpCors.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -55,6 +61,12 @@ import {
   PEER_LINK_PAIRING_SUBJECT_PREFIX,
 } from "../persistence/AuthPairingLinks.ts";
 import { requestUrl } from "../requestUrl.ts";
+
+export {
+  ServerAuthDpopReplayKeyCalculationError,
+  ServerAuthDpopReplayStateRecordError,
+  ServerAuthInvalidCredentialError,
+};
 
 const DEFAULT_SESSION_SUBJECT = "cli-issued-session";
 export const INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT = "administrative-bootstrap";
@@ -116,161 +128,135 @@ export interface AuthenticatedSession {
   readonly expiresAt?: DateTime.DateTime;
 }
 
-const serverAuthInternalErrorContext = {
-  cause: Schema.Defect(),
-};
-
-export class ServerAuthBootstrapCredentialValidationError extends Schema.TaggedError<ServerAuthBootstrapCredentialValidationError>()(
-  "ServerAuthBootstrapCredentialValidationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthBootstrapCredentialValidationError extends Schema.TaggedError<
+  ServerAuthBootstrapCredentialValidationError,
+  { readonly brand: unique symbol }
+>()("ServerAuthBootstrapCredentialValidationError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to validate bootstrap credential.";
   }
 }
 
-export class ServerAuthSessionCredentialValidationError extends Schema.TaggedError<ServerAuthSessionCredentialValidationError>()(
-  "ServerAuthSessionCredentialValidationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthSessionCredentialValidationError extends Schema.TaggedError<
+  ServerAuthSessionCredentialValidationError,
+  { readonly brand: unique symbol }
+>()("ServerAuthSessionCredentialValidationError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to validate session credential.";
   }
 }
 
-export class ServerAuthAuthenticatedSessionIssueError extends Schema.TaggedError<ServerAuthAuthenticatedSessionIssueError>()(
-  "ServerAuthAuthenticatedSessionIssueError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthAuthenticatedSessionIssueError extends Schema.TaggedError<
+  ServerAuthAuthenticatedSessionIssueError,
+  { readonly brand: unique symbol }
+>()("ServerAuthAuthenticatedSessionIssueError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to issue authenticated session.";
   }
 }
 
-export class ServerAuthAuthenticatedAccessTokenIssueError extends Schema.TaggedError<ServerAuthAuthenticatedAccessTokenIssueError>()(
-  "ServerAuthAuthenticatedAccessTokenIssueError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthAuthenticatedAccessTokenIssueError extends Schema.TaggedError<
+  ServerAuthAuthenticatedAccessTokenIssueError,
+  { readonly brand: unique symbol }
+>()("ServerAuthAuthenticatedAccessTokenIssueError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to issue authenticated access token.";
   }
 }
 
-export class ServerAuthPairingLinkCreationError extends Schema.TaggedError<ServerAuthPairingLinkCreationError>()(
-  "ServerAuthPairingLinkCreationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthPairingLinkCreationError extends Schema.TaggedError<
+  ServerAuthPairingLinkCreationError,
+  { readonly brand: unique symbol }
+>()("ServerAuthPairingLinkCreationError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to create pairing link.";
   }
 }
 
-export class ServerAuthPairingLinksListError extends Schema.TaggedError<ServerAuthPairingLinksListError>()(
-  "ServerAuthPairingLinksListError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthPairingLinksListError extends Schema.TaggedError<
+  ServerAuthPairingLinksListError,
+  { readonly brand: unique symbol }
+>()("ServerAuthPairingLinksListError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to list pairing links.";
   }
 }
 
-export class ServerAuthPairingLinkRevocationError extends Schema.TaggedError<ServerAuthPairingLinkRevocationError>()(
-  "ServerAuthPairingLinkRevocationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthPairingLinkRevocationError extends Schema.TaggedError<
+  ServerAuthPairingLinkRevocationError,
+  { readonly brand: unique symbol }
+>()("ServerAuthPairingLinkRevocationError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to revoke pairing link.";
   }
 }
 
-export class ServerAuthSessionTokenIssueError extends Schema.TaggedError<ServerAuthSessionTokenIssueError>()(
-  "ServerAuthSessionTokenIssueError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthSessionTokenIssueError extends Schema.TaggedError<
+  ServerAuthSessionTokenIssueError,
+  { readonly brand: unique symbol }
+>()("ServerAuthSessionTokenIssueError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to issue session token.";
   }
 }
 
-export class ServerAuthSessionsListError extends Schema.TaggedError<ServerAuthSessionsListError>()(
-  "ServerAuthSessionsListError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthSessionsListError extends Schema.TaggedError<
+  ServerAuthSessionsListError,
+  { readonly brand: unique symbol }
+>()("ServerAuthSessionsListError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to list sessions.";
   }
 }
 
-export class ServerAuthSessionRevocationError extends Schema.TaggedError<ServerAuthSessionRevocationError>()(
-  "ServerAuthSessionRevocationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthSessionRevocationError extends Schema.TaggedError<
+  ServerAuthSessionRevocationError,
+  { readonly brand: unique symbol }
+>()("ServerAuthSessionRevocationError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to revoke session.";
   }
 }
 
-export class ServerAuthOtherSessionsRevocationError extends Schema.TaggedError<ServerAuthOtherSessionsRevocationError>()(
-  "ServerAuthOtherSessionsRevocationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthOtherSessionsRevocationError extends Schema.TaggedError<
+  ServerAuthOtherSessionsRevocationError,
+  { readonly brand: unique symbol }
+>()("ServerAuthOtherSessionsRevocationError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to revoke other sessions.";
   }
 }
 
-export class ServerAuthWebSocketTokenIssueError extends Schema.TaggedError<ServerAuthWebSocketTokenIssueError>()(
-  "ServerAuthWebSocketTokenIssueError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
+export class ServerAuthWebSocketTokenIssueError extends Schema.TaggedError<
+  ServerAuthWebSocketTokenIssueError,
+  { readonly brand: unique symbol }
+>()("ServerAuthWebSocketTokenIssueError", {
+  ...serverAuthInternalErrorContext,
+}) {
   override get message(): string {
     return "Failed to issue websocket token.";
-  }
-}
-
-export class ServerAuthDpopReplayStateRecordError extends Schema.TaggedError<ServerAuthDpopReplayStateRecordError>()(
-  "ServerAuthDpopReplayStateRecordError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
-  override get message(): string {
-    return "Failed to record DPoP proof replay state.";
-  }
-}
-
-export class ServerAuthDpopReplayKeyCalculationError extends Schema.TaggedError<ServerAuthDpopReplayKeyCalculationError>()(
-  "ServerAuthDpopReplayKeyCalculationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
-  override get message(): string {
-    return "Failed to calculate DPoP replay key.";
   }
 }
 
@@ -293,25 +279,12 @@ export const ServerAuthInternalError = Schema.Union([
 export type ServerAuthInternalError = typeof ServerAuthInternalError.Type;
 export const isServerAuthInternalError = Schema.is(ServerAuthInternalError);
 
-export class ServerAuthMissingCredentialError extends Schema.TaggedError<ServerAuthMissingCredentialError>()(
-  "ServerAuthMissingCredentialError",
-  {},
-) {
+export class ServerAuthMissingCredentialError extends Schema.TaggedError<
+  ServerAuthMissingCredentialError,
+  { readonly brand: unique symbol }
+>()("ServerAuthMissingCredentialError", {}) {
   override get message(): string {
     return "Server authentication credential is missing.";
-  }
-}
-
-export class ServerAuthInvalidCredentialError extends Schema.TaggedError<ServerAuthInvalidCredentialError>()(
-  "ServerAuthInvalidCredentialError",
-  {
-    diagnostic: Schema.optional(Schema.String),
-    dpopFailureReason: Schema.optionalKey(DpopFailureReason),
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
-  override get message(): string {
-    return "Server authentication credential is invalid.";
   }
 }
 
@@ -326,24 +299,29 @@ export const serverAuthCredentialReason = (
 ): "missing_credential" | "invalid_credential" =>
   error._tag === "ServerAuthMissingCredentialError" ? "missing_credential" : "invalid_credential";
 
+export const serverAuthCredentialFailureReason = (
+  error: ServerAuthCredentialError,
+): EnvironmentAuthCredentialFailureReasonType | undefined =>
+  error._tag === "ServerAuthInvalidCredentialError" ? error.credentialFailureReason : undefined;
+
 export const serverAuthDpopFailureReason = (
   error: ServerAuthCredentialError,
 ): DpopFailureReasonType | undefined =>
   error._tag === "ServerAuthInvalidCredentialError" ? error.dpopFailureReason : undefined;
 
-export class ServerAuthInvalidScopeError extends Schema.TaggedError<ServerAuthInvalidScopeError>()(
-  "ServerAuthInvalidScopeError",
-  {},
-) {
+export class ServerAuthInvalidScopeError extends Schema.TaggedError<
+  ServerAuthInvalidScopeError,
+  { readonly brand: unique symbol }
+>()("ServerAuthInvalidScopeError", {}) {
   override get message(): string {
     return "The requested authentication scope is invalid.";
   }
 }
 
-export class ServerAuthScopeNotGrantedError extends Schema.TaggedError<ServerAuthScopeNotGrantedError>()(
-  "ServerAuthScopeNotGrantedError",
-  {},
-) {
+export class ServerAuthScopeNotGrantedError extends Schema.TaggedError<
+  ServerAuthScopeNotGrantedError,
+  { readonly brand: unique symbol }
+>()("ServerAuthScopeNotGrantedError", {}) {
   override get message(): string {
     return "The requested authentication scope was not granted.";
   }
@@ -360,10 +338,12 @@ export const serverAuthInvalidRequestReason = (
 ): "invalid_scope" | "scope_not_granted" =>
   error._tag === "ServerAuthInvalidScopeError" ? "invalid_scope" : "scope_not_granted";
 
-export class ServerAuthMcpApprovalCodeError extends Schema.TaggedError<ServerAuthMcpApprovalCodeError>()(
-  "ServerAuthMcpApprovalCodeError",
-  { reason: Schema.Literals(["unknown_or_used", "not_a_pairing_code", "insufficient_scope"]) },
-) {
+export class ServerAuthMcpApprovalCodeError extends Schema.TaggedError<
+  ServerAuthMcpApprovalCodeError,
+  { readonly brand: unique symbol }
+>()("ServerAuthMcpApprovalCodeError", {
+  reason: Schema.Literals(["unknown_or_used", "not_a_pairing_code", "insufficient_scope"]),
+}) {
   override get message(): string {
     return this.reason === "insufficient_scope"
       ? "That pairing code cannot grant this access. It has not been used, so choose an access level it grants, or create a code with the standard scopes."
@@ -373,10 +353,10 @@ export class ServerAuthMcpApprovalCodeError extends Schema.TaggedError<ServerAut
   }
 }
 
-export class ServerAuthForbiddenOperationError extends Schema.TaggedError<ServerAuthForbiddenOperationError>()(
-  "ServerAuthForbiddenOperationError",
-  {},
-) {
+export class ServerAuthForbiddenOperationError extends Schema.TaggedError<
+  ServerAuthForbiddenOperationError,
+  { readonly brand: unique symbol }
+>()("ServerAuthForbiddenOperationError", {}) {
   override get message(): string {
     return "The current authentication session cannot revoke itself.";
   }
@@ -408,6 +388,10 @@ export class EnvironmentAuth extends Context.Service<
       requestMetadata: AuthClientMetadata,
       input?: {
         readonly proofKeyThumbprint?: string;
+        readonly consumeProof?: Effect.Effect<
+          void,
+          ServerAuthInvalidCredentialError | ServerAuthInternalError
+        >;
       },
     ) => Effect.Effect<
       AuthAccessTokenResult,
@@ -435,6 +419,8 @@ export class EnvironmentAuth extends Context.Service<
     >;
     readonly issuePairingCredential: (
       input?: AuthCreatePairingCredentialInput,
+      /** Only a proof from this key redeems the code. */
+      proofKeyThumbprint?: string,
     ) => Effect.Effect<
       AuthPairingCredentialResult,
       ServerAuthInternalError | ManagedLimits.ManagedPolicyRefusedError
@@ -577,10 +563,31 @@ const rejectMcpClientAudience = <S extends { readonly subject: string }>(session
       ).pipe(Effect.tap(() => Effect.logWarning("Rejected an MCP client session outside /mcp.")))
     : Effect.succeed(session);
 
-const toSessionVerificationError = (cause: SessionStore.SessionCredentialError) =>
-  SessionStore.isSessionCredentialInvalidError(cause)
-    ? new ServerAuthInvalidCredentialError({ cause })
-    : new ServerAuthSessionCredentialValidationError({ cause });
+const sessionCredentialFailureReason = (
+  cause: SessionStore.SessionCredentialInvalidError,
+): EnvironmentAuthCredentialFailureReasonType | undefined => {
+  switch (cause._tag) {
+    case "SessionTokenExpiredError":
+    case "WebSocketSessionExpiredError":
+      return "session_expired";
+    case "SessionTokenRevokedError":
+    case "WebSocketSessionRevokedError":
+      return "session_revoked";
+    default:
+      return undefined;
+  }
+};
+
+const toSessionVerificationError = (cause: SessionStore.SessionCredentialError) => {
+  if (!SessionStore.isSessionCredentialInvalidError(cause)) {
+    return new ServerAuthSessionCredentialValidationError({ cause });
+  }
+  const credentialFailureReason = sessionCredentialFailureReason(cause);
+  return new ServerAuthInvalidCredentialError({
+    ...(credentialFailureReason === undefined ? {} : { credentialFailureReason }),
+    cause,
+  });
+};
 
 const mapSessionVerificationErrors = <A, R>(
   effect: Effect.Effect<A, SessionStore.SessionCredentialError, R>,
@@ -816,6 +823,7 @@ export const make = Effect.gen(function* () {
           : Effect.fail(
               new ServerAuthInvalidCredentialError({
                 diagnostic: "All other sessions were revoked before this one was issued.",
+                credentialFailureReason: "session_revoked",
               }),
             ),
       ),
@@ -828,23 +836,20 @@ export const make = Effect.gen(function* () {
     if (devAuth?.matches(credential)) {
       return yield* sessions.verify(credential).pipe(
         mapSessionVerificationErrors,
-        Effect.flatMap((session) =>
-          DateTime.now.pipe(
-            Effect.map(
-              (now) =>
-                ({
-                  response: {
-                    authenticated: true,
-                    ...authScopeResponse(session.scopes),
-                    sessionMethod: session.method,
-                    expiresAt: DateTime.toUtc(DateTime.add(now, { days: 30 })),
-                  } satisfies AuthBrowserSessionResult,
-                  sessionToken: credential,
-                  cookieName: devAuth.cookieName,
-                  expireNormalCookie: true,
-                }) satisfies BootstrapExchangeResult,
-            ),
-          ),
+        Effect.zipWith(
+          DateTime.now,
+          (session, now) =>
+            ({
+              response: {
+                authenticated: true,
+                ...authScopeResponse(session.scopes),
+                sessionMethod: session.method,
+                expiresAt: DateTime.toUtc(DateTime.add(now, { days: 30 })),
+              } satisfies AuthBrowserSessionResult,
+              sessionToken: credential,
+              cookieName: devAuth.cookieName,
+              expireNormalCookie: true,
+            }) satisfies BootstrapExchangeResult,
         ),
         Effect.withSpan("EnvironmentAuth.createBrowserSession"),
       );
@@ -995,6 +1000,9 @@ export const make = Effect.gen(function* () {
                 input?.proofKeyThumbprint !== undefined &&
                 grant.method === "one-time-token" &&
                 grant.subject === PAIRING_LINK_SUBJECT;
+              if (renewable && input?.consumeProof !== undefined) {
+                yield* input.consumeProof;
+              }
               const issue = sessions
                 .issue({
                   method: input?.proofKeyThumbprint ? "dpop-access-token" : "bearer-access-token",
@@ -1149,8 +1157,12 @@ export const make = Effect.gen(function* () {
       Effect.withSpan("EnvironmentAuth.revokeOtherSessionsExcept"),
     );
 
-  const issuePairingCredential: EnvironmentAuth["Service"]["issuePairingCredential"] = (input) =>
+  const issuePairingCredential: EnvironmentAuth["Service"]["issuePairingCredential"] = (
+    input,
+    proofKeyThumbprint,
+  ) =>
     createPairingLink({
+      ...(proofKeyThumbprint ? { proofKeyThumbprint } : {}),
       scopes: input?.access
         ? mcpClientScopes(input.access)
         : (input?.scopes ?? AuthStandardClientScopes),

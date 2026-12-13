@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- the contained read needs an O_NONBLOCK file handle and lstat/realpath identity checks
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -14,6 +14,34 @@ export interface WorkflowFileIdentity {
 
 function workflowFilesRoot(home: string, configDir?: string): string {
   return NodePath.join(configDir?.trim() || NodePath.join(home, ".claude"), "projects");
+}
+
+/** A single read may stop before the requested byte count, including in the middle of a character. */
+export async function readWorkflowBytes(
+  handle: {
+    read(
+      buffer: Buffer,
+      offset: number,
+      length: number,
+      position: number,
+    ): Promise<{ bytesRead: number }>;
+  },
+  position: number,
+  length: number,
+) {
+  const buffer = Buffer.alloc(length);
+  let offset = 0;
+  while (offset < buffer.length) {
+    const { bytesRead } = await handle.read(
+      buffer,
+      offset,
+      buffer.length - offset,
+      position + offset,
+    );
+    if (bytesRead <= 0) break;
+    offset += bytesRead;
+  }
+  return buffer.subarray(0, offset);
 }
 
 export const readContainedWorkflowFile = Effect.fn("orchestration.readContainedWorkflowFile")(
@@ -81,21 +109,7 @@ export const readContainedWorkflowFile = Effect.fn("orchestration.readContainedW
             return { failure: "changed-during-read" as const };
           }
           const identity = { dev: stat.dev, ino: stat.ino };
-          const readBytes = async (position: number, length: number) => {
-            const buffer = Buffer.alloc(length);
-            let offset = 0;
-            while (offset < buffer.length) {
-              const { bytesRead } = await handle.read(
-                buffer,
-                offset,
-                buffer.length - offset,
-                position + offset,
-              );
-              if (bytesRead <= 0) break;
-              offset += bytesRead;
-            }
-            return buffer.subarray(0, offset);
-          };
+
           if (input.fromOffset !== undefined) {
             const previous = input.fromOffset.identity;
             const start =
@@ -105,7 +119,11 @@ export const readContainedWorkflowFile = Effect.fn("orchestration.readContainedW
               input.fromOffset.offset <= stat.size
                 ? input.fromOffset.offset
                 : 0;
-            const read = await readBytes(start, Math.min(stat.size - start, input.byteCap));
+            const read = await readWorkflowBytes(
+              handle,
+              start,
+              Math.min(stat.size - start, input.byteCap),
+            );
             // Defer partial lines; skip single over-cap lines so the cursor can advance.
             const lineEnd = read.lastIndexOf(0x0a) + 1;
             const consumed = lineEnd === 0 && read.length === input.byteCap ? read.length : lineEnd;
@@ -121,7 +139,7 @@ export const readContainedWorkflowFile = Effect.fn("orchestration.readContainedW
           const length = Math.min(stat.size, input.byteCap + (input.tail ? 1 : 0));
           const truncated = stat.size > length;
           const offset = input.tail ? stat.size - length : 0;
-          const read = await readBytes(offset, length);
+          const read = await readWorkflowBytes(handle, offset, length);
           return {
             // A streaming decode holds back a character the head cap split instead of emitting U+FFFD.
             contents:

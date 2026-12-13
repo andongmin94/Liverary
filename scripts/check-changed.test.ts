@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- runs the script with spawnSync against temp git repositories built synchronously
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -160,6 +160,21 @@ describe("check:changed", () => {
       );
     expect(await select([integrations + ".tsx"])).toEqual(
       new Set([integrations + ".logic.test.ts"]),
+    );
+    const server = "apps/server/src/orchestration-v2/";
+    expect(await select([server + "Orchestrator.ts"])).toContain(server + "guestMessages.test.ts");
+    expect(await select([server + "messageDispatch.ts", server + "queuedRunStarter.ts"])).toEqual(
+      new Set([
+        server + "story/specs/run-execution.story.ts",
+        server + "story/specs/queue-and-holds.story.ts",
+        server + "story/specs/provider-turn-start.story.ts",
+      ]),
+    );
+    expect(await select([server + "delegatedTaskRecovery.ts"])).toContain(
+      server + "story/regressions/delegated-and-restart.story.ts",
+    );
+    expect(await select(["apps/web/src/components/chat/useComposerPromptEdits.ts"])).toContain(
+      "apps/web/src/components/ChatView.browser.test.tsx",
     );
     expect(await select(["apps/web/package.json"])).toEqual(new Set());
   });
@@ -479,6 +494,7 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
     process.exit(args[0] === process.env.FAIL_STEP ? 23 : 0);
   `,
   );
+  write("node_modules/@effect/tsgo/dist/effect-tsgo.cjs", 'void import("vite-plus/bin");');
   // Keep the fixture launcher shell-free while selecting the command batching platform.
   write(
     "scripts/check-changed.ts",
@@ -589,8 +605,8 @@ it.each([
     expect(
       calls.filter(({ args }) => args.includes("icons:check")).map(({ args }) => args),
     ).toEqual(brandFile ? [["run", "icons:check", "--brand", "production"]] : []);
-    const lintCalls = calls.filter(({ args }) => args[0] === "lint");
-    expect(lintCalls.flatMap(({ args }) => args.slice(2)).sort()).toEqual(sources.sort());
+    const lintCalls = calls.filter(({ args }) => args[1] === "lint");
+    expect(lintCalls.flatMap(({ args }) => args.slice(3)).sort()).toEqual(sources.sort());
     expect(lintCalls.every(({ cwd }) => cwd === project.root)).toBe(true);
     const testCalls = calls.filter(({ args }) => args[0] === "test" && !args.includes("-t"));
     const compilerCalls = calls.filter(({ args }) => args[0] === "test" && args.includes("-t"));
@@ -598,8 +614,7 @@ it.each([
       expect(
         lintCalls.every(
           ({ args }) =>
-            args.slice(2).reduce((size, file) => size + JSON.stringify(file).length + 1, 0) <=
-            24_000,
+            args.reduce((size, file) => size + JSON.stringify(file).length + 1, 0) <= 24_000,
         ),
       ).toBe(true);
       expect(
@@ -627,8 +642,8 @@ it.each([
     expect(calls.flatMap(({ args }) => args).some((arg) => arg.startsWith(".repos/"))).toBe(false);
     expect(calls.some(({ args }) => args[0] === "run" && args.includes("typecheck"))).toBe(true);
     expect(calls.some(({ args }) => args[0] === "install")).toBe(false);
-    expect(result.stdout).toContain("fixture stdout: lint");
-    expect(result.stdout).toContain("fixture stderr: lint");
+    expect(result.stdout).toContain("fixture stdout: vp");
+    expect(result.stdout).toContain("fixture stderr: vp");
   },
 );
 
@@ -639,7 +654,8 @@ it("lints an Astro component and runs knip when only it changed", () => {
   const result = project.run();
   expect(result.status, result.stdout + result.stderr).toBe(0);
   const calls = project.calls();
-  expect(calls.find(({ args }) => args[0] === "lint")?.args).toEqual([
+  expect(calls.find(({ args }) => args[1] === "lint")?.args).toEqual([
+    "vp",
     "lint",
     "--no-error-on-unmatched-pattern",
     page,
@@ -648,7 +664,7 @@ it("lints an Astro component and runs knip when only it changed", () => {
   expect(commands).toContainEqual(["run", "knip:check"]);
 });
 
-it.each(["install", "lint", "test"])("reports a failing %s step with its output", (step) => {
+it.each(["install", "vp", "test"])("reports a failing %s step with its output", (step) => {
   using project = launcherFixture();
   project.write(project.source, "export const value = 2;\n");
   if (step === "test") project.write("packages/example/source.test.ts", "export {};\n");
@@ -674,7 +690,7 @@ it.each(["install", "lint", "test"])("reports a failing %s step with its output"
       result.stdout.indexOf("> vp test (1 files)"),
     );
   }
-  if (step === "lint") expect(result.stdout).toContain("pass  unused patches");
+  if (step === "vp") expect(result.stdout).toContain("pass  unused patches");
   expect(
     NodeFS.existsSync(NodePath.join(project.root, "node_modules/.cache/check-changed.json")),
   ).toBe(false);
@@ -723,7 +739,7 @@ it("--compact omits passing step output, shows failing diagnostics, preserves ex
   using project = launcherFixture();
   project.write(project.source, "export const value = 2;\n");
 
-  const failed = project.run("lint", ["--compact"], { NOISY_STEP: "lint" });
+  const failed = project.run("vp", ["--compact"], { NOISY_STEP: "vp" });
   expect(failed.status, failed.stdout + failed.stderr).toBe(1);
   expect(failed.stdout).not.toContain("fixture stdout: fmt");
   expect(failed.stdout).not.toContain("> vp format");
@@ -784,12 +800,12 @@ it("--format rebuilds the check plan after formatting so concurrent edits are ch
 
   const result = project.run("", ["--format", "--compact"], { FORMAT_ADD_FILE: added });
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  const lintCall = project.calls().find(({ args }) => args[0] === "lint");
-  expect(lintCall?.args).toContain(added);
   const checkFmtCall = project
     .calls()
     .find(({ args }) => args[0] === "fmt" && args.includes("--check"));
   expect(checkFmtCall?.args).toContain(added);
+  const lintCall = project.calls().find(({ args }) => args[1] === "lint");
+  expect(lintCall?.args).toContain(added);
 });
 
 it("reports which input category changed when files mutate during a passing run", () => {
@@ -798,7 +814,7 @@ it("reports which input category changed when files mutate during a passing run"
   project.write(project.source, "export const value = 2;\n");
 
   const mutated = project.run("", ["--compact"], {
-    MUTATE_STEP: "lint",
+    MUTATE_STEP: "vp",
     MUTATE_FILE: "dist/generated.d.ts",
   });
   expect(mutated.status, mutated.stdout + mutated.stderr).toBe(0);

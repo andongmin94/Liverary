@@ -1,3 +1,5 @@
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -15,7 +17,9 @@ const isWindowsRenameLock = (error: PlatformError.PlatformError) => {
 
 // Bound denial delays to about two seconds because settings saves hold their write lock.
 const LOCKED_RENAME_RETRIES = 20;
-const LOCKED_RENAME_RETRY_DELAY = "100 millis";
+// File handles are released by the host even when the application's clock is paused.
+// Keep the wait interruptible without advancing timers in the calling service.
+const waitForRenameLock = Clock.Clock.defaultValue().sleep(Duration.millis(100));
 const CHUNK_WRITE_LENGTH = 1 << 20;
 
 // Saves keep the replaced file's mode and create new files owner-only; chmod, since the umask narrows an open mode.
@@ -27,11 +31,6 @@ const replacedMode = (fs: FileSystem.FileSystem, targetPath: string) =>
       () => Effect.succeed(0o600),
     ),
   );
-
-const isUnsupportedSync = (error: PlatformError.PlatformError) => {
-  const code = (error.reason.cause as NodeJS.ErrnoException | undefined)?.code;
-  return code === "EINVAL" || code === "ENOTSUP" || code === "ENOSYS";
-};
 
 type AtomicWriteInput = {
   readonly filePath: string;
@@ -95,19 +94,24 @@ export const writeFileStringAtomicallyAtResolvedPath = Effect.fn(
       yield* file.sync;
     }),
   );
+  yield* renameWithLockRetry(fs, platform, tempPath, targetPath);
   if (platform !== "win32") {
-    yield* fs.rename(tempPath, targetPath);
-    // Persists the rename. A directory without read access cannot be opened to sync, and
-    // replacing in one needs only write and search access, so that save stands.
+    // Once renamed, a directory sync error must not make callers roll back a successful write.
     return yield* fs.open(targetDirectory, { flag: "r" }).pipe(
       Effect.flatMap((directory) => directory.sync),
       Effect.scoped,
-      Effect.catchIf(
-        (error) => error.reason._tag === "PermissionDenied" || isUnsupportedSync(error),
-        (error) => Effect.logWarning(error),
-      ),
+      Effect.catch((error) => Effect.logWarning(error)),
     );
   }
+}, Effect.scoped);
+
+export const renameWithLockRetry = Effect.fn("atomicWrite.renameWithLockRetry")(function* (
+  fs: FileSystem.FileSystem,
+  platform: NodeJS.Platform,
+  tempPath: string,
+  targetPath: string,
+) {
+  if (platform !== "win32") return yield* fs.rename(tempPath, targetPath);
 
   // Stop retrying if another save changes the target; read-only targets also return permanent EPERM.
   const targetVersion = fs.stat(targetPath).pipe(
@@ -129,7 +133,7 @@ export const writeFileStringAtomicallyAtResolvedPath = Effect.fn(
     return yield* lockError;
   }
   for (let retry = 0; retry < LOCKED_RENAME_RETRIES; retry += 1) {
-    yield* Effect.sleep(LOCKED_RENAME_RETRY_DELAY);
+    yield* waitForRenameLock;
     const current = yield* targetVersion;
     if (Option.isNone(current) || current.value.id !== before.value.id) break;
     const attempt = yield* Effect.result(fs.rename(tempPath, targetPath));
@@ -137,4 +141,4 @@ export const writeFileStringAtomicallyAtResolvedPath = Effect.fn(
     if (!isWindowsRenameLock(attempt.failure)) return yield* attempt.failure;
   }
   return yield* lockError;
-}, Effect.scoped);
+});

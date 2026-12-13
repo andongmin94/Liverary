@@ -1,13 +1,15 @@
 import { DesktopShellEnvironmentSnapshot, ShellEnvironmentPatch } from "@t3tools/contracts";
+import { stripAppImagePathEntries } from "@t3tools/shared/appImageRuntimeEnv";
 import {
   applyShellEnvironment,
   buildEnvironmentCaptureCommand,
+  buildWindowsEnvironmentCaptureCommand,
+  extractEnvironmentValues,
   listExistingPosixCliDirs,
   listLoginShellCandidates,
   mergePathValues,
   readUserLoginShell,
   setWindowsPath,
-  windowsEnvironmentValueCommand,
 } from "@t3tools/shared/shell";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -29,11 +31,11 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 
-type EnvironmentPatch = Record<string, string>;
+type EnvironmentPatch = ReturnType<typeof extractEnvironmentValues>;
 
 interface ProbeBudget {
   readonly timeout: Duration.Duration;
-  // One longer wait for the first login shell that times out.
+  // Spent on candidates until one times out; the rest get `timeout`.
   readonly slowTimeout?: Duration.Duration;
   readonly terminateGrace: Duration.Duration;
 }
@@ -219,9 +221,6 @@ const knownWindowsCliDirs = (env: NodeJS.ProcessEnv): ReadonlyArray<string> => [
   ),
 ];
 
-const startMarker = (name: string) => `__T3CODE_ENV_${name}_START__`;
-const endMarker = (name: string) => `__T3CODE_ENV_${name}_END__`;
-
 const executableName = (command: string): string => command.split(/[\\/]/u).at(-1) ?? command;
 
 const logShellEnvironmentCommandError = (
@@ -233,43 +232,6 @@ const logShellEnvironmentCommandError = (
       error,
     }),
   );
-
-const captureWindowsEnvironmentCommand = (names: ReadonlyArray<string>) =>
-  [
-    "$ErrorActionPreference = 'Stop'",
-    // Redirected PowerShell output uses the console code page, which mangles non-ASCII paths.
-    "try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}",
-    ...names.flatMap((name) => {
-      return [
-        `Write-Output '${startMarker(name)}'`,
-        windowsEnvironmentValueCommand(name),
-        "if ($null -ne $value -and $value.Length -gt 0) { Write-Output $value }",
-        `Write-Output '${endMarker(name)}'`,
-      ];
-    }),
-  ].join("; ");
-
-const extractEnvironment = (output: string, names: ReadonlyArray<string>): EnvironmentPatch => {
-  const environment: EnvironmentPatch = {};
-
-  for (const name of names) {
-    const start = output.indexOf(startMarker(name));
-    if (start === -1) continue;
-
-    const valueStart = start + startMarker(name).length;
-    const endLine = new RegExp(`\\r?\\n${endMarker(name)}(?=\\r?\\n|$)`, "g");
-    endLine.lastIndex = valueStart;
-    const endMatch = endLine.exec(output);
-    if (endMatch === null) continue;
-
-    const value = output.slice(valueStart, endMatch.index).replace(/^\r?\n/, "");
-    if (value.length > 0) {
-      environment[name] = value;
-    }
-  }
-
-  return environment;
-};
 
 const runCommandOutput = Effect.fn("desktop.shellEnvironment.runCommandOutput")(function* (input: {
   readonly probe: DesktopShellEnvironmentProbe;
@@ -389,7 +351,7 @@ const readLoginShellEnvironment = (
           DesktopShellEnvironmentCommandError: (error) =>
             logShellEnvironmentCommandError(error).pipe(Effect.as("")),
         }),
-        Effect.map((output) => extractEnvironment(output, names)),
+        Effect.map((output) => extractEnvironmentValues(output, names)),
       );
 
 const readLaunchctlPath = (env: NodeJS.ProcessEnv) =>
@@ -419,7 +381,7 @@ const readWindowsEnvironment = Effect.fn("desktop.shellEnvironment.readWindowsEn
       ...(options.loadProfile ? ([] as const) : (["-NoProfile"] as const)),
       "-NonInteractive",
       "-Command",
-      captureWindowsEnvironmentCommand(names),
+      buildWindowsEnvironmentCaptureCommand(names),
     ];
 
     // A missing pwsh fails fast. One that timed out or failed is installed, so a later shell's
@@ -427,25 +389,15 @@ const readWindowsEnvironment = Effect.fn("desktop.shellEnvironment.readWindowsEn
     let fromFallback = false;
     let waitedForSlowShell = false;
     for (const command of WINDOWS_SHELL_CANDIDATES) {
-      const read = (timeout: Duration.Duration) =>
-        runCommandOutput({
-          probe: options.loadProfile ? "powershell-profile" : "powershell-no-profile",
-          command,
-          args,
-          env,
-          timeout,
-          terminateGrace: budget.terminateGrace,
-        });
-      const output = yield* read(budget.timeout).pipe(
-        Effect.catchTags({
-          DesktopShellEnvironmentCommandTimeoutError: (error) => {
-            const slowTimeout = waitedForSlowShell ? undefined : budget.slowTimeout;
-            waitedForSlowShell = true;
-            return slowTimeout
-              ? logShellEnvironmentCommandError(error).pipe(Effect.andThen(read(slowTimeout)))
-              : Effect.fail(error);
-          },
-        }),
+      const timeout = waitedForSlowShell ? budget.timeout : (budget.slowTimeout ?? budget.timeout);
+      const output = yield* runCommandOutput({
+        probe: options.loadProfile ? "powershell-profile" : "powershell-no-profile",
+        command,
+        args,
+        env,
+        timeout,
+        terminateGrace: budget.terminateGrace,
+      }).pipe(
         Effect.catchTags({
           DesktopShellEnvironmentCommandError: (error) => {
             fromFallback = true;
@@ -453,11 +405,12 @@ const readWindowsEnvironment = Effect.fn("desktop.shellEnvironment.readWindowsEn
           },
           DesktopShellEnvironmentCommandTimeoutError: (error) => {
             fromFallback = true;
+            waitedForSlowShell = true;
             return logShellEnvironmentCommandError(error).pipe(Effect.as(""));
           },
         }),
       );
-      const environment = extractEnvironment(output, names);
+      const environment = extractEnvironmentValues(output, names);
       if (Object.keys(environment).length > 0) {
         return { environment, fromFallback };
       }
@@ -522,29 +475,22 @@ const installPosixEnvironment = Effect.fn("desktop.shellEnvironment.installPosix
     let answeredBy: string | undefined;
     let waitedForSlowShell = false;
     for (const shell of listLoginShellCandidates(config.platform, config.env.SHELL)) {
-      const read = (timeout: Duration.Duration) =>
-        readLoginShellEnvironment(
+      const { budget } = config;
+      const timeout = waitedForSlowShell ? budget.timeout : (budget.slowTimeout ?? budget.timeout);
+      Object.assign(
+        shellEnvironment,
+        yield* readLoginShellEnvironment(
           shell,
           LOGIN_SHELL_ENV_NAMES,
           config.env,
           timeout,
           config.budget.terminateGrace,
-        );
-      Object.assign(
-        shellEnvironment,
-        yield* read(config.budget.timeout).pipe(
+        ).pipe(
           Effect.catchTags({
             DesktopShellEnvironmentCommandTimeoutError: (error) => {
-              const slowTimeout = waitedForSlowShell ? undefined : config.budget.slowTimeout;
               waitedForSlowShell = true;
-              return logShellEnvironmentCommandError(error).pipe(
-                Effect.andThen(slowTimeout ? read(slowTimeout) : Effect.succeed({})),
-              );
+              return logShellEnvironmentCommandError(error).pipe(Effect.as({}));
             },
-          }),
-          Effect.catchTags({
-            DesktopShellEnvironmentCommandTimeoutError: (error) =>
-              logShellEnvironmentCommandError(error).pipe(Effect.as({})),
           }),
         ),
       );
@@ -730,19 +676,11 @@ export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const scope = yield* Scope.Scope;
   const env = process.env;
-  const isLinuxAppImage =
-    environment.platform === "linux" && (env.APPIMAGE !== undefined || env.APPDIR !== undefined);
-  const appDir = env.APPDIR?.replace(/\/+$/u, "");
   const stripAppImagePaths = (target: NodeJS.ProcessEnv) => {
-    if (!isLinuxAppImage || target.PATH === undefined) return;
-    // Cached PATHs can outlive the AppImage mount that originally contributed them.
-    const kept = target.PATH.split(":").filter(
-      (entry) =>
-        !(appDir && (entry === appDir || entry.startsWith(`${appDir}/`))) &&
-        !/^\/tmp\/\.mount_T3-[^/]+(?:\/|$)/u.test(entry),
-    );
-    if (kept.length > 0) target.PATH = kept.join(":");
-    else delete target.PATH;
+    if (environment.platform !== "linux" || target.PATH === undefined) return;
+    const kept = stripAppImagePathEntries(env, target.PATH);
+    if (kept === undefined) delete target.PATH;
+    else if (kept !== target.PATH) target.PATH = kept;
   };
   stripAppImagePaths(env);
   const inherited = { ...env };

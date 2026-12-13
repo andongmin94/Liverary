@@ -1,11 +1,15 @@
-// @effect-diagnostics nodeBuiltinImport:off - Hands a real file on disk to a real desktop browser.
+// oxlint-disable effecttsgo/global-timers -- Hands a real file on disk to a real desktop browser; a fake timer holds a profile removal open.
 import * as NodeEvents from "node:events";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Playwright uses native paths outside the Effect runtime.
+import * as NodePath from "node:path";
 
 import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts";
 import { chromium, type Browser, type BrowserContext, type BrowserType } from "playwright-core";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ServerBrowserContexts } from "./ServerBrowserContexts.ts";
+
+const profileDirectory = NodePath.join("/test/profiles", "work%2Fteam");
 
 const launches = vi.hoisted(() => ({
   launch: vi.fn<BrowserType["launch"]>(),
@@ -171,11 +175,11 @@ describe("ServerBrowserContexts", () => {
     expect(await pool.contextFor("work/team")).toBe(persistent);
     expect(await pool.contextFor("work/team", "agent")).not.toBe(persistent);
     expect(launches.persistent).toHaveBeenCalledExactlyOnceWith(
-      "/test/profiles/work%2Fteam",
+      profileDirectory,
       expect.objectContaining({ chromiumSandbox: true, executablePath: "/test/chromium-launcher" }),
     );
     expect(release).toHaveBeenCalledTimes(2);
-    expect(launches.mkdir).toHaveBeenCalledWith("/test/profiles/work%2Fteam", { recursive: true });
+    expect(launches.mkdir).toHaveBeenCalledWith(profileDirectory, { recursive: true });
     await pool.close();
     expect(human.close).toHaveBeenCalledTimes(1);
   });
@@ -194,7 +198,7 @@ describe("ServerBrowserContexts", () => {
     });
     await pool.clearProfile("work/team");
     expect(onContextClose).toHaveBeenCalledExactlyOnceWith(persistent);
-    expect(launches.rm).toHaveBeenCalledExactlyOnceWith("/test/profiles/work%2Fteam", {
+    expect(launches.rm).toHaveBeenCalledExactlyOnceWith(profileDirectory, {
       recursive: true,
       force: true,
     });
@@ -203,11 +207,48 @@ describe("ServerBrowserContexts", () => {
     launches.persistent.mockResolvedValue(makeContext() as unknown as BrowserContext);
     expect(await pool.contextFor("work/team")).not.toBe(persistent);
     await pool.clearProfile("never-opened");
-    expect(launches.rm).toHaveBeenLastCalledWith("/test/profiles/never-opened", {
+    expect(launches.rm).toHaveBeenLastCalledWith(NodePath.join("/test/profiles", "never-opened"), {
       recursive: true,
       force: true,
     });
     await pool.close();
+  });
+
+  it("close waits for an in-flight profile clear to finish", async () => {
+    vi.useFakeTimers();
+    try {
+      launches.persistent.mockResolvedValue(makeContext() as unknown as BrowserContext);
+      const pool = new ServerBrowserContexts(options());
+      await pool.contextFor("work-team");
+      const order: string[] = [];
+      launches.rm.mockImplementationOnce(async () => {
+        // oxlint-disable-next-line t3code/no-real-time-wait-in-tests -- fake timer, advanced below; lets close() settle first if it does not wait for the clear
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        order.push("removed");
+      });
+      const clearing = pool.clearProfile("work-team");
+      const closing = pool.close().then(() => order.push("closed"));
+      await vi.advanceTimersByTimeAsync(10);
+      await Promise.all([clearing, closing]);
+      expect(order).toEqual(["removed", "closed"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never launches a profile queued behind a clear once the pool is closing", async () => {
+    launches.persistent.mockResolvedValue(makeContext() as unknown as BrowserContext);
+    const configuration = options();
+    const pool = new ServerBrowserContexts(configuration);
+    await pool.contextFor("work-team");
+    const clearing = pool.clearProfile("work-team");
+    const reopening = pool.contextFor("work-team");
+    const closing = pool.close();
+    await expect(reopening).rejects.toThrow("The preview browser is closed.");
+    await Promise.all([clearing, closing]);
+    expect(configuration.executable).toHaveBeenCalledOnce();
+    expect(launches.mkdir).toHaveBeenCalledOnce();
+    expect(launches.persistent).toHaveBeenCalledOnce();
   });
 
   it.each([undefined, "default"])(

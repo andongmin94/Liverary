@@ -68,6 +68,31 @@ it.effect("points an attached thread's thread_ context id at the thread it names
   }),
 );
 
+it.effect("limits linked environment hints to callers who can follow them", () =>
+  Effect.gen(function* () {
+    const caller = liveThreadShell(ThreadId.make("thread:caller"));
+    const scope = {
+      ...client,
+      client: undefined,
+      thread: {
+        threadId: caller.id,
+        providerSessionId: "caller",
+        providerInstanceId: caller.providerInstanceId,
+      },
+    };
+    const linkOrigin = { sessionId: "peer", label: "Peer" };
+    const fenced = yield* readBare([{ ...caller, linkOrigin }], scope);
+    expect(fenced.message).not.toContain(linksHint);
+    const adopted = yield* readBare(
+      [{ ...caller, linkOrigin: { ...linkOrigin, adopted: true } }],
+      scope,
+    );
+    expect(adopted.message).toContain(linksHint);
+    const peer = yield* readBare([], { ...client, client: { ...claudeCode, linked: true } });
+    expect(peer.message).not.toContain(linksHint);
+  }),
+);
+
 it.effect("identifies the target and effective caller ceiling when a thread write is refused", () =>
   Effect.gen(function* () {
     for (const [runtimeMode, interactionMode, code] of [

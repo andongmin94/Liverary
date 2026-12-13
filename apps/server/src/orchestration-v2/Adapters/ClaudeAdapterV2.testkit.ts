@@ -36,7 +36,9 @@ import {
   resolveClaudeSdkExecutablePath,
 } from "../../provider/Drivers/ClaudeExecutable.ts";
 import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
-import { claudeTaskOutputRoot } from "./ClaudeTaskOutputTail.ts";
+import { makeClaudeUserMessage, isClaudePromptUuid } from "./claudeUserMessage.ts";
+import * as ClaudeQueryConfig from "./claudeQueryOptions.ts";
+import * as ClaudeSdkRunner from "./ClaudeAgentSdkQueryRunner.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
 import { ProviderAdapterDriverCreateError } from "@t3tools/provider-core/server/adapterDriver";
@@ -64,96 +66,96 @@ const ClaudeAgentSdkReplayTranscript = Schema.Struct({
 });
 type ClaudeAgentSdkReplayTranscript = typeof ClaudeAgentSdkReplayTranscript.Type;
 
-export class ClaudeReplayTranscriptDecodeError extends Schema.TaggedError<ClaudeReplayTranscriptDecodeError>()(
-  "ClaudeReplayTranscriptDecodeError",
-  {
-    driver: Schema.optional(Schema.String),
-    protocol: Schema.optional(Schema.String),
-    scenario: Schema.optional(Schema.String),
-    cause: Schema.Defect(),
-  },
-) {
+export class ClaudeReplayTranscriptDecodeError extends Schema.TaggedError<
+  ClaudeReplayTranscriptDecodeError,
+  { readonly brand: unique symbol }
+>()("ClaudeReplayTranscriptDecodeError", {
+  driver: Schema.optional(Schema.String),
+  protocol: Schema.optional(Schema.String),
+  scenario: Schema.optional(Schema.String),
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Failed to decode Claude Agent SDK replay transcript for scenario ${this.scenario ?? "<unknown>"}.`;
   }
 }
 
-export class ClaudeReplayExhaustedError extends Schema.TaggedError<ClaudeReplayExhaustedError>()(
-  "ClaudeReplayExhaustedError",
-  {
-    scenario: Schema.String,
-    cursor: Schema.Number,
-    actual: Schema.Unknown,
-  },
-) {
+export class ClaudeReplayExhaustedError extends Schema.TaggedError<
+  ClaudeReplayExhaustedError,
+  { readonly brand: unique symbol }
+>()("ClaudeReplayExhaustedError", {
+  scenario: Schema.String,
+  cursor: Schema.Number,
+  actual: Schema.Unknown,
+}) {
   override get message(): string {
     return `Claude Agent SDK replay transcript exhausted before outbound frame ${this.cursor} in scenario ${this.scenario}.`;
   }
 }
 
-export class ClaudeReplayUnexpectedOutboundError extends Schema.TaggedError<ClaudeReplayUnexpectedOutboundError>()(
-  "ClaudeReplayUnexpectedOutboundError",
-  {
-    scenario: Schema.String,
-    cursor: Schema.Number,
-    expectedType: Schema.String,
-    actual: Schema.Unknown,
-  },
-) {
+export class ClaudeReplayUnexpectedOutboundError extends Schema.TaggedError<
+  ClaudeReplayUnexpectedOutboundError,
+  { readonly brand: unique symbol }
+>()("ClaudeReplayUnexpectedOutboundError", {
+  scenario: Schema.String,
+  cursor: Schema.Number,
+  expectedType: Schema.String,
+  actual: Schema.Unknown,
+}) {
   override get message(): string {
     return `Unexpected outbound Claude Agent SDK frame at replay cursor ${this.cursor} in scenario ${this.scenario}.`;
   }
 }
 
-export class ClaudeReplayFrameMismatchError extends Schema.TaggedError<ClaudeReplayFrameMismatchError>()(
-  "ClaudeReplayFrameMismatchError",
-  {
-    scenario: Schema.String,
-    cursor: Schema.Number,
-    label: Schema.optional(Schema.String),
-    expected: Schema.Unknown,
-    actual: Schema.Unknown,
-  },
-) {
+export class ClaudeReplayFrameMismatchError extends Schema.TaggedError<
+  ClaudeReplayFrameMismatchError,
+  { readonly brand: unique symbol }
+>()("ClaudeReplayFrameMismatchError", {
+  scenario: Schema.String,
+  cursor: Schema.Number,
+  label: Schema.optional(Schema.String),
+  expected: Schema.Unknown,
+  actual: Schema.Unknown,
+}) {
   override get message(): string {
     return `Outbound Claude Agent SDK frame did not match replay cursor ${this.cursor} in scenario ${this.scenario}.`;
   }
 }
 
-export class ClaudeReplayRuntimeExitError extends Schema.TaggedError<ClaudeReplayRuntimeExitError>()(
-  "ClaudeReplayRuntimeExitError",
-  {
-    scenario: Schema.String,
-    cursor: Schema.Number,
-    status: Schema.Literals(["error", "cancelled"]),
-    error: Schema.optional(Schema.Unknown),
-  },
-) {
+export class ClaudeReplayRuntimeExitError extends Schema.TaggedError<
+  ClaudeReplayRuntimeExitError,
+  { readonly brand: unique symbol }
+>()("ClaudeReplayRuntimeExitError", {
+  scenario: Schema.String,
+  cursor: Schema.Number,
+  status: Schema.Literals(["error", "cancelled"]),
+  error: Schema.optional(Schema.Unknown),
+}) {
   override get message(): string {
     return `Claude Agent SDK replay exited with status ${this.status} at cursor ${this.cursor} in scenario ${this.scenario}.`;
   }
 }
 
-export class ClaudeReplayIncompleteError extends Schema.TaggedError<ClaudeReplayIncompleteError>()(
-  "ClaudeReplayIncompleteError",
-  {
-    scenario: Schema.String,
-    cursor: Schema.Number,
-    remaining: Schema.Number,
-  },
-) {
+export class ClaudeReplayIncompleteError extends Schema.TaggedError<
+  ClaudeReplayIncompleteError,
+  { readonly brand: unique symbol }
+>()("ClaudeReplayIncompleteError", {
+  scenario: Schema.String,
+  cursor: Schema.Number,
+  remaining: Schema.Number,
+}) {
   override get message(): string {
     return `Claude Agent SDK replay ended with ${this.remaining} unconsumed entries in scenario ${this.scenario}.`;
   }
 }
 
-export class ClaudeReplayDriverError extends Schema.TaggedError<ClaudeReplayDriverError>()(
-  "ClaudeReplayDriverError",
-  {
-    scenario: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
+export class ClaudeReplayDriverError extends Schema.TaggedError<
+  ClaudeReplayDriverError,
+  { readonly brand: unique symbol }
+>()("ClaudeReplayDriverError", {
+  scenario: Schema.String,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Claude Agent SDK replay driver failed in scenario ${this.scenario}.`;
   }
@@ -177,7 +179,7 @@ export type ClaudeOrchestratorReplayHarnessError = typeof ClaudeOrchestratorRepl
 
 interface ClaudeQueryOpenFrame {
   readonly type: "query.open";
-  readonly options: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions;
+  readonly options: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions;
 }
 
 interface ClaudePromptOfferFrame {
@@ -255,7 +257,7 @@ type ClaudeOutboundFrame =
   | {
       readonly type: "query.apply_flag_settings";
       readonly settings: Parameters<
-        ClaudeAdapterV2.ClaudeAgentSdkQuerySession["applyFlagSettings"]
+        ClaudeSdkRunner.ClaudeAgentSdkQuerySession["applyFlagSettings"]
       >[0];
     }
   | ClaudeQuerySetPermissionModeFrame
@@ -266,13 +268,13 @@ type ClaudeOutboundFrame =
 
 interface ClaudeQueryRunner {
   readonly open: (
-    input: ClaudeAdapterV2.ClaudeAgentSdkQueryOpenInput,
-  ) => ClaudeAdapterV2.ClaudeAgentSdkQuerySession;
+    input: ClaudeSdkRunner.ClaudeAgentSdkQueryOpenInput,
+  ) => ClaudeSdkRunner.ClaudeAgentSdkQuerySession;
   readonly forkSession: (
-    input: ClaudeAdapterV2.ClaudeAgentSdkSessionForkInput,
+    input: ClaudeSdkRunner.ClaudeAgentSdkSessionForkInput,
   ) => ClaudeSessionForkedFrame;
   readonly subagentLaunchToolUseId: (
-    input: ClaudeAdapterV2.ClaudeAgentSdkSubagentLookupInput,
+    input: ClaudeSdkRunner.ClaudeAgentSdkSubagentLookupInput,
   ) => string | null;
   readonly assertComplete: () => void;
 }
@@ -436,8 +438,8 @@ async function waitForReplayDelay(afterMs: number, signal: AbortSignal): Promise
 }
 
 function stableClaudeQueryOptions(
-  options: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions,
-): ClaudeAdapterV2.ClaudeAgentSdkQueryOptions {
+  options: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions,
+): ClaudeSdkRunner.ClaudeAgentSdkQueryOptions {
   const stable = {
     model: options.model,
     tools: options.tools,
@@ -457,7 +459,7 @@ function stableClaudeQueryOptions(
 }
 
 function makeClaudeQueryOpenFrame(
-  input: Pick<ClaudeAdapterV2.ClaudeAgentSdkQueryOpenInput, "options">,
+  input: Pick<ClaudeSdkRunner.ClaudeAgentSdkQueryOpenInput, "options">,
 ): ClaudeQueryOpenFrame {
   return {
     type: "query.open",
@@ -473,7 +475,7 @@ function makeClaudePromptOfferFrame(message: SDKUserMessage): ClaudePromptOfferF
 }
 
 function makeClaudeSessionForkFrame(
-  input: ClaudeAdapterV2.ClaudeAgentSdkSessionForkInput,
+  input: ClaudeSdkRunner.ClaudeAgentSdkSessionForkInput,
   scenario: string,
 ): ClaudeSessionForkFrame {
   return {
@@ -526,7 +528,7 @@ function makeReplayQueryRunner(
   };
 
   async function* replayMessages(
-    options: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions,
+    options: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions,
     signal: AbortSignal,
   ): AsyncGenerator<SDKMessage, void> {
     while (true) {
@@ -627,7 +629,7 @@ function makeReplayQueryRunner(
   }
 
   const replayMessagesWithGateCleanup = (
-    options: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions,
+    options: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions,
   ): AsyncIterable<SDKMessage> => ({
     [Symbol.asyncIterator]: () => {
       const abortController = new AbortController();
@@ -917,20 +919,20 @@ function nativeSessionIdFor(transcript: ClaudeAgentSdkReplayTranscript): string 
     : "00000000-0000-4000-8000-000000000000";
 }
 
-const isClaudeAgentSdkQueryRunnerError = Schema.is(ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError);
+const isClaudeAgentSdkQueryRunnerError = Schema.is(ClaudeSdkRunner.ClaudeAgentSdkQueryRunnerError);
 const isClaudeAgentSdkReplayError = Schema.is(ClaudeAgentSdkReplayError);
 
 function replayQueryRunnerError(
   transcript: ClaudeAgentSdkReplayTranscript,
   cause: unknown,
-): ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError {
+): ClaudeSdkRunner.ClaudeAgentSdkQueryRunnerError {
   if (isClaudeAgentSdkQueryRunnerError(cause)) {
     return cause;
   }
   const replayCause = isClaudeAgentSdkReplayError(cause)
     ? cause
     : new ClaudeReplayDriverError({ scenario: transcript.scenario, cause });
-  return new ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError({
+  return new ClaudeSdkRunner.ClaudeAgentSdkQueryRunnerError({
     cause: replayCause,
     method: `replay-scenario:${transcript.scenario}`,
   });
@@ -939,13 +941,13 @@ function replayQueryRunnerError(
 function replayQueryRunnerService(
   transcript: ClaudeAgentSdkReplayTranscript,
   queryRunner: ClaudeQueryRunner,
-): ClaudeAdapterV2.ClaudeAgentSdkQueryRunner["Service"] {
+): ClaudeSdkRunner.ClaudeAgentSdkQueryRunner["Service"] {
   const replay = <A>(run: () => A) =>
     Effect.try({
       try: run,
       catch: (cause) => replayQueryRunnerError(transcript, cause),
     });
-  return ClaudeAdapterV2.ClaudeAgentSdkQueryRunner.of({
+  return ClaudeSdkRunner.ClaudeAgentSdkQueryRunner.of({
     allocateSessionId: Effect.succeed(nativeSessionIdFor(transcript)),
     open: (input) => replay(() => queryRunner.open(input)),
     forkSession: (input) => replay(() => queryRunner.forkSession(input)),
@@ -961,16 +963,16 @@ function layerClaudeAgentSdkReplay(
     readonly replayGate?: ProviderReplayGate;
     readonly queryRunner?: ClaudeQueryRunner;
   } = {},
-): Layer.Layer<ClaudeAdapterV2.ClaudeAgentSdkQueryRunner> {
+): Layer.Layer<ClaudeSdkRunner.ClaudeAgentSdkQueryRunner> {
   if (options.queryRunner !== undefined) {
     return Layer.succeed(
-      ClaudeAdapterV2.ClaudeAgentSdkQueryRunner,
+      ClaudeSdkRunner.ClaudeAgentSdkQueryRunner,
       replayQueryRunnerService(transcript, options.queryRunner),
     );
   }
   const queryRunner = makeReplayQueryRunner(transcript, options);
   return Layer.effect(
-    ClaudeAdapterV2.ClaudeAgentSdkQueryRunner,
+    ClaudeSdkRunner.ClaudeAgentSdkQueryRunner,
     Effect.gen(function* () {
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -982,13 +984,13 @@ function layerClaudeAgentSdkReplay(
   );
 }
 
-/** Replays write recorded Bash output to task_started files under a scenario-owned CLAUDE_CODE_TMPDIR. */
+// A replay owns its task files even on hosts without Claude's per-user temp layout.
 const writeReplayTaskOutputFiles = Effect.fn("ClaudeReplay.writeTaskOutputFiles")(function* (
   transcript: ClaudeAgentSdkReplayTranscript,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const tmpRoot = yield* fileSystem.makeTempDirectoryScoped({ prefix: "claude-replay-tasks-" });
+  const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "claude-replay-tasks-" });
   const frames = transcript.entries.flatMap((entry) =>
     entry.type === "emit_inbound" && typeof entry.frame === "object" && entry.frame !== null
       ? [entry.frame as Record<string, unknown>]
@@ -1007,25 +1009,19 @@ const writeReplayTaskOutputFiles = Effect.fn("ClaudeReplay.writeTaskOutputFiles"
     const stderr = typeof result.stderr === "string" ? result.stderr : "";
     outputByToolUseId.set(toolResult.tool_use_id, `${result.stdout}${stderr}`);
   }
-  const root = claudeTaskOutputRoot(
-    { CLAUDE_CODE_TMPDIR: tmpRoot },
-    path,
-    null,
-    yield* HostProcess.Platform,
-  );
   for (const frame of frames) {
     if (frame.type !== "system" || frame.subtype !== "task_started") continue;
     if (frame.task_type !== "local_bash" || frame.is_backgrounded !== false) continue;
     const output =
       typeof frame.tool_use_id === "string" ? outputByToolUseId.get(frame.tool_use_id) : undefined;
-    if (root === undefined || output === undefined || typeof frame.session_id !== "string") {
+    if (output === undefined || typeof frame.session_id !== "string") {
       continue;
     }
     const tasks = path.join(root, "replay-project", frame.session_id, "tasks");
     yield* fileSystem.makeDirectory(tasks, { recursive: true });
     yield* fileSystem.writeFileString(path.join(tasks, `${String(frame.task_id)}.output`), output);
   }
-  return tmpRoot;
+  return root;
 });
 
 function layerClaudeProviderAdapterRegistryReplay(
@@ -1042,17 +1038,17 @@ function layerClaudeProviderAdapterRegistryReplay(
   return Layer.unwrap(
     writeReplayTaskOutputFiles(transcript).pipe(
       Effect.orDie,
-      Effect.map((tmpRoot) =>
+      Effect.map((taskOutputRoot) =>
         ProviderAdapterRegistry.layerFromAdaptersEffect(
           ClaudeAdapterV2.createClaudeAdapterV2(
             {
               instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
               displayName: undefined,
-              environment: [{ name: "CLAUDE_CODE_TMPDIR", value: tmpRoot, sensitive: false }],
+              environment: [],
               enabled: true,
               config: DEFAULT_CLAUDE_SETTINGS,
             },
-            {},
+            { taskOutputRoot },
           ).pipe(Effect.map((adapter) => [adapter])),
         ),
       ),
@@ -1065,10 +1061,8 @@ function layerClaudeProviderAdapterRegistryReplay(
         Layer.mock(PtyAdapter.PtyAdapter)({}),
         IdAllocator.layer,
         ProviderInstallationGate.layer,
-        NodeServices.layer,
-        NodeCrypto.layer,
         layerServerConfig,
-      ),
+      ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     ),
   );
 }
@@ -1531,8 +1525,8 @@ async function recordClaudeStreamingQuery(input: {
   readonly sessionId: string;
   readonly entries: Array<ProviderReplayEntry>;
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
@@ -1571,7 +1565,7 @@ async function recordClaudeStreamingQuery(input: {
           return result;
         }
       : undefined;
-  const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+  const options = ClaudeQueryConfig.makeClaudeQueryOptions({
     modelSelection: input.modelSelection,
     nativeThreadId: input.sessionId,
     resume: false,
@@ -1628,12 +1622,12 @@ async function recordClaudeStreamingQuery(input: {
   };
   try {
     for (const [index, prompt] of input.prompts.entries()) {
-      const message = ClaudeAdapterV2.makeClaudeUserMessage({
+      const message = makeClaudeUserMessage({
         text: prompt,
         uuid: await Effect.runPromise(
           SecureRandom.SecureRandom.pipe(
             Effect.flatMap((random) => random.uuidV4()),
-            Effect.filterOrFail(ClaudeAdapterV2.isClaudePromptUuid),
+            Effect.filterOrFail(isClaudePromptUuid),
             Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
           ),
         ),
@@ -1688,8 +1682,8 @@ async function recordClaudeActiveSteeringQuery(input: {
   readonly sessionId: string;
   readonly entries: Array<ProviderReplayEntry>;
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
@@ -1702,7 +1696,7 @@ async function recordClaudeActiveSteeringQuery(input: {
 
   const promptQueue = new RecordingPromptQueue();
   const offerPrompt = (index: number, priority?: SDKUserMessage["priority"]) => {
-    const message = ClaudeAdapterV2.makeClaudeUserMessage({
+    const message = makeClaudeUserMessage({
       text: input.prompts[index]!,
       ...(priority === undefined ? {} : { priority }),
     });
@@ -1748,7 +1742,7 @@ async function recordClaudeActiveSteeringQuery(input: {
           return result;
         }
       : undefined;
-  const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+  const options = ClaudeQueryConfig.makeClaudeQueryOptions({
     modelSelection: input.modelSelection,
     nativeThreadId: input.sessionId,
     resume: false,
@@ -1816,15 +1810,15 @@ async function recordClaudeRestartingQueries(input: {
   readonly sessionId: string;
   readonly entries: Array<ProviderReplayEntry>;
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
 }): Promise<void> {
   for (const [index, prompt] of input.prompts.entries()) {
     const promptQueue = new RecordingPromptQueue();
-    const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+    const options = ClaudeQueryConfig.makeClaudeQueryOptions({
       modelSelection: input.modelSelection,
       nativeThreadId: input.sessionId,
       resume: index > 0,
@@ -1849,7 +1843,7 @@ async function recordClaudeRestartingQueries(input: {
       label: `query.open:${index + 1}`,
       frame: makeClaudeQueryOpenFrame({ options }),
     });
-    const message = ClaudeAdapterV2.makeClaudeUserMessage({ text: prompt });
+    const message = makeClaudeUserMessage({ text: prompt });
     input.entries.push({
       type: "expect_outbound",
       label: `prompt.offer:${index + 1}`,
@@ -1904,8 +1898,8 @@ async function recordClaudeResumeAtCursorQuery(input: {
   readonly entries: Array<ProviderReplayEntry>;
   readonly metadata: Record<string, unknown>;
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
@@ -1917,7 +1911,7 @@ async function recordClaudeResumeAtCursorQuery(input: {
   }
 
   const sourcePromptQueue = new RecordingPromptQueue();
-  const sourceOptions = ClaudeAdapterV2.makeClaudeQueryOptions({
+  const sourceOptions = ClaudeQueryConfig.makeClaudeQueryOptions({
     modelSelection: input.modelSelection,
     nativeThreadId: input.sessionId,
     resume: false,
@@ -1951,7 +1945,7 @@ async function recordClaudeResumeAtCursorQuery(input: {
   try {
     const sourceCursors: Array<SDKAssistantMessage["uuid"]> = [];
     for (const [index, prompt] of input.prompts.slice(0, 2).entries()) {
-      const message = ClaudeAdapterV2.makeClaudeUserMessage({ text: prompt });
+      const message = makeClaudeUserMessage({ text: prompt });
       input.entries.push({
         type: "expect_outbound",
         label: `prompt.offer:${index + 1}`,
@@ -1987,7 +1981,7 @@ async function recordClaudeResumeAtCursorQuery(input: {
 
     const resumedPromptQueue = new RecordingPromptQueue();
     const resumedOptions = {
-      ...ClaudeAdapterV2.makeClaudeQueryOptions({
+      ...ClaudeQueryConfig.makeClaudeQueryOptions({
         modelSelection: input.modelSelection,
         nativeThreadId: input.sessionId,
         resume: true,
@@ -2007,13 +2001,13 @@ async function recordClaudeResumeAtCursorQuery(input: {
           : {}),
       }),
       resumeSessionAt,
-    } satisfies ClaudeAdapterV2.ClaudeAgentSdkQueryOptions;
+    } satisfies ClaudeSdkRunner.ClaudeAgentSdkQueryOptions;
     input.entries.push({
       type: "expect_outbound",
       label: "query.open:resume_at_cursor",
       frame: makeClaudeQueryOpenFrame({ options: resumedOptions }),
     });
-    const resumedMessage = ClaudeAdapterV2.makeClaudeUserMessage({ text: input.prompts[2]! });
+    const resumedMessage = makeClaudeUserMessage({ text: input.prompts[2]! });
     input.entries.push({
       type: "expect_outbound",
       label: "prompt.offer:3",
@@ -2068,8 +2062,8 @@ async function recordClaudeForkSessionQuery(input: {
   readonly forkPromptGroups?: ReadonlyArray<ReadonlyArray<string>>;
   readonly sourceContinuationPromptCount?: number;
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
@@ -2100,7 +2094,7 @@ async function recordClaudeForkSessionQuery(input: {
   }
 
   const sourcePromptQueue = new RecordingPromptQueue();
-  const sourceOptions = ClaudeAdapterV2.makeClaudeQueryOptions({
+  const sourceOptions = ClaudeQueryConfig.makeClaudeQueryOptions({
     modelSelection: input.modelSelection,
     nativeThreadId: input.sessionId,
     resume: false,
@@ -2133,7 +2127,7 @@ async function recordClaudeForkSessionQuery(input: {
   try {
     const sourceCursors: Array<SDKAssistantMessage["uuid"]> = [];
     for (const [index, prompt] of input.prompts.slice(0, sourcePromptCount).entries()) {
-      const message = ClaudeAdapterV2.makeClaudeUserMessage({ text: prompt });
+      const message = makeClaudeUserMessage({ text: prompt });
       input.entries.push({
         type: "expect_outbound",
         label: `prompt.offer:${index + 1}`,
@@ -2204,7 +2198,7 @@ async function recordClaudeForkSessionQuery(input: {
       });
 
       const targetPromptQueue = new RecordingPromptQueue();
-      const targetOptions = ClaudeAdapterV2.makeClaudeQueryOptions({
+      const targetOptions = ClaudeQueryConfig.makeClaudeQueryOptions({
         modelSelection: input.modelSelection,
         nativeThreadId: forked.sessionId,
         resume: true,
@@ -2235,7 +2229,7 @@ async function recordClaudeForkSessionQuery(input: {
       const targetIterator = targetRuntime[Symbol.asyncIterator]();
       for (const prompt of forkPrompts) {
         promptOrdinal += 1;
-        const targetMessage = ClaudeAdapterV2.makeClaudeUserMessage({ text: prompt });
+        const targetMessage = makeClaudeUserMessage({ text: prompt });
         input.entries.push({
           type: "expect_outbound",
           label: `prompt.offer:${promptOrdinal}`,
@@ -2262,7 +2256,7 @@ async function recordClaudeForkSessionQuery(input: {
     input.metadata.forkedNativeSessionIds = forkedNativeSessionIds;
     if (sourceContinuationPromptCount > 0) {
       const continuationPromptQueue = new RecordingPromptQueue();
-      const continuationOptions = ClaudeAdapterV2.makeClaudeQueryOptions({
+      const continuationOptions = ClaudeQueryConfig.makeClaudeQueryOptions({
         modelSelection: input.modelSelection,
         nativeThreadId: input.sessionId,
         resume: true,
@@ -2293,7 +2287,7 @@ async function recordClaudeForkSessionQuery(input: {
       const continuationIterator = continuationRuntime[Symbol.asyncIterator]();
       for (const prompt of input.prompts.slice(forkPromptEnd)) {
         promptOrdinal += 1;
-        const continuationMessage = ClaudeAdapterV2.makeClaudeUserMessage({ text: prompt });
+        const continuationMessage = makeClaudeUserMessage({ text: prompt });
         input.entries.push({
           type: "expect_outbound",
           label: `prompt.offer:${promptOrdinal}`,
@@ -2345,14 +2339,14 @@ async function recordInterruptedClaudeQuery(input: {
   readonly interruptAfter?: "prompt_offer" | "tool_use";
   readonly interruptAfterToolUses?: number;
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
 }): Promise<void> {
   const promptQueue = new RecordingPromptQueue();
-  const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+  const options = ClaudeQueryConfig.makeClaudeQueryOptions({
     modelSelection: input.modelSelection,
     nativeThreadId: input.sessionId,
     resume: input.resume,
@@ -2381,7 +2375,7 @@ async function recordInterruptedClaudeQuery(input: {
     options,
   });
   const iterator = runtime[Symbol.asyncIterator]();
-  const message = ClaudeAdapterV2.makeClaudeUserMessage({ text: input.prompt });
+  const message = makeClaudeUserMessage({ text: input.prompt });
   input.entries.push({
     type: "expect_outbound",
     label: input.promptOfferLabel,
@@ -2449,8 +2443,8 @@ async function recordClaudeInterruptQuery(input: {
   readonly sessionId: string;
   readonly entries: Array<ProviderReplayEntry>;
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
@@ -2497,8 +2491,8 @@ async function recordClaudeInterruptRestartQuery(input: {
   readonly sessionId: string;
   readonly entries: Array<ProviderReplayEntry>;
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
@@ -2533,7 +2527,7 @@ async function recordClaudeInterruptRestartQuery(input: {
   });
 
   const secondPromptQueue = new RecordingPromptQueue();
-  const secondOptions = ClaudeAdapterV2.makeClaudeQueryOptions({
+  const secondOptions = ClaudeQueryConfig.makeClaudeQueryOptions({
     modelSelection: input.modelSelection,
     nativeThreadId: input.sessionId,
     resume: true,
@@ -2557,7 +2551,7 @@ async function recordClaudeInterruptRestartQuery(input: {
     label: "query.open:2",
     frame: makeClaudeQueryOpenFrame({ options: secondOptions }),
   });
-  const secondMessage = ClaudeAdapterV2.makeClaudeUserMessage({ text: input.prompts[1]! });
+  const secondMessage = makeClaudeUserMessage({ text: input.prompts[1]! });
   input.entries.push({
     type: "expect_outbound",
     label: "prompt.offer:2",
@@ -2610,8 +2604,8 @@ export async function recordClaudeAgentSdkReplayTranscript(input: {
     | "interrupt"
     | "interrupt_restart";
   readonly enableTools?: boolean;
-  readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
-  readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
+  readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;
+  readonly permissionMode?: ClaudeSdkRunner.ClaudeAgentSdkQueryOptions["permissionMode"];
   readonly allowedTools?: ReadonlyArray<string>;
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;

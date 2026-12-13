@@ -171,6 +171,14 @@ export const OrchestrationV2WorkflowOrigin = Schema.Struct({
 });
 export type OrchestrationV2WorkflowOrigin = typeof OrchestrationV2WorkflowOrigin.Type;
 
+/** The git work a move sent with its import, so a retry confirms that import as sent. */
+const OrchestrationV2ThreadHandoffBundle = Schema.Struct({
+  attachmentId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  branch: Schema.NullOr(GitRefName),
+  tip: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  snapshot: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+});
+
 /**
  * A thread moving to a linked environment. `pending` waits for the thread's turn to end;
  * `departing` takes no new runs; `departed` continues there as `threadId` and only reads here.
@@ -194,6 +202,7 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     projectId: Schema.optional(ProjectId),
     continuationPrompt: Schema.optional(Schema.String),
     confirmingImport: Schema.optionalKey(Schema.Literal(true)),
+    sentBundle: Schema.optionalKey(OrchestrationV2ThreadHandoffBundle),
   }),
   Schema.Struct({
     state: Schema.Literal("departed"),
@@ -555,6 +564,13 @@ export function missingWorkspacePath(message: string | null | undefined): string
     : cwd;
 }
 
+// A group is joined across environments by id. A name alone can collide on unrelated machines.
+export const ThreadGroup = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(64), Schema.isPattern(/^[a-zA-Z0-9_-]+$/)),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(80), Schema.isPattern(/^[^\p{Cc}]+$/u)),
+});
+export type ThreadGroup = typeof ThreadGroup.Type;
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -577,6 +593,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
+  /** Local branches from a previous move. The original child threads stay on the source. */
+  movedSubagentBranches: Schema.optional(Schema.Array(GitRefName)),
   lineage: OrchestrationV2AppThreadLineage,
   forkedFrom: Schema.NullOr(
     Schema.Union([
@@ -611,6 +629,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   activeOrderAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
+  group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
@@ -675,10 +694,11 @@ export const isDelegatedAppThread = (
   // MCP-launched threads store `delegatedFrom: null` at runtime, so check both absent shapes.
   thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;
 
-/** Provider-native children cannot receive messages; T3 delegate_task children can. */
-export function isProviderNativeSubagentThread(
-  thread: Pick<OrchestrationV2AppThread, "lineage" | "creationSource">,
-): boolean {
+/** Provider-native children cannot receive messages; Liverary delegate_task children can. */
+export function isProviderNativeSubagentThread(thread: {
+  readonly lineage: Pick<OrchestrationV2AppThreadLineage, "relationshipToParent">;
+  readonly creationSource: OrchestrationV2AppThread["creationSource"];
+}): boolean {
   return thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider";
 }
 
@@ -784,19 +804,48 @@ export function idleCompactionOf(
     : undefined;
 }
 
+const terminalRunStatuses = [
+  "completed",
+  "interrupted",
+  "failed",
+  "cancelled",
+  "rolled_back",
+] as const;
+export type OrchestrationV2TerminalRunStatus = (typeof terminalRunStatuses)[number];
+
 export const OrchestrationV2RunStatus = Schema.Literals([
   "preparing",
   "queued",
   "starting",
   "running",
   "waiting",
-  "completed",
-  "interrupted",
-  "failed",
-  "cancelled",
-  "rolled_back",
+  ...terminalRunStatuses,
 ]);
 export type OrchestrationV2RunStatus = typeof OrchestrationV2RunStatus.Type;
+
+const terminalRuns: ReadonlySet<string> = new Set(terminalRunStatuses);
+export function isOrchestrationV2RunTerminal(
+  status: string,
+): status is OrchestrationV2TerminalRunStatus {
+  return terminalRuns.has(status);
+}
+
+export const ORCHESTRATION_V2_ACTIVE_RUN_STATUSES = [
+  "preparing",
+  "starting",
+  "running",
+  "waiting",
+] as const satisfies ReadonlyArray<OrchestrationV2RunStatus>;
+
+/** A queued run has not taken ownership of the thread yet. */
+export function isOrchestrationV2RunActive(run: { readonly status: OrchestrationV2RunStatus }) {
+  return ORCHESTRATION_V2_ACTIVE_RUN_STATUSES.some((status) => run.status === status);
+}
+
+/** A waiting run still owns the thread, but its provider turn has ended. */
+export function isOrchestrationV2RunLive(run: { readonly status: OrchestrationV2RunStatus }) {
+  return run.status !== "waiting" && isOrchestrationV2RunActive(run);
+}
 
 export const OrchestrationV2DelegatedCompletionTaskDeliveryState = Schema.Literals([
   "pending",
@@ -877,6 +926,8 @@ export const OrchestrationV2ThreadLaunchWorkspaceStrategy = Schema.Union([
 export type OrchestrationV2ThreadLaunchWorkspaceStrategy =
   typeof OrchestrationV2ThreadLaunchWorkspaceStrategy.Type;
 
+/** Persisted in command_execution items and matched by history and timeline readers. */
+export const ORCHESTRATION_V2_WORKSPACE_PREPARATION_INPUT = "Preparing workspace";
 export const ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE = "workspace_preparation_failed";
 
 /** What a run returned as data: a value the server accepted against the run's `outputSchema`. */
@@ -1269,6 +1320,13 @@ const PendingBackgroundTaskFields = {
    * subagent. Only the agent knows whether a command is a wait or a dev server it left running.
    */
   awaited: Schema.optional(Schema.Literal(true)),
+  /**
+   * Awaited work that ends only after a person acts outside the thread, such as opening a
+   * sign-in link. The thread asks for input instead of showing Working; the wake stays automatic.
+   */
+  needsUserAction: Schema.optional(Schema.Literal(true)),
+  /** When `needsUserAction` was last turned on, stamped by the projection. */
+  needsUserActionAt: Schema.optional(IsoDateTime),
 };
 
 export const OrchestrationV2PendingBackgroundTask = kindUnionWithFallback(
@@ -1518,6 +1576,25 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
 
+/** Live questions a running provider turn waits on. A message steered into that turn never reaches them. */
+export function liveQuestionRequestIds(projection: {
+  readonly runtimeRequests: ReadonlyArray<OrchestrationV2RuntimeRequest>;
+  readonly providerTurns: ReadonlyArray<Pick<OrchestrationV2ProviderTurn, "id" | "status">>;
+}): Array<RuntimeRequestId> {
+  const running = new Set(
+    projection.providerTurns.flatMap((turn) => (turn.status === "running" ? [turn.id] : [])),
+  );
+  return projection.runtimeRequests.flatMap((request) =>
+    request.status === "pending" &&
+    request.kind === "user_input" &&
+    request.responseCapability.type === "live" &&
+    request.providerTurnId !== null &&
+    running.has(request.providerTurnId)
+      ? [request.id]
+      : [],
+  );
+}
+
 const SubagentNotificationSource = Schema.Struct({
   kind: Schema.Literal("subagent"),
   childThreadId: Schema.optional(ThreadId),
@@ -1591,6 +1668,7 @@ export type OrchestrationV2NotificationSource = typeof OrchestrationV2Notificati
 
 export const OrchestrationV2Notification = Schema.Struct({
   source: OrchestrationV2NotificationSource,
+  sourceRunId: Schema.optional(RunId),
   outcome: OrchestrationV2NotificationOutcome,
   summary: TrimmedNonEmptyString,
   detail: Schema.optional(Schema.String),
@@ -1798,13 +1876,13 @@ export const OrchestrationV2CheckpointRollbackRequest = Schema.Struct({
 export type OrchestrationV2CheckpointRollbackRequest =
   typeof OrchestrationV2CheckpointRollbackRequest.Type;
 
-export class OrchestrationV2CheckpointUnavailableError extends Schema.TaggedError<OrchestrationV2CheckpointUnavailableError>()(
-  "OrchestrationV2CheckpointUnavailableError",
-  {
-    threadId: ThreadId,
-    target: Schema.String,
-  },
-) {
+export class OrchestrationV2CheckpointUnavailableError extends Schema.TaggedError<
+  OrchestrationV2CheckpointUnavailableError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2CheckpointUnavailableError", {
+  threadId: ThreadId,
+  target: Schema.String,
+}) {
   override get message(): string {
     return `Rollback target ${this.target} is unavailable for thread ${this.threadId}.`;
   }
@@ -2049,6 +2127,13 @@ const OrchestrationV2HandoffRequestFields = {
   handoffStatus: OrchestrationV2HandoffRequestStatus,
   acceptedEnvironmentId: Schema.optional(EnvironmentId),
   acceptedLabel: Schema.optional(Schema.String),
+  /** The move accepting started, so its failure reaches this card. */
+  acceptedHandoffId: Schema.optional(TrimmedNonEmptyString),
+  /**
+   * Why the accepted move failed. The status stays `accepted`, the user's answer: a new
+   * status value would be rejected by clients that predate it.
+   */
+  failure: Schema.optional(Schema.String),
 } as const;
 
 export const OrchestrationV2TurnItem = Schema.Union([
@@ -2331,6 +2416,9 @@ const OrchestrationV2EventBase = Schema.Struct({
   driver: Schema.optional(ProviderDriverKind),
   providerInstanceId: Schema.optional(ProviderInstanceId),
   rawEventId: Schema.optional(RawEventId),
+  // Ends runtime state no work is driving (restart recovery, Stop on something stale): the
+  // records change, the thread's activity time does not.
+  cleanup: Schema.optional(Schema.Literal(true)),
   occurredAt: Schema.DateTimeUtc,
 });
 
@@ -2631,6 +2719,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   activeOrderAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
+  group: Schema.optional(Schema.NullOr(ThreadGroup)),
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2718,6 +2807,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderKey: OrchestrationV2ThreadShell.fields.activeOrderKey,
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
+  group: OrchestrationV2ThreadShell.fields.group,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
@@ -3624,6 +3714,8 @@ export const OrchestrationV2Command = Schema.Union([
     branch: Schema.NullOr(GitRefName),
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
     toolOverrides: Schema.optional(ThreadToolOverrides),
+    /** The group the new thread starts in. Ignored while Thread groups is off. */
+    group: Schema.optional(ThreadGroup),
     /** Only the server sets this; a client's thread.create never carries one. */
     linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
     /** Only the server sets this, with `linkOrigin`, for a linked environment's delegated task. */
@@ -3733,6 +3825,14 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     tag: ThreadTag,
     tagged: Schema.Boolean,
+  }),
+  Schema.Struct({
+    /** Joins a group (object) or leaves it (null). Rejected when the thread is not in `expectedGroup`. */
+    type: Schema.Literal("thread.group.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    group: Schema.NullOr(ThreadGroup),
+    expectedGroup: Schema.optional(Schema.NullOr(ThreadGroup)),
   }),
   Schema.Struct({
     /** Replaces the thread's tool switches; the next turn starts a session with them. */
@@ -4045,6 +4145,9 @@ export const OrchestrationV2Command = Schema.Union([
     feedback: Schema.optional(Schema.String),
     answers: Schema.optional(ProviderUserInputAnswers),
     attachmentsByQuestionId: Schema.optional(UserInputAttachments),
+    /** Who answered, stamped by the server. Absent when the responder is unknown. */
+    createdBy: Schema.optional(OrchestrationV2Actor),
+    creationSource: Schema.optional(OrchestrationV2CreationSource),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.user-input.dismiss"),
@@ -4465,14 +4568,14 @@ export const OrchestrationV2CommandOutputFrame = Schema.Struct({
 });
 export type OrchestrationV2CommandOutputFrame = typeof OrchestrationV2CommandOutputFrame.Type;
 
-export class OrchestrationV2CommandOutputError extends Schema.TaggedError<OrchestrationV2CommandOutputError>()(
-  "OrchestrationV2CommandOutputError",
-  {
-    threadId: ThreadId,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
+export class OrchestrationV2CommandOutputError extends Schema.TaggedError<
+  OrchestrationV2CommandOutputError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2CommandOutputError", {
+  threadId: ThreadId,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
 export const OrchestrationV2SubscribePromptSuggestionInput = Schema.Struct({
   threadId: ThreadId,
@@ -4520,6 +4623,8 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  /** The group a new thread starts in. Ignored for an existing thread or while Thread groups is off. */
+  group: Schema.optional(ThreadGroup),
   initialMessage: Schema.optional(
     Schema.Struct({
       messageId: Schema.optional(MessageId),
@@ -4719,7 +4824,7 @@ export const OrchestrationV2OlderSettledThreadsPage = withCompactShellWire(
 export type OrchestrationV2OlderSettledThreadsPage =
   typeof OrchestrationV2OlderSettledThreadsPage.Type;
 
-/** Active and archived threads on a worktree path, including subagent children a shell may leave out. */
+/** Active and archived threads on a worktree path or in a folder inside it, including subagent children a shell may leave out. */
 export const OrchestrationV2WorktreeThreadIds = Schema.Struct({
   threadIds: Schema.Array(ThreadId),
 });
@@ -4913,45 +5018,45 @@ export const OrchestrationV2ThreadStreamItem = withRecordIdTable(
 );
 export type OrchestrationV2ThreadStreamItem = typeof OrchestrationV2ThreadStreamItem.Type;
 
-export class OrchestrationV2DispatchCommandError extends Schema.TaggedError<OrchestrationV2DispatchCommandError>()(
-  "OrchestrationV2DispatchCommandError",
-  {
-    commandId: CommandId,
-    commandType: Schema.String,
-    message: Schema.String,
-    detail: Schema.optional(Schema.String),
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
+export class OrchestrationV2DispatchCommandError extends Schema.TaggedError<
+  OrchestrationV2DispatchCommandError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2DispatchCommandError", {
+  commandId: CommandId,
+  commandType: Schema.String,
+  message: Schema.String,
+  detail: Schema.optional(Schema.String),
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
-export class OrchestrationV2GetThreadProjectionError extends Schema.TaggedError<OrchestrationV2GetThreadProjectionError>()(
-  "OrchestrationV2GetThreadProjectionError",
-  {
-    threadId: ThreadId,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
+export class OrchestrationV2GetThreadProjectionError extends Schema.TaggedError<
+  OrchestrationV2GetThreadProjectionError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2GetThreadProjectionError", {
+  threadId: ThreadId,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
-export class OrchestrationV2GetShellSnapshotError extends Schema.TaggedError<OrchestrationV2GetShellSnapshotError>()(
-  "OrchestrationV2GetShellSnapshotError",
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
+export class OrchestrationV2GetShellSnapshotError extends Schema.TaggedError<
+  OrchestrationV2GetShellSnapshotError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2GetShellSnapshotError", {
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
-export class OrchestrationV2ThreadLaunchError extends Schema.TaggedError<OrchestrationV2ThreadLaunchError>()(
-  "OrchestrationV2ThreadLaunchError",
-  {
-    commandId: CommandId,
-    projectId: ProjectId,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-    // Nothing was created: the requested thread id belongs to another thread, so retry with a new one.
-    threadIdTaken: Schema.optional(Schema.Literal(true)),
-  },
-) {}
+export class OrchestrationV2ThreadLaunchError extends Schema.TaggedError<
+  OrchestrationV2ThreadLaunchError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2ThreadLaunchError", {
+  commandId: CommandId,
+  projectId: ProjectId,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+  // Nothing was created: the requested thread id belongs to another thread, so retry with a new one.
+  threadIdTaken: Schema.optional(Schema.Literal(true)),
+}) {}
 
 export const OrchestrationV2StopWorkflowInput = Schema.Struct({
   threadId: ThreadId,
@@ -4959,15 +5064,15 @@ export const OrchestrationV2StopWorkflowInput = Schema.Struct({
 });
 export type OrchestrationV2StopWorkflowInput = typeof OrchestrationV2StopWorkflowInput.Type;
 
-export class OrchestrationV2StopWorkflowError extends Schema.TaggedError<OrchestrationV2StopWorkflowError>()(
-  "OrchestrationV2StopWorkflowError",
-  {
-    threadId: ThreadId,
-    subagentId: NodeId,
-    reason: Schema.Literals(["not-running", "unsupported", "unavailable", "stop-failed"]),
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+export class OrchestrationV2StopWorkflowError extends Schema.TaggedError<
+  OrchestrationV2StopWorkflowError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2StopWorkflowError", {
+  threadId: ThreadId,
+  subagentId: NodeId,
+  reason: Schema.Literals(["not-running", "unsupported", "unavailable", "stop-failed"]),
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     switch (this.reason) {
       case "not-running":
@@ -5001,15 +5106,15 @@ export const OrchestrationV2ForceStopThreadResult = Schema.Struct({
 });
 export type OrchestrationV2ForceStopThreadResult = typeof OrchestrationV2ForceStopThreadResult.Type;
 
-export class OrchestrationV2ForceStopThreadError extends Schema.TaggedError<OrchestrationV2ForceStopThreadError>()(
-  "OrchestrationV2ForceStopThreadError",
-  {
-    threadId: ThreadId,
-    /** `superseded`: a newer run started since the user asked; nothing was stopped. */
-    reason: Schema.optional(Schema.Literal("superseded")),
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+export class OrchestrationV2ForceStopThreadError extends Schema.TaggedError<
+  OrchestrationV2ForceStopThreadError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2ForceStopThreadError", {
+  threadId: ThreadId,
+  /** `superseded`: a newer run started since the user asked; nothing was stopped. */
+  reason: Schema.optional(Schema.Literal("superseded")),
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     return this.reason === "superseded"
       ? "A new turn started, so nothing was force stopped."
@@ -5067,13 +5172,13 @@ export const OrchestrationV2GetNativeChildWorkResult = Schema.Struct({
 export type OrchestrationV2GetNativeChildWorkResult =
   typeof OrchestrationV2GetNativeChildWorkResult.Type;
 
-export class OrchestrationV2GetNativeChildWorkError extends Schema.TaggedError<OrchestrationV2GetNativeChildWorkError>()(
-  "OrchestrationV2GetNativeChildWorkError",
-  {
-    threadId: ThreadId,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+export class OrchestrationV2GetNativeChildWorkError extends Schema.TaggedError<
+  OrchestrationV2GetNativeChildWorkError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2GetNativeChildWorkError", {
+  threadId: ThreadId,
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     return "Failed to read the subagent's work.";
   }
@@ -5090,23 +5195,23 @@ const WORKFLOW_FILE_ERROR_MESSAGES = {
   "read-failed": "Workflow file read failed.",
 } as const;
 
-export class OrchestrationWorkflowFileError extends Schema.TaggedError<OrchestrationWorkflowFileError>()(
-  "OrchestrationWorkflowFileError",
-  {
-    reason: Schema.Literals([
-      "invalid-path",
-      "root-unavailable",
-      "not-found",
-      "outside-root",
-      "wrong-extension",
-      "not-regular-file",
-      "changed-during-read",
-      "read-failed",
-    ]),
-    path: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+export class OrchestrationWorkflowFileError extends Schema.TaggedError<
+  OrchestrationWorkflowFileError,
+  { readonly brand: unique symbol }
+>()("OrchestrationWorkflowFileError", {
+  reason: Schema.Literals([
+    "invalid-path",
+    "root-unavailable",
+    "not-found",
+    "outside-root",
+    "wrong-extension",
+    "not-regular-file",
+    "changed-during-read",
+    "read-failed",
+  ]),
+  path: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     return WORKFLOW_FILE_ERROR_MESSAGES[this.reason];
   }
@@ -5135,23 +5240,23 @@ const WORKFLOW_SCRIPT_ERROR_MESSAGES = {
   "read-failed": "Script read failed.",
 } as const;
 
-export class OrchestrationGetWorkflowScriptError extends Schema.TaggedError<OrchestrationGetWorkflowScriptError>()(
-  "OrchestrationGetWorkflowScriptError",
-  {
-    reason: Schema.Literals([
-      "invalid-path",
-      "root-unavailable",
-      "not-found",
-      "outside-root",
-      "not-js",
-      "not-regular-file",
-      "changed-during-read",
-      "read-failed",
-    ]),
-    scriptPath: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+export class OrchestrationGetWorkflowScriptError extends Schema.TaggedError<
+  OrchestrationGetWorkflowScriptError,
+  { readonly brand: unique symbol }
+>()("OrchestrationGetWorkflowScriptError", {
+  reason: Schema.Literals([
+    "invalid-path",
+    "root-unavailable",
+    "not-found",
+    "outside-root",
+    "not-js",
+    "not-regular-file",
+    "changed-during-read",
+    "read-failed",
+  ]),
+  scriptPath: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     return WORKFLOW_SCRIPT_ERROR_MESSAGES[this.reason];
   }
@@ -5174,7 +5279,21 @@ export const OrchestrationV2SearchThreadInput = Schema.Struct({
   index: Schema.optionalKey(NonNegativeInt),
   offset: Schema.optionalKey(Schema.Int),
   start: Schema.optionalKey(
-    Schema.Struct({ entryId: TrimmedNonEmptyString, occurrence: NonNegativeInt }),
+    Schema.Struct({
+      entryId: TrimmedNonEmptyString,
+      occurrence: NonNegativeInt,
+      /**
+       * The text around the hit to start at, as a message search snippet shows
+       * it. Find starts at the entry's hit that reads most like it instead of
+       * at `occurrence`, which older servers still use.
+       */
+      near: Schema.optionalKey(
+        Schema.Struct({
+          before: Schema.String.check(Schema.isMaxLength(256)),
+          after: Schema.String.check(Schema.isMaxLength(256)),
+        }),
+      ),
+    }),
   ),
 });
 export type OrchestrationV2SearchThreadInput = typeof OrchestrationV2SearchThreadInput.Type;
@@ -5203,10 +5322,10 @@ export const OrchestrationV2SearchThreadResult = Schema.Struct({
 });
 export type OrchestrationV2SearchThreadResult = typeof OrchestrationV2SearchThreadResult.Type;
 
-export class OrchestrationV2SearchThreadError extends Schema.TaggedError<OrchestrationV2SearchThreadError>()(
-  "OrchestrationV2SearchThreadError",
-  { cause: Schema.Defect() },
-) {
+export class OrchestrationV2SearchThreadError extends Schema.TaggedError<
+  OrchestrationV2SearchThreadError,
+  { readonly brand: unique symbol }
+>()("OrchestrationV2SearchThreadError", { cause: Schema.Defect() }) {
   override get message(): string {
     return "Could not search this thread. Please retry.";
   }

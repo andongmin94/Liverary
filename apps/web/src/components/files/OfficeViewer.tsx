@@ -1,3 +1,4 @@
+import { createOfficePreviewWorker } from "./officeWorkers";
 import { FilePasswordPrompt } from "./FilePasswordPrompt";
 /* oxlint-disable react/no-array-index-key -- Spreadsheet rows and columns retain their source positions. */
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
@@ -95,9 +96,7 @@ function ExtendedOfficeViewer(props: OfficeFileSource & { readonly kind: OfficeP
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Own the Office fetch, preparation worker, and timeout for this source and release them on cleanup.
   useEffect(() => {
     const controller = new AbortController();
-    const worker = new Worker(new URL("./officePreview.worker.ts", import.meta.url), {
-      type: "module",
-    });
+    const worker = createOfficePreviewWorker();
     workerRef.current = worker;
     const fail = (message: string) => {
       if (!controller.signal.aborted) setError(message);

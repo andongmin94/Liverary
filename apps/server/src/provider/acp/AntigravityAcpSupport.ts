@@ -9,6 +9,7 @@ import {
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { FetchHttpClient, HttpBody, HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -33,9 +34,10 @@ import {
 } from "@t3tools/provider-acp/server/clientPolicy";
 import type { AcpSessionModeState } from "@t3tools/provider-acp/server/runtimeModel";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { T3_MCP_TOOL_NAMES } from "@t3tools/shared/t3McpToolPresentation";
+import { LIVERARY_MCP_TOOL_NAMES } from "@t3tools/shared/liveraryMcpToolPresentation";
 import packageJson from "../../../package.json" with { type: "json" };
 import { TOOL_CALL, TOOL_SEARCH } from "../../mcp/McpToolExposure.ts";
+import { ANTIGRAVITY_PLUGIN_MANIFEST_PATHS } from "../Drivers/AntigravitySkills.ts";
 import { normalizeAntigravitySessionUpdate } from "./AntigravityProtocol.ts";
 
 export interface AntigravityAcpRuntimeInput extends Omit<
@@ -53,12 +55,14 @@ export interface AntigravityAcpRuntimeInput extends Omit<
 > {
   readonly childProcessSpawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
   readonly onAuthorizationUrl?: (url: string) => Effect.Effect<void, EffectAcpErrors.AcpError>;
-  /** Serve `fs/read_text_file` from T3 instead of the agent's native reader. */
+  /** Serve `fs/read_text_file` from Liverary instead of the agent's native reader. */
   readonly clientFileReads?: boolean;
   readonly clientCapabilities?: AcpSessionRuntime.AcpSessionRuntimeOptions["clientCapabilities"];
   /** Conversational sessions only; helpers and probes leave the system prompt untouched. */
   readonly sessionSystemPromptAppend?: string;
   readonly authMethod?: AntigravityAuthMethod;
+  /** Servers the profile's own config already loads; agy keeps a session copy as `<name>_<hash>`. */
+  readonly profileMcpNames?: ReadonlyArray<string>;
 }
 
 function parseAntigravityVersion(version: string | null | undefined) {
@@ -87,7 +91,7 @@ export const antigravitySteersWithPrompt = (
 };
 
 /** Whether a runtime that reported its version serves this app, not only allowlisted editors. */
-export const antigravityServesT3Code = (version: string) => {
+export const antigravityServesLiverary = (version: string) => {
   const parsed = parseAntigravityVersion(version);
   return parsed === undefined || compareVersions(parsed, OPEN_MODEL_ACCESS_RELEASE) >= 0;
 };
@@ -119,9 +123,26 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
   EffectAcpErrors.AcpError,
   SecureRandom.SecureRandom | Scope.Scope
 > {
+  const profileMcpNames = new Set(input.profileMcpNames);
+  const withoutProfileMcp = <Options extends AcpSessionRuntime.AcpSessionActivationOptions>(
+    options: Options,
+  ): Options => {
+    const filter = (servers: ReadonlyArray<EffectAcpSchema.McpServer> | undefined) =>
+      servers?.filter((server) => !("name" in server && profileMcpNames.has(String(server.name))));
+    return {
+      ...options,
+      ...(options.mcpServers === undefined ? {} : { mcpServers: filter(options.mcpServers) }),
+      ...(options.acpMcpServers === undefined
+        ? {}
+        : { acpMcpServers: filter(options.acpMcpServers) }),
+      ...(options.httpMcpServers === undefined
+        ? {}
+        : { httpMcpServers: filter(options.httpMcpServers) }),
+    };
+  };
   const context = yield* Layer.build(
     AcpSessionRuntime.layer({
-      ...input,
+      ...withoutProfileMcp(input),
       authMethodId: input.authMethod ?? "oauth-personal",
       authenticateEagerly: true,
       resumeMethod: "resume",
@@ -153,7 +174,20 @@ export const makeAntigravityAcpRuntime = Effect.fn("makeAntigravityAcpRuntime")(
       ),
     ),
   );
-  return yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(Effect.provide(context));
+  const runtime = yield* Effect.service(AcpSessionRuntime.AcpSessionRuntime).pipe(
+    Effect.provide(context),
+  );
+  if (profileMcpNames.size === 0) return runtime;
+  return {
+    ...runtime,
+    newSession: (options) => runtime.newSession(options && withoutProfileMcp(options)),
+    loadSession: (sessionId, options) =>
+      runtime.loadSession(sessionId, options && withoutProfileMcp(options)),
+    resumeSession: (sessionId, options) =>
+      runtime.resumeSession(sessionId, options && withoutProfileMcp(options)),
+    forkSession: (sessionId, options, meta) =>
+      runtime.forkSession(sessionId, options && withoutProfileMcp(options), meta),
+  };
 });
 
 export function antigravityPermissionMode(runtimeMode: RuntimeMode): string {
@@ -171,7 +205,7 @@ export function antigravityPermissionMode(runtimeMode: RuntimeMode): string {
 
 /**
  * The agy CLI rejects `yolo` and `auto_edit`, and sessions without native Auto reject `auto`.
- * Those stay in `default`, where it asks before acting and T3 answers from the live runtime
+ * Those stay in `default`, where it asks before acting and Liverary answers from the live runtime
  * policy, so permission changes apply on the next turn without a restart.
  */
 export function antigravitySessionMode(
@@ -186,30 +220,32 @@ export function antigravitySessionMode(
   return modeId === "yolo" || modeId === "auto_edit" ? "default" : modeId;
 }
 
-// Only calls that name T3's server: before agy 1.5.8 "Running <tool>" names no server, so another
+// Only calls that name Liverary's server: before agy 1.5.8 "Running <tool>" names no server, so another
 // MCP server's tool of the same name would pass.
-const ANTIGRAVITY_T3_MCP_TITLE = /^Run mcp_t3-code_(?<tool>[A-Za-z0-9_]+)\??$/;
+const ANTIGRAVITY_LIVERARY_MCP_TITLE = /^Run mcp_t3-code_(?<tool>[A-Za-z0-9_]+)\??$/;
 
 // call_mcp_tool is the one call whose rawInput names a server and tool; in every other call
 // rawInput is the tool's own arguments.
 const ANTIGRAVITY_PROXIED_MCP_TITLE = /^MCP Tool (?<tool>[A-Za-z0-9_]+)\??$/;
 
-const isAntigravityT3McpTool = (
+const isAntigravityLiveraryMcpTool = (
   tool: string,
   toolArgs: Record<string, unknown> | undefined,
 ): boolean => {
-  if (T3_MCP_TOOL_NAMES.has(tool) || tool === TOOL_SEARCH) return true;
+  if (LIVERARY_MCP_TOOL_NAMES.has(tool) || tool === TOOL_SEARCH) return true;
   if (tool !== TOOL_CALL) return false;
   const target = typeof toolArgs?.name === "string" ? toolArgs.name.trim() : "";
   return (
     target.length > 0 &&
     target !== TOOL_CALL &&
     target !== TOOL_SEARCH &&
-    T3_MCP_TOOL_NAMES.has(target)
+    LIVERARY_MCP_TOOL_NAMES.has(target)
   );
 };
 
-function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionRequest): boolean {
+function isAntigravityLiveraryMcpRequest(
+  request: EffectAcpSchema.RequestPermissionRequest,
+): boolean {
   const title = request.toolCall.title?.trim() ?? "";
   const rawInput = unknownRecord(request.toolCall.rawInput);
   const proxiedTool = ANTIGRAVITY_PROXIED_MCP_TITLE.exec(title)?.groups?.tool;
@@ -217,12 +253,12 @@ function isAntigravityT3McpRequest(request: EffectAcpSchema.RequestPermissionReq
     return (
       rawInput?.ServerName === "t3-code" &&
       rawInput.ToolName === proxiedTool &&
-      isAntigravityT3McpTool(proxiedTool, unknownRecord(rawInput.Arguments))
+      isAntigravityLiveraryMcpTool(proxiedTool, unknownRecord(rawInput.Arguments))
     );
   }
   if (typeof rawInput?.CommandLine === "string") return false;
-  const tool = ANTIGRAVITY_T3_MCP_TITLE.exec(title)?.groups?.tool;
-  return tool !== undefined && isAntigravityT3McpTool(tool, rawInput);
+  const tool = ANTIGRAVITY_LIVERARY_MCP_TITLE.exec(title)?.groups?.tool;
+  return tool !== undefined && isAntigravityLiveraryMcpTool(tool, rawInput);
 }
 
 export function antigravityPermissionDisposition(
@@ -231,11 +267,11 @@ export function antigravityPermissionDisposition(
 ) {
   const disposition = acpPermissionDisposition(policy, request);
   if (disposition === "deny") return "deny";
-  // T3 authorizes its own MCP server, so Auto and Auto-accept edits run it unasked, as Claude does.
+  // Liverary authorizes its own MCP server, so Auto and Auto-accept edits run it unasked, as Claude does.
   if (
     (policy.runtimeMode === "auto" || policy.runtimeMode === "auto-accept-edits") &&
     (policy.approvalPolicy === undefined || policy.approvalPolicy === "never") &&
-    isAntigravityT3McpRequest(request)
+    isAntigravityLiveraryMcpRequest(request)
   ) {
     return "allow";
   }
@@ -578,33 +614,143 @@ const decodeAntigravityMcpConfig = Schema.decodeEffect(
   ),
 );
 
-/**
- * agy loads `config/mcp_config.json` servers after the session starts, so a prompt sent right away
- * misses their tools, and delegated tasks start a new agy process every turn. agy rewrites
- * `antigravity-acp/mcp/<server>/` once a server lists its tools; a broken server costs the cap.
- */
-export const waitForAntigravityProfileMcpServers = Effect.fn("waitForAntigravityProfileMcpServers")(
-  function* (profileDirectory: string, spawnedAt: number) {
+const decodeAntigravityPluginPreferences = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      plugins: Schema.optional(
+        Schema.Record(Schema.String, Schema.Struct({ enabled: Schema.optional(Schema.Boolean) })),
+      ),
+    }),
+  ),
+);
+
+const decodeAntigravityPluginManifest = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ disabled: Schema.optional(Schema.Boolean) })),
+);
+
+// agy skips a plugin without a manifest, with one that does not parse, or with
+// `"disabled": true` unless config.json enables it.
+const isAntigravityPluginLoaded = Effect.fn("isAntigravityPluginLoaded")(function* (
+  pluginDirectory: string,
+  enabled: boolean | undefined,
+) {
+  if (enabled === false) return false;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  for (const segments of ANTIGRAVITY_PLUGIN_MANIFEST_PATHS) {
+    const raw = yield* fs
+      .readFileString(path.join(pluginDirectory, ...segments))
+      .pipe(Effect.option);
+    if (Option.isNone(raw)) continue;
+    const manifest = yield* decodeAntigravityPluginManifest(raw.value.replace(/^\uFEFF/, "")).pipe(
+      Effect.option,
+    );
+    return Option.isSome(manifest) && (manifest.value.disabled !== true || enabled === true);
+  }
+  return false;
+});
+
+const readEnabledMcpNames = Effect.fn("readEnabledMcpNames")(function* (configFile: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const config = yield* fs
+    .readFileString(configFile)
+    .pipe(Effect.flatMap(decodeAntigravityMcpConfig), Effect.option);
+  if (Option.isNone(config)) return [];
+  return Object.entries(config.value.mcpServers)
+    .filter(([, server]) => server.disabled !== true)
+    .map(([name]) => name);
+});
+
+export const readAntigravityProfileMcpNames = Effect.fn("readAntigravityProfileMcpNames")(
+  function* (profileDirectory: string) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const config = yield* fs
-      .readFileString(path.join(profileDirectory, "config", "mcp_config.json"))
-      .pipe(Effect.flatMap(decodeAntigravityMcpConfig), Effect.option);
-    if (Option.isNone(config)) return;
-    const names = Object.entries(config.value.mcpServers)
-      .filter(([, server]) => server.disabled !== true)
-      .map(([name]) => name);
-    const loaded = (name: string) =>
-      fs.stat(path.join(profileDirectory, "antigravity-acp", "mcp", name)).pipe(
-        Effect.map((info) => Option.exists(info.mtime, (mtime) => mtime.getTime() >= spawnedAt)),
-        Effect.orElseSucceed(() => false),
-      );
-    yield* Effect.forEach(names, loaded).pipe(
-      Effect.repeat({
-        schedule: Schedule.spaced("100 millis"),
-        while: (ready) => !ready.every(Boolean),
+    const configDirectory = path.join(profileDirectory, "config");
+    const names = yield* readEnabledMcpNames(path.join(configDirectory, "mcp_config.json"));
+
+    const pluginsDirectory = path.join(configDirectory, "plugins");
+    const plugins = yield* fs
+      .readDirectory(pluginsDirectory)
+      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+    if (plugins.length === 0) return names;
+    const preferences = yield* fs
+      .readFileString(path.join(configDirectory, "config.json"))
+      .pipe(Effect.flatMap(decodeAntigravityPluginPreferences), Effect.option);
+    const pluginPreferences = Option.isSome(preferences) ? preferences.value.plugins : undefined;
+    for (const plugin of plugins.toSorted()) {
+      const pluginDirectory = path.join(pluginsDirectory, plugin);
+      if (
+        !(yield* isAntigravityPluginLoaded(pluginDirectory, pluginPreferences?.[plugin]?.enabled))
+      ) {
+        continue;
+      }
+      // agy reports a plugin's server as `<plugin>_<server>` in GetMcpServerStates.
+      const pluginNames = yield* readEnabledMcpNames(path.join(pluginDirectory, "mcp_config.json"));
+      names.push(...pluginNames.map((name) => `${plugin}_${name}`));
+    }
+    return names;
+  },
+);
+
+const AntigravityMcpStates = Schema.Struct({
+  states: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        spec: Schema.Struct({ serverName: Schema.String }),
+        status: Schema.String,
       }),
-      Effect.timeoutOption("5 seconds"),
+    ),
+  ),
+});
+
+const terminalProfileMcpStatuses = new Set([
+  "MCP_SERVER_STATUS_READY",
+  "MCP_SERVER_STATUS_ERROR",
+  "MCP_SERVER_STATUS_DISABLED_BY_ADMIN",
+]);
+
+// agy registers profile MCP tools asynchronously. The language server in this process knows
+// which servers have settled; the shared schema cache belongs to the whole profile.
+export const waitForAntigravityProfileMcpServers = Effect.fn("waitForAntigravityProfileMcpServers")(
+  function* (profileDirectory: string, logFile: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const names = yield* readAntigravityProfileMcpNames(profileDirectory);
+    if (names.length === 0) return;
+
+    const log = yield* fs.readFileString(logFile).pipe(Effect.option);
+    if (Option.isNone(log)) return;
+    const port = Number(
+      /^I.* server\.go:\d+\] Language server listening on random port at (\d+) for HTTP\r?$/m.exec(
+        log.value,
+      )?.[1],
+    );
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) return;
+
+    const settled = HttpClient.post(
+      `http://127.0.0.1:${port}/exa.language_server_pb.LanguageServerService/GetMcpServerStates`,
+      {
+        headers: { "Connect-Protocol-Version": "1" },
+        body: HttpBody.text("{}", "application/json"),
+      },
+    ).pipe(
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(AntigravityMcpStates)),
+      Effect.map(({ states = [] }) => {
+        const complete = new Set(
+          states
+            .filter(({ status }) => terminalProfileMcpStatuses.has(status))
+            .map(({ spec }) => spec.serverName),
+        );
+        return names.every((name) => complete.has(name));
+      }),
+      Effect.orElseSucceed(() => true),
+    );
+    yield* settled.pipe(
+      Effect.repeat({ schedule: Schedule.spaced("250 millis"), while: (ready) => !ready }),
+      Effect.timeoutOption("10 seconds"),
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+      Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+      Effect.provide(FetchHttpClient.layer),
     );
   },
 );

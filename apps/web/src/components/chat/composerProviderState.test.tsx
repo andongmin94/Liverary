@@ -56,6 +56,25 @@ function selections(
 }
 
 describe("getComposerProviderState", () => {
+  it("does not infer options from another model while the Codex catalog refreshes", () => {
+    const input = {
+      provider: PROVIDER,
+      model: "previous",
+      models: modelWith([booleanDescriptor("fastMode", false)]),
+      modelOptions: selections(["effort", "high"], ["fastMode", true], ["agent", "plan"]),
+    };
+    expect(getComposerProviderState(input)).toMatchObject({
+      promptEffort: null,
+      modelOptionsForDispatch: selections(["effort", "high"], ["fastMode", true]),
+    });
+    expect(
+      getComposerProviderState({ ...input, includePlanAgent: true }).modelOptionsForDispatch,
+    ).toEqual(input.modelOptions);
+    expect(
+      getComposerProviderState({ ...input, provider: ProviderDriverKind.make("antigravity") })
+        .modelOptionsForDispatch,
+    ).toBeUndefined();
+  });
   it("uses descriptor defaults for display without dispatching them as overrides", () => {
     const state = getComposerProviderState({
       provider: PROVIDER,

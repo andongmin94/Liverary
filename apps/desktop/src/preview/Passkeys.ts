@@ -1,5 +1,4 @@
-// @effect-diagnostics globalTimers:off - Ceremonies settle inside IPC handlers, outside an Effect runtime.
-
+// oxlint-disable effecttsgo/global-timers -- Ceremonies settle inside IPC handlers, outside an Effect runtime.
 import type { IpcMainInvokeEvent, Session, WebContents, WebFrameMain } from "electron";
 import { app, BrowserWindow, dialog, webContents as electronWebContents } from "electron";
 import { msg } from "gt-i18n";
@@ -17,7 +16,7 @@ import { macPasskeyBackend } from "./PasskeyBackendMac.ts";
 import type { PasskeyCeremonyResult } from "./PasskeyBridge.ts";
 
 const PasskeyPackageMetadata = Schema.Struct({
-  t3codeWebAuthn: Schema.optional(
+  liveraryWebAuthn: Schema.optional(
     Schema.Struct({
       touchIdKeychainAccessGroup: Schema.optional(Schema.String),
       browserPasskeys: Schema.optional(Schema.Boolean),
@@ -126,7 +125,7 @@ const make = Effect.gen(function* () {
           .readFileString(environment.path.join(environment.appRoot, "package.json"))
           .pipe(
             Effect.flatMap(decodePasskeyPackageMetadata),
-            Effect.map((parsed) => parsed.t3codeWebAuthn),
+            Effect.map((parsed) => parsed.liveraryWebAuthn),
             Effect.orElseSucceed(() => undefined),
           )
       : undefined;

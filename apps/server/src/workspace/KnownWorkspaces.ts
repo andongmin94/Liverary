@@ -12,7 +12,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as ServerConfig from "../config.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { isWithinRoot } from "./WorkspacePaths.ts";
+import { GitVcsDriver } from "../vcs/GitVcsDriverService.ts";
 import { isFilesystemRoot, managedWorktreesDirectories } from "../worktreesDirectory.ts";
 
 export class UnknownWorkspaceError extends Schema.TaggedError<UnknownWorkspaceError>()(
@@ -27,14 +28,7 @@ export class UnknownWorkspaceError extends Schema.TaggedError<UnknownWorkspaceEr
   }
 }
 
-/** Resolve candidate and root consistently before checking containment. */
-export const isWithinRoot = (path: Path.Path, candidate: string, root: string) => {
-  const relative = path.relative(root, candidate);
-  return (
-    relative === "" ||
-    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
-  );
-};
+export { isWithinRoot };
 
 export class KnownWorkspaces extends Context.Service<
   KnownWorkspaces,
@@ -54,7 +48,7 @@ export const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const projectStore = yield* ProjectStore.ProjectStoreV2;
   const sql = yield* SqlClient.SqlClient;
-  const git = yield* GitVcsDriver.GitVcsDriver;
+  const git = yield* GitVcsDriver;
 
   // Registered roots may be missing. Worktree entries must still resolve to grant access.
   const resolveRoot = (value: string, allowMissing = true) => {

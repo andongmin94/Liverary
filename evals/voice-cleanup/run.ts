@@ -54,7 +54,7 @@ await Effect.runPromise(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-voice-eval-" });
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-voice-eval-" });
     const service = yield* makeCodexTextGeneration(yield* decodeSettings({}));
     const baseline = values.baseline
       ? yield* fs.readFileString(values.baseline).pipe(Effect.flatMap(decodeResults))
@@ -119,7 +119,7 @@ await Effect.runPromise(
     }
   }).pipe(
     Effect.provide(
-      ServerConfig.layerTest(process.cwd(), { prefix: "t3-voice-eval-state-" }).pipe(
+      ServerConfig.layerTest(process.cwd(), { prefix: "liverary-voice-eval-state-" }).pipe(
         Layer.provideMerge(
           Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer),
         ),

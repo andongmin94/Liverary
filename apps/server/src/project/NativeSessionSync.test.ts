@@ -45,13 +45,12 @@ import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
-import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
+
 import { planThreadDeletion } from "../orchestration-v2/ThreadDeletion.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+
 import * as ServerSettings from "../serverSettings.ts";
 import * as NativeSessionSync from "./NativeSessionSync.ts";
 import * as ProjectService from "./ProjectService.ts";
@@ -74,7 +73,7 @@ const stores = Layer.mergeAll(EventStore.layer, ProjectionStore.layer, EffectOut
 const persistence = Layer.mergeAll(
   stores,
   EventSink.layer.pipe(Layer.provide(stores)),
-  IdAllocator.layer,
+  IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
 );
 
 const summary = (
@@ -287,101 +286,87 @@ const makeHarness = Effect.fn("NativeSessionSync.test.makeHarness")(function* (
       ],
     });
   });
-  const context = yield* Layer.build(
-    NativeSessionSync.layer.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          Layer.succeed(SqlClient.SqlClient, sql),
-          Layer.succeed(EventSink.EventSinkV2, sink),
-          Layer.succeed(ProjectionStore.ProjectionStoreV2, projection),
-          Layer.succeed(IdAllocator.IdAllocatorV2, ids),
-          Layer.succeed(EffectOutbox.EffectOutboxV2, outbox),
-          Path.layer,
-          ServerSettings.layerTest(),
-          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-            listInstances: Effect.succeed(instances),
-            getInstance: (id) =>
-              Effect.succeed(instances.find((candidate) => candidate.instanceId === id)),
-          }),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({
-            setNativeSessionSyncError: ({ instanceId, error }) =>
-              Effect.sync(() => {
-                errors.set(instanceId, error);
+  const service = yield* NativeSessionSync.makeFromSources({
+    registry: {
+      listInstances: Effect.succeed(instances),
+    },
+    providers: {
+      setNativeSessionSyncError: ({ instanceId, error }) =>
+        Effect.sync(() => {
+          errors.set(instanceId, error);
+        }),
+    },
+    projects: {
+      getById: () => Effect.succeedSome(project),
+      registerNativeWorkspace: ({ workspaceRoot }) =>
+        workspaceRoot === project.workspaceRoot
+          ? Effect.succeed(project)
+          : Effect.fail(
+              new ProjectService.ProjectOperationError({
+                operation: "normalize-workspace",
+                cause: "workspace unavailable",
               }),
-          }),
-          Layer.mock(ProjectService.ProjectService)({
-            getById: () => Effect.succeedSome(project),
-            registerNativeWorkspace: ({ workspaceRoot }) =>
-              workspaceRoot === project.workspaceRoot
-                ? Effect.succeed(project)
-                : Effect.fail(
-                    new ProjectService.ProjectOperationError({
-                      operation: "normalize-workspace",
-                      cause: "workspace unavailable",
-                    }),
-                  ),
-            listShells: () =>
-              Effect.succeed([
-                { ...project, repositoryIdentity: null, faviconPath: null, projectIcon: null },
-              ]),
-          }),
-          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
-            detach: () => Effect.void,
-          }),
-          Layer.mock(Orchestrator.OrchestratorV2)({
-            dispatch: (command) =>
-              Effect.gen(function* () {
-                if (command.type === "thread.native-session.deleted") {
-                  commands.push(command.type);
-                  const records = yield* projection.getThreadRecords(command.threadId, [
-                    "providerThreads",
-                    "providerSessions",
-                    "runs",
-                    "attempts",
-                    "nodes",
-                    "runtimeRequests",
-                    "subagents",
-                  ]);
-                  const plan = yield* planThreadDeletion({
-                    command,
-                    projection: records,
-                    providerThreads: records.providerThreads,
-                    hasSideChats: false,
-                    now,
-                    idAllocator: ids,
-                  });
-                  const storedEvents = yield* sink.write({ events: plan.events });
-                  expect(
-                    plan.effects.some(
-                      (effect) => effect.request.type === "native-session.lifecycle",
-                    ),
-                  ).toBe(false);
-                  return { storedEvents, sequence: storedEvents.at(-1)?.sequence ?? 0 };
-                }
-                if (
-                  command.type !== "thread.archive" &&
-                  command.type !== "thread.unarchive" &&
-                  command.type !== "thread.delete"
-                )
-                  return yield* Effect.die("Unexpected native lifecycle command");
-                commands.push(command.type);
-                const storedEvents = yield* updateState(
-                  command.threadId,
-                  command.type === "thread.delete"
-                    ? "deleted"
-                    : command.type === "thread.archive"
-                      ? "archived"
-                      : "active",
-                );
-                return { storedEvents, sequence: storedEvents.at(-1)?.sequence ?? 0 };
-              }).pipe(Effect.orDie),
-          }),
-        ),
-      ),
-    ),
+            ),
+      listShells: () =>
+        Effect.succeed([
+          { ...project, repositoryIdentity: null, faviconPath: null, projectIcon: null },
+        ]),
+    },
+    sessions: {
+      detach: () => Effect.void,
+    },
+    orchestrator: {
+      dispatch: (command) =>
+        Effect.gen(function* () {
+          if (command.type === "thread.native-session.deleted") {
+            commands.push(command.type);
+            const records = yield* projection.getThreadRecords(command.threadId, [
+              "providerThreads",
+              "providerSessions",
+              "runs",
+              "attempts",
+              "nodes",
+              "runtimeRequests",
+              "subagents",
+            ]);
+            const plan = yield* planThreadDeletion({
+              command,
+              projection: records,
+              providerThreads: records.providerThreads,
+              hasSideChats: false,
+              now,
+              idAllocator: ids,
+            });
+            const storedEvents = yield* sink.write({ events: plan.events });
+            expect(
+              plan.effects.some((effect) => effect.request.type === "native-session.lifecycle"),
+            ).toBe(false);
+            return { storedEvents, sequence: storedEvents.at(-1)?.sequence ?? 0 };
+          }
+          if (
+            command.type !== "thread.archive" &&
+            command.type !== "thread.unarchive" &&
+            command.type !== "thread.delete"
+          )
+            return yield* Effect.die("Unexpected native lifecycle command");
+          commands.push(command.type);
+          const storedEvents = yield* updateState(
+            command.threadId,
+            command.type === "thread.delete"
+              ? "deleted"
+              : command.type === "thread.archive"
+                ? "archived"
+                : "active",
+          );
+          return { storedEvents, sequence: storedEvents.at(-1)?.sequence ?? 0 };
+        }).pipe(Effect.orDie),
+    },
+  }).pipe(
+    Effect.provideService(EffectOutbox.EffectOutboxV2, outbox),
+    Effect.provide(Layer.merge(Path.layer, ServerSettings.layerTest())),
   );
   return {
-    service: Context.get(context, NativeSessionSync.NativeSessionSync),
+    service,
     projection,
     sql,
     sink,
@@ -890,13 +875,13 @@ it.effect.each(["synced", "legacy"] as const)(
 
 it.effect("keeps the canonical conversation when a rewind alias was imported first", () =>
   Effect.gen(function* () {
-    const native = catalog([summary("old"), summary("current")]);
+    const native = catalog([summary("old", { catalogId: "desktop" }), summary("current")]);
     native.histories.set("old", [message("old-history", "assistant")]);
     native.histories.set("current", [message("current-history", "assistant")]);
     const provider = instance("claude", "claudeAgent", native.capability);
     const f = yield* makeHarness([provider]);
     yield* f.service.sync;
-    native.state.sessions = [summary("current", { aliases: ["old"] })];
+    native.state.sessions = [summary("current", { catalogId: "desktop", aliases: ["old"] })];
     native.state.excludedNativeIds = ["old"];
     yield* f.service.sync;
 
@@ -913,6 +898,11 @@ it.effect("keeps the canonical conversation when a rewind alias was imported fir
         (entry) => entry.text,
       ),
     ).toEqual(["current-history"]);
+    native.state.sessions = [summary("rewound", { aliases: ["current", "old"] })];
+    native.state.excludedNativeIds = [];
+    yield* f.service.sync;
+    const first = yield* f.projection.getThreadRecords(oldId, ["providerThreads"]);
+    expect(first.providerThreads[0]?.nativeThreadRef?.nativeId).toBe("rewound");
     expect(native.operations).toEqual([]);
     expect(f.commands).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(persistence)),

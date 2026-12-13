@@ -1152,7 +1152,8 @@ function AgentComputerAccessSetting() {
       serverScoped
       settingKeys={["enableAgentComputerAccess"]}
       {...searchableSetting("agent-computer-access")}
-      description={gt`Allow agents to inspect and control desktop apps in the local Windows environment. Applies when the agent session next starts. WSL and remote environments are not supported.`}
+      description={gt`Agents can take screenshots of Windows apps and use the mouse and keyboard. In plan mode, agents can only read the screen.`}
+      status={gt`On by default in the local Windows desktop environment. Changes apply from the next agent session. Unavailable in WSL and remote environments.`}
       resetAction={
         settings.enableAgentComputerAccess !== DEFAULT_SERVER_SETTINGS.enableAgentComputerAccess ? (
           <SettingResetButton

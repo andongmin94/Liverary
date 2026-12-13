@@ -688,7 +688,7 @@ const writeAtomically = Effect.fn("iconExport.writeAtomically")(function* (
   const temporaryPath = yield* fs
     .makeTempFileScoped({
       directory: targetDirectory,
-      prefix: ".t3-icon-export-",
+      prefix: ".liverary-icon-export-",
       suffix: ".tmp",
     })
     .pipe(
@@ -764,7 +764,7 @@ export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (
   const repositoryRoot = yield* RepositoryRoot;
   const temporaryDirectory = yield* fs
     .makeTempDirectoryScoped({
-      prefix: "t3-icon-export-",
+      prefix: "liverary-icon-export-",
     })
     .pipe(
       Effect.mapError(
@@ -781,16 +781,16 @@ export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (
   for (const variant of ICON_VARIANTS) {
     if (brand !== "all" && variant.label !== brand) continue;
     yield* Console.log(`Rendering ${variant.label} from ${variant.source}...`);
-    const variantAssets =
-      variant.label === "production"
-        ? yield* renderSvgVariant(repositoryRoot, variant)
-        : yield* Effect.gen(function* () {
-            const tool = yield* resolveIconComposerTool();
-            yield* Console.log(
-              `Exporting with Icon Composer ${tool.version}, design generation ${DESIGN_GENERATION}.`,
-            );
-            return yield* renderVariant(tool.path, repositoryRoot, temporaryDirectory, variant);
-          });
+    let variantAssets;
+    if (variant.label === "production") {
+      variantAssets = yield* renderSvgVariant(repositoryRoot, variant);
+    } else {
+      const tool = yield* resolveIconComposerTool();
+      yield* Console.log(
+        `Exporting with Icon Composer ${tool.version}, design generation ${DESIGN_GENERATION}.`,
+      );
+      variantAssets = yield* renderVariant(tool.path, repositoryRoot, temporaryDirectory, variant);
+    }
     for (const [relativePath, contents] of variantAssets) {
       generated.set(relativePath, contents);
     }

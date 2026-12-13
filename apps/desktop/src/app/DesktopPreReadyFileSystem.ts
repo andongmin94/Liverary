@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Profile and cache preparation must finish before Electron becomes ready, so pre-ready startup cannot use the async Node FileSystem.
+// oxlint-disable effecttsgo/node-builtin-import -- Profile and cache preparation must finish before Electron becomes ready, so pre-ready startup cannot use the async Node FileSystem.
 import * as NodeFS from "node:fs";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

@@ -1,5 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off
-// @effect-diagnostics globalTimers:off
+// oxlint-disable effecttsgo/node-builtin-import -- the launcher must survive unloadable server versions, so it uses Node built-ins without Effect
+// oxlint-disable effecttsgo/global-timers -- the launcher has no Effect runtime; its kill grace, lock retries and polls are plain timers
 // The launcher must survive unloadable server versions; use Node built-ins without Effect.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
@@ -282,14 +282,14 @@ export function repointServiceUnit(
   return contents;
 }
 
-const SERVICE_LOG_MAX_BYTES = 10 * 1024 * 1024;
-const SERVICE_LOG_CHECK_INTERVAL_MS = 10 * 60_000;
+export const SERVICE_LOG_MAX_BYTES = 10 * 1024 * 1024;
+export const SERVICE_LOG_CHECK_INTERVAL_MS = 10 * 60_000;
 
 /**
  * The service manager holds the log open for appending, so it is copied aside and emptied in
  * place rather than renamed. The copy is best effort: on a full disk the truncate frees space.
  */
-async function boundServiceLog(logPath: string): Promise<void> {
+export async function boundServiceLog(logPath: string): Promise<void> {
   const size = await NodeFSP.stat(logPath).then(
     (stats) => stats.size,
     () => 0,
@@ -422,10 +422,19 @@ const CLONED_BACKUP_HEADROOM_FRACTION = 0.1;
 // While the online backup holds its snapshot, the live WAL and its copy can each reach the server's 128 MiB gate.
 const ONLINE_BACKUP_WAL_HEADROOM_BYTES = 2 * 128 * 1024 ** 2;
 
+// SQLite on Windows opens the WAL and SHM beside the supplied path, even for a file symlink.
+// POSIX SQLite resolves the symlink first. Use the same path for sizing, backup and recovery.
+async function sqliteFilePath(
+  dbPath: string,
+  resolve: (file: string) => Promise<string> = NodeFSP.realpath,
+): Promise<string> {
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+  return process.platform === "win32" ? dbPath : resolve(dbPath);
+}
+
 async function statDatabaseFiles(dbPath: string): Promise<ReadonlyArray<NodeFS.Stats>> {
   const stats: Array<NodeFS.Stats> = [];
-  // SQLite keeps -wal and -shm beside the resolved file, not beside a symlink to it.
-  const resolved = await NodeFSP.realpath(dbPath);
+  const resolved = await sqliteFilePath(dbPath);
   for (const suffix of DB_FILE_SUFFIXES) {
     const stat = await NodeFSP.stat(`${resolved}${suffix}`).catch((cause: unknown) => {
       if (suffix !== "" && (cause as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -564,7 +573,6 @@ async function startOnlineDatabaseBackup(
     return undefined;
   };
   let snapshot: InstanceType<typeof NodeSqlite.DatabaseSync> | undefined;
-  // SQLite keeps -wal beside the resolved file, not beside a symlink to it.
   let dbPath = pending.dbPath;
   const release = () => {
     try {
@@ -575,7 +583,7 @@ async function startOnlineDatabaseBackup(
   try {
     await discardStaging();
     await NodeFSP.mkdir(stagingDir, { recursive: true, mode: 0o700 });
-    dbPath = await NodeFSP.realpath(pending.dbPath);
+    dbPath = await sqliteFilePath(pending.dbPath);
     snapshot = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
     const mode = String(snapshot.prepare("PRAGMA journal_mode").get()?.journal_mode);
     if (mode.toLowerCase() !== "wal") throw new Error(`journal_mode is ${mode}, not wal.`);
@@ -619,8 +627,7 @@ async function backupDatabaseOnce(
   await NodeFSP.rm(stagingDir, { recursive: true, force: true });
   await NodeFSP.mkdir(stagingDir, { recursive: true, mode: 0o700 });
   try {
-    // SQLite keeps -wal and -shm beside the resolved file, not beside a symlink to it.
-    const dbPath = await NodeFSP.realpath(pending.dbPath);
+    const dbPath = await sqliteFilePath(pending.dbPath);
     for (const suffix of DB_FILE_SUFFIXES) {
       signal.throwIfAborted();
       const source = `${dbPath}${suffix}`;
@@ -689,8 +696,7 @@ async function restoreDatabaseBackup(
 
   await markDatabaseRestorePending(backupDir);
   const directories = new Set([NodePath.dirname(pending.dbPath)]);
-  // SQLite keeps -wal and -shm beside the resolved database file, not beside a symlink to it.
-  const mainTarget = await restoreTarget(pending.dbPath);
+  const mainTarget = await sqliteFilePath(pending.dbPath, restoreTarget);
   for (const suffix of DB_FILE_SUFFIXES) {
     const livePath = suffix === "" ? pending.dbPath : `${mainTarget}${suffix}`;
     if (livePath !== `${pending.dbPath}${suffix}`) {

@@ -31,6 +31,7 @@ import * as VcsStatusBroadcaster from "../../../vcs/VcsStatusBroadcaster.ts";
 import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import {
   approveLayoutCommands,
+  makeLayoutScript,
   layerTaskFoldersWithGit,
   taskFoldersTestProjectId as projectId,
   type TaskFoldersTestState,
@@ -191,6 +192,14 @@ const handoffFrom = <A, E>(
     yield* run(project, "commit", "-m", "initial");
     state.workspaceRoot = project;
     const marker = path.join(tmp, "ran");
+    const create = yield* makeLayoutScript(
+      fileSystem,
+      path,
+      tmp,
+    )(
+      "handoff",
+      'fs.writeFileSync(join(__dirname,"ran"),"");git("worktree","add","-q","-b",branch,folder);',
+    ).pipe(Effect.orDie);
 
     const toolkit = yield* WorktreeToolkit.pipe(
       Effect.provide(McpToolAccess.HandlersLayer.layer(WorktreeHandlers.layer)),
@@ -209,10 +218,10 @@ const handoffFrom = <A, E>(
         ),
       writeLayout: fileSystem
         .writeFileString(
-          path.join(project, "t3.json"),
+          path.join(project, "liverary.json"),
           JSON.stringify({
             worktreeLayout: {
-              create: `touch "${marker}" && git worktree add -q -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH"`,
+              create,
             },
           }),
         )

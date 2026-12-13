@@ -12,7 +12,7 @@ import {
   type ProjectScopedServerSettingKey,
   type ProjectSettingsOverrides,
   ServerSettings,
-  type T3ProjectFile,
+  type LiveraryProjectFile,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -69,6 +69,10 @@ export interface PendingScopedWrite {
   readonly save: object;
   readonly environmentId: EnvironmentId;
   readonly patch: ServerSettingsPatch;
+  /** Until the save is sent, its patch is planned again over the saves queued before it. */
+  readonly plan?:
+    | ((environments: readonly ScopedSettingsEnvironment[]) => ScopedSettingsPlan)
+    | undefined;
   readonly settledOver?: ServerSettings;
 }
 
@@ -109,7 +113,13 @@ export function applyPendingScopedWrites<T extends ScopedSettingsEnvironment>(
       (current, write) =>
         write.environmentId === environment.environmentId &&
         pendingWriteApplies(write, config.settings)
-          ? applyServerSettingsPatch(current, write.patch)
+          ? applyServerSettingsPatch(
+              current,
+              write
+                .plan?.([{ ...environment, serverConfig: { ...config, settings: current } }])
+                .serverWrites.find((next) => next.environmentId === write.environmentId)?.patch ??
+                write.patch,
+            )
           : current,
       config.settings,
     );
@@ -154,7 +164,7 @@ export function resolveScopedSettingsTargets(
   scope: ResolvedSettingsScope,
   connectedEnvironments: readonly ScopedSettingsEnvironment[],
   // A member absent here has no file tier yet; null is a missing or invalid file.
-  projectFiles?: ReadonlyMap<string, T3ProjectFile | null>,
+  projectFiles?: ReadonlyMap<string, LiveraryProjectFile | null>,
 ): readonly ScopedSettingsTarget[] {
   const byId = new Map(
     connectedEnvironments.map((environment) => [environment.environmentId, environment]),
@@ -243,8 +253,8 @@ export function scopedSettingsSource(
     ? "mixed"
     : sources.has("project")
       ? "project"
-      : sources.has("t3.json")
-        ? "t3.json"
+      : sources.has("project-file")
+        ? "project-file"
         : "environment";
 }
 
@@ -256,7 +266,7 @@ interface ScopedServerWrite {
 }
 
 function projectOverrideWrites(
-  scope: Extract<ResolvedSettingsScope, { kind: "project" | "checkout" }>,
+  members: readonly { readonly environmentId: EnvironmentId; readonly id: ProjectId }[],
   environments: readonly ScopedSettingsEnvironment[],
   update: (
     settings: ServerSettings,
@@ -268,7 +278,7 @@ function projectOverrideWrites(
 ): ScopedServerWrite[] {
   const byId = new Map(environments.map((environment) => [environment.environmentId, environment]));
   const writes = new Map<EnvironmentId, ScopedServerWrite>();
-  for (const member of scope.members) {
+  for (const member of members) {
     const environment = byId.get(member.environmentId);
     if (!environment?.serverConfig || environment.connection.phase !== "connected") {
       continue;
@@ -343,7 +353,7 @@ export function planScopedSettingsPatch(
       : isProjectScope
         ? unscopableKeys.length > 0
           ? []
-          : projectOverrideWrites(scope, environments, (settings, projectId) => {
+          : projectOverrideWrites(scope.members, environments, (settings, projectId) => {
               // Override entries store whole objects; complete partial patches from each target's effective
               // value.
               const effective = resolveProjectSettings(settings, projectId).settings;
@@ -452,14 +462,66 @@ export function planScopedSettingsPatch(
   return { clientPatch, hasClientWrite, serverWrites, unavailableReason };
 }
 
+/** The fields of an object setting a row edits: one, or several (the rest belong to other rows). */
+export type SettingField = string | readonly string[];
+
+/** A row's part of an object setting value; any other value comes back as is. */
+export function pickSettingField(value: unknown, field: SettingField | undefined): unknown {
+  if (field === undefined || typeof value !== "object" || value === null) return value;
+  const record = value as Record<string, unknown>;
+  return typeof field === "string"
+    ? record[field]
+    : Object.fromEntries(field.map((name) => [name, record[name]]));
+}
+
+/** A row that edits fields of an object setting resets only those fields, keeping the rest of the override. */
+function clearProjectOverrideFields(
+  settings: ServerSettings,
+  projectId: ProjectId,
+  keys: readonly ProjectScopedServerSettingKey[],
+  field: SettingField | undefined,
+) {
+  const current = settings.projectSettingsOverrides[projectId];
+  if (field === undefined || !current) return { keysToClear: keys };
+  const names = typeof field === "string" ? [field] : field;
+  const overrides: Record<string, unknown> = {};
+  const keysToClear: ProjectScopedServerSettingKey[] = [];
+  for (const key of keys) {
+    const override = current[key];
+    const inherited: unknown = settings[key];
+    if (
+      isPlainObject(override) &&
+      isPlainObject(inherited) &&
+      names.every((name) => Object.hasOwn(inherited, name))
+    ) {
+      const kept = {
+        ...override,
+        ...Object.fromEntries(names.map((name) => [name, inherited[name]])),
+      };
+      if (!Equal.equals(kept, inherited)) {
+        overrides[key] = kept;
+        continue;
+      }
+    }
+    keysToClear.push(key);
+  }
+  return {
+    ...(Object.keys(overrides).length ? { overrides: overrides as ProjectSettingsOverrides } : {}),
+    ...(keysToClear.length ? { keysToClear } : {}),
+  };
+}
+
 export function planScopedSettingsClear(
   scope: ResolvedSettingsScope,
   environments: readonly ScopedSettingsEnvironment[],
   keys: readonly ProjectScopedServerSettingKey[],
+  field?: SettingField,
 ) {
   const serverWrites =
     scope.kind === "project" || scope.kind === "checkout"
-      ? projectOverrideWrites(scope, environments, () => ({ keysToClear: keys }))
+      ? projectOverrideWrites(scope.members, environments, (settings, projectId) =>
+          clearProjectOverrideFields(settings, projectId, keys, field),
+        )
       : [];
   return {
     clientPatch: {} as ClientSettingsPatch,
@@ -481,17 +543,31 @@ export interface ProjectOverrideEntry {
   readonly projectId: ProjectId;
 }
 
+/** For a row that edits one field of an object setting, an override counts only when that field differs. */
+export function overrideChangesField(
+  override: unknown,
+  inherited: unknown,
+  field: SettingField | undefined,
+): boolean {
+  if (field === undefined) return true;
+  return !Equal.equals(pickSettingField(override, field), pickSettingField(inherited, field));
+}
+
 export function listProjectOverrides(
   environments: readonly ScopedSettingsEnvironment[],
   keys: readonly (keyof ServerSettings)[],
+  field?: SettingField,
 ): readonly ProjectOverrideEntry[] {
   const scoped = keys.filter(isProjectScopedSettingKey);
   if (scoped.length === 0) return [];
   return environments.flatMap((environment) => {
-    const overrides = environment.serverConfig?.settings.projectSettingsOverrides;
-    if (!overrides) return [];
-    return Object.entries(overrides).flatMap(([projectId, entry]) =>
-      scoped.some((key) => Object.hasOwn(entry, key))
+    const settings = environment.serverConfig?.settings;
+    if (!settings) return [];
+    return Object.entries(settings.projectSettingsOverrides).flatMap(([projectId, entry]) =>
+      scoped.some(
+        (key) =>
+          Object.hasOwn(entry, key) && overrideChangesField(entry[key], settings[key], field),
+      )
         ? [{ environmentId: environment.environmentId, projectId: projectId as ProjectId }]
         : [],
     );
@@ -502,27 +578,13 @@ export function planProjectOverridesClear(
   environments: readonly ScopedSettingsEnvironment[],
   entries: readonly ProjectOverrideEntry[],
   keys: readonly ProjectScopedServerSettingKey[],
+  field?: SettingField,
 ) {
-  const byId = new Map(environments.map((environment) => [environment.environmentId, environment]));
-  const writes = new Map<EnvironmentId, ScopedServerWrite>();
-  for (const { environmentId, projectId } of entries) {
-    const environment = byId.get(environmentId);
-    if (!environment?.serverConfig || environment.connection.phase !== "connected") continue;
-    const settings = environment.serverConfig.settings;
-    const existing = writes.get(environmentId);
-    writes.set(environmentId, {
-      environmentId,
-      label: environment.label,
-      previous: settings,
-      patch: {
-        projectSettingsOverrideKeysToClear: {
-          ...existing?.patch.projectSettingsOverrideKeysToClear,
-          [projectId]: keys,
-        },
-      },
-    });
-  }
-  const serverWrites = [...writes.values()];
+  const serverWrites = projectOverrideWrites(
+    entries.map(({ environmentId, projectId }) => ({ environmentId, id: projectId })),
+    environments,
+    (settings, projectId) => clearProjectOverrideFields(settings, projectId, keys, field),
+  );
   return {
     clientPatch: {} as ClientSettingsPatch,
     hasClientWrite: false,

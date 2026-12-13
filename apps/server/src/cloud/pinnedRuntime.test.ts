@@ -1,6 +1,8 @@
-// @effect-diagnostics nodeBuiltinImport:off - node:path.win32 stands in for a Windows host in one test.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- simulate Windows path semantics in this test.
 import * as NodePath from "node:path";
 
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- only Node can create the NTFS junction this test needs.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -24,10 +26,11 @@ import {
   pinnedRuntimeCommand,
   pinnedRuntimePaths,
   PinnedRuntimeInstallError,
+  pointServicePathAtRuntime,
   type PinnedRuntimeProgress,
   prunePinnedRuntimes,
 } from "./pinnedRuntime.ts";
-import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
+import { SERVICE_LAUNCHER_CONTEXT_ENV, SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 
 const version = "1.2.3";
 const archiveName = `t3-${version}-linux-x64.tar.gz`;
@@ -85,7 +88,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-archive-" });
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-pinned-archive-" });
         const requests: string[] = [];
         const commands: string[] = [];
         const requestedArchive = `${executable}-${version}-linux-x64.tar.gz`;
@@ -140,7 +143,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       const shortResume = "shortResume" in row;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-retry-body-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-pinned-retry-body-" });
       const checksums = yield* validChecksums;
       const ranges: Array<string | undefined> = [];
       const checksumRanges: Array<string | undefined> = [];
@@ -264,11 +267,149 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     }),
   );
 
+  it.effect("reconnects a trickling archive and resumes it past the retry budget", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-pinned-trickle-" });
+      const slice = 128 * 1024;
+      const archive = new Uint8Array(32 * slice);
+      const total = archive.length;
+      const ranges: Array<string | undefined> = [];
+      const requested = yield* Deferred.make<void>();
+      const install = yield* ensurePinnedRuntimeInstalled({
+        baseDir,
+        version,
+        fs,
+        path,
+        platform: "linux",
+        arch: "x64",
+        httpClient: HttpClient.make((request) => {
+          if (request.url.endsWith("/SHA256SUMS")) {
+            return archiveHex(archive).pipe(
+              Effect.map((hex) =>
+                HttpClientResponse.fromWeb(request, new Response(`${hex}  ${archiveName}\n`)),
+              ),
+            );
+          }
+          ranges.push(request.headers["range"]);
+          Deferred.doneUnsafe(requested, Effect.void);
+          const start = Number(/^bytes=(\d+)-$/.exec(request.headers["range"] ?? "")?.[1] ?? 0);
+          const response = HttpClientResponse.fromWeb(
+            request,
+            new Response(null, {
+              status: start > 0 ? 206 : 200,
+              headers:
+                start > 0
+                  ? { "content-range": `bytes ${start}-${total - 1}/${total}` }
+                  : { "content-length": `${total}` },
+            }),
+          );
+          // Every connection is slow: one 128 KiB slice each 20 seconds, never stalling.
+          const slices = Array.from({ length: (total - start) / slice }, (_, index) =>
+            archive.slice(start + index * slice, start + (index + 1) * slice),
+          );
+          const trickle = Stream.fromIterable(slices).pipe(
+            Stream.mapEffect((bytes) => Effect.sleep("20 seconds").pipe(Effect.as(bytes))),
+          );
+          return Effect.succeed(Object.create(response, { stream: { value: trickle } }));
+        }),
+        runner: extractingRunner(fs, path),
+        validate: () => Effect.void,
+      }).pipe(Effect.forkScoped);
+      yield* Deferred.await(requested);
+      yield* TestClock.adjust(Duration.minutes(15));
+      const installed = yield* Fiber.join(install);
+      assert.equal(yield* fs.readFileString(installed.sentinelPath), `${version}\n`);
+      // Four slices per one-minute window, so eight connections, each resuming the last.
+      assert.deepEqual(
+        ranges,
+        Array.from({ length: 8 }, (_, index) =>
+          index === 0 ? undefined : `bytes=${index * 4 * slice}-`,
+        ),
+      );
+    }),
+  );
+
+  it.effect("keeps a lengthless archive whose last window is slow", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-pinned-lengthless-" });
+      const unit = 256 * 1024;
+      const archive = new Uint8Array(32 * unit);
+      const checksums = yield* archiveHex(archive).pipe(
+        Effect.map((hex) => `${hex}  ${archiveName}\n`),
+      );
+      // A mirror without a length: 7.5 MiB in the first window, then 0.5 MiB across the
+      // second one, which ends the stream right after it closes.
+      const body = Stream.concat(
+        Stream.make(archive.slice(0, 26 * unit)),
+        Stream.concat(
+          Stream.fromEffect(
+            Effect.sleep("30 seconds").pipe(Effect.as(archive.slice(26 * unit, 28 * unit))),
+          ),
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.sleep("30 seconds").pipe(Effect.as(archive.slice(28 * unit, 30 * unit))),
+            ),
+            Stream.concat(
+              Stream.fromEffect(
+                Effect.sleep("30 seconds").pipe(Effect.as(archive.slice(30 * unit, 31 * unit))),
+              ),
+              Stream.fromEffect(
+                Effect.sleep("30 seconds").pipe(Effect.as(archive.slice(31 * unit))),
+              ),
+            ),
+          ),
+        ),
+      );
+      const requested = yield* Deferred.make<void>();
+      const progress: PinnedRuntimeProgress[] = [];
+      let downloads = 0;
+      const install = yield* ensurePinnedRuntimeInstalled({
+        baseDir,
+        version,
+        fs,
+        path,
+        platform: "linux",
+        arch: "x64",
+        httpClient: HttpClient.make((request) => {
+          if (request.url.endsWith("/SHA256SUMS")) {
+            return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(checksums)));
+          }
+          downloads += 1;
+          Deferred.doneUnsafe(requested, Effect.void);
+          const response = HttpClientResponse.fromWeb(request, new Response(null));
+          return Effect.succeed(Object.create(response, { stream: { value: body } }));
+        }),
+        runner: extractingRunner(fs, path),
+        validate: () => Effect.void,
+        onProgress: (event) => progress.push(event),
+      }).pipe(Effect.forkScoped);
+      yield* Deferred.await(requested);
+      yield* TestClock.adjust(Duration.seconds(30));
+      yield* TestClock.adjust(Duration.minutes(4));
+      const installed = yield* Fiber.join(install);
+      assert.equal(yield* fs.readFileString(installed.sentinelPath), `${version}\n`);
+      // A complete archive must not be thrown away and fetched again.
+      assert.equal(downloads, 1);
+      assert.deepEqual(
+        progress.findLast((event) => event.stage === "download"),
+        {
+          stage: "download",
+          received: archive.length,
+          total: archive.length,
+        },
+      );
+    }),
+  );
+
   it.effect("refuses an archive whose checksum does not match the release", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-archive-bad-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-pinned-archive-bad-" });
       const commands: string[] = [];
       const error = yield* ensurePinnedRuntimeInstalled({
         baseDir,
@@ -292,7 +433,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-test-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-pinned-runtime-test-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
       let validatedDirectory = "";
 
@@ -324,7 +467,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-test-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-pinned-runtime-test-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
 
       yield* ensurePinnedRuntimeInstalled({
@@ -354,7 +499,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-repair-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-pinned-runtime-repair-",
+      });
       const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(finalPaths.versionDir, { recursive: true });
       yield* fs.writeFileString(path.join(finalPaths.versionDir, "partial"), "incomplete\n");
@@ -380,7 +527,9 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-mirror-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-pinned-runtime-mirror-",
+      });
       const cached = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(path.dirname(cached.entryPath), { recursive: true });
       const legacyEntry = path.join(cached.versionDir, "t3");
@@ -461,7 +610,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
   const setup = Effect.fn(function* (versions: ReadonlyArray<string>) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-prune-" });
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-pinned-prune-" });
     const versionsDir = path.join(baseDir, "runtime", "versions");
     const now = Duration.toMillis(Duration.days(1));
     yield* TestClock.setTime(now);
@@ -574,7 +723,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       const legacyHome = path.join(root, ".t3-custom");
       yield* fs.makeDirectory(baseDir);
       yield* fs.rename(path.join(root, "runtime"), path.join(baseDir, "runtime"));
-      yield* fs.symlink(baseDir, legacyHome);
+      yield* Effect.promise(() => NodeFSP.symlink(baseDir, legacyHome, "junction"));
       const oldExe = path.join(legacyHome, "runtime/versions/1.0.0/t3.exe");
       yield* fs.writeFileString(oldExe, "");
       const shim = path.join(root, "liverary.cmd");
@@ -667,6 +816,26 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
           Effect.provide(ProcessRunner.layer),
         );
         assert.deepEqual(removed, ["1.1.0"]);
+      }),
+  );
+});
+
+it.layer(NodeServices.layer)("pointServicePathAtRuntime", (it) => {
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "points only a service child's PATH at its own runtime",
+    () =>
+      Effect.gen(function* () {
+        const installedPath = "/home/user/.t3/runtime/versions/1.0.0:/usr/bin:/bin";
+        const service = { PATH: installedPath, [SERVICE_LAUNCHER_CONTEXT_ENV]: "{}" };
+        const foreground = { PATH: installedPath };
+        for (const environment of [service, foreground]) {
+          yield* pointServicePathAtRuntime("/home/user/.t3", "1.1.0").pipe(
+            Effect.provideService(HostProcess.Platform, "darwin"),
+            Effect.provideService(HostProcess.Environment, environment),
+          );
+        }
+        assert.equal(service.PATH, "/home/user/.t3/runtime/versions/1.1.0:/usr/bin:/bin");
+        assert.equal(foreground.PATH, installedPath);
       }),
   );
 });

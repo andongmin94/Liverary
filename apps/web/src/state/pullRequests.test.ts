@@ -57,11 +57,10 @@ import {
   observePullRequestMetadata,
   newestPullRequestSummary,
   newestDisplayedPullRequestSummary,
-  rememberPullRequestListAnswer,
-  restorePullRequestList,
   usePullRequestList,
   useSharedPullRequestSummary,
 } from "./pullRequests";
+import { rememberPullRequestListAnswer, restorePullRequestList } from "./pullRequestSnapshots";
 
 function summary(overrides: Partial<PullRequestSummary> = {}): PullRequestSummary {
   return {
@@ -348,6 +347,19 @@ describe("pull request list answers across a reload", () => {
     ]);
     expect(restored?.errors).toEqual([]);
     expect(restored?.nextCursors).toEqual({});
+  });
+
+  it("evicts only old list scopes even if another setting is in the index", () => {
+    const storage = makeStorage();
+    storage.setItem("theme", "dark");
+    storage.setItem("t3.pullRequests.listScopes", JSON.stringify(["theme"]));
+    const target = (limit: number) => ({ environmentId: local, input: { ...input, limit } });
+    for (let limit = 1; limit <= 9; limit++) {
+      rememberPullRequestListAnswer(storage, target(limit), answer([listEntry(limit)]));
+    }
+    expect(storage.getItem("theme")).toBe("dark");
+    expect(restorePullRequestList(storage, [target(1)])).toBeNull();
+    expect(restorePullRequestList(storage, [target(2)])?.entries[0]?.number).toBe(2);
   });
 
   it("names the environment whose list failed while the others' rows still show", () => {

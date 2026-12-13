@@ -15,8 +15,8 @@ import {
   type HtmlRenderReference,
 } from "@t3tools/shared/htmlRender";
 import {
-  T3_CODE_DARK_THEME_COLORS,
-  T3_CODE_LIGHT_THEME_COLORS,
+  LIVERARY_DARK_THEME_COLORS,
+  LIVERARY_LIGHT_THEME_COLORS,
   type ThemeAppearance,
 } from "@t3tools/shared/themePalettes";
 import * as Context from "effect/Context";
@@ -50,64 +50,64 @@ const HTML_FILE_EXTENSION = /\.html?$/i;
 const HTML_DOCUMENT_START = /^\s*<(?:!doctype\s+html|html)[\s>]/i;
 const formatMib = (bytes: number) => `${(bytes / MIB).toFixed(1)} MiB`;
 
-export class HtmlRenderFileError extends Schema.TaggedError<HtmlRenderFileError>()(
-  "HtmlRenderFileError",
-  { path: Schema.String, cause: Schema.optional(Schema.Defect()) },
-) {
+export class HtmlRenderFileError extends Schema.TaggedError<
+  HtmlRenderFileError,
+  { readonly brand: unique symbol }
+>()("HtmlRenderFileError", { path: Schema.String, cause: Schema.optional(Schema.Defect()) }) {
   override get message(): string {
     return `${this.path} is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead.`;
   }
 }
 
-export class HtmlRenderFileTooLargeError extends Schema.TaggedError<HtmlRenderFileTooLargeError>()(
-  "HtmlRenderFileTooLargeError",
-  { path: Schema.String, sizeBytes: Schema.Number },
-) {
+export class HtmlRenderFileTooLargeError extends Schema.TaggedError<
+  HtmlRenderFileTooLargeError,
+  { readonly brand: unique symbol }
+>()("HtmlRenderFileTooLargeError", { path: Schema.String, sizeBytes: Schema.Number }) {
   override get message(): string {
     return `${this.path} is ${formatMib(this.sizeBytes)}; a page must be at most ${formatMib(MAX_PAGE_BYTES)}.`;
   }
 }
 
-export class HtmlRenderImagesNotFoundError extends Schema.TaggedError<HtmlRenderImagesNotFoundError>()(
-  "HtmlRenderImagesNotFoundError",
-  { paths: Schema.Array(Schema.String) },
-) {
+export class HtmlRenderImagesNotFoundError extends Schema.TaggedError<
+  HtmlRenderImagesNotFoundError,
+  { readonly brand: unique symbol }
+>()("HtmlRenderImagesNotFoundError", { paths: Schema.Array(Schema.String) }) {
   override get message(): string {
     return `These local images could not be read: ${this.paths.join(", ")}. Use absolute paths to existing image files, or remove them.`;
   }
 }
 
-export class HtmlRenderLocalImagesDeniedError extends Schema.TaggedError<HtmlRenderLocalImagesDeniedError>()(
-  "HtmlRenderLocalImagesDeniedError",
-  { paths: Schema.Array(Schema.String) },
-) {
+export class HtmlRenderLocalImagesDeniedError extends Schema.TaggedError<
+  HtmlRenderLocalImagesDeniedError,
+  { readonly brand: unique symbol }
+>()("HtmlRenderLocalImagesDeniedError", { paths: Schema.Array(Schema.String) }) {
   override get message(): string {
     return `Embed these images as data: URIs instead of local paths: ${this.paths.join(", ")}. Only full-access threads may pass a local image path.`;
   }
 }
 
-export class HtmlRenderImageTooLargeError extends Schema.TaggedError<HtmlRenderImageTooLargeError>()(
-  "HtmlRenderImageTooLargeError",
-  { path: Schema.String, sizeBytes: Schema.Number },
-) {
+export class HtmlRenderImageTooLargeError extends Schema.TaggedError<
+  HtmlRenderImageTooLargeError,
+  { readonly brand: unique symbol }
+>()("HtmlRenderImageTooLargeError", { path: Schema.String, sizeBytes: Schema.Number }) {
   override get message(): string {
     return `${this.path} is ${formatMib(this.sizeBytes)}; each local image must be at most ${formatMib(MAX_IMAGE_BYTES)}.`;
   }
 }
 
-export class HtmlRenderPageTooLargeError extends Schema.TaggedError<HtmlRenderPageTooLargeError>()(
-  "HtmlRenderPageTooLargeError",
-  { sizeBytes: Schema.Number },
-) {
+export class HtmlRenderPageTooLargeError extends Schema.TaggedError<
+  HtmlRenderPageTooLargeError,
+  { readonly brand: unique symbol }
+>()("HtmlRenderPageTooLargeError", { sizeBytes: Schema.Number }) {
   override get message(): string {
     return `With its images inlined the page is ${formatMib(this.sizeBytes)}; the limit is ${formatMib(MAX_PAGE_BYTES)}. Use smaller images.`;
   }
 }
 
-export class HtmlRenderViewportHeightError extends Schema.TaggedError<HtmlRenderViewportHeightError>()(
-  "HtmlRenderViewportHeightError",
-  { found: Schema.String },
-) {
+export class HtmlRenderViewportHeightError extends Schema.TaggedError<
+  HtmlRenderViewportHeightError,
+  { readonly brand: unique symbol }
+>()("HtmlRenderViewportHeightError", { found: Schema.String }) {
   override get message(): string {
     return `The page uses a viewport height unit (${this.found}). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights.`;
   }
@@ -115,8 +115,12 @@ export class HtmlRenderViewportHeightError extends Schema.TaggedError<HtmlRender
 
 // Check stylesheets, style attributes, and scripts (which may write either); skip comments whole.
 // Consume unclosed comments, tags, or quotes through EOF to keep every pattern linear.
-const HTML_CSS_SOURCE =
-  /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<script(?=[\s/>])((?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*)(?:>|$)([\s\S]*?)(?:<\/script\s*>|$)|<style(?=[\s/>])[^>]*(?:>|$)([\s\S]*?)(?:<\/style\s*>|$)|<[a-z]((?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*)/gi;
+// A start tag's attributes, where a quoted value may hold `>`, as in `media="(width > 400px)"`.
+const TAG_BODY = String.raw`(?:=[\t\n\f\r ]*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*`;
+const HTML_CSS_SOURCE = new RegExp(
+  String.raw`<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<script(?=[\s/>])(${TAG_BODY})(?:>|$)([\s\S]*?)(?:<\/script\s*>|$)|<style(?=[\s/>])${TAG_BODY}(?:>|$)([\s\S]*?)(?:<\/style\s*>|$)|<[a-z](${TAG_BODY})`,
+  "gi",
+);
 // Inside a tag, skip other attributes' quoted values, such as a title that mentions style=.
 // A quote opens a value only right after `=`; an unquoted value such as `it's` or `a="b` runs to a space.
 const TAG_STYLE =
@@ -125,15 +129,15 @@ const TAG_STYLE =
 const SCRIPT_STYLE =
   /<!--[\s\S]*?(?:-->|$)|<style(?=[\s/>])[^>]*(?:>|$)([\s\S]*?)(?:<\/style\s*>|$)|\sstyle\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\s>]+))/gi;
 // vb and vmax follow the frame height too; vmin stays, as the frame width caps it.
+const VIEWPORT_HEIGHT_LENGTH = String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?[sld]?v(?:h|b|max)(?![\w-])`;
 // The lookbehind skips base64 runs, such as an inlined image that happens to contain "1vh",
 // and identifiers such as `.h-100vmax` or `.h\+100vh`, while signed and scientific-notation lengths still count.
-const VIEWPORT_HEIGHT_UNIT =
-  /(?<![\w.+/\\-])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?[sld]?v(?:h|b|max)(?![\w-])/i;
-// In CSS, skip comments and strings so generated text like `content:"100vh"` passes.
-// Escapes and unquoted url() bodies go first: there a quote or `/*` is plain text.
-// An unclosed string ends at a newline, as CSS ends it there.
+const VIEWPORT_HEIGHT_UNIT = new RegExp(String.raw`(?<![\w.+/\\-])${VIEWPORT_HEIGHT_LENGTH}`, "i");
+// In CSS, skip comments, strings (ended by a newline, as CSS does) and unquoted url() bodies whole,
+// so a length may follow `/`, as in `*/100vh` or `14px/3vh`. Escapes go first, running on
+// through their identifier (`.h\/100vh`): after one, a quote or `/*` is plain text.
 const CSS_VIEWPORT_HEIGHT_UNIT = new RegExp(
-  String.raw`\\[\s\S]|url\((?!\s*["'])[^)]*\)?|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n\f])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n\f])*'?|(${VIEWPORT_HEIGHT_UNIT.source})`,
+  String.raw`\\[\s\S][\w-]*|url\((?!\s*["'])[^)]*\)?|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n\f])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n\f])*'?|((?<![\w.+\\-])${VIEWPORT_HEIGHT_LENGTH})`,
   "gi",
 );
 
@@ -144,10 +148,20 @@ const findInCss = (css: string) => {
   return undefined;
 };
 
-// Generated text (`content`) only lives in stylesheets. Attribute values hold HTML character
-// references and scripts hold their own quotes, so neither is parsed as CSS strings.
-const findViewportHeight = (source: string, pattern: RegExp) => {
-  for (const [, ...captures] of source.matchAll(pattern)) {
+// A style attribute is CSS once its character references are decoded.
+const findInStyleAttributes = (tag: string) => {
+  for (const [, ...values] of tag.matchAll(TAG_STYLE)) {
+    for (const css of values) {
+      const found = css === undefined ? undefined : findInCss(decodeHtmlAttribute(css, true));
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+};
+
+// Scripts hold their own quotes, so what they write is not parsed as CSS strings.
+const findInScript = (script: string) => {
+  for (const [, ...captures] of script.matchAll(SCRIPT_STYLE)) {
     for (const css of captures) {
       const found = css === undefined ? undefined : VIEWPORT_HEIGHT_UNIT.exec(css)?.[0];
       if (found !== undefined) return found;
@@ -160,20 +174,19 @@ const rejectViewportHeight = (html: string) => {
   for (const [, scriptTag, script, sheet, tag] of html.matchAll(HTML_CSS_SOURCE)) {
     const found =
       script !== undefined
-        ? (findViewportHeight(scriptTag ?? "", TAG_STYLE) ??
-          findViewportHeight(script, SCRIPT_STYLE))
+        ? (findInStyleAttributes(scriptTag ?? "") ?? findInScript(script))
         : tag !== undefined
-          ? findViewportHeight(tag, TAG_STYLE)
+          ? findInStyleAttributes(tag)
           : findInCss(sheet ?? "");
     if (found !== undefined) return Effect.fail(new HtmlRenderViewportHeightError({ found }));
   }
   return Effect.void;
 };
 
-export class HtmlRenderStoreError extends Schema.TaggedError<HtmlRenderStoreError>()(
-  "HtmlRenderStoreError",
-  { cause: Schema.Defect() },
-) {
+export class HtmlRenderStoreError extends Schema.TaggedError<
+  HtmlRenderStoreError,
+  { readonly brand: unique symbol }
+>()("HtmlRenderStoreError", { cause: Schema.Defect() }) {
   override get message(): string {
     return "The HTML render could not be saved.";
   }
@@ -260,21 +273,33 @@ const LOCAL_IMAGE_PATTERN = new RegExp(
 );
 const HTML_TAG_END = String.raw`(?:[^"'<>]|"[^"]*(?:"|$)|'[^']*(?:'|$))*(?:>|$)`;
 const HTML_COMMENT_CONTEXT = new RegExp(
-  String.raw`<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)(?=[\s/>])${HTML_TAG_END}[\s\S]*?(?:</\1(?=[\s/>])${HTML_TAG_END}|$)|<plaintext(?=[\s/>])[\s\S]*$|<[a-z!/]${HTML_TAG_END}`,
+  String.raw`<!--(?:-?>|[\s\S]*?(?:--!?>|$))|(<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)(?=[\s/>])${HTML_TAG_END})[\s\S]*?(?:</\2(?=[\s/>])${HTML_TAG_END}|$)|<plaintext(?=[\s/>])[\s\S]*$|<[a-z!/]${HTML_TAG_END}`,
   "gi",
 );
+const isStartTag = (source: string) => /^<(?!plaintext(?=[\s/>]))[a-z]/i.test(source);
+const HTML_TAG_ATTR = /([^\s"'<>/=]+)(?:\s*=\s*("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*))?/g;
+const PLAIN_TEXT_ATTR = /^(?:title|alt|placeholder|aria-label|aria-description)$/i;
+const blank = (source: string) => source.replace(/[^\r\n]+/g, (run) => " ".repeat(run.length));
+const blankPlainTextAttrs = (tag: string) =>
+  tag.replace(HTML_TAG_ATTR, (attr, name: string, value: string | undefined) =>
+    value && PLAIN_TEXT_ATTR.test(name) ? attr.slice(0, -value.length) + blank(value) : attr,
+  );
 
-// A path in text content between tags is visible text, never an image reference.
+// A path in text content or a text attribute like `title` is visible text, never an image reference.
 const findLocalImages = (html: string) => {
   const contexts = html.matchAll(HTML_COMMENT_CONTEXT);
   let context = contexts.next().value;
   return Array.from(
-    // Preserve raw text and quoted attributes; blank only comments without shifting offsets.
+    // Blank comments and text attribute values without shifting offsets; keep everything else.
     html
-      .replace(HTML_COMMENT_CONTEXT, (source) =>
+      .replace(HTML_COMMENT_CONTEXT, (source, openTag: string | undefined) =>
         source.startsWith("<!--")
-          ? source.replace(/[^\r\n]+/g, (run) => " ".repeat(run.length))
-          : source,
+          ? blank(source)
+          : openTag
+            ? blankPlainTextAttrs(openTag) + source.slice(openTag.length)
+            : isStartTag(source)
+              ? blankPlainTextAttrs(source)
+              : source,
       )
       .matchAll(LOCAL_IMAGE_PATTERN),
   ).flatMap((match) => {
@@ -284,11 +309,9 @@ const findLocalImages = (html: string) => {
     const rawPath = html.slice(start, end);
     while (context && context.index + context[0].length <= start) context = contexts.next().value;
     if (!context || start < context.index) return [];
-    const [source, rawText] = context;
+    const [source, , rawText] = context;
     const path =
-      !rawText &&
-      /^<(?!plaintext(?=[\s/>]))[a-z]/i.test(source) &&
-      end <= context.index + source.length
+      !rawText && isStartTag(source) && end <= context.index + source.length
         ? decodeHtmlAttribute(rawPath, true)
         : rawPath;
     return path !== rawPath && isNetworkPath(path) ? [] : [{ start, end, path }];
@@ -474,7 +497,7 @@ const MAX_CONCURRENT_BROWSERS = 2;
 const MEASURE_TIMEOUT = "6 seconds";
 
 const MEASURE_FRAGMENT = htmlRenderThemeFragment(
-  htmlRenderTheme(T3_CODE_DARK_THEME_COLORS, "dark", HTML_RENDER_MEASURE_FONTS),
+  htmlRenderTheme(LIVERARY_DARK_THEME_COLORS, "dark", HTML_RENDER_MEASURE_FONTS),
 );
 
 const make = Effect.gen(function* () {
@@ -695,7 +718,7 @@ const make = Effect.gen(function* () {
     const inlined = yield* inline(source, input.localImages);
     const executable = yield* previewBrowser.executable;
     const baseTheme = htmlRenderTheme(
-      appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,
+      appearance === "light" ? LIVERARY_LIGHT_THEME_COLORS : LIVERARY_DARK_THEME_COLORS,
       appearance,
       HTML_RENDER_MEASURE_FONTS,
     );

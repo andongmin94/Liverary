@@ -4,7 +4,6 @@ import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
-import * as Ref from "effect/Ref";
 import * as Sink from "effect/Sink";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
@@ -60,13 +59,6 @@ const EXIT_SUMMARY_PATTERN = /\b(?:exit status|exit code|exited with code)\s+\d+
 // Rust panics and aborts end with `note: run with \`RUST_BACKTRACE=1\` …` after the cause.
 const TRAILING_NOTE_PATTERN = /^note:\s/i;
 
-export const appendStderrTail = (current: string, chunk: string): string => {
-  const next = `${current}${chunk}`;
-  return next.length <= STDERR_TAIL_MAX_CHARS
-    ? next
-    : next.slice(-STDERR_TAIL_MAX_CHARS).replace(/^[\uDC00-\uDFFF]/, "");
-};
-
 // Node launchers print the actionable error between a source excerpt and stack frames.
 export const stderrExcerpt = (tail: string): string | undefined => {
   const lines = NodeUtil.stripVTControlCharacters(tail)
@@ -105,15 +97,27 @@ export const stderrExcerpt = (tail: string): string | undefined => {
 export const makeStderrTail = Effect.fn("makeStderrTail")(function* (
   stderr: ChildProcessSpawner.ChildProcessHandle["stderr"],
 ) {
-  const tail = yield* Ref.make("");
+  // Rotate only after a full window so short writes don't keep copying the entire tail.
+  let previous = "";
+  let pending = "";
   const drain = yield* stderr.pipe(
     Stream.decodeText(),
-    Stream.runForEach((chunk) => Ref.update(tail, (current) => appendStderrTail(current, chunk))),
+    Stream.runForEach((chunk) =>
+      Effect.sync(() => {
+        pending += chunk;
+        if (pending.length >= STDERR_TAIL_MAX_CHARS) {
+          previous = pending.slice(-STDERR_TAIL_MAX_CHARS);
+          pending = "";
+        }
+      }),
+    ),
     Effect.ignore,
     Effect.forkScoped,
   );
   return {
-    read: Ref.get(tail),
+    read: Effect.sync(() =>
+      (previous + pending).slice(-STDERR_TAIL_MAX_CHARS).replace(/^[\uDC00-\uDFFF]/, ""),
+    ),
     awaitDrained: Fiber.join(drain).pipe(Effect.timeout("250 millis"), Effect.ignore),
   };
 });

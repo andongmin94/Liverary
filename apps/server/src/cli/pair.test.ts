@@ -1,7 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off - CLI integration exercises Node HTTP and filesystem boundaries.
+// oxlint-disable effecttsgo/node-builtin-import -- CLI integration exercises Node HTTP and filesystem boundaries.
 import * as NodeHttp from "node:http";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -44,7 +43,12 @@ import { ServePortOccupiedError } from "./pair.ts";
 import packageJson from "../../package.json" with { type: "json" };
 import { buildPairingAppLink } from "@t3tools/shared/remote";
 
-const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
+const layerCliRuntime = Layer.mergeAll(
+  NodeServices.layer,
+  NodeCrypto.layer,
+  NetService.layer,
+  FetchHttpClient.layer,
+);
 
 const makeTempDir = Effect.fn("PairCliTest.makeTempDir")(
   (prefix: string) => FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped({ prefix })),
@@ -93,6 +97,8 @@ const withDescriptorServer = <A, E, R>(
   Effect.acquireUseRelease(
     Effect.callback<NodeHttp.Server>((resume) => {
       const server = NodeHttp.createServer((request, response) => {
+        // A pooled socket must not outlive this short-lived server and reach the next test.
+        response.setHeader("Connection", "close");
         if (request.url === "/.well-known/t3/environment") {
           response.writeHead(200, { "content-type": "application/json" });
           response.end(JSON.stringify(descriptor));
@@ -110,10 +116,10 @@ const withDescriptorServer = <A, E, R>(
       }
       return run(`http://${host === "::1" ? "[::1]" : host}:${String(address.port)}`);
     },
-    (server) => Effect.sync(() => server.close()),
+    (server) => Effect.promise(() => server[Symbol.asyncDispose]()),
   );
 
-describe("t3 pair", () => {
+describe("liverary pair", () => {
   it.effect("publishes an IPv6-only server through Tailscale Serve when pairing", () =>
     withDescriptorServer(
       (origin) =>
@@ -154,7 +160,7 @@ describe("t3 pair", () => {
             }),
           );
 
-          const baseDir = yield* makeTempDir("t3-pair-ipv6-test-");
+          const baseDir = yield* makeTempDir("liverary-pair-ipv6-test-");
           yield* persistServerRuntimeState({
             path: NodePath.join(baseDir, "data", "server-runtime.json"),
             state: yield* makePersistedServerRuntimeState({
@@ -241,7 +247,7 @@ describe("t3 pair", () => {
               );
             });
 
-            const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-ts-held-"));
+            const baseDir = yield* makeTempDir("liverary-pair-ts-held-");
             yield* persistServerRuntimeState({
               path: NodePath.join(baseDir, "data", "server-runtime.json"),
               state: yield* makePersistedServerRuntimeState({
@@ -276,7 +282,7 @@ describe("t3 pair", () => {
   it.effect("mints a token and prints a QR pairing URL for a live server", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
-        const baseDir = yield* makeTempDir("t3-pair-test-");
+        const baseDir = yield* makeTempDir("liverary-pair-test-");
         const port = Number(new URL(origin).port);
         const statePath = NodePath.join(baseDir, "data", "server-runtime.json");
         yield* persistServerRuntimeState({
@@ -330,7 +336,7 @@ describe("t3 pair", () => {
   it.effect("refuses --tailscale before turning on Serve when the policy keeps clients local", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
-        const baseDir = yield* makeTempDir("t3-pair-policy-test-");
+        const baseDir = yield* makeTempDir("liverary-pair-policy-test-");
         const policyPath = NodePath.join(baseDir, "policy.json");
         NodeFS.writeFileSync(
           policyPath,
@@ -374,7 +380,7 @@ describe("t3 pair", () => {
   it.effect("ignores runtime state whose recorded pid is no longer alive", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
-        const baseDir = yield* makeTempDir("t3 pair pid test-");
+        const baseDir = yield* makeTempDir("liverary pair pid test-");
         const statePath = NodePath.join(baseDir, "data", "server-runtime.json");
         const state = yield* makePersistedServerRuntimeState({
           config: { host: "127.0.0.1", devUrl: undefined },
@@ -406,7 +412,7 @@ describe("t3 pair", () => {
   it.effect("does not fall back to the shared home from a linked worktree", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
-        const root = yield* makeTempDir("t3-pair-worktree-test-");
+        const root = yield* makeTempDir("liverary-pair-worktree-test-");
         const worktree = NodePath.join(root, "worktree");
         NodeFS.mkdirSync(worktree);
         NodeFS.writeFileSync(
@@ -447,7 +453,7 @@ describe("t3 pair", () => {
     withDescriptorServer(
       (origin) =>
         Effect.gen(function* () {
-          const baseDir = yield* makeTempDir("t3-pair-protocol-test-");
+          const baseDir = yield* makeTempDir("liverary-pair-protocol-test-");
           yield* persistServerRuntimeState({
             path: NodePath.join(baseDir, "data", "server-runtime.json"),
             state: yield* makePersistedServerRuntimeState({
@@ -480,7 +486,7 @@ describe("t3 pair", () => {
   it.effect("explains a tailnet without HTTPS serve instead of running tailscale serve", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
-        const baseDir = yield* makeTempDir("t3-pair-ts-test-");
+        const baseDir = yield* makeTempDir("liverary-pair-ts-test-");
         yield* persistServerRuntimeState({
           path: NodePath.join(baseDir, "data", "server-runtime.json"),
           state: yield* makePersistedServerRuntimeState({
@@ -580,7 +586,7 @@ describe("auth session revoke", () => {
   ] as const)("$label", ({ recorded, lockHeld, server, outcome }) =>
     provideCliTestLayers(
       Effect.gen(function* () {
-        const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-cli-revoke-test-"));
+        const baseDir = yield* makeTempDir("liverary-cli-revoke-test-");
         const statePath = NodePath.join(baseDir, "data", "server-runtime.json");
         const issued = JSON.parse(
           yield* captureStdout(
@@ -682,7 +688,7 @@ describe("auth scope options", () => {
     "issues and persists only the selected scopes for auth $group $action",
     ({ group, action }) =>
       Effect.gen(function* () {
-        const baseDir = yield* makeTempDir("t3-cli-auth-scopes-test-");
+        const baseDir = yield* makeTempDir("liverary-cli-auth-scopes-test-");
         const output = yield* captureStdout(
           runCli([
             "auth",
@@ -717,7 +723,7 @@ describe("auth scope options", () => {
 describe("auth pairing create --base-url", () => {
   it.effect.each(["http://192.168.1.5:3773"])("prints a pair URL for %s", (baseUrl) =>
     Effect.gen(function* () {
-      const baseDir = yield* makeTempDir("t3-cli-base-url-test-");
+      const baseDir = yield* makeTempDir("liverary-cli-base-url-test-");
       const output = yield* captureStdout(
         runCli([
           "auth",

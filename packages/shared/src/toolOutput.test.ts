@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   commandIndicatesFailure,
   compactDynamicToolOutput,
-  compactT3McpToolOutput,
+  compactLiveraryMcpToolOutput,
   mcpToolResultOutput,
   SEND_TO_USER_MAX_LENGTH,
   sentMessageFromToolItem,
@@ -35,18 +35,21 @@ describe("compactDynamicToolOutput", () => {
     expect(compactDynamicToolOutput({ sentMessage: `${longest}界` })).toBeUndefined();
     const output = JSON.stringify({ sentMessage: "Draft", message: "Shown to the user." });
     expect(sentMessageFromToolItem({ toolName: "t3-code.send_to_user", output })).toBe("Draft");
-    expect(compactT3McpToolOutput("t3-code.send_to_user", output)).toEqual({
+    expect(compactLiveraryMcpToolOutput("t3-code.send_to_user", output)).toEqual({
       sentMessage: "Draft",
     });
     expect(
-      compactT3McpToolOutput("t3-code.preview_recording_stop", {
+      compactLiveraryMcpToolOutput("t3-code.preview_recording_stop", {
         structuredContent: { id: "thread-rec-1", path: "/tmp/rec.webm" },
       }),
     ).toEqual({ id: "thread-rec-1" });
     expect(
-      compactT3McpToolOutput("t3-code.preview_recording_stop", { isError: true, id: "ignored" }),
+      compactLiveraryMcpToolOutput("t3-code.preview_recording_stop", {
+        isError: true,
+        id: "ignored",
+      }),
     ).toEqual({ isError: true });
-    expect(compactT3McpToolOutput("other.send_to_user", output)).toBeUndefined();
+    expect(compactLiveraryMcpToolOutput("other.send_to_user", output)).toBeUndefined();
   });
 
   it("keeps explicit envelope failure while dropping error text and arbitrary output", () => {

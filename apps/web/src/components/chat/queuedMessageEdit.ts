@@ -20,12 +20,15 @@ import {
 } from "../../composerDraftStore";
 import { msg } from "gt-react";
 import { m } from "../../i18n/messages";
-import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
+import { discardComposerDraftContent } from "../../lib/discardComposerDraft";
 import {
   attachmentContextRecord,
   isSameComposerContextPayload,
 } from "../../lib/composerContextRecords";
-import { removeInlineContextReference } from "../../lib/composerContextReferences";
+import {
+  collectInlineContextIds,
+  removeInlineContextReference,
+} from "../../lib/composerContextReferences";
 
 export function isQueuedImageAttachment(
   attachment: ChatAttachment,
@@ -50,6 +53,57 @@ export function attachmentContextIdsForRecord(
       ? [record.contextId]
       : [],
   );
+}
+
+/** Reuse only attachments and inline references from the message being edited. */
+export function queuedEditAttachments(
+  edit: {
+    readonly originalText: string;
+    readonly originalAttachments: ReadonlyArray<ChatAttachment>;
+    readonly existingAttachments: ReadonlyArray<ChatAttachment>;
+    readonly context?: OrchestrationMessageContext | undefined;
+  },
+  urlByAttachmentId: ReadonlyMap<string, string | null>,
+) {
+  const referenced = new Set(collectInlineContextIds(edit.originalText));
+  const bind = (attachment: ChatAttachment) => ({
+    attachment,
+    contextIds: attachmentContextIdsForRecord(edit.context, attachment).filter((id) =>
+      referenced.has(id),
+    ),
+  });
+  const attachments = edit.existingAttachments.map((attachment) => ({
+    ...bind(attachment),
+    url: urlByAttachmentId.get(attachment.id) ?? null,
+  }));
+  const existingIds = new Set(edit.existingAttachments.map((attachment) => attachment.id));
+  return {
+    attachments,
+    removedAttachments: edit.originalAttachments
+      .filter((attachment) => !existingIds.has(attachment.id))
+      .map(bind),
+    findFile(id: string) {
+      return edit.existingAttachments.find(
+        (attachment): attachment is ChatFileAttachment =>
+          isQueuedFileAttachment(attachment) && attachment.id === id,
+      );
+    },
+    previewImages() {
+      return attachments.flatMap(({ attachment, url }) =>
+        isQueuedImageAttachment(attachment) && url ? [{ ...attachment, previewUrl: url }] : [],
+      );
+    },
+    copyRecords(wanted: ReadonlySet<string>) {
+      return attachments.flatMap(({ attachment, contextIds }) => {
+        if (!isQueuedImageAttachment(attachment) && !isQueuedFileAttachment(attachment)) return [];
+        return contextIds
+          .filter((contextId) => wanted.has(contextId))
+          .map((contextId) =>
+            attachmentContextRecord({ attachment, attachmentId: attachment.id, contextId }),
+          );
+      });
+    },
+  };
 }
 
 export function matchRestorableQueuedAttachment(input: {
@@ -84,18 +138,9 @@ export function matchRestorableQueuedAttachment(input: {
   return { attachment: match.attachment, contextId };
 }
 
-/** Staged attachments upload as soon as they are added, so a dropped edit must release them. */
 export function discardQueuedEditDraft(target: ComposerThreadTarget): void {
-  const store = useComposerDraftStore.getState();
-  const draft = store.getComposerDraft(target);
-  if (draft) {
-    releaseDraftAttachments([...draft.images, ...draft.files]);
-    for (const image of draft.images) {
-      if (image.previewUrl.startsWith("blob:")) URL.revokeObjectURL(image.previewUrl);
-    }
-  }
-  store.clearComposerContent(target);
-  store.clearDraftThread(target);
+  discardComposerDraftContent(target);
+  useComposerDraftStore.getState().clearDraftThread(target);
 }
 
 export function recoverQueuedMessageEdit(input: {

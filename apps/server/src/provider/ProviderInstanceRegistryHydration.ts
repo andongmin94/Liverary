@@ -111,7 +111,14 @@ export const resolveDevReplayDriver = Effect.fn(
   "ProviderInstanceRegistryHydration.resolveDevReplayDriver",
 )(function* () {
   const config = yield* ServerConfig.ServerConfig;
-  if (config.devUrl === undefined) return;
+  // Client metrics serve the built web app without a dev URL. Only the source
+  // server can opt in, and the agent is always the checkout's own recording fixture.
+  if (
+    config.devUrl === undefined &&
+    (!import.meta.url.endsWith(".ts") ||
+      (yield* HostProcess.Environment).LIVERARY_DEV_REPLAY !== "1")
+  )
+    return;
   const path = yield* Path.Path;
   const agentPath = yield* path.fromFileUrl(
     new URL("../../scripts/dev-replay-agent.ts", import.meta.url),

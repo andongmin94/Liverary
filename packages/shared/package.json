@@ -148,6 +148,10 @@
       "types": "./src/KeyedLock.ts",
       "import": "./src/KeyedLock.ts"
     },
+    "./Quiescence": {
+      "types": "./src/Quiescence.ts",
+      "import": "./src/Quiescence.ts"
+    },
     "./schemaJson": {
       "types": "./src/schemaJson.ts",
       "import": "./src/schemaJson.ts"
@@ -320,9 +324,17 @@
       "types": "./src/threadLinks.ts",
       "import": "./src/threadLinks.ts"
     },
+    "./workflowRunLinks": {
+      "types": "./src/workflowRunLinks.ts",
+      "import": "./src/workflowRunLinks.ts"
+    },
     "./composerContextReferences": {
       "types": "./src/composerContextReferences.ts",
       "import": "./src/composerContextReferences.ts"
+    },
+    "./reviewCommentFormat": {
+      "types": "./src/reviewCommentFormat.ts",
+      "import": "./src/reviewCommentFormat.ts"
     },
     "./diffExcerpt": {
       "types": "./src/diffExcerpt.ts",
@@ -460,17 +472,21 @@
       "types": "./src/orchestrationV2DedupedBodies.ts",
       "import": "./src/orchestrationV2DedupedBodies.ts"
     },
+    "./orchestrationV2Projection": {
+      "types": "./src/orchestrationV2Projection.ts",
+      "import": "./src/orchestrationV2Projection.ts"
+    },
     "./orchestrationV2Timeline": {
       "types": "./src/orchestrationV2Timeline.ts",
       "import": "./src/orchestrationV2Timeline.ts"
     },
-    "./t3McpToolPresentation": {
-      "types": "./src/t3McpToolPresentation.ts",
-      "import": "./src/t3McpToolPresentation.ts"
+    "./liveraryMcpToolPresentation": {
+      "types": "./src/liveraryMcpToolPresentation.ts",
+      "import": "./src/liveraryMcpToolPresentation.ts"
     },
-    "./t3McpToolPresentationCopy": {
-      "types": "./src/t3McpToolPresentationCopy.ts",
-      "import": "./src/t3McpToolPresentationCopy.ts"
+    "./liveraryMcpToolPresentationCopy": {
+      "types": "./src/liveraryMcpToolPresentationCopy.ts",
+      "import": "./src/liveraryMcpToolPresentationCopy.ts"
     },
     "./Array": {
       "types": "./src/Array.ts",

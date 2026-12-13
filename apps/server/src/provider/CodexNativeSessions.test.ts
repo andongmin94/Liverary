@@ -238,6 +238,27 @@ it.effect(
         ),
       ];
       const native = sessions(entries, undefined, homePath);
+      for (const path of [
+        "sessions/2026/01/rollout.jsonl",
+        "archived_sessions\\rollout.jsonl",
+        ".codex-global-state.json",
+        "session_index.jsonl",
+        "state_5.sqlite",
+        "thread_history_1.sqlite-wal",
+      ]) {
+        assert.isTrue(native.isSessionChange({ _tag: "Update", path }), path);
+      }
+      for (const path of [
+        "state_5.sqlite-shm",
+        "logs_2.sqlite",
+        ".sandbox\\sandbox.log",
+        "tmp/arg0",
+        "skills/.system",
+      ]) {
+        assert.isFalse(native.isSessionChange({ _tag: "Update", path }), path);
+      }
+      assert.isFalse(native.isSessionChange({ _tag: "Create", path: "state_5.sqlite-wal" }));
+      assert.isTrue(native.isSessionChange({ _tag: "Remove", path: "sessions/a.jsonl" }));
       const result = yield* native.list({ cwd });
       assert.isTrue(result.complete);
       assert.deepStrictEqual(

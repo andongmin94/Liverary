@@ -44,45 +44,49 @@ const layerTest = Layer.mergeAll(
 const threadId = ThreadId.make("thread:guest-share");
 const guestMessageId = GuestMessageId.make("guest-message:one");
 
-const setup = Effect.gen(function* () {
-  const orchestrator = yield* Orchestrator.OrchestratorV2;
-  yield* orchestrator.dispatch({
-    type: "thread.create",
-    commandId: CommandId.make("create-guest-share"),
-    threadId,
-    projectId: ProjectId.make("project:guest-share"),
-    title: "Review me",
-    modelSelection: { instanceId, model: "gpt-5.1-codex" },
-    runtimeMode: "full-access",
-    interactionMode: "default",
-    branch: null,
-    worktreePath: null,
-    createdBy: "user",
-    creationSource: "web",
-  });
-  return orchestrator;
-});
-
-it.effect("drops guest attribution that a client sends on its own message", () =>
-  Effect.gen(function* () {
-    const orchestrator = yield* setup;
-    const projections = yield* ProjectionStore.ProjectionStoreV2;
-    yield* orchestrator.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make("owner-message"),
-      threadId,
-      messageId: MessageId.make("owner-message"),
-      text: "Mine",
-      context: { version: 1, records: [], guest: { guestMessageId, name: "Sam", text: "Mine" } },
-      attachments: [],
-      dispatchMode: { type: "defer_start" },
-      createdBy: "user",
-      creationSource: "web",
-    });
-    const projection = yield* projections.getThreadProjection(threadId);
-    const sent = projection.messages.find(
-      (message) => message.id === MessageId.make("owner-message"),
-    );
-    assert.isUndefined(sent?.context?.guest);
-  }).pipe(Effect.provide(layerTest)),
+it.effect.each(["thread.create", "message.dispatch"] as const)(
+  "drops guest attribution that a client sends on its own message via %s",
+  (source) =>
+    Effect.gen(function* () {
+      const message = {
+        messageId: MessageId.make("owner-message"),
+        text: "Mine",
+        context: { version: 1, records: [], guest: { guestMessageId, name: "Sam", text: "Mine" } },
+        attachments: [],
+      } as const;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-guest-share"),
+        threadId,
+        projectId: ProjectId.make("project:guest-share"),
+        title: "Review me",
+        modelSelection: { instanceId, model: "gpt-5.1-codex" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+        ...(source === "thread.create" ? { initialMessage: message } : {}),
+      });
+      if (source === "message.dispatch") {
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("owner-message"),
+          threadId,
+          ...message,
+          dispatchMode: { type: "defer_start" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+      }
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const projection = yield* projections.getThreadProjection(threadId);
+      const sent = projection.messages.find(
+        (message) => message.id === MessageId.make("owner-message"),
+      );
+      assert.isDefined(sent);
+      assert.isUndefined(sent.context?.guest);
+    }).pipe(Effect.provide(layerTest)),
 );

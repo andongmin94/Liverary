@@ -1,30 +1,28 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { parseUrl } from "@t3tools/shared/url";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
-import type { SetStateAction } from "react";
-import type { ChatMessage } from "../../types";
+import { type ChatMessage, isImageAttachment } from "../../types";
 import { collectUserMessageBlobPreviewUrls } from "../ChatView.logic";
 
 /**
  * Messages shown before the server echoes them. An acknowledged message leaves `messages` in the
  * render its ack arrives, so it never reappears even if the server later drops its row. Its blob
- * previews stay in `handoff` until the server's copies load (see useAttachmentPreviewHandoff).
+ * previews stay in `handoff` until the server's images load or the message is removed.
  */
 export interface OptimisticUserMessages {
   readonly threadId: ThreadId;
   readonly environmentId: EnvironmentId;
   readonly messages: ChatMessage[];
-  readonly handoff: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly handoff: ReadonlyMap<MessageId, ReadonlyArray<string | null>>;
 }
 
 export function emptyOptimisticUserMessages(
   threadId: ThreadId,
   environmentId: EnvironmentId,
 ): OptimisticUserMessages {
-  return { threadId, environmentId, messages: [], handoff: {} };
+  return { threadId, environmentId, messages: [], handoff: new Map() };
 }
 
 /**
@@ -42,31 +40,37 @@ export function reconcileOptimisticUserMessages(
   }
   if (!state.messages.some((message) => acknowledgedIds.has(message.id))) return state;
   const messages: ChatMessage[] = [];
-  const handoff: Record<string, ReadonlyArray<string>> = { ...state.handoff };
+  const handoff = new Map(state.handoff);
   for (const message of state.messages) {
     if (!acknowledgedIds.has(message.id)) {
       messages.push(message);
       continue;
     }
-    const previewUrls = collectUserMessageBlobPreviewUrls(message);
-    if (previewUrls.length > 0) handoff[message.id] = previewUrls;
+    const previewUrls = (message.attachments ?? []).flatMap((attachment) =>
+      attachment.type === "image" && isImageAttachment(attachment)
+        ? [attachment.previewUrl?.startsWith("blob:") ? attachment.previewUrl : null]
+        : [],
+    );
+    if (previewUrls.some((url) => url !== null)) handoff.set(message.id, previewUrls);
   }
   return { ...state, messages, handoff };
 }
 
-/** Applies a send-path update. An update for a thread the view has since left is dropped. */
+export type OptimisticMessageAction =
+  | { readonly type: "add"; readonly message: ChatMessage }
+  | { readonly type: "remove"; readonly messageId: MessageId };
+
+/** A response for a thread the view has since left cannot change the current list. */
 export function applyOptimisticUserMessagesAction(
   state: OptimisticUserMessages,
   threadId: ThreadId,
-  action: SetStateAction<ChatMessage[]>,
+  action: OptimisticMessageAction,
   environmentId: EnvironmentId,
 ): OptimisticUserMessages {
   if (state.threadId !== threadId || state.environmentId !== environmentId) return state;
-  const next = typeof action === "function" ? action(state.messages) : action;
-  const unchanged =
-    next.length === state.messages.length &&
-    next.every((message, index) => message === state.messages[index]);
-  return unchanged ? state : { ...state, messages: next };
+  if (action.type === "add") return { ...state, messages: [...state.messages, action.message] };
+  const messages = state.messages.filter((message) => message.id !== action.messageId);
+  return messages.length === state.messages.length ? state : { ...state, messages };
 }
 
 export function dropOptimisticHandoff(
@@ -78,75 +82,50 @@ export function dropOptimisticHandoff(
   if (
     state.threadId !== threadId ||
     state.environmentId !== environmentId ||
-    !(messageId in state.handoff)
+    !state.handoff.has(messageId)
   ) {
     return state;
   }
-  const { [messageId]: _released, ...handoff } = state.handoff;
+  const handoff = new Map(state.handoff);
+  handoff.delete(messageId);
   return { ...state, handoff };
 }
 
-/**
- * Blob previews a chat view owns per scoped thread. Revocation cannot run in a state updater, so handlers
- * revoke here and leaving the thread revokes the rest. A handed-off preview still stands in for the
- * server's row, so releasing its message (a send failing after the ack) leaves it to the handoff.
- */
-export interface OptimisticBlobPreviews {
-  readonly track: (threadId: ThreadId, message: ChatMessage, environmentId: EnvironmentId) => void;
-  readonly handOff: (state: OptimisticUserMessages) => void;
-  readonly revoke: (
+/** Track local URLs at send time, then release them only after the view commits or leaves. */
+export function createOptimisticBlobPreviews() {
+  const owners = new Map<string, { threadId: ThreadId; environmentId: EnvironmentId }>();
+  const revokeUnused = (
     threadId: ThreadId,
-    previewUrls: ReadonlyArray<string>,
     environmentId: EnvironmentId,
-  ) => void;
-  readonly release: (
-    threadId: ThreadId,
-    message: ChatMessage,
-    environmentId: EnvironmentId,
-  ) => void;
-  readonly revokeThread: (threadId: ThreadId, environmentId: EnvironmentId) => void;
-}
-
-export function createOptimisticBlobPreviews(): OptimisticBlobPreviews {
-  const ownedByThread = new Map<string, Set<string>>();
-  const handedOff = new Set<string>();
-  const revoke = (
-    threadId: ThreadId,
-    previewUrls: ReadonlyArray<string>,
-    environmentId: EnvironmentId,
+    retained?: ReadonlySet<string>,
   ) => {
-    const owned = ownedByThread.get(scopedThreadKey({ environmentId, threadId }));
-    for (const previewUrl of previewUrls) {
-      owned?.delete(previewUrl);
-      handedOff.delete(previewUrl);
-      if (typeof URL !== "undefined") URL.revokeObjectURL(previewUrl);
+    for (const [url, owner] of owners) {
+      if (
+        owner.threadId !== threadId ||
+        owner.environmentId !== environmentId ||
+        retained?.has(url)
+      )
+        continue;
+      owners.delete(url);
+      URL.revokeObjectURL(url);
     }
   };
   return {
-    track: (threadId, message, environmentId) => {
-      const previewUrls = collectUserMessageBlobPreviewUrls(message);
-      if (previewUrls.length === 0) return;
-      const threadKey = scopedThreadKey({ environmentId, threadId });
-      const owned = ownedByThread.get(threadKey) ?? new Set<string>();
-      for (const previewUrl of previewUrls) owned.add(previewUrl);
-      ownedByThread.set(threadKey, owned);
-    },
-    handOff: (state) => {
-      for (const previewUrls of Object.values(state.handoff)) {
-        for (const previewUrl of previewUrls) handedOff.add(previewUrl);
+    track(threadId: ThreadId, message: ChatMessage, environmentId: EnvironmentId) {
+      for (const url of collectUserMessageBlobPreviewUrls(message)) {
+        owners.set(url, { threadId, environmentId });
       }
     },
-    revoke,
-    release: (threadId, message, environmentId) =>
-      revoke(
-        threadId,
-        collectUserMessageBlobPreviewUrls(message).filter((url) => !handedOff.has(url)),
-        environmentId,
-      ),
-    revokeThread: (threadId, environmentId) => {
-      const threadKey = scopedThreadKey({ environmentId, threadId });
-      revoke(threadId, [...(ownedByThread.get(threadKey) ?? [])], environmentId);
-      ownedByThread.delete(threadKey);
+    reconcile(state: OptimisticUserMessages) {
+      if (owners.size === 0) return;
+      const retained = new Set(state.messages.flatMap(collectUserMessageBlobPreviewUrls));
+      for (const urls of state.handoff.values()) {
+        for (const url of urls) if (url !== null) retained.add(url);
+      }
+      revokeUnused(state.threadId, state.environmentId, retained);
+    },
+    revokeThread(threadId: ThreadId, environmentId: EnvironmentId) {
+      revokeUnused(threadId, environmentId);
     },
   };
 }
@@ -176,37 +155,22 @@ const preloadImage = Effect.fn("optimisticUserMessages.preloadImage")(function* 
   });
 });
 
-/**
- * Loads one handoff's server previews, keyed by `[serverUrls, blobUrls]`. Once they have all
- * loaded the blobs are no longer shown, so they are revoked here, once per load. A failed load
- * keeps the handoff, and its blobs, until the thread is left.
- */
+// A failed load keeps the local preview until the thread is left.
 const handoffPreloadAtom = Atom.family((key: string) => {
-  const [serverUrls, blobUrls] = JSON.parse(key) as [string[], string[]];
+  const serverUrls = JSON.parse(key) as string[];
   return Atom.make(
     typeof Image === "undefined"
       ? Effect.never
-      : Effect.forEach(serverUrls, preloadImage, { concurrency: "unbounded", discard: true }).pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              for (const blobUrl of blobUrls) URL.revokeObjectURL(blobUrl);
-            }),
-          ),
-        ),
+      : Effect.forEach(serverUrls, preloadImage, { concurrency: "unbounded", discard: true }),
   );
 });
 
-/**
- * The message ids, among `[messageId, serverUrls, blobUrls]` entries, whose server previews have
- * loaded. Each handoff preloads in its own atom, so a change to the set does not restart the rest.
- */
+// Each handoff preloads in its own atom, so changing the set does not restart the rest.
 export const loadedHandoffMessageIdsAtom = Atom.family((key: string) => {
-  const preloads = JSON.parse(key) as Array<[MessageId, string[], string[]]>;
+  const preloads = JSON.parse(key) as Array<[MessageId, string[]]>;
   return Atom.make((get) =>
-    preloads.flatMap(([messageId, serverUrls, blobUrls]) =>
-      AsyncResult.isSuccess(get(handoffPreloadAtom(JSON.stringify([serverUrls, blobUrls]))))
-        ? [messageId]
-        : [],
+    preloads.flatMap(([messageId, serverUrls]) =>
+      AsyncResult.isSuccess(get(handoffPreloadAtom(JSON.stringify(serverUrls)))) ? [messageId] : [],
     ),
   );
 });

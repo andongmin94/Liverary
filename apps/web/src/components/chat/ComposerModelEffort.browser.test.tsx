@@ -129,6 +129,47 @@ it("draws an agent's reasoning as bars and keeps its mode out of the levels", as
   await expect.element(page.getByRole("menuitemradio")).not.toBeInTheDocument();
 });
 
+it("keeps saved Codex options visible but read-only until the selected model returns", async () => {
+  const input: TraitsSelectionInput = {
+    provider: ProviderDriverKind.make("codex"),
+    model: "previous",
+    models,
+    modelOptions: [
+      { id: "reasoningEffort", value: "high" },
+      { id: "fastMode", value: true },
+    ],
+    onModelOptionsChange: () => {},
+  };
+  const picker = (traits: TraitsSelectionInput) => (
+    <>
+      <ComposerEffortColumn traits={traits} />
+      <ComposerSpeedControl traits={traits} />
+    </>
+  );
+  await using screen = await render(picker(input), { router: false }); // no routes involved
+  expect(screen.getByRole("radio").elements()).toHaveLength(0);
+  expect(screen.getByRole("button").elements()).toHaveLength(0);
+  await expect.element(screen.getByText("high", { exact: true })).toBeVisible();
+  await screen.rerender(
+    picker({
+      ...input,
+      models: [
+        {
+          slug: "previous",
+          name: "Previous",
+          isCustom: false,
+          capabilities: createModelCapabilities({
+            optionDescriptors: [
+              { id: "fastMode", label: "Fast Mode", type: "boolean", currentValue: false },
+            ],
+          }),
+        },
+      ],
+    }),
+  );
+  await expect.element(screen.getByRole("radio")).toHaveLength(2);
+});
+
 it("shows Codex speed hints in the language of their source", async () => {
   const description = "Even faster, more expensive";
   const traits: TraitsSelectionInput = {

@@ -6,6 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
+import { installationHome } from "./installation.testkit.ts";
 import { resolveRootCliCommand, resolveServerInstallation } from "./invocation.ts";
 
 it.layer(NodeServices.layer)("root CLI commands", (it) => {
@@ -25,12 +26,16 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       Effect.provideService(HostProcess.Environment, { PATH: input.path ?? "", ...input.env }),
     );
 
+  // A POSIX search path cannot contain a Windows fixture's drive-letter colon.
+  const searchDirectory = (path: Path.Path, directory: string) =>
+    path.join(path.sep, path.relative(path.parse(directory).root, directory));
+
   const pathWithT3 = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const bin = yield* fs.makeTempDirectoryScoped();
     yield* fs.writeFileString(path.join(bin, "t3"), "#!/bin/sh\n", { mode: 0o755 });
-    return bin;
+    return searchDirectory(path, bin);
   });
 
   it.effect("keeps a user-installed Node reachable when the command runs under sudo", () =>
@@ -54,7 +59,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
 
   it.effect("keeps the arguments, so root runs setup on the same home", () =>
     Effect.gen(function* () {
-      const args = ["--base-dir", "/srv/t3 home"];
+      const args = ["--base-dir", "/srv/liverary home"];
       expect(
         yield* rootCommand({
           node: "/home/theo/.local/node/bin/node",
@@ -62,24 +67,29 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
           path: yield* pathWithT3,
           args,
         }),
-      ).toBe(`sudo env "PATH=$PATH" liverary browser setup --base-dir '/srv/t3 home'`);
+      ).toBe(`sudo env "PATH=$PATH" liverary browser setup --base-dir '/srv/liverary home'`);
       expect(
-        yield* rootCommand({ node: "/opt/t3/t3", entry: "/opt/t3/t3", executable: true, args }),
-      ).toBe("sudo /opt/t3/t3 browser setup --base-dir '/srv/t3 home'");
+        yield* rootCommand({
+          node: "/opt/liverary/liverary",
+          entry: "/opt/liverary/liverary",
+          executable: true,
+          args,
+        }),
+      ).toBe("sudo /opt/liverary/liverary browser setup --base-dir '/srv/liverary home'");
     }),
   );
 
-  it.effect("names this install's launcher when t3 is not on PATH", () =>
+  it.effect("prefers this install's liverary launcher and supports a legacy alias", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
-      const shim = path.join(home, ".local bin", "t3");
+      const shim = path.join(home, ".local bin", "liverary");
       yield* fs.makeDirectory(path.dirname(shim), { recursive: true });
       yield* fs.writeFileString(shim, "#!/bin/sh\n", { mode: 0o755 });
       const desktop = {
-        node: "/tmp/.mount_T3abc/t3code",
-        entry: "/tmp/.mount_T3abc/resources/app.asar/apps/server/dist/bin.mjs",
+        node: "/tmp/.mount_Liveraabc123/liverary",
+        entry: "/tmp/.mount_Liveraabc123/resources/app.asar/apps/server/dist/bin.mjs",
         env: { T3CODE_CLI_PATH: shim },
       };
 
@@ -90,32 +100,31 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
         `sudo '${shim}' browser setup`,
       );
 
-      // The link the app installs onto PATH leads to its own launcher, so plain `t3` is right.
+      // An old alias is usable only if it leads to this install.
       const linked = yield* fs.makeTempDirectoryScoped();
       yield* fs.symlink(shim, path.join(linked, "t3"));
-      // A POSIX search path cannot contain a Windows fixture's drive-letter colon.
-      const searchDirectory = path.join(path.sep, path.relative(path.parse(linked).root, linked));
-      expect(yield* rootCommand({ ...desktop, path: searchDirectory })).toBe(
-        'sudo env "PATH=$PATH" t3 browser setup',
-      );
+      const onPath = { ...desktop, path: searchDirectory(path, linked) };
+      expect(yield* rootCommand(onPath)).toBe('sudo env "PATH=$PATH" t3 browser setup');
+      yield* fs.symlink(shim, path.join(linked, "liverary"));
+      expect(yield* rootCommand(onPath)).toBe('sudo env "PATH=$PATH" liverary browser setup');
 
       expect(
         yield* rootCommand({
-          node: "/opt/t3/t3",
-          entry: "/opt/t3/t3",
+          node: "/opt/liverary/liverary",
+          entry: "/opt/liverary/liverary",
           executable: true,
         }),
-      ).toBe("sudo /opt/t3/t3 browser setup");
+      ).toBe("sudo /opt/liverary/liverary browser setup");
 
       // A standalone executable started directly (systemd, no launcher) is still this install.
       expect(
         yield* rootCommand({
-          node: "/opt/t3/t3",
-          entry: "/opt/t3/t3",
+          node: "/opt/liverary/liverary",
+          entry: "/opt/liverary/liverary",
           executable: true,
           path: yield* pathWithT3,
         }),
-      ).toBe("sudo /opt/t3/t3 browser setup");
+      ).toBe("sudo /opt/liverary/liverary browser setup");
 
       expect(
         yield* rootCommand({ ...desktop, env: { T3CODE_CLI_PATH: path.join(home, "gone") } }),
@@ -147,11 +156,18 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
     }),
   );
 
+  const posixInstallation = Effect.gen(function* () {
+    const { fs, path, root } = yield* installationHome("linux");
+    const installation = resolveServerInstallation.pipe(
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(FileSystem.FileSystem, fs),
+    );
+    return { fs, path, root, installation };
+  });
+
   it.effect("requires the npm prefix's bin to point to the running package", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped();
+      const { fs, path, root, installation } = yield* posixInstallation;
       const prefix = path.join(root, "bunx-tools");
       const packageRoot = path.join(prefix, "lib/node_modules/t3");
       const entry = path.join(packageRoot, "dist/bin.mjs");
@@ -163,7 +179,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
         path.join(packageRoot, "package.json"),
         '{"name":"t3","version":"0.0.45","bin":{"t3":"./dist/bin.mjs"}}',
       );
-      const resolve = resolveServerInstallation.pipe(
+      const resolve = installation.pipe(
         Effect.provideService(HostProcess.Arguments, ["node", entry]),
         Effect.provideService(HostProcess.IsExecutable, false),
         Effect.provideService(HostProcess.Platform, "linux"),
@@ -180,9 +196,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
 
   it.effect("names the launcher that started a downloaded runtime", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const { fs, path, root, installation } = yield* posixInstallation;
       // The install script's launcher names ~/.liverary, which here links to a home elsewhere.
       const executable = path.join(root, "data/liverary/runtime/versions/1.0.0/liverary");
       const launcher = path.join(root, "bin/liverary");
@@ -198,7 +212,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       yield* fs.makeDirectory(path.join(root, "shadow-file"));
       yield* fs.writeFileString(path.join(root, "shadow-file/liverary"), "");
       const resolve = (invokedAs: string, PATH = "shadow-dir:shadow-file:bin") =>
-        resolveServerInstallation.pipe(
+        installation.pipe(
           Effect.provideService(HostProcess.ExecutablePath, executable),
           Effect.provideService(HostProcess.IsExecutable, true),
           Effect.provideService(HostProcess.InvokedAs, invokedAs),

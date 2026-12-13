@@ -7,10 +7,10 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 
-import * as T3ProjectFileLoader from "./LiveraryProjectFileLoader.ts";
+import * as LiveraryProjectFileLoader from "./LiveraryProjectFileLoader.ts";
 
 const layerTest = Layer.empty.pipe(
-  Layer.provideMerge(T3ProjectFileLoader.layer),
+  Layer.provideMerge(LiveraryProjectFileLoader.layer),
   Layer.provideMerge(NodeServices.layer),
 );
 
@@ -21,7 +21,7 @@ const makeTempDir = Effect.gen(function* () {
   });
 });
 
-it.layer(layerTest)("T3ProjectFileLoader", (it) => {
+it.layer(layerTest)("LiveraryProjectFileLoader", (it) => {
   describe("load", () => {
     it.effect.each([
       { label: "missing files", canonical: null, legacy: null, denied: false, expected: null },
@@ -75,7 +75,7 @@ it.layer(layerTest)("T3ProjectFileLoader", (it) => {
         const canonicalPath = path.join(cwd, "liverary.json");
         if (canonical !== null) yield* fileSystem.writeFileString(canonicalPath, canonical);
         if (legacy !== null) yield* fileSystem.writeFileString(path.join(cwd, "t3.json"), legacy);
-        const loader = yield* T3ProjectFileLoader.make.pipe(
+        const loader = yield* LiveraryProjectFileLoader.make.pipe(
           Effect.provideService(FileSystem.FileSystem, {
             ...fileSystem,
             readFileString: (filePath, encoding) =>

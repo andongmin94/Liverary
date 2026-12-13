@@ -26,6 +26,71 @@ export interface ConnectionDiagnosisInput {
   readonly serverVersion?: string | null | undefined;
 }
 
+function connectionGuidance(
+  host: string,
+  failure: SupervisorConnectionState["lastFailure"],
+  resolve: M,
+) {
+  if (failure?._tag === "ConnectionBlockedError") {
+    switch (failure.failureCause) {
+      case "session_expired":
+        return {
+          headline: resolve(msg`This device's session on ${{ host }} expired`),
+          steps: [
+            resolve(
+              msg`This device's session on ${{ host }} expired. Pair it again with a new pairing link from ${{ host }}.`,
+            ),
+          ],
+        };
+      case "session_revoked":
+        return {
+          headline: resolve(msg`This device's access to ${{ host }} was revoked`),
+          steps: [
+            resolve(
+              msg`This device's access to ${{ host }} was revoked. Pair it again with a new pairing link from ${{ host }}.`,
+            ),
+          ],
+        };
+      case "missing_credential":
+        return {
+          headline: resolve(msg`Liverary on ${{ host }} did not receive this device's sign-in`),
+          steps: [
+            resolve(
+              msg`Check whether a reverse proxy in front of ${{ host }} is stripping the Authorization header, or pair this device again with a new pairing link from ${{ host }}.`,
+            ),
+          ],
+        };
+    }
+  }
+  if (failure?.reason === "permission") {
+    return {
+      headline: resolve(msg`This device does not have permission to access ${{ host }}`),
+      steps: [
+        resolve(
+          msg`This device's sign-in to ${{ host }} does not grant the required access. Pair it again with a pairing link from ${{ host }} that grants the needed permissions.`,
+        ),
+      ],
+    };
+  }
+  if (failure?.reason === "authentication") {
+    return {
+      headline: resolve(msg`Liverary on ${{ host }} did not accept this device`),
+      steps: [
+        resolve(
+          msg`This device's sign-in to ${{ host }} expired or was revoked. Pair it again with a new pairing link from ${{ host }}.`,
+        ),
+      ],
+    };
+  }
+  return {
+    headline: resolve(msg`Liverary on ${{ host }} did not answer`),
+    steps: [
+      resolve(msg`Make sure Liverary is running on ${{ host }}.`),
+      resolve(msg("Retry. If it keeps failing, copy the diagnostics.")),
+    ],
+  };
+}
+
 /** Describes a failure on this device or the environment it connects to. */
 export function presentConnectionDiagnosis(
   input: ConnectionDiagnosisInput,
@@ -38,37 +103,29 @@ export function presentConnectionDiagnosis(
   const outdated =
     failure?._tag === "ConnectionBlockedError" && failure.serverUpdateRequired === true;
   const hop: ConnectionHop = offline ? "device" : outdated ? "server" : (failure?.hop ?? "server");
-  const denied = failure?.reason === "authentication" || failure?.reason === "permission";
-  const headline = offline
-    ? resolve(msg("This device is offline"))
+  const { headline, steps } = offline
+    ? {
+        headline: resolve(msg("This device is offline")),
+        steps: [
+          resolve(msg("Connect this device to the internet. Liverary reconnects on its own.")),
+        ],
+      }
     : outdated
-      ? resolve(msg`${{ host }} runs an older Liverary`)
+      ? {
+          headline: resolve(msg`${{ host }} runs an older Liverary`),
+          steps: [resolve(msg`Update Liverary on ${{ host }}.`)],
+        }
       : hop === "device"
-        ? resolve(msg("This device could not prepare the connection"))
-        : denied
-          ? resolve(msg`Liverary on ${{ host }} did not accept this device`)
-          : resolve(msg`Liverary on ${{ host }} did not answer`);
-  const steps = offline
-    ? [resolve(msg("Connect this device to the internet. Liverary reconnects on its own."))]
-    : outdated
-      ? [resolve(msg`Update Liverary on ${{ host }}.`)]
-      : hop === "device"
-        ? [
-            resolve(msg("Restart Liverary on this device.")),
-            resolve(
-              msg`If it keeps failing, remove ${{ host }} from this device and add it again.`,
-            ),
-          ]
-        : failure?.reason === "authentication"
-          ? [
+        ? {
+            headline: resolve(msg("This device could not prepare the connection")),
+            steps: [
+              resolve(msg("Restart Liverary on this device.")),
               resolve(
-                msg`This device's sign-in to ${{ host }} expired or was revoked. Pair it again with a new pairing link from ${{ host }}.`,
+                msg`If it keeps failing, remove ${{ host }} from this device and add it again.`,
               ),
-            ]
-          : [
-              resolve(msg`Make sure Liverary is running on ${{ host }}.`),
-              resolve(msg("Retry. If it keeps failing, copy the diagnostics.")),
-            ];
+            ],
+          }
+        : connectionGuidance(host, failure, resolve);
   const hops: ReadonlyArray<ConnectionDiagnosisHop> = [
     {
       hop: "device",
@@ -88,7 +145,13 @@ export function presentConnectionDiagnosis(
   };
   add(
     resolve(msg({ context: "diagnostics field label" })`Cause`),
-    offline ? "offline" : outdated ? "outdated" : failure?.reason,
+    offline
+      ? "offline"
+      : outdated
+        ? "outdated"
+        : failure?._tag === "ConnectionBlockedError"
+          ? (failure.failureCause ?? failure.reason)
+          : failure?.reason,
   );
   add(resolve(msg("HTTP status")), failure?.httpStatus);
   add(

@@ -1,13 +1,14 @@
-// @effect-diagnostics nodeBuiltinImport:off - plain Node script CI runs against the built client.
+// oxlint-disable effecttsgo/node-builtin-import -- plain Node script CI runs against the built client.
 // Boots the built web client in headless Chromium and fails if it reaches showBootError.
 // Source-level browser tests never run the production chunk graph, where boot breaks hide.
+import * as NodeAssert from "node:assert";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { chromium } from "playwright";
 
 const distDir = NodeURL.fileURLToPath(new URL("../dist/", import.meta.url));
-const origin = "http://t3-boot.test";
+const origin = "http://liverary-boot.test";
 // With no server, the client retries its session for about 15s before it renders.
 const timeoutMs = 60_000;
 
@@ -50,7 +51,42 @@ try {
     for (const error of errors) console.error(error);
     process.exitCode = 1;
   } else {
-    console.log("The built web client booted and mounted React.");
+    const catalogs = await page.evaluate(
+      () =>
+        performance
+          .getEntriesByType("resource")
+          .filter(({ name }) => /\/messages-ko-[^/]+\.json$/.test(name)).length,
+    );
+    NodeAssert.strictEqual(catalogs, 1, "The renderer should load the Korean catalog once");
+    console.log("The built web client loaded Korean and mounted React.");
+
+    // Production extracts these large grammars. Exercise the emitted imports in Chromium,
+    // including the embedded C++ grammar used by the diff worker.
+    const manifest: Record<string, { file: string; name?: string }> = JSON.parse(
+      NodeFS.readFileSync(NodePath.join(distDir, ".vite", "manifest.json"), "utf8"),
+    );
+    for (const language of ["cpp", "emacs-lisp"]) {
+      const entries = new Set(
+        Object.values(manifest)
+          .filter((asset) => asset.name === language && asset.file.endsWith(".js"))
+          .map((asset) => asset.file),
+      );
+      NodeAssert.ok(entries.size > 0, "Missing syntax grammar for " + language);
+      for (const entry of entries) {
+        const names = await page.evaluate(async (file) => {
+          const exports: Record<string, unknown> = await import("/" + file);
+          return Object.values(exports)
+            .filter(Array.isArray)
+            .flat()
+            .filter((grammar) => grammar?.patterns?.length)
+            .map((grammar) => grammar.name);
+        }, entry);
+        NodeAssert.ok(names.includes(language), "Missing grammar data in " + entry);
+        if (language === "cpp")
+          NodeAssert.ok(names.includes("cpp-macro"), "Missing macro grammar in " + entry);
+      }
+    }
+    console.log("The built syntax grammars loaded in Chromium.");
   }
 } finally {
   await browser.close();

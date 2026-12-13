@@ -1,7 +1,6 @@
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
-// @effect-diagnostics globalTimers:off -- The Electron window-blur handshake uses a native timeout outside any Effect fiber.
-// @effect-diagnostics nodeBuiltinImport:off -- This desktop-only platform check reads procfs and resolves Wayland socket paths with Node.
+// oxlint-disable effecttsgo/node-builtin-import -- This desktop-only platform check reads procfs and resolves Wayland socket paths with Node.
 
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

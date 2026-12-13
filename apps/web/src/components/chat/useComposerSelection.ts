@@ -1,8 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { UnifiedSettings } from "@t3tools/contracts";
 import { useMessages } from "gt-react";
-import type { Dispatch } from "react";
-import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
+import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import {
@@ -10,25 +9,14 @@ import {
   type ModelSelection,
   ProviderInstanceId,
   type ServerProvider,
-  type ThreadId,
   RuntimeMode,
 } from "@t3tools/contracts";
 import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
-import { type SetStateAction } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toastManager } from "../ui/toast";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
-import {
-  draftModelSelectionApplies,
-  resolveNewDraftStartFromOrigin,
-  threadHasStarted,
-} from "../../lib/chatThreadActions";
-import {
-  composerTargetKey,
-  type DraftThreadEnvMode,
-  isSameModel,
-  useComposerDraftStore,
-} from "../../composerDraftStore";
+import { draftModelSelectionApplies, threadHasStarted } from "../../lib/chatThreadActions";
+import { composerTargetKey, isSameModel, useComposerDraftStore } from "../../composerDraftStore";
 import { cancelHeldComposerSend } from "./preparingComposerImages";
 import {
   getStartedThreadModelChangeBlockReason,
@@ -38,51 +26,30 @@ import {
 interface ComposerSelectionInput {
   readonly environmentId: EnvironmentId;
   readonly composerDraftTarget: ComposerThreadTarget;
-  readonly draftThread: DraftSessionState | null;
   readonly activeThread: EnvironmentThreadShell | undefined;
   readonly activeRuntime: ReturnType<typeof deriveThreadStructureRuntime>;
-  readonly activeProjectSettings: {
-    readonly settings: { readonly newWorktreesStartFromOrigin: boolean };
-  };
   readonly settings: UnifiedSettings;
   readonly providerStatuses: ReadonlyArray<ServerProvider>;
   readonly lockedProvider: ReturnType<typeof deriveLockedProvider>;
   readonly supportsProviderSwitchingViaHandoff: boolean;
-  readonly multipleModelSelections: ReadonlyArray<ModelSelection> | null;
   readonly runtimeMode: RuntimeMode;
   readonly isLocalDraftThread: boolean;
-  readonly canOverrideServerThreadEnvMode: boolean;
-  readonly setPendingServerThreadEnvModeEntry: Dispatch<
-    SetStateAction<{ readonly threadId: ThreadId; readonly mode: DraftThreadEnvMode } | null>
-  >;
-  readonly setPendingServerThreadStartFromOriginByThreadId: Dispatch<
-    SetStateAction<Record<string, boolean>>
-  >;
   readonly scheduleComposerFocus: () => void;
 }
 
-/**
- * The composer's choices for the next turn: provider and model, runtime mode,
- * and where a new thread runs (local or a new worktree, from the remote's tip or not).
- */
+/** The composer's provider, model and runtime mode for the next turn. */
 export function useComposerSelection(input: ComposerSelectionInput) {
   const {
     environmentId,
     composerDraftTarget,
-    draftThread,
     activeThread,
     activeRuntime,
-    activeProjectSettings,
     settings,
     providerStatuses,
     lockedProvider,
     supportsProviderSwitchingViaHandoff,
-    multipleModelSelections,
     runtimeMode,
     isLocalDraftThread,
-    canOverrideServerThreadEnvMode,
-    setPendingServerThreadEnvModeEntry,
-    setPendingServerThreadStartFromOriginByThreadId,
     scheduleComposerFocus,
   } = input;
   const messages = useMessages();
@@ -166,13 +133,19 @@ export function useComposerSelection(input: ComposerSelectionInput) {
         return;
       }
     }
-    // The picker lists an unavailable model only as the active selection, so re-picking keeps it.
+    // The picker lists an unavailable or hidden model only as the active selection, so re-picking keeps it.
     const resolvedModel = resolveAppModelSelectionForInstance(
       instanceId,
       settings,
       providerStatuses,
       model,
-      { preserveUnavailableSelection: true },
+      {
+        preserveUnavailableSelection: true,
+        preserveHiddenSelection:
+          threadHasStarted(activeThread) &&
+          activeThread.modelSelection.instanceId === instanceId &&
+          activeThread.modelSelection.model === model,
+      },
     );
     const storedDraft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
     const draft = draftModelSelectionApplies(storedDraft, threadHasStarted(activeThread))
@@ -240,55 +213,12 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     if (options?.focusComposer !== false) scheduleComposerFocus();
   };
   const onProviderModelSelectStable = useStableCallback(onProviderModelSelect);
-  const onEnvModeChange = (mode: DraftThreadEnvMode) => {
-    if (multipleModelSelections !== null) return;
-    cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
-    if (canOverrideServerThreadEnvMode) {
-      if (activeThread) setPendingServerThreadEnvModeEntry({ threadId: activeThread.id, mode });
-      scheduleComposerFocus();
-      return;
-    }
-    if (isLocalDraftThread) {
-      setDraftThreadContext(composerDraftTarget, {
-        envMode: mode,
-        workspaceExplicit: true,
-        startFromOrigin: resolveNewDraftStartFromOrigin({
-          envMode: mode,
-          newWorktreesStartFromOrigin: activeProjectSettings.settings.newWorktreesStartFromOrigin,
-        }),
-        ...(mode === "worktree" && draftThread?.worktreePath ? { worktreePath: null } : {}),
-      });
-    }
-    scheduleComposerFocus();
-  };
-  const onEnvModeChangeStable = useStableCallback(onEnvModeChange);
-
-  // Reads only the id: the shell changes on every streamed event, and a new handler
-  // re-renders the branch toolbar and thread details panel with it.
-  const activeThreadId = activeThread?.id;
-  const onStartFromOriginChange = (nextStartFromOrigin: boolean) => {
-    cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
-    if (canOverrideServerThreadEnvMode && activeThreadId !== undefined) {
-      setPendingServerThreadStartFromOriginByThreadId((current) =>
-        current[activeThreadId] === nextStartFromOrigin
-          ? current
-          : { ...current, [activeThreadId]: nextStartFromOrigin },
-      );
-      return;
-    }
-    if (isLocalDraftThread) {
-      setDraftThreadContext(composerDraftTarget, {
-        startFromOrigin: nextStartFromOrigin,
-        workspaceExplicit: true,
-      });
-    }
-  };
   return {
-    getModelDisabledReason,
-    handleRuntimeModeChangeStable,
-    onEnvModeChangeStable,
-    onProviderModelSelectStable,
-    onStartFromOriginChange,
-    openProviderSetupStable,
+    modelActions: {
+      getModelDisabledReason,
+      onRuntimeModeChange: handleRuntimeModeChangeStable,
+      onProviderModelSelect: onProviderModelSelectStable,
+      onOpenProviderSetup: openProviderSetupStable,
+    },
   };
 }

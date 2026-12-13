@@ -1,6 +1,6 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - The HTTPS test server needs certificate bytes.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The HTTPS test server needs certificate bytes.
 import * as NodeFS from "node:fs";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - A peer with a certificate this machine does not trust.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A peer with a certificate this machine does not trust.
 import * as NodeHttps from "node:https";
 import { NodeHttpServer } from "@effect/platform-node";
 import { type ExecutionEnvironmentDescriptor, OrchestratorMcpFailure } from "@t3tools/contracts";
@@ -39,6 +39,7 @@ import {
   type ServedPeer,
 } from "./PeerLinks.testkit.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
+import * as PeerNameLookup from "./PeerNameLookup.ts";
 
 /** What B's probe saw: the calling client and the modes it may start work with. */
 const Probe = Schema.Struct({ caller: Schema.String, modes: Schema.String });
@@ -203,43 +204,6 @@ it.effect("the peer names a linked environment by its current name after it is r
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect(
-  "each machine's Linked environments beta gates links, and a link waits while it is off",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const b = yield* serveB(box);
-        const a = yield* makeA(laptop);
-        const pairing = yield* b.auth.issuePairingCredential();
-        const link = a.links.link({ url: b.url, pairingCode: pairing.credential, access: "auto" });
-
-        yield* a.settings.updateSettings({ linkedEnvironmentsEnabled: false });
-        expect(yield* link.pipe(Effect.flip)).toMatchObject({
-          reason: "disabled",
-          message: PeerLinks.LINKED_ENVIRONMENTS_OFF,
-        });
-        expect(yield* Ref.get(b.bearers)).toEqual([]);
-
-        yield* a.settings.updateSettings({ linkedEnvironmentsEnabled: true });
-        yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: false });
-        const refusedThere = yield* link.pipe(Effect.flip);
-        expect(refusedThere.reason).toBe("pairing_rejected");
-        expect(refusedThere.message).toContain("Linked environments is off on that machine");
-        expect(yield* linkedSessions(b)).toEqual([]);
-
-        yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: true });
-        yield* link;
-        yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: false });
-        // Not final, so a task already running there picks up again once it is back on.
-        const waiting = yield* probe(a).pipe(Effect.flip);
-        expect(waiting.code).toBe("orchestration_error");
-        expect(waiting.message).toContain("has Linked environments turned off");
-        yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: true });
-        expect(yield* probe(a)).toEqual({ caller: "Liverary · Laptop", modes: "auto/default" });
-      }),
-    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
-);
-
 /** A bare HTTP server on a socket of its own, answering with `handle`. */
 const serveRaw = <E, R>(
   handle: (
@@ -259,39 +223,52 @@ const serveRaw = <E, R>(
     ),
   );
 
-it.effect("never follows a peer's redirect with the pairing code", () =>
+it.live("never follows a peer's redirect with the pairing code", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const b = yield* serveB(box);
+      const pairingCode = "redirect-test-code";
+      const sent = yield* Ref.make(false);
       const received = yield* Ref.make<ReadonlyArray<string>>([]);
       const elsewhere = yield* serveRaw((request) =>
         Ref.update(received, (seen) => [...seen, `${request.method} ${request.url}`]).pipe(
           Effect.as(HttpServerResponse.empty({ status: 404 })),
         ),
       );
-      // Answers as B, then sends every linking request on to another address.
-      const front = yield* serveRaw((request) =>
-        request.url.startsWith("/.well-known/t3/environment")
-          ? HttpClient.get(`${b.url}${request.url}`).pipe(
-              Effect.flatMap((response) => response.text),
-              Effect.map((body) =>
-                HttpServerResponse.text(body, { contentType: "application/json" }),
-              ),
-              Effect.provide(FetchHttpClient.layer),
-              Effect.orDie,
-            )
-          : Effect.succeed(
-              HttpServerResponse.empty({
-                status: 307,
-                headers: { location: `${elsewhere}${request.url}` },
-              }),
+      // Redirect the decision carrying the code, after discovery and registration succeed.
+      const front = yield* serveRaw((request) => {
+        if (request.url === "/.well-known/t3/environment") {
+          return Effect.succeed(HttpServerResponse.jsonUnsafe(box));
+        }
+        if (request.url === "/oauth/mcp/register") {
+          return Effect.succeed(
+            HttpServerResponse.jsonUnsafe(
+              {
+                client_id: "test-client",
+                client_name: "Liverary",
+                redirect_uris: [],
+                grant_types: ["authorization_code"],
+                response_types: ["code"],
+                token_endpoint_auth_method: "none",
+              },
+              { status: 201 },
             ),
-      );
+          );
+        }
+        return request.text.pipe(
+          Effect.flatMap((body) =>
+            Ref.set(sent, request.url === "/oauth/mcp/decision" && body.includes(pairingCode)),
+          ),
+          Effect.as(
+            HttpServerResponse.empty({
+              status: 307,
+              headers: { location: elsewhere + request.url },
+            }),
+          ),
+        );
+      });
       const a = yield* makeA(laptop);
-      const pairing = yield* b.auth.issuePairingCredential();
-      yield* a.links
-        .link({ url: front, pairingCode: pairing.credential, access: "auto" })
-        .pipe(Effect.flip);
+      yield* a.links.link({ url: front, pairingCode, access: "auto" }).pipe(Effect.flip);
+      expect(yield* Ref.get(sent)).toBe(true);
       expect(yield* Ref.get(received)).toEqual([]);
       expect(yield* a.links.list).toEqual([]);
     }),
@@ -344,6 +321,118 @@ it.effect("lists a peer asleep at every address as unreachable within one probe 
       yield* TestClock.adjust(Duration.seconds(3));
       const listed = yield* Fiber.join(listing);
       expect(listed.map((link) => link.status)).toEqual(["unreachable"]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+/** The served peer's address under a host name that is not this machine's own `localhost`. */
+const byHostName = (peer: ServedPeer) => peer.url.replace("127.0.0.1", "localhost.");
+
+const LOOPBACK = [{ address: "127.0.0.1", family: 4 }];
+
+/** The served peer's address under another host name, which the test's resolver decides. */
+const underName = (peer: ServedPeer, host: string) => peer.url.replace("127.0.0.1", host);
+
+/** One more link, listed under `label`, to an environment whose only address is `url`. */
+const linkAlso = (a: Effect.Success<ReturnType<typeof makeA>>, url: string, label: string) => a.sql`
+  INSERT INTO peer_environment_links (
+    environment_id, secret_name, label, urls_json, access, linked_at, expires_at,
+    last_reached_at, last_error, fenced
+  )
+  SELECT ${`environment-${label}`}, secret_name, ${label}, ${JSON.stringify([url])}, access,
+    linked_at, expires_at, last_reached_at, last_error, fenced
+  FROM peer_environment_links WHERE environment_id = ${box.environmentId}
+`;
+
+it.effect("reaches a peer saved under a host name while other peers' names do not resolve", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveB(box);
+      const slow = Array.from({ length: 8 }, (_, index) => `asleep-${index}.tailnet.ts.net`);
+      const stalled = new Map<string, (addresses: typeof LOOPBACK) => void>();
+      const allStalled = yield* Deferred.make<void>();
+      const a = yield* makeA(laptop).pipe(
+        Effect.provideService(PeerNameLookup.Resolver, {
+          concurrent: 32,
+          lookup: (host) =>
+            slow.includes(host)
+              ? new Promise((resolve) => {
+                  stalled.set(host, resolve);
+                  if (stalled.size === slow.length) Deferred.doneUnsafe(allStalled, Effect.void);
+                })
+              : Promise.resolve(LOOPBACK),
+        }),
+      );
+      const pairing = yield* b.auth.issuePairingCredential();
+      yield* a.links.link({ url: b.url, pairingCode: pairing.credential, access: "auto" });
+      yield* a.sql`
+        UPDATE peer_environment_links SET urls_json = ${JSON.stringify([byHostName(b)])}
+      `;
+      // Eight more links, listed before Box, whose names the resolver does not answer.
+      for (const [index, host] of slow.entries()) {
+        yield* linkAlso(a, underName(b, host), `A sleeper ${index}`);
+      }
+
+      const listing = yield* a.links.list.pipe(Effect.forkScoped);
+      yield* Deferred.await(allStalled);
+      // A call goes through while all eight lookups are still held.
+      expect((yield* probe(a)).caller).toContain("Laptop");
+      // The resolver answers at last, with an address where another environment lives.
+      for (const resolve of stalled.values()) resolve(LOOPBACK);
+      const listed = yield* Fiber.join(listing);
+      expect(listed.map((link) => link.status)).toEqual([
+        ...slow.map(() => "unreachable"),
+        "reachable",
+      ]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("reaches a peer by host name while unseen slow names are held and more names queue", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveB(box);
+      const aliases = Array.from({ length: 8 }, (_, index) => `box-${index}.tailnet.ts.net`);
+      const lookedUp: Array<string> = [];
+      const sleepers = ["asleep-a.tailnet.ts.net", "asleep-b.tailnet.ts.net"];
+      const release: Array<(addresses: typeof LOOPBACK) => void> = [];
+      const stalled = yield* Deferred.make<void>();
+      const a = yield* makeA(laptop).pipe(
+        Effect.provideService(PeerNameLookup.Resolver, {
+          concurrent: 3,
+          lookup: (host) => {
+            lookedUp.push(host);
+            if (!sleepers.includes(host)) return Promise.resolve(LOOPBACK);
+            return new Promise((resolve) => {
+              release.push(resolve);
+              if (release.length === sleepers.length) Deferred.doneUnsafe(stalled, Effect.void);
+            });
+          },
+        }),
+      );
+      const pairing = yield* b.auth.issuePairingCredential();
+      yield* a.links.link({ url: b.url, pairingCode: pairing.credential, access: "auto" });
+      // More names than may be looked up at once, all of them Box's. Its session uses the first.
+      yield* a.sql`
+        UPDATE peer_environment_links
+        SET urls_json = ${JSON.stringify([byHostName(b), ...aliases.map((host) => underName(b, host))])}
+      `;
+      for (const [index, host] of sleepers.entries()) {
+        yield* linkAlso(a, underName(b, host), `A sleeper ${index}`);
+      }
+
+      const listing = yield* a.links.list.pipe(Effect.forkScoped);
+      yield* Deferred.await(stalled);
+      // The sleepers hold two of the three slots; the calls to Box queue for the third.
+      expect((yield* probe(a)).caller).toContain("Laptop");
+      expect(lookedUp).toEqual(expect.arrayContaining([...aliases, "localhost."]));
+      for (const resolve of release) resolve(LOOPBACK);
+      const listed = yield* Fiber.join(listing);
+      expect(listed.map((link) => link.status)).toEqual([
+        "unreachable",
+        "unreachable",
+        "reachable",
+      ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
@@ -605,12 +694,12 @@ it.effect("linking a picked machine that answers nowhere names it and links noth
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.live("linking an address with nothing listening says so, unlike one that is not T3 Code", () =>
+it.live("linking an address with nothing listening says so, unlike one that is not Liverary", () =>
   Effect.scoped(
     Effect.gen(function* () {
       // Any test worker can reuse a closed ephemeral port; port 2 is privileged and outside that range.
       const closed = "http://127.0.0.1:2";
-      const notT3 = yield* serveRaw(() =>
+      const notLiverary = yield* serveRaw(() =>
         Effect.succeed(
           HttpServerResponse.text("<h1>Not Found</h1>", { status: 404, contentType: "text/html" }),
         ),
@@ -619,8 +708,8 @@ it.live("linking an address with nothing listening says so, unlike one that is n
       const linking = (url: string) =>
         a.links.link({ url, pairingCode: "unused", access: "auto" }).pipe(Effect.flip);
       expect((yield* linking(closed)).message).toBe(`${closed} did not answer (ECONNREFUSED).`);
-      expect((yield* linking(notT3)).message).toBe(
-        `${notT3} answered, but not as a Liverary environment this version understands.`,
+      expect((yield* linking(notLiverary)).message).toBe(
+        `${notLiverary} answered, but not as a Liverary environment this version understands.`,
       );
       expect(yield* a.links.list).toEqual([]);
     }),

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs and compares T3 Code's bidirectional server wire transfer benchmark and client wire
+// Runs and compares Liverary's bidirectional server wire transfer benchmark and client wire
 // efficiency suite. See docs/internals/16_performance-regressions.md.
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -50,7 +50,9 @@ const readSnapshotFile = Effect.fn("wireMetrics.readSnapshotFile")(function* (fi
       ),
     );
   const parsed = yield* decodeUnknownJson(content).pipe(
-    Effect.mapError(() => new MetricsError({ message: `${filePath} is not valid JSON` })),
+    Effect.mapError(
+      (cause) => new MetricsError({ message: `${filePath} is not valid JSON`, cause }),
+    ),
   );
   const snapshot = normalizeWireSnapshot(parsed);
   if (snapshot === null) {
@@ -71,7 +73,8 @@ const runVitestSuite = Effect.fn("wireMetrics.runVitestSuite")(function* (input:
     .fromFileUrl(REPO_ROOT_URL)
     .pipe(
       Effect.mapError(
-        () => new MetricsError({ message: "failed to resolve repository root filesystem path" }),
+        (cause) =>
+          new MetricsError({ message: "failed to resolve repository root filesystem path", cause }),
       ),
     );
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -113,7 +116,7 @@ const runCommand = Command.make(
         const runServer = input.only === "all" || input.only === "server";
         const runClient = input.only === "all" || input.only === "client";
 
-        const workDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-wire-metrics-" });
+        const workDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-wire-metrics-" });
         const serverJsonPath = path.join(workDir, "wire-transfer-benchmark.json");
         const serverMdPath = path.join(workDir, "wire-transfer-benchmark.md");
         const clientJsonPath = path.join(workDir, "client-wire-benchmark.json");
@@ -137,7 +140,11 @@ const runCommand = Command.make(
             const raw = yield* fs.readFileString(serverJsonPath);
             server = yield* decodeServerJson(raw).pipe(
               Effect.mapError(
-                () => new MetricsError({ message: "server wire benchmark wrote unexpected JSON" }),
+                (cause) =>
+                  new MetricsError({
+                    message: "server wire benchmark wrote unexpected JSON",
+                    cause,
+                  }),
               ),
             );
           }
@@ -157,7 +164,11 @@ const runCommand = Command.make(
             const raw = yield* fs.readFileString(clientJsonPath);
             client = yield* decodeClientJson(raw).pipe(
               Effect.mapError(
-                () => new MetricsError({ message: "client wire benchmark wrote unexpected JSON" }),
+                (cause) =>
+                  new MetricsError({
+                    message: "client wire benchmark wrote unexpected JSON",
+                    cause,
+                  }),
               ),
             );
           }
@@ -180,7 +191,8 @@ const runCommand = Command.make(
           yield* fs.makeDirectory(path.dirname(outPath), { recursive: true });
           const encoded = yield* encodeSnapshotJson(snapshot).pipe(
             Effect.mapError(
-              () => new MetricsError({ message: `failed to encode snapshot for ${outPath}` }),
+              (cause) =>
+                new MetricsError({ message: `failed to encode snapshot for ${outPath}`, cause }),
             ),
           );
           yield* fs.writeFileString(outPath, `${encoded}\n`);
@@ -242,7 +254,7 @@ const summaryCommand = Command.make(
 
 const wireMetricsCommand = Command.make("wire-metrics").pipe(
   Command.withDescription(
-    `Measure and compare T3 Code wire bytes (RX + TX) and client wire efficiency.
+    `Measure and compare Liverary wire bytes (RX + TX) and client wire efficiency.
 
 Examples:
   vp run report:wire run --out /tmp/wire-before.json

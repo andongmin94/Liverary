@@ -1,4 +1,5 @@
 /* oxlint-disable react/no-unstable-nested-components -- These callbacks return overlays, and are invoked as render functions. */
+import { createOfficeRenderWorker } from "../officeWorkers";
 import { msg, T, useGT, plural, part } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -29,9 +30,7 @@ export default function Presentation(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Open and paint slides through a worker whose requests and lifetime belong to this presentation.
   useEffect(() => {
     const controller = new AbortController();
-    const worker = new Worker(new URL("./presentation.worker.ts", import.meta.url), {
-      type: "module",
-    });
+    const worker = createOfficeRenderWorker("presentation");
     const engine = createWorkerClient<SlideMethods>(worker);
     const fail = (cause: unknown) => {
       if (!controller.signal.aborted) onError(cause);

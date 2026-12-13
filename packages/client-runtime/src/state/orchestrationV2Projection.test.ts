@@ -145,7 +145,7 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
     expect(next?.updatedAt).toEqual(projection.updatedAt);
   });
 
-  it.each(["thread.pull-request-synced"] as const)(
+  it.each(["thread.pull-request-synced", "thread.unpinned", "thread.metadata-updated"] as const)(
     "keeps the thread's activity time on %s",
     (type) => {
       const later = DateTime.makeUnsafe("2026-06-20T01:00:00.000Z");
@@ -160,6 +160,20 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
     },
   );
 
+  it("keeps the thread's activity time when recovery ends leftover work", () => {
+    const item = { ...commandItem("item-stale"), status: "cancelled" as const };
+    const next = applyOrchestrationV2ProjectionEvent(emptyProjection, {
+      id: "recovery-cleanup" as OrchestrationV2DomainEvent["id"],
+      type: "turn-item.updated",
+      threadId,
+      cleanup: true,
+      occurredAt: DateTime.makeUnsafe("2026-06-20T01:00:00.000Z"),
+      payload: item,
+    });
+    expect(next?.turnItems).toEqual([item]);
+    expect(next?.updatedAt).toEqual(emptyProjection.updatedAt);
+  });
+
   it("applies thread lifecycle payloads instead of leaving stale metadata", () => {
     const archivedAt = DateTime.makeUnsafe("2026-06-20T01:00:00.000Z");
     const event = {
@@ -173,6 +187,33 @@ describe("applyOrchestrationV2ProjectionEvent", () => {
     const next = applyOrchestrationV2ProjectionEvent(emptyProjection, event);
     expect(next?.thread.archivedAt).toEqual(archivedAt);
     expect(next?.updatedAt).toEqual(archivedAt);
+  });
+
+  it("keeps the submitted result and queue intent when a late lifecycle update carries stale data", () => {
+    const output = { value: { answer: "current" }, submittedAt: "2026-06-20T00:01:00.000Z" };
+    const submitted = applyOrchestrationV2ProjectionEvent(
+      { ...emptyProjection, runs: [{ ...run, status: "running", explicitQueue: true }] },
+      {
+        id: EventId.make("submitted"),
+        type: "run.output-submitted",
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: { runId, output },
+      },
+    );
+    const settled = applyOrchestrationV2ProjectionEvent(submitted, {
+      id: EventId.make("settled"),
+      type: "run.updated",
+      threadId,
+      runId,
+      occurredAt: now,
+      payload: {
+        ...run,
+        output: { value: { answer: "stale" }, submittedAt: "2026-06-20T00:00:00.000Z" },
+      },
+    });
+    expect(settled?.runs).toEqual([{ ...run, output, explicitQueue: true }]);
   });
 
   it("replaces only the updated visible item and retains its deferred work cursor", () => {
@@ -691,6 +732,7 @@ it("restores deduped bodies from the records it already holds, also in a partial
     completedAt: null,
     updatedAt: now,
   } as OrchestrationV2ThreadProjection["subagents"][number];
+  const completionDelivery = { state: "disposed" as const, observedByRunId: null };
   const projection = {
     ...emptyProjection,
     runs: [run],
@@ -710,7 +752,7 @@ it("restores deduped bodies from the records it already holds, also in a partial
         updatedAt: now,
       },
     ],
-    subagents: [subagent],
+    subagents: [{ ...subagent, completionDelivery }],
   } as OrchestrationV2ThreadProjection;
   const event = (type: string, payload: unknown) =>
     ({
@@ -735,7 +777,7 @@ it("restores deduped bodies from the records it already holds, also in a partial
     projection,
     event("subagent.updated", { ...subagent, prompt: "", promptOmitted: true, progress: "step 2" }),
   );
-  expect(progressed?.subagents).toEqual([{ ...subagent, progress: "step 2" }]);
+  expect(progressed?.subagents).toEqual([{ ...subagent, completionDelivery, progress: "step 2" }]);
 });
 
 describe("provider-thread.updated", () => {
@@ -1211,6 +1253,25 @@ describe("applyOrchestrationV2ThreadTextDelta", () => {
         },
       ],
     };
+
+    const roster = applyOrchestrationV2ProjectionEvent(projection, {
+      id: EventId.make("ev-bg-refresh"),
+      type: "provider-thread.updated",
+      threadId,
+      runId: activeRunId,
+      occurredAt: now,
+      payload: {
+        ...projection.providerThreads[0]!,
+        pendingBackgroundTasks: [
+          { kind: "command", taskId: "bg_task_1" },
+          { kind: "command", taskId: "bg_task_2" },
+        ],
+      },
+    });
+    expect(roster?.providerThreads[0]?.pendingBackgroundTasks).toEqual([
+      { kind: "command", taskId: "bg_task_1", runId: bgRunId },
+      { kind: "command", taskId: "bg_task_2", runId: activeRunId },
+    ]);
 
     const settledBgEvent: OrchestrationV2DomainEvent = {
       id: EventId.make("ev-bg-settled"),

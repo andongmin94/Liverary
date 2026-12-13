@@ -1,4 +1,13 @@
-import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ModelSelection,
+  ProviderInstanceId,
+  ServerProvider,
+  UsageLimitsReport,
+} from "@t3tools/contracts";
+import type { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import * as Schema from "effect/Schema";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
@@ -81,26 +90,56 @@ export function usageLimitsBannerItem(
   };
 }
 
-export function modelFallbackBannerItem(
-  {
-    fallbackModelName,
-    defaultProviderName,
-    defaultModelName,
-    resetsAt,
-    timestampFormat,
-    onUseDefault,
-    onDismiss,
-  }: {
-    readonly fallbackModelName: string;
-    readonly defaultProviderName: string;
-    readonly defaultModelName: string;
-    readonly resetsAt: string | null;
-    readonly timestampFormat: TimestampFormat;
-    readonly onUseDefault: () => void;
-    readonly onDismiss: () => void;
-  },
-  resolve: MessageResolver = m,
-): ComposerBannerStackItem {
+const DismissedFallbackWindowSchema = Schema.NullOr(Schema.String);
+
+export function useModelFallbackBannerItem({
+  environmentId,
+  resolution,
+  selectedModel,
+  defaultSelection,
+  providers,
+  timestampFormat,
+  now,
+  onProviderModelSelect,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly resolution: ReturnType<typeof resolveNewThreadModelSelection> | null;
+  readonly selectedModel: ModelSelection | null;
+  readonly defaultSelection: ModelSelection | null;
+  readonly providers: readonly ServerProvider[];
+  readonly timestampFormat: TimestampFormat;
+  readonly now: number;
+  readonly onProviderModelSelect: (instanceId: ProviderInstanceId, model: string) => void;
+}): ComposerBannerStackItem | null {
+  const resolve = useMessages();
+  const [dismissedFallbackWindow, setDismissedFallbackWindow] = useLocalStorage(
+    `t3code:fallback-notice-dismissed:${environmentId}`,
+    null,
+    DismissedFallbackWindowSchema,
+  );
+  if (!resolution?.fallback || !defaultSelection) return null;
+  const {
+    selection,
+    fallback: { provider, resetsAt },
+  } = resolution;
+  if (
+    !selection ||
+    (selectedModel &&
+      (selectedModel.instanceId !== selection.instanceId ||
+        selectedModel.model !== selection.model))
+  )
+    return null;
+  const fallbackWindow = `${provider.instanceId}:${resetsAt ?? ""}`;
+  if (fallbackWindow === dismissedFallbackWindow) return null;
+
+  const fallbackModelName =
+    providers
+      .find((entry) => entry.instanceId === selection.instanceId)
+      ?.models.find((model) => model.slug === selection.model)?.name ?? selection.model;
+  const defaultModelName =
+    provider.models.find((model) => model.slug === defaultSelection.model)?.name ??
+    defaultSelection.model;
+  const defaultProviderName = provider.displayName ?? provider.driver;
   return {
     id: "fallback-model",
     variant: "info",
@@ -109,23 +148,21 @@ export function modelFallbackBannerItem(
     description: resetsAt
       ? resolve(
           msg`${{ provider: defaultProviderName }} is out of usage · resets ${{
-            time: formatUpcomingTimestamp(
-              resetsAt,
-              timestampFormat,
-              Date.now(),
-              undefined,
-              resolve,
-            ),
+            time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, resolve),
           }}`,
         )
       : resolve(msg`${{ provider: defaultProviderName }} is out of usage`),
     actions: (
-      <Button size="xs" variant="ghost" onClick={onUseDefault}>
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={() => onProviderModelSelect(defaultSelection.instanceId, defaultSelection.model)}
+      >
         {resolve(msg`Use ${{ model: defaultModelName }}`)}
       </Button>
     ),
     dismissLabel: resolve(msg("Dismiss fallback model notice")),
-    onDismiss,
+    onDismiss: () => setDismissedFallbackWindow(fallbackWindow),
   };
 }
 

@@ -1,6 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
+import { assert, it, vi } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
+import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import {
   CommandId,
   EventId,
@@ -69,7 +72,7 @@ interface State extends TaskFoldersTestState {
 }
 
 const layerFor = (state: State, options: Options) => {
-  const layerNode = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
+  const layerNode = NodeServices.layer;
   const layerConfig = Layer.effect(
     ServerConfig.ServerConfig,
     Effect.gen(function* () {
@@ -95,7 +98,6 @@ const layerFor = (state: State, options: Options) => {
   );
   const layerTaskFolders = layerTaskFoldersWithGit(state).pipe(Layer.provide(layerGit));
   const layerProjections = ProjectionStore.layer.pipe(
-    Layer.provide(NodeCrypto.layer),
     Layer.provideMerge(SqlitePersistence.layerMemory),
   );
   const layerProjects = Layer.mock(ProjectStore.ProjectStoreV2)({
@@ -189,7 +191,7 @@ const layerFor = (state: State, options: Options) => {
         ),
       ),
     ),
-  );
+  ).pipe(Layer.provideMerge(NodeCrypto.layer));
 };
 
 /**
@@ -498,6 +500,68 @@ const withThread = <A, E>(
     Effect.scoped,
   );
 };
+
+it.live.each(["stale checkpoint", "deleted thread"] as const)(
+  "skips a %s before and after waiting for the worktree lease",
+  (invalid) =>
+    withThread({ projectIsRepository: true }, (thread) =>
+      Effect.gen(function* () {
+        const { path, folders, write, read } = thread;
+        const store = yield* ProjectionStore.ProjectionStoreV2;
+        const file = path.join(folders.shop, "a.txt");
+        yield* thread.turn(1, write(file, "one"));
+        yield* thread.turn(2, write(file, "two"));
+        const { checkpoints, checkpointScopes } = yield* thread.records;
+        const root = checkpointScopes.find((scope) => scope.repositoryPath == null)!;
+        const target = checkpoints.find(
+          (c) => c.scopeId === root.id && c.ordinalWithinScope === 1,
+        )!;
+        assert.equal(target.status, "ready");
+        const current = yield* store.getThread(threadId).pipe(Effect.orDie);
+        const readThread = store.getThread;
+        const entered = yield* Deferred.make<void>();
+        using _read = vi
+          .spyOn(store, "getThread")
+          .mockImplementation((id) =>
+            readThread(id).pipe(Effect.tap(() => Deferred.succeed(entered, undefined))),
+          );
+        const check =
+          invalid === "deleted thread"
+            ? thread.rewind(1)
+            : thread.rewind(1).pipe(
+                Effect.flip,
+                Effect.tap((error) =>
+                  Effect.sync(() => assert.equal(error.reason, "rollback-target-invalid")),
+                ),
+                Effect.asVoid,
+              );
+        const waiting = yield* withWorkspaceLease(
+          folders.shop,
+          Effect.gen(function* () {
+            const rollback = yield* check.pipe(Effect.forkChild({ startImmediately: true }));
+            yield* Deferred.await(entered);
+            if (invalid === "deleted thread") {
+              yield* thread.apply({
+                type: "thread.deleted",
+                payload: { ...current, deletedAt: yield* DateTime.now },
+              });
+            } else {
+              yield* thread.apply({
+                type: "checkpoint.captured",
+                nodeId: target.nodeId,
+                payload: { ...target, status: "stale" },
+              });
+            }
+            return rollback;
+          }),
+        );
+        yield* Fiber.join(waiting);
+        yield* check;
+        assert.equal(yield* read(file), "two");
+        assert.deepEqual((yield* thread.recorded).runs, ["completed", "completed"]);
+      }),
+    ),
+);
 
 it.live.each([{ symlinkedWorktrees: false }])(
   "rewinds the project folder and every repository a discarded turn changed, symlinked worktrees directory=$symlinkedWorktrees",

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- the path policy is synchronous: lstatSync and realpathSync.native resolve symlinks before containment
 import type { RuntimeMode } from "@t3tools/contracts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as NodeFS from "node:fs";
@@ -40,6 +40,25 @@ function acpPathIsWithinRoot(path: string, root: string): boolean {
 
 // Canonicalize existing ancestors for symlink-aware checks of new paths; fail closed on errors.
 function acpCanonicalPathForContainment(path: string): string | undefined {
+  // Windows collapses parent segments before realpath. Refuse paths whose physical
+  // and lexical parents differ, including junctions followed by a parent segment.
+  if (NodePath.sep === "\\" && path.includes("..")) {
+    const root = NodePath.parse(path).root;
+    let prefix = root;
+    for (const segment of path.slice(root.length).split(/[\\/]+/)) {
+      if (segment === "..") {
+        const physical = canonicalPath(prefix);
+        const parent = canonicalPath(NodePath.dirname(prefix));
+        if (!physical || !parent || NodePath.relative(NodePath.dirname(physical), parent) !== "")
+          return undefined;
+      }
+      prefix = NodePath.join(prefix, segment);
+    }
+  }
+  return canonicalPath(path);
+}
+
+function canonicalPath(path: string): string | undefined {
   // realpath must resolve symlinks before ..; lexical normalization can hide traversal.
   let candidate = path;
   const missingSuffix: Array<string> = [];
@@ -311,7 +330,7 @@ export function acpPermissionDisposition(
   request: EffectAcpSchema.RequestPermissionRequest,
 ): AcpPermissionDisposition {
   return acpOperationDisposition(runtimePolicy, {
-    kind: request.toolCall.kind,
+    kind: request.subject?.type === "command" ? "execute" : request.toolCall.kind,
     changedPaths: acpChangedPathsOfToolCall(request.toolCall),
   });
 }

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - FileSystem.symlink cannot create a Windows junction
+// oxlint-disable effecttsgo/node-builtin-import -- FileSystem.symlink cannot create a Windows junction
 import * as NodeFSP from "node:fs/promises";
 
 import { ProviderDriverKind, type CodexSettings } from "@t3tools/contracts";
@@ -110,15 +110,15 @@ export class CodexShadowHomeFileSystemError extends Schema.TaggedError<CodexShad
     path: Schema.String,
     targetPath: Schema.optional(Schema.String),
     entryName: Schema.optional(Schema.String),
+    windowsSymlinkPrivilegeDenied: Schema.optional(Schema.Boolean),
     cause: Schema.Defect(),
   },
 ) {
   override get message(): string {
     const target = this.targetPath === undefined ? "" : ` to '${this.targetPath}'`;
-    const hint =
-      this.operation === "symlink" && isWindowsSymlinkPrivilegeError(this.cause)
-        ? " Windows only lets an administrator or Developer Mode create a file symlink; turn on Developer Mode in Settings > System > For developers and try again."
-        : "";
+    const hint = this.windowsSymlinkPrivilegeDenied
+      ? " Windows only lets an administrator or Developer Mode create a file symlink; turn on Developer Mode in Settings > System > For developers and try again."
+      : "";
     return `Codex shadow home filesystem operation '${this.operation}' failed for '${this.path}'${target}.${hint}`;
   }
 }
@@ -184,7 +184,6 @@ function isWindowsSymlinkPrivilegeError(cause: unknown): boolean {
     cause instanceof PlatformError.PlatformError &&
     cause.reason._tag === "PermissionDenied" &&
     cause.reason.method === "symlink" &&
-    // Windows reports the missing symlink privilege as EPERM; POSIX permission errors are EACCES.
     typeof cause.reason.cause === "object" &&
     cause.reason.cause !== null &&
     "code" in cause.reason.cause &&
@@ -276,6 +275,7 @@ const ensureSymlink = Effect.fn("CodexHomeLayout.ensureSymlink")(function* (inpu
     linkPath: link,
   });
 
+  const windows = (yield* HostProcess.Platform) === "win32";
   const linkError = (cause: unknown) =>
     new CodexShadowHomeFileSystemError({
       sharedHomePath: input.sharedHomePath,
@@ -284,11 +284,12 @@ const ensureSymlink = Effect.fn("CodexHomeLayout.ensureSymlink")(function* (inpu
       path: link,
       targetPath: target,
       entryName: input.entryName,
+      windowsSymlinkPrivilegeDenied: windows && isWindowsSymlinkPrivilegeError(cause),
       cause,
     });
   // A Windows directory symlink needs an administrator or Developer Mode; a junction does not.
   const isWindowsDirectory =
-    (yield* HostProcess.Platform) === "win32" &&
+    windows &&
     (yield* input.fileSystem.stat(target).pipe(
       Effect.map((info) => info.type === "Directory"),
       Effect.orElseSucceed(() => false),

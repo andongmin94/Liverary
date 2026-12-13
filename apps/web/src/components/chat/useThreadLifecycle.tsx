@@ -1,9 +1,10 @@
+import type { PersistThreadSettingsForNextTurn } from "./useTurnSettings";
 import { msg, useGT, useMessages } from "gt-react";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { Dispatch } from "react";
+import type { OptimisticMessageAction } from "./optimisticUserMessages";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import {
@@ -24,7 +25,6 @@ import {
   type ProviderDriverKind,
   type ScopedThreadRef,
   type ThreadId,
-  ProviderInteractionMode,
   RuntimeMode,
 } from "@t3tools/contracts";
 import {
@@ -44,7 +44,7 @@ import type { ChatShortcutCommands } from "./useChatShortcuts";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./composerFocusRedirect";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { type SetStateAction, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
@@ -52,12 +52,16 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { useUiStateStore } from "../../uiStateStore";
-import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
+import { DEFAULT_INTERACTION_MODE } from "../../types";
 import { AlarmClockIcon, CheckCircle2Icon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { titleRegenerationToast } from "../threadTitleRegenerationToast";
 import { newMessageId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { getClientSettings } from "../../hooks/useSettings";
+import { eventDocument, useOwnerWindow } from "../../lib/ownerWindow";
+import { popOutThread, useReturnToMainWindow } from "../../threadPopoutActions";
+import { threadPopoutsSupported } from "../../threadPopoutStore";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -137,19 +141,13 @@ interface ThreadLifecycleInput {
   readonly composerRef: ComposerHandleRef;
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly sendInFlightRef: { current: boolean };
-  readonly setOptimisticUserMessages: Dispatch<SetStateAction<ChatMessage[]>>;
+  readonly updateOptimisticMessage: (action: OptimisticMessageAction) => void;
   readonly setThreadError: ReturnType<typeof makeThreadErrorSetter>;
   readonly clearUsageLimitsFor: (threadKey: string) => void;
   readonly beginLocalDispatch: LocalDispatchState["beginLocalDispatch"];
   readonly resetLocalDispatch: LocalDispatchState["resetLocalDispatch"];
   readonly scrollToEnd: (animated?: boolean) => void;
-  readonly persistThreadSettingsForNextTurn: (input: {
-    threadId: ThreadId;
-    createdAt: string;
-    branch?: string;
-    runtimeMode: RuntimeMode;
-    interactionMode: ProviderInteractionMode;
-  }) => Promise<AtomCommandResult<void, unknown>>;
+  readonly persistThreadSettingsForNextTurn: PersistThreadSettingsForNextTurn;
 }
 
 /**
@@ -188,7 +186,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     composerRef,
     composerDraftTarget,
     sendInFlightRef,
-    setOptimisticUserMessages,
+    updateOptimisticMessage,
     setThreadError,
     clearUsageLimitsFor,
     beginLocalDispatch,
@@ -199,8 +197,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const gt = useGT();
   const messages = useMessages();
   const navigate = useNavigate();
+  const view = useOwnerWindow();
   const router = useRouter();
   const { settleThread, pinThread, confirmAndUnpinThread } = useThreadActions();
+  const returnToMainWindow = useReturnToMainWindow();
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const canTriageThread = !useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const switchGitRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
@@ -332,12 +332,18 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     activeThreadKey !== null && restoringBranchThreadKeys.has(activeThreadKey);
   const [revealedBranchMismatchKey, setRevealedBranchMismatchKey] = useState<string | null>(null);
   const [, setBranchMismatchDismissTick] = useState(0);
-  const composerHasDraftContent = useComposerDraftStore((store) =>
-    composerDraftHasUserContent(store.getComposerDraft(composerDraftTarget)),
-  );
   const activeBranchMismatchKey = branchMismatchKey(
     activeThread?.id ?? null,
     localCheckoutBranchMismatch,
+  );
+  const needsDraftContentForMismatch =
+    localCheckoutBranchMismatch !== null &&
+    !isBranchMismatchDismissedForSession(activeBranchMismatchKey) &&
+    revealedBranchMismatchKey !== activeBranchMismatchKey;
+  const composerHasDraftContent = useComposerDraftStore((store) =>
+    needsDraftContentForMismatch
+      ? composerDraftHasUserContent(store.getComposerDraft(composerDraftTarget))
+      : false,
   );
   const showBranchMismatchBanner = shouldShowBranchMismatchBanner({
     hasMismatch: localCheckoutBranchMismatch !== null,
@@ -517,7 +523,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     // other thread, only in its place.
     if (
       (intent !== undefined || sideThreadKindOf(shell) !== null) &&
-      activeThread?.lineage.parentThreadId !== threadId
+      activeThread?.lineage?.parentThreadId !== threadId
     ) {
       openSideThread({
         threadRef,
@@ -528,7 +534,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       });
       return;
     }
-    const routeRef = resolveThreadOpenRoute(threadRef, shell);
+    const routeRef = resolveThreadOpenRoute(threadRef, shell, view !== window);
     if (scopedThreadKey(routeRef) === routeThreadKey) return;
     void navigate({
       to: "/$environmentId/$threadId",
@@ -559,9 +565,9 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     sendInFlightRef.current = true;
     beginLocalDispatch();
     setThreadError(threadId, null);
-    setOptimisticUserMessages((messages) => [
-      ...messages,
-      {
+    updateOptimisticMessage({
+      type: "add",
+      message: {
         id: messageId,
         role: "user",
         text,
@@ -570,16 +576,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         updatedAt: createdAt,
         streaming: false,
       },
-    ]);
+    });
     scrollToEnd();
     // Commands settle into a result, so this always runs.
-    const settingsResult = await persistThreadSettingsForNextTurn({
-      threadId,
-      createdAt,
-      ...(localCheckoutBranchMismatch ? { branch: localCheckoutBranchMismatch.currentBranch } : {}),
-      runtimeMode,
-      interactionMode: DEFAULT_INTERACTION_MODE,
-    });
+    const settingsResult = await persistThreadSettingsForNextTurn(createdAt);
     const result =
       settingsResult._tag === "Failure"
         ? settingsResult
@@ -595,9 +595,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
             },
           });
     if (result._tag === "Failure") {
-      setOptimisticUserMessages((messages) =>
-        messages.filter((message) => message.id !== messageId),
-      );
+      updateOptimisticMessage({ type: "remove", messageId });
       // ChatView stays mounted across threads, so this state may now be another thread's send.
       if (currentRouteThreadKeyRef.current === routeThreadKey) resetLocalDispatch();
       if (!isAtomCommandInterrupted(result)) {
@@ -718,7 +716,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     };
   const shortcuts = {
     "thread.settle": ({ event }) => {
-      if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return false;
+      if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
+        return false;
       if (!threadTriagePermitted(environmentId)) return false;
       // A held key would toggle back on every repeat; act on the first press only.
       if (event.repeat || !activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
@@ -732,7 +731,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       );
     },
     "thread.pin": ({ event }) => {
-      if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return false;
+      if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
+        return false;
       // An open project list pins its highlighted project with this key instead.
       if (
         event.target instanceof Element &&
@@ -750,8 +750,21 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         ),
       );
     },
+    // In the main window it opens the thread's own window; in that window it is the way back.
+    "thread.popout": ({ event }) => {
+      if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
+        return false;
+      // An unsent draft has no thread to move.
+      if (!threadPopoutsSupported || !activeThreadShell || !activeThreadRef) return false;
+      if (returnToMainWindow === null && !getClientSettings().threadPopoutWindowsEnabled)
+        return false;
+      if (event.repeat) return;
+      if (returnToMainWindow) returnToMainWindow();
+      else popOutThread(activeThreadRef);
+    },
     "thread.regenerateTitle": ({ event }) => {
-      if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return false;
+      if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
+        return false;
       if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
       if (event.repeat || !activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
       if (activeThreadShell.titleRegeneration != null) return;

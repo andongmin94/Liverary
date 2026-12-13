@@ -2,28 +2,29 @@ import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { DraftId } from "../../composerDraftStore";
+import { composerSubmissionIntentForKey } from "../../composer-logic";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 
-function setup(prompt: string, composerRichTextEnabled: boolean) {
+function setup(
+  prompt: string,
+  composerRichTextEnabled: boolean,
+  submission?: { sendShortcut: "mod-enter"; isDraftThread: false },
+) {
   const applyPromptReplacement = vi.fn(() => true);
   const submitComposer = vi.fn();
   const input: Parameters<typeof composerCommandKeyHandler>[0] = {
-    keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
-    getShortcutContext: () => ({
-      terminalFocus: false,
-      terminalOpen: false,
-      previewFocus: false,
-      previewOpen: false,
-      isWeb: true,
-      isDesktop: false,
-    }),
-    sendShortcut: "enter",
+    readSubmissionIntent: (event) =>
+      composerSubmissionIntentForKey({
+        event,
+        keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
+        context: { isWeb: true, isDesktop: false },
+        isSoftwareKeyboardOpen: false,
+        isDraftThread: submission?.isDraftThread ?? true,
+        sendShortcut: submission?.sendShortcut ?? "enter",
+        prompt,
+      }),
+    cancelHeldSend: null,
     composerRichTextEnabled,
-    routeKind: "draft",
-    phase: "ready",
-    canSteer: true,
-    followUpBehavior: "queue",
-    isSoftwareKeyboardOpen: false,
     isLiteralPendingAnswer: false,
     readPromptHistory: () => ({ entries: [], earlier: null }),
     canRecallPromptHistory: () => false,
@@ -133,9 +134,21 @@ describe.each([false, true])("composer list keys (rich text: %s)", (richText) =>
   );
 });
 
+it("cancels a held send before dismissing a menu, unless an IME owns Escape", () => {
+  const { input } = setup("/", true);
+  const cancelHeldSend = vi.fn();
+  const onKey = composerCommandKeyHandler({ ...input, cancelHeldSend });
+  const event = keyEvent("Escape", false);
+  expect(onKey("Escape", { ...event, isComposing: true })).toBe(false);
+  expect(cancelHeldSend).not.toHaveBeenCalled();
+  expect(onKey("Escape", event)).toBe(true);
+  expect(cancelHeldSend).toHaveBeenCalledOnce();
+  expect(input.dismissComposerTrigger).not.toHaveBeenCalled();
+});
+
 describe("composer menu arrows", () => {
-  function setupOpenMenu() {
-    const { input } = setup("/\nSecond paragraph", true);
+  function setupOpenMenu(submission?: Parameters<typeof setup>[2]) {
+    const { input, submitComposer } = setup("/\nSecond paragraph", true, submission);
     const nudgeComposerMenuHighlight = vi.fn();
     const onKey = composerCommandKeyHandler({
       ...input,
@@ -155,8 +168,25 @@ describe("composer menu arrows", () => {
       }),
       nudgeComposerMenuHighlight,
     });
-    return { onKey, nudgeComposerMenuHighlight };
+    return {
+      onKey,
+      input,
+      nudgeComposerMenuHighlight,
+      onSelectComposerItem: input.onSelectComposerItem,
+      submitComposer,
+    };
   }
+
+  it("selects a completion before submitting a foreground Enter", () => {
+    const { onKey, input } = setupOpenMenu();
+    const enter = keyEvent("Enter", false);
+    expect(onKey("Enter", enter)).toBe(true);
+    expect(input.onSelectComposerItem).toHaveBeenCalledOnce();
+    expect(input.submitComposer).not.toHaveBeenCalled();
+    const plain = setup("send this", true);
+    expect(plain.onKey("Enter", enter)).toBe(true);
+    expect(plain.submitComposer).toHaveBeenCalledWith("foreground", enter);
+  });
 
   it("moves the highlight on a plain arrow", () => {
     const { onKey, nudgeComposerMenuHighlight } = setupOpenMenu();
@@ -172,6 +202,23 @@ describe("composer menu arrows", () => {
         expect(onKey(key, { ...keyEvent(key, false), [modifier]: true })).toBe(false);
       }
       expect(nudgeComposerMenuHighlight).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["ctrlKey", "metaKey"] as const)(
+    "sends on a %s Enter instead of picking the item when sending needs the modifier",
+    (modifier) => {
+      const { onKey, onSelectComposerItem, submitComposer } = setupOpenMenu({
+        sendShortcut: "mod-enter",
+        isDraftThread: false,
+      });
+      const enter = { ...keyEvent("Enter", false), [modifier]: true };
+      expect(onKey("Enter", enter)).toBe(true);
+      expect(onSelectComposerItem).not.toHaveBeenCalled();
+      expect(submitComposer).toHaveBeenCalledWith("foreground", enter);
+
+      expect(onKey("Enter", keyEvent("Enter", false))).toBe(true);
+      expect(onSelectComposerItem).toHaveBeenCalledTimes(1);
     },
   );
 });

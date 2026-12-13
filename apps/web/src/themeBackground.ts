@@ -7,7 +7,6 @@ import { assetEnvironment } from "./state/assets";
 import { localEnvironmentIdAtom } from "./state/primaryEnvironment";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 import { environmentSession } from "./state/session";
-import { getCustomThemes } from "./themePalette";
 
 const THEME_BACKGROUND_VARIABLE = "--theme-background-image";
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
@@ -59,9 +58,8 @@ export function applyThemeBackground(themeId: string | undefined): void {
   if (typeof document === "undefined") return;
   appliedThemeId = themeId;
   const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
-  // A saved theme wins its id over a published one, so the published image is not its.
   const revision =
-    themeId === undefined || getCustomThemes().some((theme) => theme.id === themeId)
+    themeId === undefined
       ? undefined
       : appAtomRegistry.get(themeServerEnvironmentThemesAtom)?.find((theme) => theme.id === themeId)
           ?.background;

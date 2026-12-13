@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The process fixture runs real shell commands with isolated config files.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -40,9 +39,9 @@ const decodeCache = Schema.decodeUnknownEffect(cacheCodec);
 function envOutput(values: Readonly<Record<string, string>>): string {
   return Object.entries(values)
     .flatMap(([name, value]) => [
-      `__T3CODE_ENV_${name}_START__`,
+      `__LIVERARY_ENV_${name}_START__`,
       value,
-      `__T3CODE_ENV_${name}_END__`,
+      `__LIVERARY_ENV_${name}_END__`,
     ])
     .join("\n");
 }
@@ -177,7 +176,17 @@ function runShellEnvironment(input: {
 
 describe("DesktopShellEnvironment", () => {
   it.effect.each([
-    { platform: "linux" as const, runtime: { APPDIR: "/opt/t3.AppDir/" }, scrub: true },
+    {
+      platform: "linux" as const,
+      runtime: { APPDIR: "/opt/Liverary.AppDir/", TMPDIR: "/run/user/1000" },
+      scrub: true,
+    },
+    {
+      platform: "linux" as const,
+      runtime: { APPIMAGE: "/opt/Liverary-x86_64.AppImage" },
+      scrub: true,
+    },
+    { platform: "linux" as const, runtime: {}, scrub: false },
   ])(
     "keeps AppImage mounts out of cached and discovered PATH: %j",
     ({ platform, runtime, scrub }) =>
@@ -186,12 +195,13 @@ describe("DesktopShellEnvironment", () => {
         const stateDir = yield* fs.makeTempDirectoryScoped();
         const cachePath = `${stateDir}/shell-environment-cache.json`;
         const inheritedPath =
-          "/tmp/.mount_T3-Codold123/usr/bin:/launcher/bin:/opt/t3.AppDir/usr/bin";
-        const cachedPath = "/cached/bin:/tmp/.mount_T3-Codcache1/usr/bin";
-        const discoveredPath = "/fresh/bin:/tmp/.mount_T3-Codprobe1/usr/bin";
-        const retainedPath = "/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/t3.AppDir-backup/bin";
+          "/tmp/.mount_T3-Codold123/usr/bin:/launcher/bin:/opt/Liverary.AppDir/usr/bin";
+        const cachedPath = "/cached/bin:/tmp/.mount_Liveracache1/usr/bin";
+        const discoveredPath = `/fresh/bin:${runtime.TMPDIR ?? "/tmp"}/.mount_Liveraprobe1/usr/bin`;
+        const retainedPath =
+          "/tmp/tools:/tmp/.mount_Other123/usr/bin:/opt/Liverary.AppDir-backup/bin:/tmp/.mount_Liveracache1-backup/usr/bin";
         const cleanInherited = scrub
-          ? `/launcher/bin${runtime.APPDIR ? "" : ":/opt/t3.AppDir/usr/bin"}`
+          ? `/launcher/bin${runtime.APPDIR ? "" : ":/opt/Liverary.AppDir/usr/bin"}`
           : inheritedPath;
         const cleanCached = scrub ? "/cached/bin" : cachedPath;
         const cleanDiscovered = scrub ? "/fresh/bin" : discoveredPath;
@@ -334,7 +344,7 @@ describe("DesktopShellEnvironment", () => {
         const source = [
           "const values = { PATH: '/fresh/bin:' + process.env.PATH, __MISE_DIFF: 'fresh-mise', JAVA_HOME: process.env.JAVA_HOME, SSL_CERT_FILE: process.env.SSL_CERT_FILE };",
           "for (const [name, value] of Object.entries(values)) {",
-          "  if (value !== undefined) process.stdout.write('__T3CODE_ENV_' + name + '_START__\\n' + value + '\\n__T3CODE_ENV_' + name + '_END__\\n');",
+          "  if (value !== undefined) process.stdout.write('__LIVERARY_ENV_' + name + '_START__\\n' + value + '\\n__LIVERARY_ENV_' + name + '_END__\\n');",
           "}",
         ].join("\n");
         let calls = 0;
@@ -672,7 +682,7 @@ describe("DesktopShellEnvironment", () => {
     }),
   );
 
-  it.effect("recovers the login-shell PATH when the first probe outlasts the timeout", () =>
+  it.effect("recovers the login-shell PATH on a slow cold start without respawning the shell", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { SHELL: "/bin/zsh", PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
       const output = envOutput({ PATH: "/opt/homebrew/bin:/usr/bin" });
@@ -686,7 +696,6 @@ describe("DesktopShellEnvironment", () => {
             return Effect.succeed(makeProcess(""));
           }
           shellProbes += 1;
-          if (shellProbes > 1) return Effect.succeed(makeProcess(output));
           // A cold start: the first login shell answers, but only after 7s.
           const slow = Effect.sleep("7 seconds");
           const stdout = Stream.fromEffect(slow.pipe(Effect.as(textEncoder.encode(output))));
@@ -712,11 +721,13 @@ describe("DesktopShellEnvironment", () => {
         use: (service) =>
           Effect.gen(function* () {
             yield* service.installIntoProcess;
-            yield* TestClock.adjust("10 minutes");
+            yield* TestClock.adjust("10 seconds");
+            assert.isTrue(yield* service.awaitUserShellDiscovery);
             return true;
           }),
       }).pipe(Effect.provide(Logger.layer([])));
 
+      assert.equal(shellProbes, 1);
       assert.equal(env.PATH, "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin");
     }),
   );
@@ -758,7 +769,15 @@ describe("DesktopShellEnvironment", () => {
         ];
 
         for (const testCase of cases) {
-          const home = yield* fileSystem.makeTempDirectoryScoped();
+          // Keep the fixture on the working drive so a Darwin PATH can omit the drive colon.
+          const directory = yield* fileSystem.makeTempDirectoryScoped({
+            directory: HostProcess.WorkingDirectory.defaultValue(),
+            prefix: ".liverary-shell-",
+          });
+          const home =
+            HostProcess.Platform.defaultValue() === "win32"
+              ? directory.replace(/^[a-z]:/i, "").replaceAll("\\", "/")
+              : directory;
           if (testCase.localBin) {
             yield* fileSystem.makeDirectory(`${home}/.local/bin`, { recursive: true });
           }
@@ -886,8 +905,8 @@ describe("DesktopShellEnvironment", () => {
               }
             }
             pwshProbes += 1;
-            // Both startup probes and their slow retries outlast their timeouts.
-            if (failure === "timeout" && pwshProbes <= 4)
+            // Both startup probes outlast their timeouts.
+            if (failure === "timeout" && pwshProbes <= 2)
               return Effect.succeed(makeSlowProcess("", "1 hour"));
             return Effect.succeed(
               makeProcess(envOutput({ PATH: "C:\\mise\\installs\\node\\bin;C:\\Windows" })),

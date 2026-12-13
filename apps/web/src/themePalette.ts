@@ -14,8 +14,8 @@ import {
   IRIS_THEME,
   OCEAN_THEME,
   T3_CHAT_THEME,
-  T3_CODE_LIGHT_THEME_COLORS,
-  T3_CODE_DARK_THEME_COLORS,
+  LIVERARY_LIGHT_THEME_COLORS,
+  LIVERARY_DARK_THEME_COLORS,
   RESERVED_THEME_IDS,
   THEME_COLOR_ROLES,
   type ThemeAppearance,
@@ -486,7 +486,7 @@ export function getStandardThemeColors(appearance: ThemeAppearance): ThemeColors
   // Liverary's web defaults mirror index.css; shared mobile and saved themes keep their palettes.
   if (appearance === "dark") {
     return (standardDarkThemeColors ??= decodeThemeColors({
-      ...T3_CODE_DARK_THEME_COLORS,
+      ...LIVERARY_DARK_THEME_COLORS,
       canvas: "#202027",
       chrome: "#000000",
       toolbar: "#000000",
@@ -547,7 +547,7 @@ export function getStandardThemeColors(appearance: ThemeAppearance): ThemeColors
     }));
   }
   return (standardLightThemeColors ??= decodeThemeColors({
-    ...T3_CODE_LIGHT_THEME_COLORS,
+    ...LIVERARY_LIGHT_THEME_COLORS,
     canvas: "#ffffff",
     chrome: "#f2f4f6",
     toolbar: "#f2f4f6",
@@ -1443,15 +1443,15 @@ export function themeIdFromName(name: string): string {
   return `theme-${(hash >>> 0).toString(36)}`;
 }
 
-export class ThemeLibraryStorageError extends Schema.TaggedError<ThemeLibraryStorageError>()(
-  "ThemeLibraryStorageError",
-  {
-    storageKey: Schema.String,
-    operation: Schema.Literals(["read", "write"]),
-    reason: Schema.Literals(["malformed", "storage-unavailable"]),
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+export class ThemeLibraryStorageError extends Schema.TaggedError<
+  ThemeLibraryStorageError,
+  { readonly brand: unique symbol }
+>()("ThemeLibraryStorageError", {
+  storageKey: Schema.String,
+  operation: Schema.Literals(["read", "write"]),
+  reason: Schema.Literals(["malformed", "storage-unavailable"]),
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     return this.operation === "read"
       ? m(msg`Failed to read the theme library from ${{ storageKey: this.storageKey }}.`)
@@ -1894,7 +1894,8 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
   const palette = getThemeDefinition(theme);
   setAppliedThemeSyntax(palette?.syntax);
   applyThemeCss(palette?.css);
-  applyThemeBackground(palette?.id);
+  // A saved theme wins an ID collision and must never load the published wallpaper.
+  applyThemeBackground(palette && !getCustomThemes().includes(palette) ? palette.id : undefined);
 
   if (palette) {
     root.dataset.themeId = palette.id;

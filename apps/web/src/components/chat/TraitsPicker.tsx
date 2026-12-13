@@ -1,4 +1,8 @@
-import { localizeChatOptionLabel, localizeChatText, getModelOptionStateLabels } from "./chatCopy";
+import {
+  localizeChatOptionLabel,
+  localizeChatOptionDescription,
+  getModelOptionStateLabels,
+} from "./chatCopy";
 
 import {
   buildTraitsTriggerDisplay,
@@ -36,7 +40,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
-import { getProviderModelCapabilities } from "../../providerModels";
+import { getProviderModelCapabilities, savedOptionsForMissingModel } from "../../providerModels";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
 import { ComposerControl, ComposerControlIcon, type ComposerControlSize } from "./ComposerControl";
@@ -88,9 +92,29 @@ function displayModelOption<
     ...option,
     ...(option.labelSource === "app" ? { label: localizeChatOptionLabel(option.label) } : {}),
     ...(option.descriptionSource === "app" && option.description
-      ? { description: localizeChatText(option.description) }
+      ? { description: localizeChatOptionDescription(option.description) }
       : {}),
   };
+}
+
+const savedOptionLabels = new Map([
+  ["reasoningEffort", "Reasoning effort"],
+  ["variant", "Reasoning"],
+  ["fastMode", "Fast Mode"],
+  ["serviceTier", "Service Tier"],
+  ["contextWindow", "Context Window"],
+  ["effort", "Effort"],
+  ["thinking", "Thinking"],
+  ["agent", "Agent"],
+  ["mode", "Mode"],
+  ["speed", "Speed"],
+]);
+
+function savedTrait({ id, value }: ProviderOptionSelection): ProviderOptionDescriptor {
+  const label = localizeChatOptionLabel(savedOptionLabels.get(id) ?? id);
+  return typeof value === "boolean"
+    ? { id, label, type: "boolean", currentValue: value }
+    : { id, label, type: "select", options: [{ id: value, label: value }], currentValue: value };
 }
 
 function getSelectedTraits(
@@ -103,22 +127,32 @@ function getSelectedTraits(
   includePlanAgent: boolean | undefined,
 ) {
   const caps = getProviderModelCapabilities(models, model, provider, includePlanAgent);
-  const descriptors: ReadonlyArray<ProviderOptionDescriptor> = getProviderOptionDescriptors({
-    caps,
-    selections: modelOptions,
-  }).map((descriptor) =>
-    descriptor.type === "boolean"
-      ? displayModelOption(descriptor)
-      : {
-          ...displayModelOption(descriptor),
-          options: descriptor.options.map(displayModelOption),
-        },
-  );
-  const selectDescriptors = descriptors.filter(
+  const saved = savedOptionsForMissingModel({
+    provider,
+    models,
+    model,
+    modelOptions,
+    includePlanAgent,
+  });
+  const descriptors: ReadonlyArray<ProviderOptionDescriptor> =
+    saved?.map(savedTrait) ??
+    getProviderOptionDescriptors({
+      caps,
+      selections: modelOptions,
+    }).map((descriptor) =>
+      descriptor.type === "boolean"
+        ? displayModelOption(descriptor)
+        : {
+            ...displayModelOption(descriptor),
+            options: descriptor.options.map(displayModelOption),
+          },
+    );
+  const editable = saved ? [] : descriptors;
+  const selectDescriptors = editable.filter(
     (descriptor): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> =>
       descriptor.type === "select",
   );
-  const booleanDescriptors = descriptors.filter(
+  const booleanDescriptors = editable.filter(
     (descriptor): descriptor is Extract<ProviderOptionDescriptor, { type: "boolean" }> =>
       descriptor.type === "boolean",
   );
@@ -150,6 +184,7 @@ function getSelectedTraits(
 
   return {
     caps,
+    readOnly: saved !== undefined,
     descriptors,
     selectDescriptors,
     booleanDescriptors,
@@ -200,7 +235,13 @@ export function getTraitsSectionVisibility(input: {
     showFastMode,
     showContextWindow,
     showAgent,
-    hasAnyControls: showEffort || showThinking || showFastMode || showContextWindow || showAgent,
+    hasAnyControls:
+      selected.readOnly ||
+      showEffort ||
+      showThinking ||
+      showFastMode ||
+      showContextWindow ||
+      showAgent,
   };
 }
 
@@ -229,7 +270,7 @@ export function getReasoningTraitStep(input: {
     true,
     input.includePlanAgent,
   );
-  if (selected.ultrathinkInBodyText) return null;
+  if (selected.readOnly || selected.ultrathinkInBodyText) return null;
   const descriptor = selected.selectDescriptors.find(isReasoningSelect);
   const choices = descriptor ? selectableProviderOptionChoices(descriptor) : [];
   if (!descriptor || choices.length < 2) return null;
@@ -348,6 +389,24 @@ export const ULTRATHINK_IN_BODY_NOTE = msg(
   'Your prompt contains "ultrathink" in the text. Remove it to change this option.',
 );
 
+export function SavedTraits({ descriptors }: { descriptors: readonly ProviderOptionDescriptor[] }) {
+  const labels = getModelOptionStateLabels();
+  return (
+    <>
+      {descriptors.map((descriptor) => (
+        <div key={descriptor.id}>
+          <div className="px-2 pt-1.5 pb-1 font-medium text-muted-foreground text-xs">
+            {descriptor.label}
+          </div>
+          <div className="px-2 pb-1.5 text-muted-foreground/80 text-xs">
+            {getProviderOptionCurrentLabel(descriptor, null, null, labels)}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 const TraitsMenuContent = memo(function TraitsMenuContentImpl(props: TraitsSelectionInput) {
   const traits = useTraitsSelection(props);
   const resolve = useMessages();
@@ -359,9 +418,8 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl(props: TraitsSelec
     hasAnyControls,
   } = traits;
 
-  if (!hasAnyControls) {
-    return null;
-  }
+  if (!hasAnyControls) return null;
+  if (traits.readOnly) return <SavedTraits descriptors={traits.descriptors} />;
 
   return (
     <>

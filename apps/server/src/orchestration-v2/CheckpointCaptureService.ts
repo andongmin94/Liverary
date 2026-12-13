@@ -27,6 +27,15 @@ import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 // Git processes are already capped server-wide; this keeps one thread from taking every slot.
 const REPOSITORY_CAPTURE_CONCURRENCY = 6;
 
+export function shouldCaptureRunCheckpoint(status: OrchestrationV2Run["status"]) {
+  return (
+    status === "completed" ||
+    status === "interrupted" ||
+    status === "cancelled" ||
+    status === "failed"
+  );
+}
+
 export class CheckpointCaptureExecutionError extends Schema.TaggedError<CheckpointCaptureExecutionError>()(
   "CheckpointCaptureExecutionError",
   {
@@ -80,11 +89,10 @@ export const layer: Layer.Layer<
       const { run, rootNode, scope, providerThread, preservedCheckpointOrdinals, sideChat } =
         context;
       // Runs settle before capture; `waiting` is a run persisted before captures ran after settling.
-      const settled =
-        run?.status === "completed" || run?.status === "interrupted" || run?.status === "cancelled";
+      const settled = run !== undefined && shouldCaptureRunCheckpoint(run.status);
 
       // A checkpoint on a settled run proves this at-least-once effect already committed.
-      if (run !== undefined && run.checkpointId !== null && settled) {
+      if (settled && run.checkpointId !== null) {
         return;
       }
       // Rollback uses the same lane and can precede a capture retry; preserve the restored workspace and discarded run.
@@ -255,12 +263,7 @@ export const layer: Layer.Layer<
             return;
           }
           const legacyWaiting = currentRun.status === "waiting";
-          if (
-            !legacyWaiting &&
-            currentRun.status !== "completed" &&
-            currentRun.status !== "interrupted" &&
-            currentRun.status !== "cancelled"
-          ) {
+          if (!legacyWaiting && !shouldCaptureRunCheckpoint(currentRun.status)) {
             return;
           }
           // A Stop accepted once the provider's turn had ended stored only its request: the

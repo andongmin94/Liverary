@@ -1,5 +1,6 @@
 /* oxlint-disable react/no-array-index-key -- Text spans retain their order within an immutable page. */
 /* oxlint-disable react/no-unstable-nested-components -- These callbacks return overlays, and are invoked as render functions. */
+import { createOfficeRenderWorker } from "../officeWorkers";
 import { msg, plural, part } from "gt-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { m } from "~/i18n/messages";
@@ -47,7 +48,7 @@ export default function WordDocument(props: {
     bookmarks.request++;
     bookmarks.laidOut = false;
     bookmarks.pending = undefined;
-    const worker = new Worker(new URL("./document.worker.ts", import.meta.url), { type: "module" });
+    const worker = createOfficeRenderWorker("document");
     const engine = createWorkerClient<WordMethods>(worker);
     const fail = (error: unknown) => {
       if (!controller.signal.aborted) onError(error);

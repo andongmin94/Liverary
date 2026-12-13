@@ -1,9 +1,10 @@
-// @effect-diagnostics nodeBuiltinImport:off - Runs the rendered launcher in a real shell.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs the rendered launcher in a real shell.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { type CliShimTarget, renderCliShim } from "./DesktopCliShim.ts";
@@ -16,7 +17,7 @@ afterEach(() => {
 });
 
 const tempRoot = () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-cli-shim-"));
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-cli-shim-"));
   directories.push(root);
   return root;
 };
@@ -27,8 +28,8 @@ const writeExecutable = (path: string, content: string) => {
 };
 
 const writeShim = (root: string, target: CliShimTarget) => {
-  const shim = NodePath.join(root, "bin", "t3");
-  writeExecutable(shim, renderCliShim({ target, shimPath: shim, t3Home: `${root}/home` }));
+  const shim = NodePath.join(root, "bin", "liverary");
+  writeExecutable(shim, renderCliShim({ target, shimPath: shim, liveraryHome: `${root}/home` }));
   return shim;
 };
 
@@ -44,8 +45,8 @@ const REPORTER =
 const fakeAppImage = (canMount = true, app = REPORTER) => {
   const root = tempRoot();
   const image = NodePath.join(root, "image");
-  writeExecutable(NodePath.join(image, "t3code"), app);
-  const appImage = NodePath.join(root, "T3 Code.AppImage");
+  writeExecutable(NodePath.join(image, "liverary"), app);
+  const appImage = NodePath.join(root, "Liverary Test.AppImage");
   writeExecutable(
     appImage,
     [
@@ -63,7 +64,7 @@ const fakeAppImage = (canMount = true, app = REPORTER) => {
       "",
     ].join("\n"),
   );
-  const shim = writeShim(root, { kind: "appimage", appImage, executableName: "t3code" });
+  const shim = writeShim(root, { kind: "appimage", appImage, executableName: "liverary" });
   return { root, image, appImage, shim };
 };
 
@@ -78,7 +79,7 @@ const isAlive = (pid: number) => {
 
 const hasSetsid = NodeChildProcess.spawnSync("setsid", ["true"]).status === 0;
 
-describe("renderCliShim", () => {
+describe.runIf(HostProcess.Platform.defaultValue() !== "win32")("renderCliShim (POSIX)", () => {
   // The server skips its compile cache only under APPIMAGE; each mount path is new.
   it("tells the CLI it runs from the mounted AppImage", () => {
     const { appImage, shim } = fakeAppImage();
@@ -95,7 +96,7 @@ describe("renderCliShim", () => {
     const root = tempRoot();
     const image = NodePath.join(root, "image");
     // The CLI empties the mount, as the server's files leave it once the image is unmounted.
-    writeExecutable(NodePath.join(image, "t3code"), '#!/bin/sh\nrm -f "$0"\nexit 3\n');
+    writeExecutable(NodePath.join(image, "liverary"), '#!/bin/sh\nrm -f "$0"\nexit 3\n');
     const runtime = NodePath.join(root, "runtime");
     writeExecutable(
       runtime,
@@ -108,7 +109,7 @@ describe("renderCliShim", () => {
         "",
       ].join("\n"),
     );
-    const appImage = NodePath.join(root, "T3 Code.AppImage");
+    const appImage = NodePath.join(root, "Liverary Test.AppImage");
     writeExecutable(
       appImage,
       [
@@ -121,7 +122,7 @@ describe("renderCliShim", () => {
         "",
       ].join("\n"),
     );
-    const shim = writeShim(root, { kind: "appimage", appImage, executableName: "t3code" });
+    const shim = writeShim(root, { kind: "appimage", appImage, executableName: "liverary" });
     const pids: Array<number> = [];
     try {
       expect(run(shim, ["--version"]).status).toBe(3);
@@ -139,7 +140,7 @@ describe("renderCliShim", () => {
     }
   });
 
-  it("keeps the install's T3 home under sudo, unless one is set", () => {
+  it("keeps the install's Liverary home under sudo, unless one is set", () => {
     const root = tempRoot();
     writeExecutable(NodePath.join(root, "app"), REPORTER);
     const shim = writeShim(root, {
@@ -149,44 +150,86 @@ describe("renderCliShim", () => {
     });
     expect(run(shim, []).stdout).toContain(`home=${root}/home`);
     expect(run(shim, [], { T3CODE_HOME: "/elsewhere" }).stdout).toContain("home=/elsewhere");
-    const relative = NodeChildProcess.spawnSync("./bin/t3", [], { cwd: root, encoding: "utf8" });
+    const relative = NodeChildProcess.spawnSync(NodePath.relative(root, shim), [], {
+      cwd: root,
+      encoding: "utf8",
+    });
     expect(relative.stdout).toContain(`cli=${shim}`);
   });
 
   it("runs an installed app's server directly", () => {
     const root = tempRoot();
-    const executable = NodePath.join(root, "opt", "T3 Code", "t3code");
+    const executable = NodePath.join(root, "opt", "Liverary Test", "liverary");
     writeExecutable(executable, REPORTER);
     const shim = writeShim(root, {
       kind: "direct",
       executable,
-      entry: "/opt/T3's/app.asar/bin.mjs",
+      entry: "/opt/Liverary's/app.asar/bin.mjs",
     });
     expect(run(shim, ["browser", "setup"]).stdout.split("\n").slice(1)).toEqual([
-      "/opt/T3's/app.asar/bin.mjs",
+      "/opt/Liverary's/app.asar/bin.mjs",
       "browser",
       "setup",
       "",
     ]);
   });
+});
+
+describe("renderCliShim (Windows)", () => {
+  it.runIf(HostProcess.Platform.defaultValue() === "win32")(
+    "forwards the Windows app path, arguments and exit code",
+    () => {
+      const root = tempRoot();
+      const liveraryHome = NodePath.join(root, "한글 자료 100% & !CHANNEL!");
+      const shimPath = NodePath.join(root, "liverary.cmd");
+      const entry = NodePath.join(liveraryHome, "server.cjs");
+      writeExecutable(
+        entry,
+        [
+          "console.log(JSON.stringify([process.env.T3CODE_HOME, process.env.T3CODE_CLI_PATH, ...process.argv.slice(2)]));",
+          "process.exitCode = 31;",
+        ].join("\n"),
+      );
+      writeExecutable(
+        shimPath,
+        renderCliShim({
+          target: { kind: "windows", executable: process.execPath, entry },
+          liveraryHome,
+          shimPath,
+        }),
+      );
+      const launched = NodeChildProcess.spawnSync(
+        "cmd.exe",
+        ["/d", "/c", "liverary.cmd", "경로 확인"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, CHANNEL: "unused" },
+        },
+      );
+      expect(launched.status, launched.stderr).toBe(31);
+      expect(launched.stdout.trim()).toBe(JSON.stringify([liveraryHome, shimPath, "경로 확인"]));
+    },
+  );
 
   it("writes a Windows launcher that keeps cmd from reinterpreting paths", () => {
-    const executable = "C:\\Apps\\R&whoami&X 100%\\!CHANNEL!\\T3 Code.exe";
+    const executable = "C:\\Apps\\R&whoami&X 100%\\!CHANNEL!\\Liverary Test.exe";
     const script = renderCliShim({
       target: { kind: "windows", executable, entry: "C:\\Apps\\server.asar\\bin.mjs" },
-      shimPath: "C:\\Users\\José\\.t3\\bin\\t3.cmd",
-      t3Home: "C:\\Users\\José\\.t3",
+      shimPath: "C:\\Users\\José\\.liverary\\bin\\liverary.cmd",
+      liveraryHome: "C:\\Users\\José\\.liverary",
     });
     const lines = script.split("\r\n");
+    expect(script).not.toMatch(/\bt3_(?:codepage|exit)\b/i);
     expect(lines).toContain("setlocal EnableExtensions DisableDelayedExpansion");
     expect(lines).toContain("chcp 65001 >nul");
     expect(lines).toContain(
-      'if exist "C:\\Apps\\R&whoami&X 100%%\\!CHANNEL!\\T3 Code.exe" goto run',
+      'if exist "C:\\Apps\\R&whoami&X 100%%\\!CHANNEL!\\Liverary Test.exe" goto run',
     );
     const bare = lines.filter(
       (line) => line.includes("whoami") && !/"[^"]*whoami[^"]*"/.test(line),
     );
     expect(bare).toEqual([]);
-    expect(lines).toContain('set "T3CODE_CLI_PATH=C:\\Users\\José\\.t3\\bin\\t3.cmd"');
+    expect(lines).toContain('set "T3CODE_CLI_PATH=C:\\Users\\José\\.liverary\\bin\\liverary.cmd"');
   });
 });

@@ -1,8 +1,7 @@
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
-// @effect-diagnostics nodeBuiltinImport:off -- GNOME's per-user installation is a native adapter boundary.
-// @effect-diagnostics globalTimers:off -- Bound calls into the user's desktop session.
-
+// oxlint-disable effecttsgo/node-builtin-import -- GNOME's per-user installation is a native adapter boundary.
+// oxlint-disable effecttsgo/global-timers -- Bound calls into the user's desktop session.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { Message, sessionBus, type MessageBus, type MessageLike } from "dbus-next";
@@ -63,7 +62,7 @@ export async function installGnomeCaptureBundle({ bundle, dataHome }: SetupPaths
     if (installed.version > metadata.version)
       throw new Error("A newer extension is installed. Update Liverary instead of replacing it.");
   }
-  const staged = await NodeFSP.mkdtemp(NodePath.join(parent, ".t3-capture-install-"));
+  const staged = await NodeFSP.mkdtemp(NodePath.join(parent, ".liverary-capture-install-"));
   let backup: string | undefined;
   try {
     for (const name of GNOME_CAPTURE_FILES) {

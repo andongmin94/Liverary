@@ -12,7 +12,10 @@ import { deriveEffectiveComposerModelState } from "./composerDraftStore";
 import { getComposerProviderState } from "./components/chat/composerProviderState";
 import { resolveComposerProviderSelection } from "./components/ChatView.logic";
 import { NO_PROVIDER_MODEL_SELECTION, providerInstanceEntriesFor } from "./providerInstances";
+import { resolveModelPickerSelectedModel } from "./components/chat/ModelPickerContent";
+import { deriveProviderInstanceEntries } from "./providerInstances";
 import {
+  getAppModelOptionsForInstance,
   resolveAppModelSelectionForInstance,
   resolveAppModelSelectionState,
   resolveEffectiveDefaultModelSelection,
@@ -216,6 +219,125 @@ describe("instance-scoped model selection", () => {
 
     expect(state.selectedModel).toBe("gpt-6.2-sol");
   });
+
+  it("keeps a started thread's saved model after the user hides it", () => {
+    const instanceId = ProviderInstanceId.make("codex");
+    const driver = ProviderDriverKind.make("codex");
+    const stored = createModelSelection(instanceId, "gpt-6.1-sol", [
+      { id: "effort", value: "xhigh" },
+    ]);
+    const codex = provider({
+      provider: driver,
+      instanceId,
+      models: ["gpt-6.1-sol", "gpt-6-astra"],
+    });
+    const providers = [
+      {
+        ...codex,
+        models: codex.models.map((model) => ({
+          ...model,
+          isDefault: model.slug === "gpt-6-astra",
+        })),
+      },
+    ];
+    const settings: UnifiedSettings = {
+      ...settingsWithProviderInstances(),
+      providerModelPreferences: {
+        [instanceId]: { hiddenModels: ["gpt-6.1-sol"], modelOrder: [] },
+      },
+    };
+    const state = deriveEffectiveComposerModelState({
+      threadStarted: true,
+      draft: null,
+      providers,
+      selectedProvider: driver,
+      selectedInstanceId: instanceId,
+      threadModelSelection: stored,
+      projectModelSelection: null,
+      settings,
+    });
+
+    expect(state.selectedModel).toBe("gpt-6.1-sol");
+    expect(state.modelOptions?.[instanceId]).toEqual(stored.options);
+    // ChatComposer builds the picker's options this way; the trigger label reads them.
+    const entry = deriveProviderInstanceEntries(providers)[0]!;
+    const pickerLabel = resolveModelPickerSelectedModel({
+      driverKind: driver,
+      model: state.selectedModel,
+      options: getAppModelOptionsForInstance(settings, entry, state.selectedModel, {
+        keepHiddenSelection: true,
+      }),
+    });
+    expect(pickerLabel?.slug).toBe("gpt-6.1-sol");
+    // A thread that has not picked the hidden model does not see it.
+    expect(
+      getAppModelOptionsForInstance(settings, entry, "gpt-6-astra", {
+        keepHiddenSelection: true,
+      }).map((option) => option.slug),
+    ).toEqual(["gpt-6-astra"]);
+  });
+
+  it("preserves an explicit draft Codex selection while the catalog is empty", () => {
+    const instanceId = ProviderInstanceId.make("codex_work");
+    const driver = ProviderDriverKind.make("codex");
+    const draftSelection = createModelSelection(instanceId, "gpt-saved", [
+      { id: "effort", value: "high" },
+      { id: "fast", value: "true" },
+    ]);
+    const providers = [provider({ provider: driver, instanceId, models: [] })];
+    const state = deriveEffectiveComposerModelState({
+      threadStarted: false,
+      draft: {
+        activeProvider: instanceId,
+        modelSelectionByProvider: { [instanceId]: draftSelection },
+      },
+      providers,
+      selectedProvider: driver,
+      selectedInstanceId: instanceId,
+      threadModelSelection: null,
+      projectModelSelection: null,
+      settings: settingsWithProviderInstances(),
+    });
+
+    expect(state.selectedModel).toBe("gpt-saved");
+    expect(state.modelOptions?.[instanceId]).toEqual(draftSelection.options);
+  });
+
+  it.each(["thread", "draft"])(
+    "preserves saved %s options through dispatch when the model is absent from the catalog",
+    (source) => {
+      const instanceId = ProviderInstanceId.make("codex");
+      const driver = ProviderDriverKind.make("codex");
+      const providers = [provider({ provider: driver, instanceId, models: ["gpt-current"] })];
+      const saved = createModelSelection(instanceId, "gpt-previous", [
+        { id: "effort", value: "high" },
+        { id: "fast", value: "true" },
+      ]);
+      const state = deriveEffectiveComposerModelState({
+        threadStarted: false,
+        draft:
+          source === "draft"
+            ? { activeProvider: instanceId, modelSelectionByProvider: { [instanceId]: saved } }
+            : null,
+        providers,
+        selectedProvider: driver,
+        selectedInstanceId: instanceId,
+        threadModelSelection: source === "thread" ? saved : null,
+        projectModelSelection: null,
+        settings: settingsWithProviderInstances(),
+      });
+      const dispatch = getComposerProviderState({
+        provider: driver,
+        model: state.selectedModel,
+        models: providers[0]!.models,
+        modelOptions: state.modelOptions?.[instanceId],
+      });
+
+      expect(
+        createModelSelection(instanceId, state.selectedModel, dispatch.modelOptionsForDispatch),
+      ).toEqual(saved);
+    },
+  );
 
   describe("composer model option precedence", () => {
     const instanceId = ProviderInstanceId.make("claudeAgent");

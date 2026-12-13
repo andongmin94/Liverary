@@ -203,8 +203,7 @@ import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { PreviewView } from "./PreviewView";
 import { ToastProvider } from "~/components/ui/toast";
-import { ComposerHandleContext } from "~/composerHandleContext";
-import type { ChatComposerHandle } from "../chat/ChatComposer";
+import { type ChatComposerHandle, ComposerHandleContext } from "~/composerHandleContext";
 
 const TEST_THREAD_REF = {
   environmentId: EnvironmentId.make("environment-1"),

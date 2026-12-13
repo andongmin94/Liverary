@@ -8,7 +8,7 @@ import {
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
 import { makeThreadRequestsResolvedAnnouncer } from "@t3tools/client-runtime/state/thread-requests";
-import { useLayoutEffect, useRef, type ComponentProps } from "react";
+import { useLayoutEffect, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -22,7 +22,10 @@ import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { threadContextReference } from "../../lib/composerContextRecords";
 import { formatInlineContextReference } from "../../lib/composerContextReferences";
-import { questionAttachmentDraftId } from "../../questionAttachments";
+import {
+  changeQuestionAttachmentPreparation,
+  questionAttachmentDraftId,
+} from "../../questionAttachments";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
 import { usePendingThreadRequests, usePendingUserInputDraft } from "./usePendingThreadRequests";
 
@@ -88,18 +91,13 @@ interface ProbeProps {
 }
 
 function useProbeRequests({ environmentId, projection, loading = false, draftTarget }: ProbeProps) {
-  const promptRef = useRef("");
-  const composerRef = useRef(null);
+  const composerDraftTarget = draftTarget ?? { environmentId, threadId: projection.thread.id };
   const requests = usePendingThreadRequests({
     environmentId,
     activeThreadId: projection.thread.id,
     serverProjection: loading ? null : projection,
     supportsQuestionAttachments: false,
-    composerDraftTarget: draftTarget ?? { environmentId, threadId: projection.thread.id },
-    setComposerDraftPrompt: (target, prompt) =>
-      useComposerDraftStore.getState().setPrompt(target, prompt),
-    promptRef,
-    composerRef,
+    composerDraftTarget,
     setThreadError: () => {},
   });
   const draft = usePendingUserInputDraft({
@@ -107,6 +105,7 @@ function useProbeRequests({ environmentId, projection, loading = false, draftTar
     activeThreadId: projection.thread.id,
     activePendingUserInput: requests.activePendingUserInput,
     supportsQuestionAttachments: false,
+    composerDraftTarget,
   });
   return { ...requests, ...draft };
 }
@@ -149,9 +148,28 @@ it("retains answers, selections and question position after leaving chat, includ
   await screen.rerender(probe());
   expect(requests).toMatchObject(expected);
 
+  await act(() => requests.onPreviousActivePendingUserInputQuestion());
+  const questionDraft = questionAttachmentDraftId(
+    environmentId,
+    projection.thread.id,
+    "first",
+    "question-1",
+  );
+  expect(requests.questionAttachmentTarget).toBe(questionDraft);
+  expect(requests.activePendingProgress?.selectedOptionValues).toEqual(["Incremental"]);
+  await act(() => changeQuestionAttachmentPreparation(questionDraft, 1));
+  expect(requests.activePendingProgress?.canAdvance).toBe(false);
+  await act(() => requests.onAdvanceActivePendingUserInput());
+  expect(requests.activePendingQuestionIndex).toBe(1);
+  await act(() => changeQuestionAttachmentPreparation(questionDraft, -1));
+  expect(requests.activePendingProgress?.canAdvance).toBe(true);
+  await act(() => requests.onAdvanceActivePendingUserInput());
+  expect(requests).toMatchObject(expected);
+
   await screen.rerender(null);
   await screen.rerender(probe(true));
   expect(requests.activePendingUserInput).toBeNull();
+  expect(requests.questionAttachmentTarget).toBeNull();
   await screen.rerender(probe());
   expect(requests).toMatchObject(expected);
 });
@@ -346,9 +364,11 @@ it("gives the image back to a custom answer restored with undo, which keeps its 
 
   await act(() => requests.onSelectActivePendingUserInputOption("question-0", "Incremental"));
   expect(store.getComposerDraft(threadDraft)?.images).toHaveLength(1);
+  expect(requests.questionDraft?.images).toEqual([]);
   await act(() => requests.onChangeActivePendingUserInputCustomAnswer("question-0", answer));
 
   expect(store.getComposerDraft(threadDraft)?.images ?? []).toEqual([]);
+  expect(requests.questionDraft?.images.map((image) => image.id)).toEqual(["shade"]);
   expect(store.getComposerDraft(questionDraft)).toMatchObject({
     images: [expect.objectContaining({ id: "shade", previewUrl: "blob:shade" })],
     threadContexts: [reference],

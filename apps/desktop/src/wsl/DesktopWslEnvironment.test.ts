@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the executed suite runs the generated install script through a real POSIX shell.
+// oxlint-disable effecttsgo/node-builtin-import -- the executed suite runs the generated install script through a real POSIX shell.
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -18,7 +18,7 @@ import {
   makeIsAvailable,
   buildWslRuntimePruneScript,
   buildWslRuntimeProbeScript,
-  parseResolvedPath,
+  parseWslLoginEnvironment,
   parseWslRuntimeRoot,
   windowsToWslPathImpl,
 } from "./DesktopWslEnvironment.ts";
@@ -94,6 +94,18 @@ fi
 echo "liverary wsl runtime test server 0.0.0"
 `;
 
+it("reads the WSL login PATH and accepts only absolute profile homes", () => {
+  expect(
+    parseWslLoginEnvironment(
+      "profile output\r\nresolvedPath:/bin:/my tools\r\nliveraryHome:/home/a's files \r\n",
+    ),
+  ).toEqual({ resolvedPath: "/bin:/my tools", liveraryHome: "/home/a's files " });
+  expect(parseWslLoginEnvironment("resolvedPath:\nliveraryHome:./relative\n")).toEqual({
+    resolvedPath: null,
+    liveraryHome: null,
+  });
+});
+
 describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed)", () => {
   const fixtures: Array<string> = [];
 
@@ -128,11 +140,15 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     const runtimeId = `sha256-${archiveSha}`;
     const runtimeParent = `${work}/home/${canonical ? ".liverary" : ".t3-custom"}/wsl-runtime`;
     // WSL does not inherit HOME; embed the fixture's override in the script.
-    const installScript = (archive = archivePath, sha = archiveSha, t3Home: string | null = null) =>
+    const installScript = (
+      archive = archivePath,
+      sha = archiveSha,
+      liveraryHome: string | null = null,
+    ) =>
       [
         `HOME=${sh(`${work}/home`)}`,
         "export HOME",
-        buildWslRuntimeInstallScript(archive, runtimeId, sha, t3Home),
+        buildWslRuntimeInstallScript(archive, runtimeId, sha, liveraryHome),
       ].join("\n");
     return {
       work,
@@ -143,8 +159,8 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
       runtimeRoot: `${runtimeParent}/${runtimeId}`,
       serverEntry: `${runtimeParent}/${runtimeId}/liverary`,
       installScript,
-      install: (archive?: string, sha?: string, t3Home?: string | null) =>
-        runShell(installScript(archive, sha, t3Home)),
+      install: (archive?: string, sha?: string, liveraryHome?: string | null) =>
+        runShell(installScript(archive, sha, liveraryHome)),
     };
   };
 
@@ -152,6 +168,7 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     runShell(
       [
         `export HOME=${sh(`${fixture.work}/home`)}`,
+        'export T3CODE_HOME="$HOME/custom data"',
         'export NVM_DIR="$HOME/.nvm" FNM_DIR="$HOME/.fnm" VOLTA_HOME="$HOME/.volta"',
         "bash() { (",
         "  command() {",
@@ -191,7 +208,8 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
       const probe = probeFixture(fixture);
 
       expect(probe.status, probe.stderr).toBe(0);
-      const resolvedPath = parseResolvedPath(probe.stdout);
+      const { resolvedPath, liveraryHome } = parseWslLoginEnvironment(probe.stdout);
+      expect(liveraryHome).toBe(`${fixture.work}/home/custom data`);
       expect(resolvedPath?.split(":")).toContain(nodeBin);
       const provider = runShell(`export PATH=${sh(resolvedPath ?? "")}\nnode provider.js`);
       expect(provider.status, provider.stderr).toBe(0);

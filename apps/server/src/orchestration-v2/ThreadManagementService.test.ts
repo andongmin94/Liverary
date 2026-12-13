@@ -439,10 +439,9 @@ it.effect("waitForThread follows a restart continuation instead of the cut run",
                 (cause) => new Orchestrator.OrchestratorProjectionError({ threadId: id, cause }),
               ),
               Effect.tap((records) =>
-                Queue.offer(
-                  reads,
-                  "runs" in records && Array.isArray(records.runs) ? records.runs.length : 0,
-                ),
+                "runs" in records && Array.isArray(records.runs)
+                  ? Queue.offer(reads, records.runs.length)
+                  : Effect.void,
               ),
             ),
         }),
@@ -692,6 +691,75 @@ it.effect("a run's delegated work does not include a message queued behind it", 
   }),
 );
 
+it.effect("a run's delegated work excludes an earlier run's tasks, not a later run's restart", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make("project:thread-management:wait-earlier");
+    const threadId = ThreadId.make("thread:thread-management:wait-earlier");
+    const earlierRunId = RunId.make("run:thread-management:wait-earlier:earlier");
+    const runId = RunId.make("run:thread-management:wait-earlier");
+    const monitorRunId = RunId.make("run:thread-management:wait-earlier:monitor");
+    const at = (seconds: number) => DateTime.makeUnsafe(seconds * 1_000);
+    const run = (id: RunId, ordinal: number) =>
+      ({
+        id,
+        ordinal,
+        status: "completed",
+        startedAt: at(ordinal - 1),
+        completedAt: at(ordinal),
+      }) as unknown as OrchestrationV2Run;
+    const monitorNotice = {
+      runId: monitorRunId,
+      role: "user",
+      notification: { source: { kind: "monitor" }, outcome: "updated" },
+    };
+    // The earlier run's task is still running; a monitor update after the run lost its process.
+    let monitorContinuationPending = true;
+    const layerTest = ThreadManagementService.layer.pipe(
+      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(
+        Layer.mock(Orchestrator.OrchestratorV2)({
+          getThreadEventSequence: () => Effect.succeed(0),
+          restartContinuationPending: (pendingRun) =>
+            Effect.sync(() => pendingRun.id === monitorRunId && monitorContinuationPending),
+          streamStoredEventsFrom: () => Stream.never,
+          getThreadRecords: () =>
+            Effect.succeed({
+              thread: { id: threadId, projectId, deletedAt: null },
+              runs: [run(earlierRunId, 1), run(runId, 2), run(monitorRunId, 3)],
+              messages: [monitorNotice],
+              subagents: [{ runId: earlierRunId, status: "running" }],
+              providerThreads: [],
+            } as unknown as OrchestrationV2ThreadProjection),
+        }),
+      ),
+      Layer.provide(ServerSettings.layerTest()),
+      Layer.provide(layerReceiptsTest),
+    );
+    const service = yield* ThreadManagementService.ThreadManagementService.pipe(
+      Effect.provide(layerTest),
+    );
+    const wait = {
+      projectId,
+      threadId,
+      runId,
+      timeoutMs: 1_000,
+      untilDelegatedWorkSettled: true,
+    };
+
+    const held = yield* service.waitForThread(wait).pipe(Effect.forkChild);
+    yield* TestClock.adjust("1 second");
+    expect((yield* Fiber.join(held)).timedOut).toBe(true);
+
+    monitorContinuationPending = false;
+    const settled = yield* service.waitForThread(wait).pipe(Effect.forkChild);
+    yield* TestClock.adjust("1 second");
+    expect(yield* Fiber.join(settled)).toMatchObject({
+      timedOut: false,
+      resultRun: { id: runId },
+    });
+  }),
+);
+
 it.effect("a run's delegated work follows its task results into later runs, not a send's", () =>
   Effect.gen(function* () {
     const projectId = ProjectId.make("project:thread-management:wait-attributed");
@@ -905,6 +973,7 @@ it.effect.each(["already pending", "pending after wait starts", "next continuati
       const threadId = ThreadId.make("thread:thread-management:wait-declined");
       const runId = RunId.make("run:thread-management:wait-declined");
       const continuationId = RunId.make("run:thread-management:wait-declined:2");
+      const userMessageId = MessageId.make("message:thread-management:wait-declined");
       const subscribed = yield* Deferred.make<void>();
       const declined = yield* Deferred.make<void>();
       const nextDeclined = yield* Deferred.make<void>();
@@ -912,10 +981,11 @@ it.effect.each(["already pending", "pending after wait starts", "next continuati
       const continuation = { id: continuationId, restartContinuationOfRunId: runId };
       let runs: Array<{
         id: RunId;
+        userMessageId?: MessageId;
         status: OrchestrationV2Run["status"];
         restartContinuationOfRunId?: RunId;
       }> = [
-        { id: runId, status: "cancelled" },
+        { id: runId, userMessageId, status: "cancelled" },
         ...(scenario === "pending after wait starts"
           ? [{ ...continuation, status: "starting" as const }]
           : []),
@@ -948,6 +1018,7 @@ it.effect.each(["already pending", "pending after wait starts", "next continuati
                   ({
                     thread: { id: threadId, projectId, deletedAt: null },
                     runs,
+                    messages: [{ id: userMessageId, runId }],
                   }) as unknown as OrchestrationV2ThreadProjection,
               ),
           }),
@@ -962,7 +1033,7 @@ it.effect.each(["already pending", "pending after wait starts", "next continuati
         .waitForThread({ projectId, threadId, runId, timeoutMs: 60 * 60 * 1_000 })
         .pipe(Effect.forkChild({ startImmediately: true }));
       dispatcher.flush();
-      yield* Deferred.await(subscribed);
+      expect(yield* Deferred.isDone(subscribed)).toBe(true);
       if (scenario === "next continuation") {
         runs = [runs[0]!, { ...continuation, status: "starting" }];
         pendingRunId = undefined;

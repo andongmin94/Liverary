@@ -1,23 +1,22 @@
-import type { ChatComposerProps } from "./ChatComposer";
+import { useAtomSet } from "@effect/atom-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { composerTargetKey, type ComposerThreadTarget } from "../../composerDraftStore";
+import { draftFanoutSelectionsAtom } from "./chatViewSend";
+import { cancelHeldComposerSend } from "./preparingComposerImages";
+import type { ComposerPermissions } from "./useComposerPermissions";
+import type { useComposerSelection } from "./useComposerSelection";
+import { hasProviderSetup } from "./ProviderStatusBanner";
 import type { PromptUltrathink } from "./TraitsPicker";
-import type { ProviderInstanceEntry } from "../../providerInstances";
-import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
+import { ComposerFooterModeControls, ComposerModelPicker } from "./ComposerFooterControls";
 import {
-  ComposerFooterModeControls,
-  ComposerModelPicker,
-  type RuntimeModeOption,
-} from "./ComposerFooterControls";
-import {
-  type EnvironmentId,
   type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
+  type ScopedThreadRef,
+  type ResolvedKeybindingsConfig,
   type RuntimeMode,
-  type ServerProvider,
 } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { cn } from "~/lib/utils";
@@ -41,98 +40,83 @@ import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 const MODEL_TRIGGER_STATES = "data-popup-open:bg-accent data-popup-open:text-foreground";
 
 export function ComposerControlsBar(props: {
-  environmentId: EnvironmentId;
   workspaceCwd: string | null;
-  routeKind: ChatComposerProps["routeKind"];
-  routeThreadRef: ChatComposerProps["routeThreadRef"];
-  draftId: ChatComposerProps["draftId"];
-  selectedProvider: ProviderDriverKind;
-  selectedInstanceId: ProviderInstanceId;
-  selectedModel: string;
-  selectedProviderModels: ServerProvider["models"];
-  composerModelOptions: ReturnType<typeof useComposerProviderModel>["composerModelOptions"];
-  reportedModelSelection: ChatComposerProps["reportedModelSelection"];
+  routeThreadRef: ScopedThreadRef;
+  composerDraftTarget: ComposerThreadTarget;
+  providerModel: ReturnType<typeof useComposerProviderModel>;
+  modelActions: ReturnType<typeof useComposerSelection>["modelActions"];
+  reportedModelSelection: ModelSelection | null | undefined;
   promptUltrathink: PromptUltrathink;
   onPromptEdit: (edit: (prompt: string) => string) => void;
   effortDisplay: EffortDisplay;
   /** The strip under a new thread names the permissions, so the row does not repeat them. */
   permissionsShownInStrip: boolean;
-  compatibleRuntimeMode: RuntimeMode;
+  permissions: Pick<ComposerPermissions, "mode" | "options">;
   defaultRuntimeMode: RuntimeMode | undefined;
-  compatibleRuntimeModeOptions: ReadonlyArray<RuntimeModeOption>;
-  handleRuntimeModeChange: (mode: RuntimeMode) => void;
   composerControlsCollapsed: boolean;
   composerControlsHidden: boolean;
   restingHiddenBlockCount: number;
   iconOnlyBlockCount: number;
-  showProviderUnavailable: boolean;
-  providerSetupInstanceId: ProviderInstanceId | undefined;
-  onOpenProviderSetup: ChatComposerProps["onOpenProviderSetup"];
-  providerCatalogPending: boolean;
+  onAddProvider: (() => void) | undefined;
   isSendBusy: boolean;
   multipleModelsEnabled: boolean;
-  multipleModelSelections: ChatComposerProps["multipleModelSelections"];
-  onMultipleModelSelectionsChange: ChatComposerProps["onMultipleModelSelectionsChange"];
-  selectedModelSelection: ModelSelection;
-  onProviderModelSelect: ChatComposerProps["onProviderModelSelect"];
-  activeThreadModelSelection: ChatComposerProps["activeThreadModelSelection"];
-  selectedModelForPickerWithCustomFallback: string;
-  lockedProvider: ChatComposerProps["lockedProvider"];
-  lockedContinuationGroupKey: string | null;
-  providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
-  keybindings: ChatComposerProps["keybindings"];
-  modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<AppModelOption>>;
+  keybindings: ResolvedKeybindingsConfig;
   terminalOpen: boolean;
   modelPickerOpen: boolean;
   onModelPickerOpenChange: (open: boolean) => void;
-  modelPickerIconClassName: string | undefined;
-  getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
 }) {
   const gt = useGT();
+  const { onAddProvider } = props;
   const {
-    environmentId,
-    routeKind,
     routeThreadRef,
-    draftId,
+    composerDraftTarget,
+    reportedModelSelection,
+    promptUltrathink,
+    onPromptEdit,
+    defaultRuntimeMode,
+    composerControlsCollapsed,
+    composerControlsHidden,
+    restingHiddenBlockCount: measuredHiddenBlockCount,
+    iconOnlyBlockCount,
+    isSendBusy,
+    multipleModelsEnabled,
+    keybindings,
+    terminalOpen,
+    modelPickerOpen,
+    onModelPickerOpenChange,
+  } = props;
+  const { mode: compatibleRuntimeMode, options: compatibleRuntimeModeOptions } = props.permissions;
+  const {
+    onRuntimeModeChange: handleRuntimeModeChange,
+    onProviderModelSelect,
+    onOpenProviderSetup,
+    getModelDisabledReason,
+  } = props.modelActions;
+  const {
+    providerInstanceEntries,
     selectedProvider,
     selectedInstanceId,
     selectedModel,
     selectedProviderModels,
     composerModelOptions,
-    reportedModelSelection,
-    promptUltrathink,
-    onPromptEdit,
-    compatibleRuntimeMode,
-    defaultRuntimeMode,
-    compatibleRuntimeModeOptions,
-    handleRuntimeModeChange,
-    composerControlsCollapsed,
-    composerControlsHidden,
-    restingHiddenBlockCount: measuredHiddenBlockCount,
-    iconOnlyBlockCount,
     showProviderUnavailable,
-    providerSetupInstanceId,
-    onOpenProviderSetup,
     providerCatalogPending,
-    isSendBusy,
-    multipleModelsEnabled,
     multipleModelSelections,
-    onMultipleModelSelectionsChange,
     selectedModelSelection,
-    onProviderModelSelect,
-    activeThreadModelSelection,
-    selectedModelForPickerWithCustomFallback,
+    threadModelSelection: activeThreadModelSelection,
+    pickerModel,
     lockedProvider,
     lockedContinuationGroupKey,
-    providerInstanceEntries,
-    keybindings,
     modelOptionsByInstance,
-    terminalOpen,
-    modelPickerOpen,
-    onModelPickerOpenChange,
-    modelPickerIconClassName,
-    getModelDisabledReason,
-  } = props;
+    unavailableProviderInstanceId,
+    composerProviderState: { modelPickerIconClassName },
+  } = props.providerModel;
+  const providerSetupInstanceId = showProviderUnavailable
+    ? (unavailableProviderInstanceId ??
+      (lockedProvider === null
+        ? providerInstanceEntries.find((entry) => hasProviderSetup(entry.snapshot))?.instanceId
+        : undefined))
+    : undefined;
   const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode;
   const {
     accessDisplay,
@@ -148,15 +132,23 @@ export function ComposerControlsBar(props: {
   });
   const controlSize = composerControlsCollapsed ? "xs" : "sm";
   const m = useMessages();
+  const setMultipleModelSelections = useAtomSet(
+    draftFanoutSelectionsAtom(scopedThreadKey(routeThreadRef)),
+  );
+  const onMultipleModelSelectionsChange = useStableCallback(
+    (next: ReadonlyArray<ModelSelection> | null) => {
+      cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
+      setMultipleModelSelections(next);
+    },
+  );
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
   const traitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
-    ...(routeKind === "server"
+    ...(typeof composerDraftTarget !== "string"
       ? { threadRef: routeThreadRef, onDraftModelOptionsChange: applyRouteThreadModelPick }
-      : {}),
-    ...(routeKind === "draft" && draftId ? { draftId } : {}),
+      : { draftId: composerDraftTarget }),
     model: selectedModel,
     models: selectedProviderModels,
     modelOptions: composerModelOptions?.[selectedInstanceId],
@@ -186,7 +178,7 @@ export function ComposerControlsBar(props: {
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
-      environmentId={environmentId}
+      environmentId={routeThreadRef.environmentId}
       workspaceCwd={props.workspaceCwd}
       compact={false}
       isComposerOwned
@@ -204,9 +196,7 @@ export function ComposerControlsBar(props: {
           : selectedInstanceId
       }
       model={
-        providerCatalogPending
-          ? (activeThreadModelSelection?.model ?? selectedModelForPickerWithCustomFallback)
-          : selectedModelForPickerWithCustomFallback
+        providerCatalogPending ? (activeThreadModelSelection?.model ?? pickerModel) : pickerModel
       }
       lockedProvider={lockedProvider}
       lockedContinuationGroupKey={lockedContinuationGroupKey}
@@ -246,6 +236,7 @@ export function ComposerControlsBar(props: {
       onOpenChange={onModelPickerOpenChange}
       getModelDisabledReason={getModelDisabledReason}
       onOpenProviderSetup={onOpenProviderSetup}
+      {...(onAddProvider ? { onAddProvider } : {})}
     />
   );
   return showProviderUnavailable ? (

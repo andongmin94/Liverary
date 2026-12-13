@@ -1,52 +1,36 @@
-/** Keep bundler externals and staged runtime dependency roots aligned. */
-// Filesystem-loaded externals need dependencies outside the bundle.
-const CLI_RUNTIME_EXTERNAL_PREFIXES = [
-  // Playwright reads package.json and browsers.json beside its runtime modules.
-  "playwright-core",
-  // The server loads undici through createRequire when configuring Node's HTTP dispatcher.
-  "undici",
-  "node-pty",
-  "ffi-rs",
-  "@yuuang/",
-  "@ff-labs/",
-  "transcribe-cpp",
-  "@transcribe-cpp/",
-  "koffi",
-  "@koromix/",
-  // The local speech worker imports it from disk to encode MP3 off the server's thread.
-  "@breezystack/lamejs",
-  // Speech Rule Engine reads its rule files from beside its module, and requires these.
-  "speech-rule-engine",
-  "@xmldom/xmldom",
-  "commander",
-  "wicked-good-xpath",
-  "@napi-rs/keyring",
-  "node-gyp-build",
-  "node-addon-api",
-  "bufferutil",
-  "utf-8-validate",
-] as const;
+import { runtimeExternals } from "./runtime-external-packages.ts";
 
-export function isRuntimeExternalCliDependency(id: string): boolean {
-  return CLI_RUNTIME_EXTERNAL_PREFIXES.some((prefix) => id.startsWith(prefix));
-}
-
-/** Use neverBundle: false from alwaysBundle means no opinion and leaves transitive packages bundled. */
-export function isExternalCliDependency(id: string): boolean {
-  return isRuntimeExternalCliDependency(id);
-}
+export const {
+  isExternal: isRuntimeExternalCliDependency,
+  select: selectCliRuntimeExternalDependencies,
+} = runtimeExternals({
+  packages: [
+    // The server loads undici through createRequire when configuring Node's HTTP dispatcher.
+    "undici",
+    "node-pty",
+    "transcribe-cpp",
+    "koffi",
+    // The dictation worker loads the platform binding from disk.
+    "onnxruntime-node",
+    "onnxruntime-common",
+    // The local speech worker imports it from disk to encode MP3 off the server's thread.
+    "@breezystack/lamejs",
+    // Speech Rule Engine reads its rule files from beside its module, and requires these.
+    "speech-rule-engine",
+    "@xmldom/xmldom",
+    "commander",
+    "wicked-good-xpath",
+    "node-gyp-build",
+    "node-gyp-build-optional-packages",
+    "node-addon-api",
+    "bufferutil",
+    "utf-8-validate",
+  ],
+  prefixes: ["@ff-labs/", "@transcribe-cpp/", "@koromix/"],
+});
 
 export function shouldBundleCliDependency(id: string): boolean {
-  if (id.startsWith("node:")) return false;
-  return !isExternalCliDependency(id);
-}
-
-export function selectCliRuntimeExternalDependencies(
-  dependencies: Readonly<Record<string, string>>,
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(dependencies).filter(([name]) => isRuntimeExternalCliDependency(name)),
-  );
+  return !id.startsWith("node:") && !isRuntimeExternalCliDependency(id);
 }
 
 /** moduleCount distinguishes a clean bundle from a scan that saw no modules. */
@@ -55,18 +39,18 @@ export function findInlinedExternalPackages(modulePaths: Iterable<string>): {
   readonly inlined: ReadonlyArray<string>;
   readonly inlinedPackages: ReadonlyArray<string>;
 } {
-  const packagePattern = /node_modules\/((?:@[^/\s]+\/)?[^/\s]+)\//g;
+  const packagePattern = /(?:^|\/)node_modules\/((?:@[^/\s]+\/)?[^/\s]+)(?=\/)/g;
 
   let moduleCount = 0;
   const inlined = new Set<string>();
   const inlinedPackages = new Set<string>();
   for (const modulePath of modulePaths) {
     moduleCount += 1;
-    for (const candidate of modulePath.matchAll(packagePattern)) {
+    for (const candidate of modulePath.replaceAll("\\", "/").matchAll(packagePattern)) {
       const name = candidate[1];
       if (name === undefined || name === ".pnpm") continue;
       inlinedPackages.add(name);
-      if (isExternalCliDependency(name)) inlined.add(name);
+      if (isRuntimeExternalCliDependency(name)) inlined.add(name);
     }
   }
 

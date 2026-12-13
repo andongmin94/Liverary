@@ -11,6 +11,8 @@ import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as TestClock from "effect/testing/TestClock";
 import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as NodeZlib from "node:zlib";
@@ -126,13 +128,36 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("PreviewBrowser", (it) => {
   it.effect.each(["1.2.3"])("retains another version when installing %s", (current) =>
     Effect.gen(function* () {
-      const { browser, fs, path, installRoot, requests } = yield* makeHarness({ version: current });
+      // Windows can briefly lock the freshly unpacked browser during the final rename.
+      let locked = hostPlatform === "win32";
+      const { browser, fs, path, installRoot, requests } = yield* makeHarness({
+        version: current,
+      }).pipe(
+        Effect.updateService(FileSystem.FileSystem, (real) => ({
+          ...real,
+          rename: (from, to) => {
+            if (!locked) return real.rename(from, to);
+            locked = false;
+            return Effect.fail(
+              PlatformError.systemError({
+                _tag: "PermissionDenied",
+                module: "FileSystem",
+                method: "rename",
+                pathOrDescriptor: from,
+                cause: { code: "EPERM" },
+              }),
+            );
+          },
+        })),
+      );
       yield* fs.makeDirectory(path.join(installRoot, "0.9.0"), { recursive: true });
       yield* fs.makeDirectory(path.join(installRoot, "0.10.0"));
       const active = path.join(installRoot, ".install-other");
       const abandoned = path.join(installRoot, ".install-abandoned");
       yield* fs.makeDirectory(active);
       yield* fs.makeDirectory(abandoned);
+      // Keep the test mtime after the Unix epoch. A negative utimes value means now on some hosts.
+      yield* TestClock.setTime(24 * 60 * 60 * 1_000);
       const twoHoursAgo = DateTime.toDate(DateTime.subtract(yield* DateTime.now, { hours: 2 }));
       yield* fs.utimes(abandoned, twoHoursAgo, twoHoursAgo);
       expect(yield* browser.installed).toEqual(Option.none());

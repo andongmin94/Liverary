@@ -1,7 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off - builds and executes real dev bundles on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- builds and executes real dev bundles on disk.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
@@ -13,7 +12,8 @@ import { expect, it } from "vite-plus/test";
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
 it("initializes React refresh before a shared UI chunk runs in bundled dev", async () => {
-  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-bootstrap-"));
+  // Resolve GT from the app's node_modules, including pnpm's relative links on Windows.
+  const root = await NodeFSP.mkdtemp(NodePath.join(import.meta.dirname, "../.liverary-bootstrap-"));
   const output = NodePath.join(root, "output");
   let resolveBundle!: (files: Map<string, string>) => void;
   let rejectBundle!: (error: unknown) => void;
@@ -26,18 +26,13 @@ it("initializes React refresh before a shared UI chunk runs in bundled dev", asy
   try {
     await NodeFSP.mkdir(NodePath.join(root, "src/lib"), { recursive: true });
     await NodeFSP.mkdir(NodePath.join(root, "src/i18n/translations"), { recursive: true });
-    // The boot error screen is translated, so its catalog and GT packages resolve from the app.
-    await NodeFSP.symlink(
-      NodeURL.fileURLToPath(new URL("../node_modules", import.meta.url)),
-      NodePath.join(root, "node_modules"),
-      "junction",
-    );
     await NodeFSP.writeFile(NodePath.join(root, "package.json"), '{"type":"module"}');
     for (const file of [
       "index.html",
       "src/bootstrap.ts",
       "src/lib/bootError.ts",
       "src/lib/chunkReloadGuard.ts",
+      "src/i18n/initializeI18n.ts",
       "src/i18n/messages.ts",
       "src/i18n/translations/ko.json",
     ]) {

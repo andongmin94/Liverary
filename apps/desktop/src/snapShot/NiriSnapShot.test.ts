@@ -1,8 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Private Unix sockets exercise the real compositor transport.
+// oxlint-disable effecttsgo/node-builtin-import -- Private Unix sockets exercise the real compositor transport.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 vi.mock("electron", () => ({
@@ -41,8 +42,11 @@ let version: string;
 const send = (socket: NodeNet.Socket, value: unknown) => socket.write(`${JSON.stringify(value)}\n`);
 
 beforeEach(async () => {
-  directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-niri-test-"));
-  socketPath = NodePath.join(directory, "ipc");
+  directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-niri-test-"));
+  socketPath =
+    HostProcess.Platform.defaultValue() === "win32"
+      ? NodePath.join("\\\\.\\pipe\\", NodePath.basename(directory))
+      : NodePath.join(directory, "ipc");
   sockets = new Set();
   events = [];
   calls = [];
@@ -107,11 +111,11 @@ afterEach(async () => {
 });
 
 it("selects the native adapter without needing a portal or GNOME extension", async () => {
-  expect(await getLinuxCaptureSupport("com.t3tools.T3Code")).toEqual({
+  expect(await getLinuxCaptureSupport("io.github.andongmin94.liverary")).toEqual({
     linuxBackend: "niri",
     linuxFeedbackAvailable: false,
   });
-  const snapshot = await captureLinuxWindow("com.t3tools.T3Code");
+  const snapshot = await captureLinuxWindow("io.github.andongmin94.liverary");
   expect(snapshot?.png).toEqual(png);
   expect(snapshot?.window).toMatchObject({
     processId: 123,
@@ -127,14 +131,14 @@ it("selects the native adapter without needing a portal or GNOME extension", asy
   expect(await NodeFSP.stat(NodePath.dirname(capturePath!)).catch(() => undefined)).toBeUndefined();
 });
 
-it("does not activate T3 until requested, then matches PID and title", async () => {
+it("does not activate Liverary until requested, then matches PID and title", async () => {
   const snapshot = await captureNiriWindow(socketPath);
   expect(calls.some((call) => typeof call !== "string" && call.Action.FocusWindow)).toBe(false);
   windows = [
-    { ...window, id: 1, pid: 999, title: "T3 Code" },
-    { ...window, id: 2, pid: process.pid, title: "Other T3" },
-    { ...window, id: 3, pid: process.pid, title: "T3 Code" },
+    { ...window, id: 1, pid: 999, title: "Liverary" },
+    { ...window, id: 2, pid: process.pid, title: "Other Liverary" },
+    { ...window, id: 3, pid: process.pid, title: "Liverary" },
   ];
-  await snapshot.feedback!.activate("T3 Code");
+  await snapshot.feedback!.activate("Liverary");
   expect(calls).toContainEqual({ Action: { FocusWindow: { id: 3 } } });
 });

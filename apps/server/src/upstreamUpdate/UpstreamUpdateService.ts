@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - pure SHA-256 derives stable native command ids, without random state or I/O.
+// oxlint-disable effecttsgo/node-builtin-import -- pure SHA-256 derives stable native command ids, without random state or I/O.
 import * as NodeCrypto from "node:crypto";
 import {
   CommandId,
@@ -90,7 +90,8 @@ function maintenancePrompt(status: UpstreamUpdateCheckResult): string {
     "포크에서 수정하거나 독자 추가한 기능의 의도와 요구사항을 유지하며 원본 개선을 그에 맞춰 통합하세요. 구현은 바꿀 수 있으며, 중복 기능은 우리 요구사항을 모두 충족하도록 합치고 불필요해진 코드를 제거하세요. 원본이 더 최신이라는 이유로 우리 동작을 덮어쓰거나 중복 구현·호환 계층을 남기지 마세요. 의도가 불명확하면 기존 동작을 유지하고 필요한 결정만 보고하세요.",
     "충돌 없이 자동 병합된 부분과 새 파일·의존성도 검토하여 제외 기능의 부활, 커스텀 동작의 퇴행, 중복 실행 경로가 없는지 확인하세요. 적용한 개선, 유지한 커스텀 동작, 정리한 중복 구현, 제외·보류한 변경과 이유를 기존 동작 테스트의 검증 결과와 함께 보고하세요.",
     "한국어 UI와 Liverary 이름, 별도 앱 ID·데이터 경로, 자체 업데이트 저장소, 로컬 이용 방식을 보존하세요. T3 사용 통계의 수집·전송 구현과 전용 의존성은 제외하세요. 같은 뜻으로 쓰이는 문구에는 대상 정식 태그의 한국어를 그대로 쓰고 원본의 한국어 교정도 반영하세요. Liverary 고유 문구, 뜻이 바뀐 문구, 원본 한국어가 없는 문구만 별도로 번역하고, 제공자가 보낸 문구는 원문으로 표시하세요.",
-    "이번 통합에 포함할 파일만 스테이징하고 지침의 audit:upstream-merge --check-integration 검사를 실행하세요. 자동 병합과 새 파일에서도 앱 이름·명령은 Liverary 기준으로 바로잡고, 제외한 기능과 전용 의존성이 다시 들어오면 제거하세요. 배포된 DB 이관의 번호와 이름을 보존하고, 충돌하는 새 이관에는 새 번호를 배정해 파일·등록부·참조와 업그레이드 테스트를 맞추세요.",
+    "이번 통합에 포함할 파일만 스테이징하고 지침의 audit:upstream-merge --check-integration 검사를 실행하세요. 자동 병합과 새 파일의 브랜딩 후보도 검토하세요. 앱 이름은 Liverary, 명령·터미널·HTTP 요청·임시 파일·로그 등에서 새로 만드는 이름은 liverary로 맞추세요. 원본 출처·외부 제품명과 기존 데이터·연동에 필요한 식별자는 유지하세요.",
+    "제외한 기능과 전용 의존성이 다시 들어오면 제거하세요. 배포된 DB 이관의 번호와 이름을 보존하고, 충돌하는 새 이관에는 새 번호를 배정해 파일·등록부·참조와 업그레이드 테스트를 맞추세요.",
     "감사의 한국어 교정 후보는 실제 사용처를 대조해 반영하세요. 네이티브 빌드가 바뀌면 대상 태그의 SDK·빌드 및 검증 러너와 포크 설정을 대조하고 필요한 부분만 고치세요. 수정분을 다시 스테이징해 통합 검사가 통과한 뒤 릴리스를 요청하세요.",
     "커밋하지 않은 사용자 변경을 덮어쓰거나 버리지 마세요. 새 브랜치·스케줄·API 키·별도 AI 연결을 만들지 마세요. 현재 대화의 제공자와 권한 정책을 따르고 필요한 승인은 대화에서 요청하세요.",
     "문서의 범위 검사를 수행하고, 검증된 소스와 릴리스 요청을 main에 함께 반영하세요. 최종 통합 빌드와 발행은 기존 GitHub 워크플로가 수행합니다. 이미 실행 중인 작업이나 같은 소스의 빌드를 중복하지 마세요.",
@@ -144,7 +145,7 @@ const make = Effect.gen(function* () {
     }).pipe(
       Effect.timeout("15 seconds"),
       // Never send HTTP details or credential-bearing Git output over the RPC.
-      Effect.mapError(() => new UpstreamUpdateError({ reason: "github-unavailable" })),
+      Effect.mapError((cause) => new UpstreamUpdateError({ reason: "github-unavailable", cause })),
     );
   });
 
@@ -254,7 +255,9 @@ const make = Effect.gen(function* () {
         maxOutputBytes: 64 * 1024,
       })
       .pipe(
-        Effect.mapError(() => new UpstreamUpdateError({ reason: "source-checkout-unavailable" })),
+        Effect.mapError(
+          (cause) => new UpstreamUpdateError({ reason: "source-checkout-unavailable", cause }),
+        ),
       );
     if (result.exitCode !== 0 || result.stdoutTruncated || result.stderrTruncated)
       return yield* new UpstreamUpdateError({ reason: "source-checkout-unavailable" });
@@ -266,7 +269,11 @@ const make = Effect.gen(function* () {
   ) {
     const project = yield* projects
       .getById(projectId)
-      .pipe(Effect.mapError(() => new UpstreamUpdateError({ reason: "source-project-not-found" })));
+      .pipe(
+        Effect.mapError(
+          (cause) => new UpstreamUpdateError({ reason: "source-project-not-found", cause }),
+        ),
+      );
     if (Option.isNone(project))
       return yield* new UpstreamUpdateError({ reason: "source-project-not-found" });
     return project.value;
@@ -281,7 +288,9 @@ const make = Effect.gen(function* () {
       const receipt = yield* receipts
         .getByCommandId(commandId)
         .pipe(
-          Effect.mapError(() => new UpstreamUpdateError({ reason: "existing-thread-unavailable" })),
+          Effect.mapError(
+            (cause) => new UpstreamUpdateError({ reason: "existing-thread-unavailable", cause }),
+          ),
         );
       if (Option.isNone(receipt)) return { commandId, thread: null };
       if (receipt.value.commandType !== "thread.create" || receipt.value.status !== "accepted")
@@ -289,7 +298,9 @@ const make = Effect.gen(function* () {
       const thread = yield* threads
         .getThreadShell(receipt.value.threadId)
         .pipe(
-          Effect.mapError(() => new UpstreamUpdateError({ reason: "existing-thread-unavailable" })),
+          Effect.mapError(
+            (cause) => new UpstreamUpdateError({ reason: "existing-thread-unavailable", cause }),
+          ),
         );
       if (thread !== null && thread.projectId !== input.projectId)
         return yield* new UpstreamUpdateError({ reason: "existing-thread-unavailable" });
@@ -380,7 +391,7 @@ const make = Effect.gen(function* () {
     if (!provider.models.some((model) => model.slug === input.modelSelection.model))
       return yield* new UpstreamUpdateError({ reason: "model-unavailable" });
     const settings = yield* settingsService.getSettings.pipe(
-      Effect.mapError(() => new UpstreamUpdateError({ reason: "launch-failed" })),
+      Effect.mapError((cause) => new UpstreamUpdateError({ reason: "launch-failed", cause })),
     );
     const result = yield* threadLaunch
       .launch({
@@ -396,7 +407,9 @@ const make = Effect.gen(function* () {
         createdBy: "user",
         creationSource: "web",
       })
-      .pipe(Effect.mapError(() => new UpstreamUpdateError({ reason: "launch-failed" })));
+      .pipe(
+        Effect.mapError((cause) => new UpstreamUpdateError({ reason: "launch-failed", cause })),
+      );
     return { threadId: result.threadId, resumed: result.resumed };
   });
 

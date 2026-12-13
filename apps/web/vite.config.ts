@@ -1,9 +1,12 @@
+import * as NodeOS from "node:os";
 import * as NodeZlib from "node:zlib";
 
-import { vite as gtCompiler } from "@generaltranslation/compiler";
+import { Tinypool } from "tinypool";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import compression from "compression";
+// oxlint-disable-next-line eslint/no-restricted-imports -- Build the alias table for persisted icon names, without rendering any glyphs.
+import * as Lucide from "lucide-react";
 import { playwright } from "vite-plus/test/browser-playwright";
 import { defineProject, type TestProjectInlineConfiguration } from "vite-plus/test/config";
 import "vite-plus/test/config";
@@ -18,8 +21,22 @@ import { cliTestFiles } from "../../scripts/lib/cli-test-files";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
+import { desktopFrontendPlugin } from "./vite/desktopFrontend";
 import { tailwindPlugins } from "./vite/tailwind";
+import { jsonDataPlugin, officeAssetsPlugin } from "./vite/previewAssets";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
+
+// Keep saved names such as AlertCircle without shipping Lucide's thousands of duplicate exports.
+const iconNames = new Map<unknown, string>(
+  Object.entries(Lucide.icons).map(([name, icon]) => [icon, name]),
+);
+const iconAliases = Object.fromEntries(
+  Object.entries(Lucide).flatMap(([alias, icon]) => {
+    const name = iconNames.get(icon);
+    if (!name || name === alias || alias.startsWith("Lucide") || alias.endsWith("Icon")) return [];
+    return [[alias, name]];
+  }),
+);
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -199,7 +216,7 @@ const devProxyTarget = resolveDevProxyTarget(
 // Brotli quality 5 encodes in hundreds of ms; default quality 11 would replace transfer stalls with encode stalls.
 function devCompressionPlugin(): Plugin {
   return {
-    name: "t3code:dev-compression",
+    name: "liverary:dev-compression",
     apply: "serve",
     configureServer(server) {
       server.middlewares.use(
@@ -211,11 +228,39 @@ function devCompressionPlugin(): Plugin {
   };
 }
 
+function compileMessagesPlugin(): Plugin {
+  let workers: Tinypool | undefined;
+  return {
+    name: "liverary:compile-messages",
+    apply: "build",
+    transform: {
+      // GT hashes source JSX before React Compiler rewrites it. Only dispatch files
+      // that can import GT, including escaped imports, to the Babel workers.
+      order: "pre",
+      filter: { id: /\.[jt]sx?$/, code: /gt-|@generaltranslation\/|\\(?:x|u)/ },
+      handler(code, id) {
+        workers ??= new Tinypool({
+          filename: new URL("./vite/compileMessages.mjs", import.meta.url),
+          minThreads: 1,
+          idleTimeout: 10_000,
+          maxThreads: Math.min(6, NodeOS.availableParallelism()),
+          workerData: { sourcemap: buildSourcemap },
+        });
+        return workers.run({ code, id });
+      },
+    },
+    async closeBundle() {
+      await workers?.destroy();
+      workers = undefined;
+    },
+  };
+}
+
 // A static import cycle between chunks can run a chunk before the values it imports exist,
 // which blanks the app at boot. Fail the build instead of shipping it.
 function chunkCycleGuardPlugin(): Plugin {
   return {
-    name: "t3code:chunk-cycle-guard",
+    name: "liverary:chunk-cycle-guard",
     apply: "build",
     generateBundle(_options, bundle) {
       const done = new Set<string>();
@@ -223,7 +268,21 @@ function chunkCycleGuardPlugin(): Plugin {
         if (done.has(fileName)) return;
         const start = path.indexOf(fileName);
         if (start !== -1) {
-          this.error(`Chunk import cycle: ${[...path.slice(start), fileName].join(" -> ")}`);
+          const cycle = [...path.slice(start), fileName];
+          const edges = cycle.slice(1).flatMap((to, i) => {
+            const source = bundle[cycle[i]!];
+            const target = bundle[to];
+            if (source?.type !== "chunk" || target?.type !== "chunk") return [];
+            const ids = new Set(target.moduleIds);
+            return source.moduleIds
+              .flatMap((id) =>
+                (this.getModuleInfo(id)?.importedIds ?? [])
+                  .filter((other) => ids.has(other))
+                  .map((other) => id + " -> " + other),
+              )
+              .slice(0, 8);
+          });
+          this.error(`Chunk import cycle: ${cycle.join(" -> ")}\n${edges.join("\n")}`);
         }
         const chunk = bundle[fileName];
         if (chunk?.type !== "chunk") return;
@@ -240,7 +299,7 @@ function chunkCycleGuardPlugin(): Plugin {
 // only be loaded by output that spells it; unhashed ones (PDF.js decoders) are looked up by name.
 function dropUnreferencedAssetsPlugin(): Plugin {
   return {
-    name: "t3code:drop-unreferenced-assets",
+    name: "liverary:drop-unreferenced-assets",
     apply: "build",
     enforce: "post",
     generateBundle(_options, bundle) {
@@ -310,27 +369,11 @@ function dropUnreferencedAssetsPlugin(): Plugin {
   };
 }
 
-// @betteroffice/fonts-cjk lists each CJK face twice: whole (`<Face>.otf.zst`) and as progressive
-// slices (`<Face>/...`), 27 MB each. Our Office previews hand the engines whole faces through
-// `loadBundledFontBytes` and never a sliced provider, so only the whole files are ever fetched.
-const CJK_SLICE_ENTRY = /^[ \t]*"[^"\n/]+\/[^"\n]*": \(\) => new URL\([^\n]*\),?[ \t]*$/gm;
-function wholeCjkFontsOnlyPlugin(): Plugin {
-  return {
-    name: "t3code:whole-cjk-fonts-only",
-    transform(code, id) {
-      if (!/[/\\]@betteroffice[/\\]fonts-cjk[/\\]dist[/\\]index\.js$/.test(id)) return;
-      const stripped = code.replace(CJK_SLICE_ENTRY, "");
-      if (stripped === code) this.warn("found no CJK font slice entries to drop");
-      return { code: stripped, map: null };
-    },
-  };
-}
-
 // Bundled dev never evicts emitted files from memory (vitejs/vite#23781), so hashed names keep
 // a copy of every changed chunk from every rebuild. Fixed names overwrite the previous copy.
 function bundledDevStableNamesPlugin(): Plugin {
   return {
-    name: "t3code:bundled-dev-stable-names",
+    name: "liverary:bundled-dev-stable-names",
     apply: "serve",
     outputOptions: (options) => ({
       ...options,
@@ -368,9 +411,11 @@ export default defineConfig(({ command, mode }) => {
     assetsInclude: ["**/*.wasm"],
     plugins: [
       devCompressionPlugin(),
+      desktopFrontendPlugin(),
       chunkCycleGuardPlugin(),
       dropUnreferencedAssetsPlugin(),
-      wholeCjkFontsOnlyPlugin(),
+      jsonDataPlugin(),
+      officeAssetsPlugin(),
       builtDev
         ? undefined
         : thirdPartyLicensesPlugin({
@@ -383,8 +428,7 @@ export default defineConfig(({ command, mode }) => {
             ],
           }),
       tanstackRouter({ autoCodeSplitting: true }),
-      // Hashes each <T> and message template before React Compiler reads the file. Builds only until generaltranslation/gt#3093: it doubles dev start, and the runtime computes the same hashes.
-      { ...gtCompiler(), apply: "build" },
+      compileMessagesPlugin(),
       react({ compiler: true }),
       tailwindPlugins(bundledDev),
       warmBundledDevPlugin(),
@@ -396,13 +440,14 @@ export default defineConfig(({ command, mode }) => {
         "@pierre/diffs/edit",
         "@pierre/diffs/react",
         "@pierre/diffs/worker/worker.js",
-        "@t3tools/client-runtime > @zip.js/zip.js/index-native.cjs",
+        "@t3tools/client-runtime > @zip.js/zip.js/lib/zip-core-native.js",
         "effect/Array",
         "effect/Order",
         "react-dom/client",
       ],
     },
     define: {
+      __LUCIDE_ICON_ALIASES__: JSON.stringify(iconAliases),
       "import.meta.env.VITE_WS_URL": JSON.stringify(configuredWsUrl ?? ""),
       // Override .env URLs with empty values in single-origin dev so clients use window.location.origin.
       "import.meta.env.VITE_HTTP_URL": JSON.stringify(configuredHttpUrl ?? ""),
@@ -416,6 +461,12 @@ export default defineConfig(({ command, mode }) => {
     resolve: {
       tsconfigPaths: true,
       dedupe: ["react", "react-dom"],
+    },
+    // Dev transforms default to esnext, so Safari gets `using` it cannot parse.
+    // Mirror the build's baseline-widely-available list; Oxc lowers `using` for
+    // chrome111 (its compat data has no Safari entry, so safari16.4 alone won't).
+    oxc: {
+      target: ["chrome111", "edge111", "firefox114", "safari16.4", "ios16.4"],
     },
     experimental: {
       bundledDev,
@@ -460,9 +511,9 @@ export default defineConfig(({ command, mode }) => {
           }
         : {}),
     },
-    // Tailwind needs devSourcemap to avoid Rolldown SOURCEMAP_BROKEN on sourcemapped builds.
-    css: {
-      devSourcemap: buildSourcemap !== false,
+    // Tailwind needs CSS source maps to avoid Rolldown SOURCEMAP_BROKEN on sourcemapped builds.
+    dev: {
+      sourcemap: { css: buildSourcemap !== false },
     },
     build: {
       outDir: "dist",
@@ -473,6 +524,94 @@ export default defineConfig(({ command, mode }) => {
       rolldownOptions: {
         input: ["index.html", "epub-preview.html"],
         output: {
+          codeSplitting: {
+            groups: [
+              { name: "react", test: /[/\\]node_modules[/\\]react[/\\]/ },
+              {
+                // The icon picker and saved-icon lookup both need the full catalog.
+                // Bundle only icons shared with another view in the UI chunk.
+                name: "ui-icons",
+                test: /[/\\]lucide-react[/\\]dist[/\\]esm[/\\]icons[/\\]/,
+                minShareCount: 3,
+              },
+              { name: "locale", test: /[/\\]web[/\\]src[/\\]i18n[/\\]messages\.ts$/ },
+              { name: "react-dom", test: /[/\\]node_modules[/\\]react-dom[/\\]/ },
+              {
+                name: "router",
+                test: /[/\\]@tanstack[/\\](?:react-router|router-core|history)[/\\]/,
+              },
+              { name: "effect", test: /[/\\]effect[/\\]dist[/\\]/, tags: ["$initial"] },
+              {
+                name: "contracts",
+                test: /[/\\]packages[/\\]contracts[/\\]src[/\\]/,
+                tags: ["$initial"],
+              },
+              {
+                name: "transport",
+                test: /[/\\]packages[/\\]client-runtime[/\\]src[/\\]connection[/\\]/,
+                tags: ["$initial"],
+              },
+              {
+                name: "issues",
+                test: /[/\\]client-runtime[/\\]src[/\\]state[/\\](?:issues|pullRequests)\.ts$/,
+                tags: ["$initial"],
+              },
+              {
+                name: "runtime",
+                test: /[/\\]packages[/\\]client-runtime[/\\]src[/\\]/,
+                tags: ["$initial"],
+              },
+              { name: "drag", test: /[/\\]@dnd-kit[/\\]/ },
+              { name: "lists", test: /[/\\]@legendapp[/\\]list[/\\]/ },
+              {
+                name: "editor",
+                test: /[/\\]node_modules[/\\](?:@tiptap|prosemirror-[^/\\]+)[/\\]/,
+              },
+              { name: "three-core", test: /[/\\]three[/\\]build[/\\]three\.core\.js$/ },
+              // Keep shared UI utilities independent to avoid a cycle when small entry chunks merge.
+              { name: "ui-utils", test: /[/\\]@base-ui[/\\]utils[/\\]/ },
+              // Keep the locale bootstrap independent of the app and EPUB entry points.
+              {
+                name: "bootstrap",
+                test: /[/\\]web[/\\](?:index\.html|src[/\\]bootstrap\.ts)$/,
+                entriesAware: true,
+              },
+              {
+                name: "entry",
+                tags: ["$initial"],
+                entriesAware: true,
+                entriesAwareMergeThreshold: 12_000,
+              },
+              { name: "shell-state", test: /[/\\]components[/\\]Sidebar\.logic\.ts$/ },
+              { name: "drafts", test: /[/\\]composerDraftStore\.ts$/ },
+              {
+                name: "commands",
+                test: /[/\\](?:CommandPalette\.logic\.ts|contextMenuFallback\.ts|ui[/\\]toast\.tsx|state[/\\]pullRequests\.ts|hooks[/\\]useSettings\.ts|ThreadNotificationCoordinator\.tsx)$/,
+              },
+              { name: "app", test: /[/\\]apps[/\\]web[/\\]src[/\\]main\.tsx$/ },
+              { name: "ui", test: /[/\\]@base-ui[/\\]/, minShareCount: 3 },
+              {
+                name: "thread-status",
+                test: /[/\\]components[/\\](?:ThreadStatusIndicators\.tsx|threadActionMenu\.logic\.ts)$/,
+              },
+              { name: "thread-row", test: /[/\\]sidebar[/\\]SidebarThreadRow\.tsx$/ },
+              {
+                name: "thread-actions",
+                test: /[/\\](?:hooks[/\\]useThreadActions|speech[/\\]voiceInputSession)\.ts$/,
+              },
+              { name: "workspace", test: /[/\\]components[/\\]WorkspaceShell\.tsx$/ },
+              // Chat and PRs share the same markdown parser and property tables.
+              { name: "markdown", test: /[/\\]markdown[/\\]wordsHast\.ts$/ },
+              // Thread search is shared by chat and the terminal. Keeping it with either editor creates a cycle.
+              { name: "thread-search", test: /[/\\](?:threadSearch|threadFind)\.ts$/ },
+              {
+                name: "composer",
+                test: /[/\\]chat[/\\]ChatComposer\.tsx$/,
+                entriesAware: true,
+                entriesAwareMergeThreshold: 35_000,
+              },
+            ],
+          },
           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
           assetFileNames: (asset) =>
             asset.originalFileNames.some((path) => /[/\\]pdfjs-dist[/\\]wasm[/\\]/.test(path))
@@ -481,7 +620,10 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-    worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
+    worker: {
+      format: "es",
+      plugins: () => [jsonDataPlugin(), officeAssetsPlugin()],
+    },
     test: {
       projects: [
         ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),

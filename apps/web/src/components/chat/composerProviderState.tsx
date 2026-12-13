@@ -1,5 +1,4 @@
 import {
-  type ModelCapabilities,
   type ModelSelection,
   type ProviderDriverKind,
   type ProviderInstanceId,
@@ -7,29 +6,22 @@ import {
   type ScopedThreadRef,
   type ServerProviderModel,
 } from "@t3tools/contracts";
-import {
-  buildExplicitProviderOptionSelectionsFromDescriptors,
-  getProviderOptionCurrentValue,
-  getProviderOptionDescriptors,
-  isClaudeUltrathinkPrompt,
-  withImplicitFastModeDefault,
-} from "@t3tools/shared/model";
+import { getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
 
-import type { DraftId } from "../../composerDraftStore";
-import { getProviderModelCapabilities } from "../../providerModels";
+import type { DraftId } from "../../lib/draftId";
+import {
+  type ProviderModelOptionsInput,
+  resolveProviderDispatchOptions,
+  resolveProviderOptionSelections,
+} from "../../providerModels";
 import {
   getReasoningTraitStep,
   type PromptUltrathink,
   type TraitsSelectionInput,
 } from "./TraitsPicker";
 
-type ComposerProviderStateInput = {
-  provider: ProviderDriverKind;
-  model: string;
-  models: ReadonlyArray<ServerProviderModel>;
+type ComposerProviderStateInput = ProviderModelOptionsInput & {
   promptInjectionState?: ComposerPromptInjectionState;
-  modelOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined;
-  includePlanAgent?: boolean | undefined;
 };
 
 type ComposerPromptInjectionState = "none" | "ultrathink";
@@ -62,37 +54,9 @@ export function getComposerPromptInjectionState(prompt: string): ComposerPromptI
   return isClaudeUltrathinkPrompt(prompt) ? "ultrathink" : "none";
 }
 
-function resolveComposerOptionSelections(
-  models: ReadonlyArray<ServerProviderModel>,
-  model: string,
-  provider: ProviderDriverKind,
-  modelOptions: ReadonlyArray<ProviderOptionSelection> | null | undefined,
-  includePlanAgent: boolean | undefined,
-): {
-  caps: ModelCapabilities;
-  selections: ReadonlyArray<ProviderOptionSelection> | undefined;
-} {
-  const caps = getProviderModelCapabilities(models, model, provider, includePlanAgent);
-  return { caps, selections: withImplicitFastModeDefault(caps, modelOptions) };
-}
-
 export function getComposerProviderState(input: ComposerProviderStateInput): ComposerProviderState {
-  const {
-    provider,
-    model,
-    models,
-    modelOptions,
-    promptInjectionState = "none",
-    includePlanAgent,
-  } = input;
-  const { caps, selections } = resolveComposerOptionSelections(
-    models,
-    model,
-    provider,
-    modelOptions,
-    includePlanAgent,
-  );
-  const descriptors = getProviderOptionDescriptors({ caps, selections });
+  const { provider, promptInjectionState = "none" } = input;
+  const { descriptors, modelOptionsForDispatch } = resolveProviderDispatchOptions(input);
   const primarySelectDescriptor = descriptors.find(
     (descriptor): descriptor is Extract<(typeof descriptors)[number], { type: "select" }> =>
       descriptor.type === "select",
@@ -106,10 +70,7 @@ export function getComposerProviderState(input: ComposerProviderStateInput): Com
   return {
     provider,
     promptEffort,
-    modelOptionsForDispatch: buildExplicitProviderOptionSelectionsFromDescriptors(
-      descriptors,
-      selections,
-    ),
+    modelOptionsForDispatch,
     ...(ultrathinkActive
       ? {
           composerFrameClassName: "ultrathink-frame",
@@ -138,13 +99,7 @@ export function getComposerReasoningStep(input: {
   modelOptions: ReadonlyArray<ProviderOptionSelection>;
 } | null {
   const { prompt, cursor } = input;
-  const { selections } = resolveComposerOptionSelections(
-    input.models,
-    input.model,
-    input.provider,
-    input.modelOptions,
-    input.includePlanAgent,
-  );
+  const { selections } = resolveProviderOptionSelections(input);
   const step = getReasoningTraitStep({
     provider: input.provider,
     instanceId: input.instanceId,
@@ -172,13 +127,7 @@ export function resolveComposerTraitsInput(
   input: ComposerTraitsTarget,
 ): TraitsSelectionInput | null {
   const { threadRef, draftId, ...rest } = input;
-  const { selections } = resolveComposerOptionSelections(
-    input.models,
-    input.model,
-    input.provider,
-    input.modelOptions,
-    input.includePlanAgent,
-  );
+  const { selections } = resolveProviderOptionSelections(input);
   const persistence = threadRef ? { threadRef } : draftId ? { draftId } : null;
   if (!persistence) return null;
   return { ...rest, ...persistence, modelOptions: selections };

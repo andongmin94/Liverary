@@ -1,4 +1,4 @@
-import type { SearchMiddleware } from "@tanstack/react-router";
+import { redirect, type ParsedLocation, type SearchMiddleware } from "@tanstack/react-router";
 
 import { validateSettingsScopeSearch, type SettingsScopeSearch } from "./settingsScope";
 
@@ -30,3 +30,14 @@ export const retainSettingsScope: SearchMiddleware<SettingsScopeSearch> = ({ sea
   );
   return { ...previousScope, ...result };
 };
+
+export async function redirectSettingsEntry({ location }: { location: ParsedLocation }) {
+  const pathname = location.pathname.replace(/\/+$/, "");
+  if (pathname === "/settings") {
+    throw redirect({ to: "/settings/general", replace: true });
+  }
+  // Route guards load at boot. Keep the search catalog with the settings pages.
+  const { movedSettingsPath } = await import("./settingsSearch");
+  const moved = movedSettingsPath(pathname, location.hash);
+  if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });
+}

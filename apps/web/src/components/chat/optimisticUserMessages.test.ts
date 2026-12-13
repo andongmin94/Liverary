@@ -1,9 +1,10 @@
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ChatMessage } from "../../types";
 import {
   applyOptimisticUserMessagesAction,
+  createOptimisticBlobPreviews,
   dropOptimisticHandoff,
   emptyOptimisticUserMessages,
   reconcileOptimisticUserMessages,
@@ -14,7 +15,7 @@ const threadB = ThreadId.make("thread-b");
 const environmentA = EnvironmentId.make("environment-a");
 const environmentB = EnvironmentId.make("environment-b");
 
-function message(id: string, previewUrl?: string): ChatMessage {
+function message(id: string, ...previewUrls: string[]): ChatMessage {
   return {
     id: MessageId.make(id),
     role: "user",
@@ -23,18 +24,16 @@ function message(id: string, previewUrl?: string): ChatMessage {
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
     streaming: false,
-    ...(previewUrl
+    ...(previewUrls.length > 0
       ? {
-          attachments: [
-            {
-              type: "image",
-              id: `${id}-image`,
-              name: "image.png",
-              mimeType: "image/png",
-              sizeBytes: 1,
-              previewUrl,
-            },
-          ],
+          attachments: previewUrls.map((previewUrl, index) => ({
+            type: "image",
+            id: `${id}-image-${index}`,
+            name: "image.png",
+            mimeType: "image/png",
+            sizeBytes: 1,
+            previewUrl,
+          })),
         }
       : {}),
   } as ChatMessage;
@@ -44,15 +43,27 @@ const ids = (...values: string[]) => new Set(values.map((value) => MessageId.mak
 
 describe("optimistic user messages", () => {
   it("an acknowledged message stays gone after the server drops its row", () => {
-    let state = applyOptimisticUserMessagesAction(
-      emptyOptimisticUserMessages(threadA, environmentA),
-      threadA,
-      [message("m1"), message("m2", "blob:two")],
-      environmentA,
-    );
-    state = reconcileOptimisticUserMessages(state, threadA, ids("m1", "m2"), environmentA);
+    let state = emptyOptimisticUserMessages(threadA, environmentA);
+    for (const row of [
+      message("m1"),
+      message("m2", "blob:two"),
+      message("m3", "data:image/png;base64,AA==", "blob:three"),
+    ]) {
+      state = applyOptimisticUserMessagesAction(
+        state,
+        threadA,
+        { type: "add", message: row },
+        environmentA,
+      );
+    }
+    state = reconcileOptimisticUserMessages(state, threadA, ids("m1", "m2", "m3"), environmentA);
     expect(state.messages).toEqual([]);
-    expect(state.handoff).toEqual({ m2: ["blob:two"] });
+    expect(state.handoff).toEqual(
+      new Map([
+        [MessageId.make("m2"), ["blob:two"]],
+        [MessageId.make("m3"), [null, "blob:three"]],
+      ]),
+    );
 
     // A cancelled queued run or a rewind removes the server's copy again.
     state = reconcileOptimisticUserMessages(state, threadA, ids(), environmentA);
@@ -60,7 +71,8 @@ describe("optimistic user messages", () => {
 
     expect(dropOptimisticHandoff(state, threadA, MessageId.make("m2"), environmentB)).toBe(state);
     state = dropOptimisticHandoff(state, threadA, MessageId.make("m2"), environmentA);
-    expect(state.handoff).toEqual({});
+    state = dropOptimisticHandoff(state, threadA, MessageId.make("m3"), environmentA);
+    expect(state.handoff.size).toBe(0);
   });
 
   it("releases the previous thread's messages when the thread or environment changes", () => {
@@ -71,13 +83,42 @@ describe("optimistic user messages", () => {
       let state = applyOptimisticUserMessagesAction(
         emptyOptimisticUserMessages(threadA, environmentA),
         threadA,
-        [message("a1")],
+        { type: "add", message: message("a1") },
         environmentA,
       );
       state = reconcileOptimisticUserMessages(state, threadId, ids(), environmentId);
       state = reconcileOptimisticUserMessages(state, threadA, ids(), environmentA);
       expect(state).toEqual(emptyOptimisticUserMessages(threadA, environmentA));
     }
+  });
+
+  it("releases previews only for their owning environment and thread, including during handoff", () => {
+    using revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const previews = createOptimisticBlobPreviews();
+    const left = {
+      environmentId: EnvironmentId.make("local"),
+      threadId: ThreadId.make("dev:thread"),
+    };
+    const right = {
+      environmentId: EnvironmentId.make("local:dev"),
+      threadId: ThreadId.make("thread"),
+    };
+    const sent = message("m1", "blob:sent");
+    previews.track(left.threadId, sent, left.environmentId);
+    previews.track(right.threadId, message("m2", "blob:other"), right.environmentId);
+    const state = emptyOptimisticUserMessages(left.threadId, left.environmentId);
+    previews.reconcile({ ...state, messages: [sent] });
+    const handoff = new Map([[sent.id, ["blob:sent"]]]);
+    previews.reconcile({ ...state, handoff });
+    expect(revoke).not.toHaveBeenCalled();
+    previews.revokeThread(right.threadId, right.environmentId);
+    expect(revoke.mock.calls).toEqual([["blob:other"]]);
+    previews.reconcile({ ...state, handoff });
+    expect(revoke.mock.calls).toEqual([["blob:other"]]);
+    previews.reconcile(state);
+    expect(revoke.mock.calls).toEqual([["blob:other"], ["blob:sent"]]);
+    previews.revokeThread(left.threadId, left.environmentId);
+    expect(revoke.mock.calls).toEqual([["blob:other"], ["blob:sent"]]);
   });
 
   it("drops a late update for a thread the view has left", () => {
@@ -89,16 +130,21 @@ describe("optimistic user messages", () => {
         applyOptimisticUserMessagesAction(
           emptyOptimisticUserMessages(threadA, environmentA),
           threadA,
-          [message("a1")],
+          { type: "add", message: message("a1") },
           environmentA,
         ),
         threadId,
         ids(),
         environmentId,
       );
-      expect(applyOptimisticUserMessagesAction(state, threadA, [message("a2")], environmentA)).toBe(
-        state,
-      );
+      expect(
+        applyOptimisticUserMessagesAction(
+          state,
+          threadA,
+          { type: "add", message: message("a2") },
+          environmentA,
+        ),
+      ).toBe(state);
     }
   });
 });

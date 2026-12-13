@@ -103,7 +103,7 @@ vi.mock("~/state/queries", () => ({
   useProjectPathSearch: vi.fn(),
 }));
 
-import { useT3ProjectFileState } from "~/hooks/useLiveraryProjectFileScripts";
+import { useLiveraryProjectFileState } from "~/hooks/useLiveraryProjectFileScripts";
 import { useProjectEntriesQuery, useProjectFileQuery } from "./projectFilesQueryState";
 
 const environmentId = EnvironmentId.make("environment-1");
@@ -247,7 +247,7 @@ describe("project query refresh", () => {
       );
       projectMocks.optimisticFile.mockReturnValue(Atom.make(null));
       try {
-        const state = useT3ProjectFileState(environmentId, "/repo");
+        const state = useLiveraryProjectFileState(environmentId, "/repo");
         expect(state.status, label).toBe(status);
         expect(state.fileName, label).toBe(fileName);
         expect(state.scripts[0]?.name ?? null, label).toBe(scriptName);

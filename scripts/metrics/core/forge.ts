@@ -1,13 +1,14 @@
 // A fake GitHub Enterprise host for the server-metrics soak: the GitHub API the server polls for a
 // web client, and a git remote it fetches from, both over HTTPS on loopback. client-metrics also
 // gives the branch PR a body, files, commits and comments, so its panel renders real content.
-// @effect-diagnostics nodeBuiltinImport:off - NodeHttpServer takes a node:http2 server; the proxy is raw.
+// oxlint-disable effecttsgo/node-builtin-import -- NodeHttpServer takes a node:http2 server; the proxy is raw.
 import * as NodeHttp from "node:http";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { resolveCommandPath } from "@t3tools/shared/shell";
 import type {
   PullRequestListInput,
   PullRequestListResult,
@@ -95,10 +96,16 @@ export const serveFakeGitHub = Effect.fn("serverMetrics.serveFakeGitHub")(functi
   const detail = options.detail;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-server-metrics-forge-" });
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-server-metrics-forge-" });
   const keyFile = path.join(dir, "key.pem");
   const certFile = path.join(dir, "cert.pem");
-  yield* run("openssl", [
+  let openssl = "openssl";
+  if ((yield* HostProcess.Platform) === "win32" && !(yield* resolveCommandPath("openssl.exe"))) {
+    // Git for Windows ships OpenSSL beside sh.exe, outside the launcher's PATH entry.
+    const { stdout } = yield* run("git", ["var", "GIT_SHELL_PATH"]);
+    openssl = path.join(path.dirname(stdout.trim()), "openssl.exe");
+  }
+  yield* run(openssl, [
     "req",
     "-x509",
     "-newkey",

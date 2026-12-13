@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- fake systemd binaries live in a temp dir.
+// oxlint-disable effecttsgo/node-builtin-import -- fake systemd binaries live in a temp dir.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -68,6 +68,8 @@ const withFakeSystemd = <A, E>(
       NodeFS.writeFileSync(NodePath.join(bin, name), "", { mode: 0o755 });
     }
     const cgroupRoot = NodePath.join(bin, "cgroup");
+    const fakeCgroupPath = (path: string) =>
+      path.replace(NodePath.normalize("/sys/fs/cgroup"), cgroupRoot);
     const searchPath = relativePath ? NodePath.relative(process.cwd(), bin) : bin;
     const units = new Map<string, FakeUnit>();
     const calls: Array<ReadonlyArray<string>> = [];
@@ -129,11 +131,10 @@ const withFakeSystemd = <A, E>(
         readFileString: (path, encoding) =>
           path === "/proc/meminfo"
             ? Effect.sync(() => `MemTotal:       16384 kB\nSwapTotal:      ${memory.swapKb} kB\n`)
-            : fileSystem.readFileString(path.replace("/sys/fs/cgroup", cgroupRoot), encoding),
-        readDirectory: (path, options) =>
-          fileSystem.readDirectory(path.replace("/sys/fs/cgroup", cgroupRoot), options),
+            : fileSystem.readFileString(fakeCgroupPath(path), encoding),
+        readDirectory: (path, options) => fileSystem.readDirectory(fakeCgroupPath(path), options),
         writeFileString: (path, data, options) =>
-          fileSystem.writeFileString(path.replace("/sys/fs/cgroup", cgroupRoot), data, options),
+          fileSystem.writeFileString(fakeCgroupPath(path), data, options),
       }),
     );
     return yield* body({ scope, units, calls, failingVerbs, stateDir, cgroupRoot }).pipe(
@@ -242,7 +243,7 @@ describe("AgentScope service", () => {
           // Anchored to the cwd for systemd-run, with its ".." kept; it names the same file.
           const anchored = String(codex.args.at(-2));
           expect(NodePath.isAbsolute(anchored)).toBe(true);
-          expect(NodePath.resolve(anchored)).toBe(executable);
+          expect(NodePath.resolve(anchored)).toBe(NodePath.resolve(executable));
           expect(codex.args).toContain("--property=OOMPolicy=continue");
           expect(codex.args).not.toContain("--property=OOMPolicy=stop");
           expect(codex.args).toContain("--property=TimeoutStopSec=10s");
@@ -359,6 +360,7 @@ describe("AgentScope service", () => {
             survivesRestart: true,
           });
           expect(sliceOf(terminal)).toBe("app-t3code-agents.slice");
+          expect(terminal.args).toContain("--no-ask-password");
           expect(stopsOf(calls)).toHaveLength(1);
         }),
       { leftovers: true },

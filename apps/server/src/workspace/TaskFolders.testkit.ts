@@ -7,6 +7,8 @@ import {
 } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
@@ -23,6 +25,22 @@ import * as LayoutCommandApprovalWrites from "./LayoutCommandApprovalWrites.ts";
 import * as TaskFolders from "./TaskFolders.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 
+// Test projects live one directory below tmp. Run identical commands through cmd.exe and sh.
+export const makeLayoutScript =
+  (fs: FileSystem.FileSystem, path: Path.Path, tmp: string) => (name: string, body: string) =>
+    fs
+      .writeFileString(
+        path.join(tmp, name + ".cjs"),
+        `
+const fs = require("node:fs");
+const {join} = require("node:path");
+const git = (...args) => require("node:child_process").execFileSync("git", args);
+const { T3_PROJECT_ROOT: project, T3_WORKTREE_PROJECT_PATH: folder, T3_WORKTREE_BRANCH: branch } = process.env;
+${body}
+`,
+      )
+      .pipe(Effect.as("node ../" + name + ".cjs"));
+
 export const taskFoldersTestProjectId = ProjectId.make("project:task-folders");
 
 /** What the mocked stores answer with; a test fills it in once its folders exist. */
@@ -38,6 +56,8 @@ export interface TaskFoldersTestState {
   onLayoutCommand?: Effect.Effect<void>;
   /** Runs in place of forgetting a task folder's record. */
   onForget?: Effect.Effect<void, TaskFolderError>;
+  /** Folders of other registered projects. */
+  otherProjectRoots?: ReadonlyArray<string>;
 }
 
 /**
@@ -129,6 +149,15 @@ export const layerTaskFoldersWithGit = (
       Layer.mergeAll(
         Layer.mock(ProjectStore.ProjectStoreV2)({
           get: () => Effect.succeedSome(project()),
+          listShells: () =>
+            Effect.sync(() =>
+              [state.workspaceRoot, ...(state.otherProjectRoots ?? [])].map((workspaceRoot) => ({
+                ...project(),
+                id: taskFoldersTestProjectId,
+                title: workspaceRoot.split(/[\\/]/).at(-1)!,
+                workspaceRoot,
+              })),
+            ),
           findActiveByWorkspaceRoot: (workspaceRoot) =>
             Effect.succeed(
               workspaceRoot === state.workspaceRoot ? Option.some(project()) : Option.none(),

@@ -1,6 +1,7 @@
 import {
   CommandId,
   type EnvironmentId,
+  type RuntimeMode,
   type ModelSelection,
   type ScopedThreadRef,
   type ThreadId,
@@ -28,9 +29,11 @@ import { randomUUID } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { newThreadId } from "~/lib/utils";
 import {
+  composerTargetKey,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   type ComposerThreadTarget,
+  terminalContextDedupKey,
   useComposerDraftStore,
   DraftId,
 } from "../../composerDraftStore";
@@ -39,6 +42,9 @@ import { createModelSelection } from "@t3tools/shared/model";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import {
+  buildExpiredTerminalContextToastCopy,
+  type planComposerTurn,
+  type makeThreadErrorSetter,
   formatOutgoingPrompt,
   getAntigravitySendBlockReason,
   cloneComposerImageForRetry,
@@ -47,10 +53,82 @@ import {
   prepareRevertedMessageAttachments,
   waitForRevertedMessage,
 } from "../ChatView.logic";
-import { readPreparedConnection } from "../../state/session";
+
 import { recallComposerMessage } from "./composerPromptHistory";
-import { fileContextReference, imageContextReference } from "../../lib/composerContextRecords";
+import {
+  asKnownContextRecord,
+  fileContextReference,
+  imageContextReference,
+  reviewCommentContextId,
+  reviewCommentContextReference,
+  reviewCommentFromRecord,
+  terminalContextDraftFromRecord,
+  terminalContextReference,
+} from "../../lib/composerContextRecords";
+import type { TerminalContextDraft } from "../../lib/terminalContext";
+import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { formatInlineContextReference } from "../../lib/composerContextReferences";
+import {
+  composerAttachmentCapabilities,
+  fileAttachmentCapabilityBlockReason,
+} from "./composerAttachmentFiles";
+import { readPreparedConnection } from "../../state/session";
+import { environmentServerConfigsAtom } from "../../state/server";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import type { readFreshSessionArm } from "./freshSessionArms";
+import {
+  type ComposerSubmissionIntent,
+  collapseExpandedComposerCursor,
+} from "../../composer-logic";
+import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
+import type { ChatComposerHandle, ComposerHandleRef } from "../../composerHandleContext";
+
+export interface ComposerSendTarget {
+  readonly environmentId: EnvironmentId;
+  readonly routeThreadKey: string;
+  readonly currentRouteThreadKeyRef: { readonly current: string | null };
+  readonly draftId: DraftId | null;
+  readonly composerRef: ComposerHandleRef;
+  readonly composerDraftTarget: ComposerThreadTarget;
+  readonly promptRef: { current: string };
+  readonly runtimeMode: RuntimeMode;
+  /** Tracked repositories a new worktree takes; undefined leaves the choice to the server. */
+  readonly worktreeRepositories: ReadonlyArray<{ readonly path: string }> | undefined;
+  readonly startFromOrigin: boolean;
+  readonly setThreadError: ReturnType<typeof makeThreadErrorSetter>;
+}
+
+export interface ComposerTurn {
+  readonly thread: EnvironmentThreadShell;
+  readonly project: EnvironmentProject;
+  readonly context: ReturnType<ChatComposerHandle["getSendContext"]>;
+  readonly snapshot: ComposerSendSnapshot;
+  readonly promptAtSend: string;
+  readonly promptForSend: string;
+  readonly annotationImageId: string | undefined;
+  readonly trimmedPrompt: string;
+  readonly expiredTerminalContextCount: number;
+  readonly freshArm: ReturnType<typeof readFreshSessionArm>;
+  readonly dispatchMode: ComposerDispatchMode;
+  readonly submissionIntent: ComposerSubmissionIntent;
+}
+
+export interface PreparedTurn extends ComposerTurn {
+  readonly plan: ReturnType<typeof planComposerTurn>;
+  readonly createdAt: string;
+  readonly text: string;
+  readonly usesAttachmentUploads: boolean;
+}
+
+export function warnExpiredContexts(count: number, reason: "empty" | "omitted") {
+  if (count === 0) return;
+  const { title, description } = buildExpiredTerminalContextToastCopy(count, reason);
+  toastManager.add(stackedThreadToast({ type: "warning", title, description }));
+}
 
 // Kept per route so a send in flight, and the multiple-model selections, survive
 // ChatView remounting while the user navigates.
@@ -292,6 +370,46 @@ export async function rewindToMessage(input: {
         return chip === undefined ? [] : [[record.contextId, chip] as const];
       }),
     );
+    // Terminal excerpts go back as drafts; one the draft already holds keeps its chip.
+    const heldTerminalContexts = store.getComposerDraft(draftTarget)?.terminalContexts ?? [];
+    const terminalContexts: TerminalContextDraft[] = [];
+    for (const candidate of message.context?.records ?? []) {
+      const record = asKnownContextRecord(candidate);
+      if (record?.kind !== "terminal") continue;
+      const held = [...heldTerminalContexts, ...terminalContexts];
+      const imported = terminalContextDraftFromRecord(record, input.threadId);
+      const kept = held.find(
+        (entry) => terminalContextDedupKey(entry) === terminalContextDedupKey(imported),
+      );
+      const restored =
+        kept ??
+        (held.some((entry) => entry.id === imported.id)
+          ? { ...imported, id: randomUUID() }
+          : imported);
+      if (!kept) terminalContexts.push(restored);
+      attachmentChips.set(
+        record.contextId,
+        formatInlineContextReference(terminalContextReference(restored)),
+      );
+    }
+    // Diff comments go back as drafts; the store replaces by id, so a held id gets a fresh one.
+    const heldReviewComments = store.getComposerDraft(draftTarget)?.reviewComments ?? [];
+    const reviewComments: ReviewCommentContext[] = [];
+    for (const candidate of message.context?.records ?? []) {
+      const record = asKnownContextRecord(candidate);
+      if (record?.kind !== "review-comment") continue;
+      const imported = reviewCommentFromRecord(record);
+      const restored = [...heldReviewComments, ...reviewComments].some(
+        (entry) => entry.id === imported.id,
+      )
+        ? { ...imported, id: randomUUID() }
+        : imported;
+      reviewComments.push(restored);
+      attachmentChips.set(
+        record.contextId,
+        formatInlineContextReference(reviewCommentContextReference(restored)),
+      );
+    }
     const currentPrompt = store.getComposerDraft(draftTarget)?.prompt ?? "";
     const { prompt: restoredPrompt, mentions } = recallComposerMessage(message, attachmentChips);
     const nextPrompt =
@@ -306,6 +424,18 @@ export async function rewindToMessage(input: {
     store.addEnvironmentContexts(draftTarget, mentions.environmentContexts, {
       appendReference: false,
     });
+    store.addTerminalContexts(
+      draftTarget,
+      terminalContexts.filter((context) =>
+        restoredPrompt.includes(terminalContextReference(context).contextId),
+      ),
+      { appendReference: false },
+    );
+    for (const comment of reviewComments) {
+      if (restoredPrompt.includes(reviewCommentContextId(comment.id))) {
+        store.addReviewComment(draftTarget, comment, { appendReference: false });
+      }
+    }
     store.addImages(draftTarget, images, { allowDuplicates: true });
     store.addFiles(draftTarget, restoredFiles, { allowDuplicates: true });
     return { error: null, prompt: nextPrompt };
@@ -327,13 +457,12 @@ function withRestored<T>(
 
 /**
  * Writes a failed send's composer contents back into its draft, after anything
- * typed since. Returns the restored images, which are fresh copies so their
- * preview URLs outlive the optimistic row that held the originals.
+ * typed since. Fresh image copies keep preview URLs valid after the optimistic row leaves.
  */
 export function restoreComposerDraft(
   draftTarget: ScopedThreadRef | DraftId,
   snapshot: ComposerSendSnapshot,
-): ComposerImageAttachment[] {
+): void {
   const store = useComposerDraftStore.getState();
   const current = store.getComposerDraft(draftTarget);
   const images = snapshot.images.map(cloneComposerImageForRetry);
@@ -368,7 +497,24 @@ export function restoreComposerDraft(
       (record) => record.contextId,
     ),
   );
-  return images;
+}
+
+export function restoreSubmittedDraft(target: ComposerSendTarget, snapshot: ComposerSendSnapshot) {
+  const { composerDraftTarget, composerRef, promptRef, currentRouteThreadKeyRef, routeThreadKey } =
+    target;
+  restoreComposerDraft(composerDraftTarget, snapshot);
+  // A queued edit or a pending question can own the editor even on this same route.
+  if (
+    currentRouteThreadKeyRef.current !== routeThreadKey ||
+    composerRef.current?.getAttachmentTargetKey() !== composerTargetKey(composerDraftTarget)
+  )
+    return;
+  promptRef.current = snapshot.draftText;
+  composerRef.current.resetCursorState({
+    cursor: collapseExpandedComposerCursor(snapshot.draftText, snapshot.draftText.length),
+    prompt: snapshot.draftText,
+    detectTrigger: true,
+  });
 }
 
 export interface MultipleModelTarget {
@@ -417,6 +563,21 @@ export function resolveMultipleModelTargets(input: {
       }),
     };
   });
+}
+
+export function liveAttachmentCapabilities(
+  environmentId: EnvironmentId,
+  files: ReadonlyArray<ComposerFileAttachment>,
+) {
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId) ?? null;
+  const capabilities = composerAttachmentCapabilities(
+    config?.environment.capabilities ?? null,
+    readPreparedConnection(environmentId),
+  );
+  return {
+    supportsAttachmentUploads: capabilities.supportsAttachmentUploads,
+    fileBlockReason: fileAttachmentCapabilityBlockReason({ ...capabilities, files, environmentId }),
+  };
 }
 
 /**

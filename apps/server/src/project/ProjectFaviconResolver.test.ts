@@ -10,13 +10,13 @@ import * as Tracer from "effect/Tracer";
 
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as ProjectFaviconResolver from "./ProjectFaviconResolver.ts";
-import * as T3ProjectFileLoader from "./LiveraryProjectFileLoader.ts";
+import * as LiveraryProjectFileLoader from "./LiveraryProjectFileLoader.ts";
 
 const layerTest = Layer.empty.pipe(
   Layer.provideMerge(
     ProjectFaviconResolver.layer.pipe(
       Layer.provide(WorkspacePaths.layer),
-      Layer.provide(T3ProjectFileLoader.layer),
+      Layer.provide(LiveraryProjectFileLoader.layer),
     ),
   ),
   Layer.provideMerge(NodeServices.layer),
@@ -45,7 +45,7 @@ const writeTextFile = Effect.fn("writeTextFile")(function* (
 
 const makeResolverWithFileSystem = (fileSystem: FileSystem.FileSystem) =>
   ProjectFaviconResolver.make.pipe(
-    Effect.provide([Layer.fresh(WorkspacePaths.layer), T3ProjectFileLoader.layer]),
+    Effect.provide([Layer.fresh(WorkspacePaths.layer), LiveraryProjectFileLoader.layer]),
     Effect.provideService(FileSystem.FileSystem, fileSystem),
   );
 const makeRecordingTracer = () => {
@@ -159,6 +159,33 @@ it.layer(layerTest)("ProjectFaviconResolverLive", (it) => {
 
         expect(resolved).not.toBeNull();
         expect(resolved).toBe(path.join(cwd, "brand", "mark.svg"));
+      }),
+    );
+
+    it.effect("finds the favicon of a Vite app in a web/ folder", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver.ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "web/public/favicon.svg", "<svg>favicon</svg>");
+
+        const resolved = yield* resolver.resolvePath(cwd);
+
+        expect(resolved).toBe(path.join(cwd, "web", "public", "favicon.svg"));
+      }),
+    );
+
+    it.effect("resolves an icon declared in web/index.html from web/public", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver.ProjectFaviconResolver;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "web/index.html", '<link rel="icon" href="/brand.svg">');
+        yield* writeTextFile(cwd, "web/public/brand.svg", "<svg>brand</svg>");
+
+        const resolved = yield* resolver.resolvePath(cwd);
+
+        expect(resolved).toBe(path.join(cwd, "web", "public", "brand.svg"));
       }),
     );
 
@@ -354,6 +381,27 @@ it.layer(layerTest)("ProjectFaviconResolverLive", (it) => {
         yield* writeTextFile(jsxCwd, "public/brand/a&amp-b.svg", "<svg>brand</svg>");
         expect(yield* resolver.resolvePath(jsxCwd)).toBe(
           (yield* Path.Path).join(jsxCwd, "public", "brand", "a&amp-b.svg"),
+        );
+
+        // A regex holding `/*` must not hide the live declarations from the comment scan.
+        const commentedCwd = yield* makeTempDir;
+        yield* writeTextFile(
+          commentedCwd,
+          "app/root.tsx",
+          `const special = /[/*]/;
+if (import.meta.env.DEV) /[/*]/.test("x");
+// { rel: "icon", href: "/old.svg" },
+export const links = () => [
+  { rel: "icon", href: "/current.svg" /* primary */ },
+  { rel: "icon", href: "/secondary.svg" },
+];
+export const Head = () => <head>{/* <link rel="icon" href="/old.svg" /> */}</head>;`,
+        );
+        yield* writeTextFile(commentedCwd, "public/old.svg", "<svg>old</svg>");
+        yield* writeTextFile(commentedCwd, "public/current.svg", "<svg>current</svg>");
+        yield* writeTextFile(commentedCwd, "public/secondary.svg", "<svg>secondary</svg>");
+        expect(yield* resolver.resolvePath(commentedCwd)).toBe(
+          (yield* Path.Path).join(commentedCwd, "public", "current.svg"),
         );
 
         const malformedCwd = yield* makeTempDir;

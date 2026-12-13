@@ -92,6 +92,14 @@ describe("parsePullRequestReference", () => {
     expect(parsePullRequestReference("glab mr checkout 42")).toBe("42");
   });
 
+  it("rejects unsupported pull request hosts", () => {
+    const url = "http://scm.example.test:8080/tfs/Collection/Project/_git/Repo/pullrequest/124";
+    expect(parsePullRequestReference(url)).toBeNull();
+    expect(
+      parsePullRequestReference("https://dev.azure.com/acme/project/_git/repo/pullrequest/0"),
+    ).toBeNull();
+  });
+
   it("rejects non-pull-request input", () => {
     expect(parsePullRequestReference("feature/my-branch")).toBeNull();
     expect(parsePullRequestReference("az repos pr checkout --id=42")).toBeNull();

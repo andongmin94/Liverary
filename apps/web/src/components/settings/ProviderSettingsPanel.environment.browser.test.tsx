@@ -27,7 +27,6 @@ const state = vi.hoisted(() => ({
   refresh: vi.fn(),
   updateProvider: vi.fn(),
   uninstall: vi.fn(),
-  acceptUrlAuth: vi.fn(),
   updateSettings: vi.fn(),
   updateModelPreferences: vi.fn(),
   toggleFavorite: vi.fn(),
@@ -69,7 +68,6 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
       refresh: state.refresh,
       update: state.updateProvider,
       uninstall: state.uninstall,
-      "accept-url-auth": state.acceptUrlAuth,
     })[command.label ?? ""] ?? vi.fn()) as never,
 }));
 vi.mock(import("~/localApi"), async (original) => {
@@ -235,7 +233,6 @@ async function setup() {
   state.refresh.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.updateProvider.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.uninstall.mockReset().mockResolvedValue(AsyncResult.success({}));
-  state.acceptUrlAuth.mockReset().mockResolvedValue(AsyncResult.success({ accepted: true }));
   await setProviders([]);
 }
 

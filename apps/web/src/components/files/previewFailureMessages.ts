@@ -121,6 +121,7 @@ const PREVIEW_FAILURE_MESSAGES = {
   "tiff-metadata-truncated": msg("This TIFF has too much or truncated metadata."),
   "tiff-metadata-type": msg("Unsupported TIFF metadata type."),
   "tiff-metadata-pointer": msg("Invalid TIFF metadata pointer."),
+  "embedded-image-too-large": msg("This embedded image exceeds the preview pixel limit."),
   "image-too-large": msg("Image previews are limited to 32 megapixels and 16,384 pixels per side."),
   "image-metadata-too-large": msg("This image has too much metadata."),
   "heif-metadata-invalid": msg("Invalid HEIF metadata."),

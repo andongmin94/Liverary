@@ -1,10 +1,14 @@
 import type { ModelSelection, ProviderInstanceId, RuntimeMode } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
+import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
+import { Settings2Icon } from "lucide-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
+import { selectCheckoutAxis, settingsScopeCheckoutChoices } from "../settings/settingsScopeAxis";
+import { useSettingsProjectGroups } from "../settings/useSettingsProjectGroups";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
@@ -14,7 +18,7 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 import { resolveRuntimeModeOption } from "./runtimeModeConfig";
 import { useComposerMenuState } from "./useComposerMenuState";
 import {
-  RuntimeModeLimitsTargetContext,
+  ComposerPermissionsContext,
   useProviderRuntimeModeLimits,
 } from "../../state/runtimeModeLimits";
 
@@ -116,8 +120,9 @@ export function ComposerPermissionsSection(props: {
     props.runtimeModeOptions.find((option) => option.mode === shownMode) ??
     resolveRuntimeModeOption("approval-required", messages);
   const descriptionId = useId();
+  const { limitsFor } = use(ComposerPermissionsContext);
   // Mounted only while a picker is open, so this asks the server again each time one opens.
-  useProviderRuntimeModeLimits(use(RuntimeModeLimitsTargetContext), "picker");
+  useProviderRuntimeModeLimits(limitsFor, "picker");
   return (
     <div data-composer-permissions className="grid w-72 gap-1.5 px-2 py-1.5">
       <div className="font-medium text-muted-foreground text-xs">
@@ -159,7 +164,7 @@ export function ComposerPermissionsSection(props: {
               onPointerLeave={() => setPreviewMode(null)}
               onFocus={() => setPreviewMode(option.mode)}
               onBlur={() => setPreviewMode(null)}
-              className="flex h-6 flex-1 cursor-pointer items-center justify-center text-muted-foreground outline-none first:rounded-l-md last:rounded-r-md data-disabled:cursor-not-allowed data-disabled:opacity-40 data-checked:bg-input/72 data-checked:text-foreground data-highlighted:text-foreground not-data-checked:data-highlighted:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              className="flex h-6 flex-1 cursor-pointer items-center justify-center text-muted-foreground outline-none first:rounded-l-md last:rounded-r-md data-disabled:cursor-not-allowed data-disabled:opacity-40 data-checked:bg-input/72 data-checked:text-foreground data-highlighted:text-foreground not-data-checked:data-highlighted:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:data-checked:outline-2 forced-colors:data-checked:outline-solid forced-colors:data-checked:-outline-offset-2"
             >
               <OptionIcon aria-hidden="true" className="size-3.5" />
             </MenuPrimitive.RadioItem>
@@ -187,9 +192,33 @@ export function ComposerPermissionsSection(props: {
           {shown.disabledReason ?? shown.description}
         </span>
       </div>
+      <MenuSeparator />
+      <ComposerAccessSettingsItem />
     </div>
   );
 }
+
+const ComposerAccessSettingsItem = memo(function ComposerAccessSettingsItem() {
+  const { environmentId, projectId } = use(ComposerPermissionsContext);
+  const group = useSettingsProjectGroups().find((candidate) =>
+    candidate.memberProjects.some(
+      (member) =>
+        member.environmentId === environmentId && member.id === projectId && !member.isScratch,
+    ),
+  );
+  const search = { machine: environmentId ?? undefined, project: group?.projectKey };
+  const checkout = group
+    ? settingsScopeCheckoutChoices(group, search).find((member) => member.id === projectId)
+    : null;
+  return (
+    <MenuItem
+      render={<Link to="/settings/browser" search={selectCheckoutAxis(search, checkout ?? null)} />}
+    >
+      <Settings2Icon aria-hidden="true" />
+      <T>Browser and computer access settings</T>
+    </MenuItem>
+  );
+});
 
 export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(props: {
   children?: React.ReactNode;
@@ -209,6 +238,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   followUpBehavior: "queue" | "steer";
   canSteer: boolean;
   alternateShortcutLabel: string | null;
+  stopShortcutLabel?: string | null;
   voiceInputActive?: boolean;
   isSendBusy: boolean;
   isSendHeld?: boolean;
@@ -239,6 +269,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         followUpBehavior={props.followUpBehavior}
         canSteer={props.canSteer}
         alternateShortcutLabel={props.alternateShortcutLabel}
+        stopShortcutLabel={props.stopShortcutLabel ?? null}
         voiceInputActive={props.voiceInputActive ?? false}
         isSendBusy={props.isSendBusy}
         isSendHeld={props.isSendHeld ?? false}

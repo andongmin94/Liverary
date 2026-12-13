@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- builds temp bundle layouts and spawns node to exercise the real compile cache
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -44,10 +44,17 @@ it.each([
     executable: "Fixture.app/Contents/MacOS/Fixture",
   },
   { platform: "linux", hostArch: "x64", arch: 1, resources: "resources", executable: "fixture" },
+  {
+    platform: "win32",
+    hostArch: "x64",
+    arch: 1,
+    resources: "resources",
+    executable: "Fixture.exe",
+  },
 ])("prepares $platform/$hostArch cache", async ({ platform, hostArch, arch, ...layout }) => {
   const { spawnSync } = await import("node:child_process");
   const root = NodeFS.realpathSync(
-    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-hook-cache-")),
+    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-hook-cache-")),
   );
   try {
     const resources = NodePath.join(root, layout.resources);
@@ -57,10 +64,21 @@ it.each([
     NodeFS.mkdirSync(dist, { recursive: true });
     NodeFS.mkdirSync(NodePath.dirname(helper), { recursive: true });
     NodeFS.writeFileSync(NodePath.join(dist, "binCli-fixture.mjs"), "export const answer = 42;");
-    NodeFS.writeFileSync(NodePath.join(dist, "server-fixture.mjs"), "export const answer = 43;");
+    const chunks = Array.from({ length: 24 }, (_, i) => `chunk-${i}.mjs`);
+    const chunkSource = (length: number) =>
+      `export const values = [${Array.from({ length }, (_, i) => i).join(",")}];`;
+    for (const chunk of chunks) {
+      NodeFS.writeFileSync(NodePath.join(dist, chunk), chunkSource(1000));
+    }
+    NodeFS.writeFileSync(NodePath.join(dist, "large.mjs"), chunkSource(4000));
+    NodeFS.writeFileSync(
+      NodePath.join(dist, "server-fixture.mjs"),
+      [...chunks, "large.mjs"].map((name) => `import "./${name}";`).join("\n"),
+    );
     NodeFS.writeFileSync(
       helper,
-      `module.exports = require(${JSON.stringify(NodeURL.fileURLToPath(new URL("./server-compile-cache.ts", import.meta.url)))});`,
+      `Object.defineProperty(process, "platform", { value: ${JSON.stringify(platform)} });
+      module.exports = require(${JSON.stringify(NodeURL.fileURLToPath(new URL("./server-compile-cache.ts", import.meta.url)))});`,
     );
     const hook = NodeURL.fileURLToPath(
       new URL("../prepare-server-compile-cache.cjs", import.meta.url),
@@ -88,27 +106,25 @@ it.each([
       { encoding: "utf8" },
     );
     expect(result.status, result.stderr).toBe(0);
-    const manifest = JSON.parse(
-      NodeFS.readFileSync(NodePath.join(resources, "server-compile-cache/manifest.json"), "utf8"),
+    const prepared = NodePath.join(resources, "server-compile-cache");
+    const manifest: { entries: Array<{ module: string; file: string }> } = JSON.parse(
+      NodeFS.readFileSync(NodePath.join(prepared, "manifest.json"), "utf8"),
     );
-    expect(
-      manifest.entries.sort((a: { module: string }, b: { module: string }) =>
-        a.module.localeCompare(b.module),
-      ),
-    ).toEqual([
-      {
-        module: "app.asar/apps/server/dist/binCli-fixture.mjs",
-        file: expect.stringMatching(/^[a-f0-9]{8}$/),
-      },
-      {
-        module: "app.asar/apps/server/dist/server-fixture.mjs",
-        file: expect.stringMatching(/^[a-f0-9]{8}$/),
-      },
-    ]);
-    expect(
-      NodeFS.statSync(NodePath.join(resources, "server-compile-cache", manifest.entries[0].file))
-        .size,
-    ).toBeGreaterThan(0);
+    expect(manifest.entries).toHaveLength(platform === "win32" ? 24 : chunks.length + 3);
+    expect(manifest.entries.map((entry) => entry.module)).toEqual(
+      expect.arrayContaining([
+        "app.asar/apps/server/dist/binCli-fixture.mjs",
+        "app.asar/apps/server/dist/server-fixture.mjs",
+        "app.asar/apps/server/dist/large.mjs",
+      ]),
+    );
+    expect(NodeFS.readdirSync(prepared).sort()).toEqual(
+      ["manifest.json", ...manifest.entries.map((entry) => entry.file)].sort(),
+    );
+    for (const entry of manifest.entries) {
+      expect(entry.file).toMatch(/^[a-f0-9]{8}$/);
+      expect(NodeFS.statSync(NodePath.join(prepared, entry.file)).size).toBeGreaterThan(0);
+    }
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
@@ -116,7 +132,7 @@ it.each([
 
 it("seeds relocated cache entries without allowing writes into shipped resources", () => {
   const root = NodeFS.realpathSync(
-    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-prepared-test-")),
+    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-prepared-test-")),
   );
   try {
     const prepared = NodePath.join(root, "resources", "server-compile-cache");
@@ -165,7 +181,7 @@ it.each(["app"])(
     const { spawnSync } = await import("node:child_process");
     const helper = new URL("./server-compile-cache.ts", import.meta.url).href;
     const root = NodeFS.realpathSync(
-      NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-cache-engine-")),
+      NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-cache-engine-")),
     );
     const run = (code: string) => {
       const env = {

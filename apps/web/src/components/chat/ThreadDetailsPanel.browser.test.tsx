@@ -6,64 +6,55 @@ import {
   ThreadId,
   type AuthSessionState,
   type ScopedThreadRef,
+  ThreadIssueLink,
   type ThreadPullRequestLink,
   type VcsRef,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
+const decodeIssueLink = Schema.decodeUnknownSync(ThreadIssueLink);
 const SCRATCH_ROOT = "/home/user/.t3/scratch";
 
 const state = vi.hoisted(() => ({
   workspaceRoot: "",
   folder: "",
   pullRequests: [] as unknown[],
+  issues: [] as unknown[],
   configLoaded: true,
   hasServerThread: true,
   statusAtom: null as unknown,
   refsAtom: null as unknown,
 }));
 
-// The read of t3.json is a cache: a re-read is the only way to see what is on disk now.
-const t3File = vi.hoisted(() => ({
-  disk: "",
-  cached: "",
-  listeners: new Set<() => void>(),
-}));
+const projectFileSubscriptions = vi.hoisted(() => new Set<() => void>());
 
 vi.mock(import("~/components/files/projectFilesQueryState"), async (importOriginal) => {
-  const actual = await importOriginal();
   const { useSyncExternalStore } = await import("react");
   return {
-    ...actual,
-    useProjectFileQuery: ((_environmentId: unknown, _cwd: string, relativePath: string | null) => {
-      const contents = useSyncExternalStore(
+    ...(await importOriginal()),
+    useProjectFileQuery: (_environmentId, _cwd, _relativePath, enabled) => {
+      useSyncExternalStore(
         (listener) => {
-          t3File.listeners.add(listener);
-          return () => t3File.listeners.delete(listener);
+          if (enabled) projectFileSubscriptions.add(listener);
+          return () => projectFileSubscriptions.delete(listener);
         },
-        () => t3File.cached,
+        () => null,
       );
-      const refresh = () => {
-        t3File.cached = t3File.disk;
-        for (const listener of t3File.listeners) listener();
-      };
-      const data =
-        relativePath === "t3.json" && contents !== ""
-          ? { relativePath, contents, byteLength: contents.length, truncated: false }
-          : null;
       return {
-        data,
+        data: null,
         error: null,
         isPending: false,
+        isMissing: true,
         readError: null,
         isNotFile: false,
-        isFile: data !== null,
-        refresh,
+        isFile: false,
+        refresh: () => {},
       };
-    }) as never,
+    },
   };
 });
 
@@ -79,6 +70,7 @@ vi.mock(import("~/state/entities"), async (importOriginal) => {
           branch: null,
           runtime: null,
           pullRequests: state.pullRequests,
+          issues: state.issues,
         };
   return {
     ...(await importOriginal()),
@@ -170,7 +162,7 @@ vi.mock(import("~/state/vcs"), async (importOriginal) => {
   };
 });
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { PopoverCreateHandle } from "../ui/popover";
@@ -189,15 +181,18 @@ function setup(input: {
   workspaceRoot: string;
   folder: string;
   pullRequests?: ThreadPullRequestLink[];
+  issues?: ThreadIssueLink[];
   configLoaded?: boolean;
   hasServerThread?: boolean;
   repo?: { currentBranch: string; refs: readonly VcsRef[] };
+  workingTree?: { insertions: number; deletions: number };
   draftId?: DraftId;
 }) {
   state.configLoaded = input.configLoaded ?? true;
   state.workspaceRoot = input.workspaceRoot;
   state.folder = input.folder;
   state.pullRequests = input.pullRequests ?? [];
+  state.issues = input.issues ?? [];
   state.hasServerThread = input.hasServerThread ?? true;
   state.statusAtom = input.repo
     ? Atom.make(
@@ -206,8 +201,13 @@ function setup(input: {
           hasPrimaryRemote: true,
           isDefaultRef: false,
           refName: input.repo.currentBranch,
-          hasWorkingTreeChanges: false,
-          workingTree: { rootPath: input.workspaceRoot, files: [], insertions: 0, deletions: 0 },
+          hasWorkingTreeChanges: input.workingTree !== undefined,
+          workingTree: {
+            rootPath: input.workspaceRoot,
+            files: [],
+            insertions: input.workingTree?.insertions ?? 0,
+            deletions: input.workingTree?.deletions ?? 0,
+          },
           hasUpstream: false,
           aheadCount: 0,
           behindCount: 0,
@@ -359,6 +359,9 @@ it("updates the draft base branch instead of checking out a previous worktree wh
     worktreePath,
     envMode: "worktree",
   });
+  const setOpen = (open: boolean) =>
+    act(() => useRightPanelStore.getState().setThreadPanelOpen(threadRef, "inline", open));
+  await setOpen(false);
 
   await using _screen = await render(
     <Panel
@@ -366,14 +369,18 @@ it("updates the draft base branch instead of checking out a previous worktree wh
       draftId={draftId}
       draftEnvMode="worktree"
       worktreePath={worktreePath}
+      withScripts
       isGitRepo
       offersWorkspaceModes
       forceNewWorktree
     />,
   );
+  expect(projectFileSubscriptions.size).toBe(0);
+  await setOpen(true);
 
   const branchTrigger = page.getByRole("combobox", { name: /^브랜치:/ });
   await expect.element(branchTrigger).toHaveAccessibleName("브랜치: t3/previous에서");
+  expect(projectFileSubscriptions.size).toBeGreaterThan(0);
   await branchTrigger.click();
   await page.getByRole("option", { name: "feature", exact: true }).click();
 
@@ -383,4 +390,53 @@ it("updates the draft base branch instead of checking out a previous worktree wh
     worktreePath: null,
     envMode: "worktree",
   });
+  await setOpen(false);
+  await expect.element(branchTrigger).not.toBeInTheDocument();
+  expect(projectFileSubscriptions.size).toBe(0);
+  await setOpen(true);
+  await expect.element(branchTrigger).toHaveAccessibleName("브랜치: feature에서");
+});
+
+it("names the Changes row's line counts in words for screen readers", async () => {
+  using fixture = setup({
+    workspaceRoot: "/work/repo",
+    folder: "/work/repo",
+    repo: {
+      currentBranch: "feature",
+      refs: [{ name: "feature", current: true, isDefault: false, worktreePath: "/work/repo" }],
+    },
+    workingTree: { insertions: 84, deletions: 2 },
+  });
+
+  await using _screen = await render(<Panel fixture={fixture} isGitRepo />);
+
+  const changes = page.getByRole("button", { name: /^변경 사항/ });
+  await expect.element(changes).toHaveAccessibleName(/추가 84개, 삭제 2개/);
+});
+
+it("lists a linked issue when the project root is not a repository", async () => {
+  using fixture = setup({
+    workspaceRoot: "/work/plain",
+    folder: "/work/plain",
+    issues: [
+      decodeIssueLink({
+        tracker: "github",
+        host: "github.com",
+        scope: "example/repo",
+        key: "7",
+        projectId: "project",
+        url: "https://github.com/example/repo/issues/7",
+        source: "agent",
+        linkedAt: "2026-12-10T00:00:00.000Z",
+        displayKey: "#7",
+        title: "Linked from a plain folder",
+      }),
+    ],
+  });
+
+  await using _screen = await render(<Panel fixture={fixture} />);
+
+  await expect
+    .element(page.getByRole("link", { name: "이슈 #7: Linked from a plain folder" }))
+    .toBeInTheDocument();
 });

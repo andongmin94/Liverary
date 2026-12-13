@@ -1,6 +1,20 @@
-import { type RuntimeMode } from "@t3tools/contracts";
+import { RegistryContext } from "@effect/atom-react";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  SourceControlProviderKind,
+  type RuntimeMode,
+  type ServerConfig,
+  type ManagedPolicySummary,
+} from "@t3tools/contracts";
+import { environmentCatalog } from "../../connection/catalog";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { environmentProjects } from "../../state/projects";
+import { environmentPresentations } from "../../state/presentation";
+import type { Project } from "../../types";
 import { useRef, useState } from "react";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
@@ -9,6 +23,74 @@ import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { focusRequestedPermission, useComposerMenuProps } from "./composerEventScope";
 import { ComposerPermissionsSection } from "./ComposerFooterControls";
 import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
+import { useComposerPermissions } from "./useComposerPermissions";
+
+function permissionsFixture(props: Parameters<typeof ContextPermissions>[0] = {}) {
+  const managedPolicy: ManagedPolicySummary = {
+    organization: "Example",
+    lockedSettings: [],
+    limits: { maxRuntimeMode: "approval-required" },
+  };
+  const project = (id: string, environment = "work"): Project => ({
+    id: ProjectId.make(id),
+    environmentId: EnvironmentId.make(environment),
+    title: id,
+    workspaceRoot: "/" + id,
+    defaultModelSelection: null,
+    scripts: [],
+    createdAt: "2026-07-01T00:00:00.000Z",
+    updatedAt: "2026-07-01T00:00:00.000Z",
+    ...(id === "scratch" ? { isScratch: true } : {}),
+    repositoryIdentity:
+      id === "solo" || id === "scratch"
+        ? null
+        : {
+            canonicalKey: "github.com/example/repo",
+            locator: {
+              source: "git-remote",
+              remoteName: "origin",
+              remoteUrl: "https://github.com/example/repo.git",
+            },
+            provider: SourceControlProviderKind.make("github"),
+            owner: "example",
+            name: "repo",
+            displayName: "repo",
+          },
+  });
+  const registry = AtomRegistry.make({
+    initialValues: [
+      Atom.initialValue(
+        environmentCatalog.catalogAtom,
+        AsyncResult.success({ isReady: true, entries: new Map() }),
+        { skipInitialRun: true },
+      ),
+      Atom.initialValue(
+        environmentPresentations.serverConfigsAtom,
+        new Map([[EnvironmentId.make("managed"), { managedPolicy } as ServerConfig]]),
+      ),
+      Atom.initialValue(environmentProjects.projectsAtom, [
+        project("solo"),
+        project("scratch"),
+        project("second", "other"),
+        project("first"),
+        project("second"),
+      ]),
+    ],
+  });
+  // The settings item first reads the project list when the menu opens.
+  const unmount = registry.mount(environmentProjects.projectsAtom);
+  return {
+    [Symbol.dispose]() {
+      unmount();
+      registry.dispose();
+    },
+    element: (
+      <RegistryContext.Provider value={registry}>
+        <ContextPermissions {...props} />
+      </RegistryContext.Provider>
+    ),
+  };
+}
 
 const options = runtimeModeOptions.map((mode) => resolveRuntimeModeOption(mode));
 
@@ -35,7 +117,7 @@ function OverflowMenu() {
 }
 
 it("reaches Permissions with arrow keys, previews, and picks with Enter", async () => {
-  await using screen = await render(<OverflowMenu />, { router: false }); // no routes involved
+  await using screen = await render(<OverflowMenu />);
   const trigger = screen.getByRole("button", { name: "More" });
   await userEvent.tab();
   await expect.element(trigger).toHaveFocus();
@@ -57,22 +139,32 @@ it("reaches Permissions with arrow keys, previews, and picks with Enter", async 
   await expect.element(trigger).toHaveFocus();
 });
 
-function ContextPermissions() {
+function ContextPermissions({
+  projectId,
+  environmentId = EnvironmentId.make("work"),
+}: {
+  projectId?: ProjectId | undefined;
+  environmentId?: EnvironmentId;
+}) {
   const [mode, setMode] = useState<RuntimeMode>("full-access");
-  return (
-    <ComposerContextPermissions
-      environmentId={null}
-      runtimeMode={mode}
-      supportedRuntimeModes={["approval-required", "full-access"]}
-      instanceId={undefined}
-      cwd={null}
-      onRuntimeModeChange={setMode}
-    />
-  );
+  const permissions = useComposerPermissions({
+    environmentId,
+    projectId: projectId ?? null,
+    runtimeMode: mode,
+    provider: {
+      instanceId: ProviderInstanceId.make("codex"),
+      supportedRuntimeModes: ["approval-required", "full-access"],
+    },
+    multipleModelSelections: null,
+    providerStatuses: [],
+    cwd: null,
+  });
+  return <ComposerContextPermissions permissions={permissions} onRuntimeModeChange={setMode} />;
 }
 
 it("opens permissions directly from the context strip and applies a supported mode", async () => {
-  await using screen = await render(<ContextPermissions />, { router: false }); // no routes involved
+  using fixture = permissionsFixture();
+  await using screen = await render(fixture.element);
   await userEvent.click(screen.getByRole("button", { name: "권한: 전체 액세스" }));
   await expect
     .element(page.getByRole("menuitemradio", { name: "전체 액세스" }))
@@ -90,4 +182,32 @@ it("opens permissions directly from the context strip and applies a supported mo
     .toHaveAttribute("aria-checked", "true");
   await userEvent.keyboard("{Escape}");
   await expect.element(trigger).toHaveFocus();
+});
+
+it("keeps the existing mode visible but disabled when a policy lowers the ceiling", async () => {
+  using fixture = permissionsFixture({ environmentId: EnvironmentId.make("managed") });
+  await using screen = await render(fixture.element);
+  await userEvent.click(screen.getByRole("button", { name: "권한: 전체 액세스" }));
+  const full = page.getByRole("menuitemradio", { name: "전체 액세스" });
+  await expect.element(full).toHaveAttribute("aria-disabled", "true");
+  await expect.element(full).toHaveAttribute("aria-checked", "true");
+  await userEvent.click(page.getByRole("menuitemradio", { name: "감독" }));
+  await expect.element(screen.getByRole("button", { name: "권한: 감독" })).toBeVisible();
+});
+
+it.each([
+  [undefined, { machine: "work" }],
+  [ProjectId.make("scratch"), { machine: "work" }],
+  [ProjectId.make("solo"), { machine: "work", project: "work:/solo" }],
+  [
+    ProjectId.make("second"),
+    { machine: "work", project: "github.com/example/repo", checkout: "work:/second" },
+  ],
+] as const)("opens access settings for the draft project %s", async (projectId, search) => {
+  using fixture = permissionsFixture({ projectId });
+  await using screen = await render(fixture.element);
+  await userEvent.click(screen.getByRole("button", { name: "권한: 전체 액세스" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "브라우저 및 컴퓨터 접근 설정" }));
+  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/settings/browser"));
+  expect(screen.router?.state.location.search).toEqual(search);
 });

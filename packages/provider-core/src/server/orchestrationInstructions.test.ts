@@ -1,77 +1,128 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
-  T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
-  T3_CODE_ORCHESTRATION_INSTRUCTIONS,
-  t3AcpPromptWithInstructions,
-  t3OrchestrationPrompt,
-  t3OrchestrationSystemPrompt,
+  LIVERARY_BROWSER_TOOL_INSTRUCTIONS,
+  LIVERARY_DEVICE_TOOL_INSTRUCTIONS,
+  LIVERARY_ORCHESTRATION_INSTRUCTIONS,
+  liveraryAcpPromptWithInstructions,
+  liveraryOrchestrationPrompt,
+  liveraryOrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
 
-describe("T3 device instructions", () => {
-  it("reach OpenCode and Cursor only when the session holds device access", () => {
-    assert.include(t3OrchestrationSystemPrompt(true, true), T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(t3OrchestrationSystemPrompt(true, false), "## Liverary devices");
-    assert.isUndefined(t3OrchestrationSystemPrompt(false, true));
-
-    const firstRun = (hasDeviceTools: boolean) =>
-      t3OrchestrationPrompt({
+describe("Liverary device instructions", () => {
+  it.each([
+    ["device", "## Liverary devices"],
+    ["browser", "## Liverary browser"],
+  ] as const)("reach the provider only when the session holds %s access", (tool, heading) => {
+    const prompt = (input: {
+      readonly granted: boolean;
+      readonly orchestrationDelivered: boolean;
+      readonly delivered: boolean;
+    }) =>
+      liveraryOrchestrationPrompt({
         prompt: "Check the login screen.",
-        hasT3Mcp: true,
-        hasDeviceTools,
-        orchestrationDelivered: false,
-        deviceInstructionsDelivered: false,
+        hasLiveraryMcp: true,
+        hasDeviceTools: tool === "device" && input.granted,
+        hasBrowserTools: tool === "browser" && input.granted,
+        orchestrationDelivered: input.orchestrationDelivered,
+        deviceInstructionsDelivered: tool === "device" && input.delivered,
+        browserInstructionsDelivered: tool === "browser" && input.delivered,
       });
-    assert.include(firstRun(true), T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(firstRun(false), "## Liverary devices");
+    const block =
+      tool === "device"
+        ? LIVERARY_DEVICE_TOOL_INSTRUCTIONS
+        : LIVERARY_BROWSER_TOOL_INSTRUCTIONS.trim();
+    assert.include(
+      liveraryOrchestrationSystemPrompt(true, tool === "device", tool === "browser"),
+      block,
+    );
+    assert.notInclude(liveraryOrchestrationSystemPrompt(true, false, false), heading);
+    assert.isUndefined(liveraryOrchestrationSystemPrompt(false, true, true));
 
-    const laterRun = (deviceInstructionsDelivered: boolean) =>
-      t3OrchestrationPrompt({
-        prompt: "Check the login screen.",
-        hasT3Mcp: true,
-        hasDeviceTools: true,
-        orchestrationDelivered: true,
-        deviceInstructionsDelivered,
-      });
-    assert.include(laterRun(false), T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
-    assert.notInclude(laterRun(false), T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
-    assert.equal(laterRun(true), "Check the login screen.");
+    assert.include(
+      prompt({ granted: true, orchestrationDelivered: false, delivered: false }),
+      block,
+    );
+    assert.notInclude(
+      prompt({ granted: false, orchestrationDelivered: false, delivered: false }),
+      heading,
+    );
 
-    // A provider's own guidance reaches a conversation that already had the rest.
+    const late = prompt({ granted: true, orchestrationDelivered: true, delivered: false });
+    assert.include(late, block);
+    assert.notInclude(late, LIVERARY_ORCHESTRATION_INSTRUCTIONS.trim());
+    assert.equal(
+      prompt({ granted: true, orchestrationDelivered: true, delivered: true }),
+      "Check the login screen.",
+    );
+  });
+
+  it("send a provider's own guidance to a conversation that already had the rest", () => {
     const providerRun = (providerInstructionsDelivered: boolean) =>
-      t3OrchestrationPrompt({
+      liveraryOrchestrationPrompt({
         prompt: "Check the login screen.",
-        hasT3Mcp: true,
+        hasLiveraryMcp: true,
         hasDeviceTools: false,
+        hasBrowserTools: false,
         orchestrationDelivered: true,
         deviceInstructionsDelivered: false,
+        browserInstructionsDelivered: false,
         providerInstructions: "Mark awaited shells.",
         providerInstructionsDelivered,
       });
     assert.include(providerRun(false), "Mark awaited shells.");
-    assert.notInclude(providerRun(false), T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim());
+    assert.notInclude(providerRun(false), LIVERARY_ORCHESTRATION_INSTRUCTIONS.trim());
     assert.equal(providerRun(true), "Check the login screen.");
   });
 
   it("reach ACP agents again when device access changes mid-thread", () => {
-    const state = { interactionMode: "default", hasT3Mcp: true, hasDeviceTools: false } as const;
-    const withDevices = t3AcpPromptWithInstructions({
+    const state = {
+      interactionMode: "default",
+      hasLiveraryMcp: true,
+      hasDeviceTools: false,
+      hasBrowserTools: false,
+    } as const;
+    const withDevices = liveraryAcpPromptWithInstructions({
       prompt: "Check the login screen.",
       state: { ...state, hasDeviceTools: true },
       previousState: state,
     });
-    assert.include(withDevices, T3_CODE_DEVICE_TOOL_INSTRUCTIONS);
+    for (const hasBrowserTools of [false, true]) {
+      const next = { ...state, hasBrowserTools };
+      const text = liveraryAcpPromptWithInstructions({
+        prompt: "Hi.",
+        state: next,
+        previousState: state,
+      });
+      assert.equal(text.includes("## Liverary browser"), hasBrowserTools);
+      assert.equal(
+        liveraryAcpPromptWithInstructions({ prompt: "Again.", state: next, previousState: next }),
+        "Again.",
+      );
+      assert.notInclude(
+        liveraryAcpPromptWithInstructions({
+          prompt: "No browser.",
+          state,
+          previousState: { ...state, hasBrowserTools: true },
+        }),
+        "## Liverary browser",
+      );
+    }
+    assert.include(withDevices, LIVERARY_DEVICE_TOOL_INSTRUCTIONS);
     assert.equal(
-      t3AcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
+      liveraryAcpPromptWithInstructions({ prompt: "Again.", state, previousState: state }),
       "Again.",
     );
-    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "## Liverary devices");
-    const withProxy = t3AcpPromptWithInstructions({
+    assert.notInclude(
+      liveraryAcpPromptWithInstructions({ prompt: "Hi.", state }),
+      "## Liverary devices",
+    );
+    const withProxy = liveraryAcpPromptWithInstructions({
       prompt: "Render a chart.",
       state: { ...state, toolExposure: "deferred-proxy" },
     });
     assert.include(withProxy, "including `delegate_task`");
     assert.include(withProxy, "tool_call({ name, arguments })");
-    assert.notInclude(t3AcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
+    assert.notInclude(liveraryAcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
   });
 });

@@ -20,9 +20,9 @@ const defaultEnvironmentInput = {
   platform: "darwin",
   processArch: "arm64",
   appVersion: "1.2.3",
-  appPath: "/Applications/T3 Code.app/Contents/Resources/app.asar",
+  appPath: "/Applications/Liverary.app/Contents/Resources/app.asar",
   isPackaged: true,
-  resourcesPath: "/Applications/T3 Code.app/Contents/Resources",
+  resourcesPath: "/Applications/Liverary.app/Contents/Resources",
   runningUnderArm64Translation: false,
 } satisfies DesktopEnvironment.MakeDesktopEnvironmentInput;
 
@@ -40,7 +40,7 @@ interface ElectronAppCalls {
 const layerElectronApp = (calls: ElectronAppCalls) =>
   Layer.succeed(ElectronApp.ElectronApp, {
     metadata: Effect.die("unexpected metadata read"),
-    name: Effect.succeed("T3 Code"),
+    name: Effect.succeed("Electron"),
     systemLocale: Effect.succeed("en-US"),
     preferredSystemLanguages: Effect.succeed(["en-US"]),
     whenReady: Effect.void,
@@ -134,7 +134,7 @@ const withIdentity = <A, E, R>(
         Layer.provideMerge(
           FileSystem.layerNoop({
             readFileString: () =>
-              Effect.succeed(input.packageJson ?? '{"t3codeCommitHash":"abcdef1234567890"}'),
+              Effect.succeed(input.packageJson ?? '{"liveraryCommitHash":"abcdef1234567890"}'),
           }),
         ),
         Layer.provideMerge(layerAssets(input.pngIconPath ?? Option.none())),
@@ -167,7 +167,7 @@ describe("DesktopAppIdentity", () => {
         );
       }),
       {
-        environment: { env: { VITE_DEV_SERVER_URL: "http://localhost:5173" } },
+        environment: { isPackaged: false, env: { VITE_DEV_SERVER_URL: "http://localhost:5173" } },
       },
     ),
   );
@@ -176,7 +176,7 @@ describe("DesktopAppIdentity", () => {
     { stage: "Beta", environment: {} },
     {
       stage: "Dev",
-      environment: { env: { VITE_DEV_SERVER_URL: "http://localhost:5173" } },
+      environment: { isPackaged: false, env: { VITE_DEV_SERVER_URL: "http://localhost:5173" } },
     },
   ])(
     "uses the Liverary identity before and after readiness for $stage",
@@ -199,6 +199,10 @@ describe("DesktopAppIdentity", () => {
           assert.isDefined(runtimeName);
           assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
           assert.equal(calls.setAboutPanelOptions[0]?.applicationName, `Liverary (${stage})`);
+          assert.equal(
+            calls.setAboutPanelOptions[0]?.version,
+            stage === "Dev" ? "unknown" : "abcdef123456",
+          );
           assert.deepEqual(calls.defaultProtocols, stage === "Dev" ? [] : ["liverary"]);
         }),
         { calls, environment },

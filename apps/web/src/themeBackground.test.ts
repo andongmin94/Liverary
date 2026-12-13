@@ -38,7 +38,12 @@ vi.mock(
 );
 
 import { applyThemeBackground, startThemeBackground } from "./themeBackground";
-import { invalidateCustomThemes } from "./themePalette";
+import {
+  applyThemePalette,
+  CUSTOM_THEMES_STORAGE_KEY,
+  invalidateCustomThemes,
+  T3_CHAT_THEME,
+} from "./themePalette";
 
 const BACKGROUND = "--theme-background-image";
 const image = new Blob(["image"], { type: "image/png" });
@@ -83,6 +88,19 @@ function setup(storage: Record<string, string> = {}) {
 }
 
 describe("theme backgrounds", () => {
+  it("keeps a local theme free of a published namesake's wallpaper when reconnecting", async () => {
+    using t = setup({
+      [CUSTOM_THEMES_STORAGE_KEY]: JSON.stringify([{ ...T3_CHAT_THEME, id: "nightfall" }]),
+    });
+    t.fetchBackground.mockImplementation(loaded);
+    applyThemePalette("nightfall");
+    expect(document.documentElement.dataset.themeId).toBe("nightfall");
+    t.browser.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.fetchBackground).not.toHaveBeenCalled();
+    expect(t.properties.has(BACKGROUND)).toBe(false);
+  });
+
   it("retries a failed download after 1, 2, 4 and 8 seconds", async () => {
     using t = setup();
     t.fetchBackground

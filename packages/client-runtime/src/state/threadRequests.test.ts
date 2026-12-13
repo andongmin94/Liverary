@@ -246,6 +246,17 @@ const projection: OrchestrationV2ThreadProjection = {
 };
 
 describe("pending v2 questions", () => {
+  it("stops offering dismissal when a message question is no longer resumable", () => {
+    const stopped = derivePendingThreadRequests({
+      turnItems: projection.turnItems,
+      runtimeRequests: projection.runtimeRequests.map((request) => ({
+        ...request,
+        responseCapability: { type: "not_resumable", reason: "The run was interrupted." },
+      })),
+    });
+    expect(stopped.userInputs).toMatchObject([{ requestId, dismissible: false }]);
+  });
+
   it("keeps message responses available after the originating runtime exits", () => {
     expect(projection.providerSessions).toEqual([]);
     expect(derivePendingThreadRequests(projection).userInputs).toEqual([

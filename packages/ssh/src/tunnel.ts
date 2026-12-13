@@ -110,7 +110,7 @@ const REMOTE_LAUNCH_TIMEOUT_MS =
   REMOTE_OWNER_WAIT_MS +
   REMOTE_LAUNCH_BASE_TIMEOUT_MS;
 
-export interface RemoteT3RunnerOptions {
+export interface RemoteLiveraryRunnerOptions {
   readonly nodeScriptPath?: string | null;
   readonly nodeEngineRange?: string | null;
   readonly archiveVersion?: string | null;
@@ -118,7 +118,7 @@ export interface RemoteT3RunnerOptions {
 }
 
 export interface SshEnvironmentManagerOptions {
-  readonly resolveCliRunner?: Effect.Effect<RemoteT3RunnerOptions>;
+  readonly resolveCliRunner?: Effect.Effect<RemoteLiveraryRunnerOptions>;
   // Identifies this install to the remote across edits of a connection; null when unknown.
   readonly resolveLauncherId?: Effect.Effect<string | null>;
 }
@@ -154,11 +154,11 @@ type SshEnvironmentEffectError =
   | SshPasswordPromptError
   | NetService.NetError;
 
-function isNodeScriptRunner(runner: RemoteT3RunnerOptions | undefined): boolean {
+function isNodeScriptRunner(runner: RemoteLiveraryRunnerOptions | undefined): boolean {
   return Boolean(runner?.nodeScriptPath?.trim());
 }
 
-function sshRunnerLogFields(runner: RemoteT3RunnerOptions | undefined) {
+function sshRunnerLogFields(runner: RemoteLiveraryRunnerOptions | undefined) {
   if (runner?.nodeScriptPath?.trim()) {
     return { runner: "node-script", nodeScriptPath: runner.nodeScriptPath.trim() };
   }
@@ -196,10 +196,16 @@ export interface SshEnvironmentManagerShape {
   ) => Effect.Effect<void, SshEnvironmentEffectError, SshEnvironmentEffectContext>;
   /** Closes every tunnel, as the manager's scope finalizer does. */
   readonly closeAllTunnels: Effect.Effect<void>;
+  /**
+   * After a system sleep, an open tunnel's ssh may hold a dead connection it has not noticed
+   * yet. Until each open tunnel answers a probe again, one that does not is replaced.
+   */
+  readonly markTunnelsUnverified: Effect.Effect<void>;
 }
 
 const RemoteLaunchResult = Schema.Struct({
   remotePort: Schema.Number,
+  remoteHost: Schema.optional(Schema.Literals(["127.0.0.1", "::1"])),
   serverKind: Schema.optional(Schema.Literals(["external", "managed"])),
 });
 
@@ -330,6 +336,7 @@ const REMOTE_WAIT_READY_SCRIPT = `const http = require("node:http");
 const port = Number.parseInt(process.argv[2] ?? "", 10);
 const timeoutMs = Number.parseInt(process.argv[3] ?? "", 10);
 const probeTimeoutMs = Number.parseInt(process.argv[4] ?? "", 10);
+const host = process.argv[5] || "127.0.0.1";
 if (!Number.isInteger(port) || !Number.isInteger(timeoutMs) || !Number.isInteger(probeTimeoutMs)) {
   process.exit(1);
 }
@@ -343,7 +350,7 @@ function probe() {
   return new Promise((resolve) => {
     const request = http.get(
       {
-        hostname: "127.0.0.1",
+        hostname: host,
         port,
         path: "/",
         timeout: probeTimeoutMs,
@@ -387,12 +394,12 @@ const REMOTE_NODE_ENV_SCRIPT = `prepend_path_if_dir() {
 }
 
 remote_node_satisfies_engine() {
-  T3_NODE_ENGINE_RANGE=@@T3_NODE_ENGINE_RANGE@@
-  if [ -z "$T3_NODE_ENGINE_RANGE" ]; then
+  LIVERARY_NODE_ENGINE_RANGE=@@LIVERARY_NODE_ENGINE_RANGE@@
+  if [ -z "$LIVERARY_NODE_ENGINE_RANGE" ]; then
     return 0
   fi
-  node - "$T3_NODE_ENGINE_RANGE" <<'NODE'
-@@T3_NODE_ENGINE_CHECK_SCRIPT@@
+  node - "$LIVERARY_NODE_ENGINE_RANGE" <<'NODE'
+@@LIVERARY_NODE_ENGINE_CHECK_SCRIPT@@
 NODE
 }
 
@@ -459,9 +466,9 @@ ensure_remote_node_path() {
   fi
 
   if ! command -v node >/dev/null 2>&1 && [ -d "$NVM_DIR/versions/node" ]; then
-    for T3_NODE_BIN in "$NVM_DIR"/versions/node/*/bin; do
-      if [ -x "$T3_NODE_BIN/node" ]; then
-        PATH="$T3_NODE_BIN:$PATH"
+    for LIVERARY_NODE_BIN in "$NVM_DIR"/versions/node/*/bin; do
+      if [ -x "$LIVERARY_NODE_BIN/node" ]; then
+        PATH="$LIVERARY_NODE_BIN:$PATH"
         export PATH
       fi
     done
@@ -473,9 +480,9 @@ ensure_remote_node_path() {
 
 const REMOTE_RUNNER_SCRIPT = `#!/bin/sh
 set -eu
-@@T3_NODE_ENV_SCRIPT@@
-T3_NODE_SCRIPT_PATH=@@T3_NODE_SCRIPT_PATH@@
-if [ -n "$T3_NODE_SCRIPT_PATH" ]; then
+@@LIVERARY_NODE_ENV_SCRIPT@@
+LIVERARY_NODE_SCRIPT_PATH=@@LIVERARY_NODE_SCRIPT_PATH@@
+if [ -n "$LIVERARY_NODE_SCRIPT_PATH" ]; then
   # Dev mode: a source checkout on the remote. This is the only path that
   # needs Node, so Node discovery runs here and nowhere else.
   ensure_remote_node_path || true
@@ -483,143 +490,143 @@ if [ -n "$T3_NODE_SCRIPT_PATH" ]; then
     printf 'Remote host is missing node on PATH. Install Node or configure a supported version manager for non-interactive shells.\\n' >&2
     exit 1
   fi
-  exec node "$T3_NODE_SCRIPT_PATH" "$@"
+  exec node "$LIVERARY_NODE_SCRIPT_PATH" "$@"
 fi
-T3_ARCHIVE_VERSION=@@T3_ARCHIVE_VERSION@@
-if [ -z "$T3_ARCHIVE_VERSION" ]; then
+LIVERARY_ARCHIVE_VERSION=@@LIVERARY_ARCHIVE_VERSION@@
+if [ -z "$LIVERARY_ARCHIVE_VERSION" ]; then
   printf 'No Liverary release version was provided for the remote runtime.\\n' >&2
   exit 1
 fi
-T3_SYSTEM_EXECUTABLE="$(command -v liverary 2>/dev/null || true)"
-if [ -n "$T3_SYSTEM_EXECUTABLE" ] && T3_SYSTEM_VERSION="$("$T3_SYSTEM_EXECUTABLE" --version 2>/dev/null)" && [ "$T3_SYSTEM_VERSION" = "liverary v$T3_ARCHIVE_VERSION" ]; then
+LIVERARY_SYSTEM_EXECUTABLE="$(command -v liverary 2>/dev/null || true)"
+if [ -n "$LIVERARY_SYSTEM_EXECUTABLE" ] && LIVERARY_SYSTEM_VERSION="$("$LIVERARY_SYSTEM_EXECUTABLE" --version 2>/dev/null)" && [ "$LIVERARY_SYSTEM_VERSION" = "liverary v$LIVERARY_ARCHIVE_VERSION" ]; then
   # A matching host-provided runtime supports platforms such as musl Linux,
   # where the portable release archive cannot run.
-  exec "$T3_SYSTEM_EXECUTABLE" "$@"
+  exec "$LIVERARY_SYSTEM_EXECUTABLE" "$@"
 fi
 # Self-contained release archive: no Node, npm, or compiler on the remote.
 # Unpacked into the pinned-runtime layout so \`liverary service install\` reuses it.
-T3_RELEASE_BASE_URL=@@T3_RELEASE_BASE_URL@@
-T3_RELEASE_BASE_URL_SHOWN=@@T3_RELEASE_BASE_URL_SHOWN@@
-T3_CONFIGURED_HOME="\${T3CODE_HOME:-}"
-T3_SERVER_HOME="\${T3_CONFIGURED_HOME:-$HOME/.liverary}"
-T3_RUNTIME_DIR="$T3_SERVER_HOME/runtime/versions/$T3_ARCHIVE_VERSION"
-if [ -z "$T3_CONFIGURED_HOME" ] && [ ! -d "$T3_RUNTIME_DIR" ] && [ -f "$HOME/.t3-custom/runtime/versions/$T3_ARCHIVE_VERSION/.install-complete" ]; then
-  T3_SERVER_HOME="$HOME/.t3-custom"
-  T3_RUNTIME_DIR="$T3_SERVER_HOME/runtime/versions/$T3_ARCHIVE_VERSION"
+LIVERARY_RELEASE_BASE_URL=@@LIVERARY_RELEASE_BASE_URL@@
+LIVERARY_RELEASE_BASE_URL_SHOWN=@@LIVERARY_RELEASE_BASE_URL_SHOWN@@
+LIVERARY_CONFIGURED_HOME="\${T3CODE_HOME:-}"
+LIVERARY_SERVER_HOME="\${LIVERARY_CONFIGURED_HOME:-$HOME/.liverary}"
+LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
+if [ -z "$LIVERARY_CONFIGURED_HOME" ] && [ ! -d "$LIVERARY_RUNTIME_DIR" ] && [ -f "$HOME/.t3-custom/runtime/versions/$LIVERARY_ARCHIVE_VERSION/.install-complete" ]; then
+  LIVERARY_SERVER_HOME="$HOME/.t3-custom"
+  LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
 fi
-t3_runtime_entry() {
-  if [ -x "$T3_RUNTIME_DIR/liverary" ]; then printf '%s' "$T3_RUNTIME_DIR/liverary"
-  else printf '%s' "$T3_RUNTIME_DIR/t3"; fi
+liverary_runtime_entry() {
+  if [ -x "$LIVERARY_RUNTIME_DIR/liverary" ]; then printf '%s' "$LIVERARY_RUNTIME_DIR/liverary"
+  else printf '%s' "$LIVERARY_RUNTIME_DIR/t3"; fi
 }
-t3_runtime_ready() {
-  [ -x "$(t3_runtime_entry)" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_ARCHIVE_VERSION" ]
+liverary_runtime_ready() {
+  [ -x "$(liverary_runtime_entry)" ] && [ "$(cat "$LIVERARY_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$LIVERARY_ARCHIVE_VERSION" ]
 }
-if ! t3_runtime_ready; then
+if ! liverary_runtime_ready; then
   mkdir -p "$HOME/.cache/liverary/runtime-locks"
-  T3_LOCK="$HOME/.cache/liverary/runtime-locks/.$T3_ARCHIVE_VERSION.install.lock"
+  LIVERARY_LOCK="$HOME/.cache/liverary/runtime-locks/.$LIVERARY_ARCHIVE_VERSION.install.lock"
   # uutils mkdir can report success on EEXIST, so use shell noclobber.
   # An empty lock gets a short grace period for its owner to publish a PID.
-  T3_LOCK_WAITED=0
-  T3_LOCK_UNOWNED=0
-  while ! (set -C; printf '%s\\n' "$$" > "$T3_LOCK") 2>/dev/null; do
-    T3_LOCK_OWNER="$(cat "$T3_LOCK" 2>/dev/null || true)"
-    if [ -n "$T3_LOCK_OWNER" ]; then
-      T3_LOCK_UNOWNED=0
-      if ! kill -0 "$T3_LOCK_OWNER" 2>/dev/null; then
-        rm -rf "$T3_LOCK"
+  LIVERARY_LOCK_WAITED=0
+  LIVERARY_LOCK_UNOWNED=0
+  while ! (set -C; printf '%s\\n' "$$" > "$LIVERARY_LOCK") 2>/dev/null; do
+    LIVERARY_LOCK_OWNER="$(cat "$LIVERARY_LOCK" 2>/dev/null || true)"
+    if [ -n "$LIVERARY_LOCK_OWNER" ]; then
+      LIVERARY_LOCK_UNOWNED=0
+      if ! kill -0 "$LIVERARY_LOCK_OWNER" 2>/dev/null; then
+        rm -rf "$LIVERARY_LOCK"
         continue
       fi
     else
-      T3_LOCK_UNOWNED=$((T3_LOCK_UNOWNED + 1))
-      if [ "$T3_LOCK_UNOWNED" -ge 5 ]; then
-        rm -rf "$T3_LOCK"
+      LIVERARY_LOCK_UNOWNED=$((LIVERARY_LOCK_UNOWNED + 1))
+      if [ "$LIVERARY_LOCK_UNOWNED" -ge 5 ]; then
+        rm -rf "$LIVERARY_LOCK"
         continue
       fi
     fi
-    if [ "$T3_LOCK_WAITED" -ge @@T3_ARCHIVE_LOCK_WAIT_SECONDS@@ ]; then
-      printf 'Another Liverary %s installation has held %s for too long.\\n' "$T3_ARCHIVE_VERSION" "$T3_LOCK" >&2
+    if [ "$LIVERARY_LOCK_WAITED" -ge @@LIVERARY_ARCHIVE_LOCK_WAIT_SECONDS@@ ]; then
+      printf 'Another Liverary %s installation has held %s for too long.\\n' "$LIVERARY_ARCHIVE_VERSION" "$LIVERARY_LOCK" >&2
       exit 1
     fi
     sleep 1
-    T3_LOCK_WAITED=$((T3_LOCK_WAITED + 1))
+    LIVERARY_LOCK_WAITED=$((LIVERARY_LOCK_WAITED + 1))
   done
-  trap 'rm -rf "$T3_LOCK"' EXIT
+  trap 'rm -rf "$LIVERARY_LOCK"' EXIT
 fi
-if ! t3_runtime_ready; then
+if ! liverary_runtime_ready; then
   # Keep aligned with CLI_ARCHIVE_PLATFORM_KEYS in packages/shared/src/cliRelease.ts.
   case "$(uname -s) $(uname -m)" in
-    "Darwin arm64") T3_PLATFORM_KEY="darwin-arm64" ;;
-    "Linux arm64" | "Linux aarch64") T3_PLATFORM_KEY="linux-arm64" ;;
-    "Linux x86_64" | "Linux amd64") T3_PLATFORM_KEY="linux-x64" ;;
+    "Darwin arm64") LIVERARY_PLATFORM_KEY="darwin-arm64" ;;
+    "Linux arm64" | "Linux aarch64") LIVERARY_PLATFORM_KEY="linux-arm64" ;;
+    "Linux x86_64" | "Linux amd64") LIVERARY_PLATFORM_KEY="linux-x64" ;;
     *) printf 'Remote host %s has no Liverary release archive.\\n' "$(uname -s) $(uname -m)" >&2; exit 1 ;;
   esac
-  T3_ARCHIVE="liverary-$T3_ARCHIVE_VERSION-$T3_PLATFORM_KEY.tar.gz"
+  LIVERARY_ARCHIVE="liverary-$LIVERARY_ARCHIVE_VERSION-$LIVERARY_PLATFORM_KEY.tar.gz"
   if ! command -v tar >/dev/null 2>&1; then
-    printf 'Remote host needs tar to unpack %s. Install tar on it and try again.\\n' "$T3_ARCHIVE" >&2
+    printf 'Remote host needs tar to unpack %s. Install tar on it and try again.\\n' "$LIVERARY_ARCHIVE" >&2
     exit 1
   fi
-  T3_STAGING="$(mktemp -d "\${TMPDIR:-/tmp}/liverary-ssh-runtime-XXXXXX")"
-  trap 'rm -rf "$T3_STAGING" "$T3_LOCK"' EXIT
-  t3_fetch() {
+  LIVERARY_STAGING="$(mktemp -d "\${TMPDIR:-/tmp}/liverary-ssh-runtime-XXXXXX")"
+  trap 'rm -rf "$LIVERARY_STAGING" "$LIVERARY_LOCK"' EXIT
+  liverary_fetch() {
     if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 30 --max-time "$3" "$1" -o "$2"
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
-    else printf 'Remote host needs curl or wget to download %s.\\n' "$T3_ARCHIVE" >&2; exit 1
+    else printf 'Remote host needs curl or wget to download %s.\\n' "$LIVERARY_ARCHIVE" >&2; exit 1
     fi || {
-      printf 'Could not download Liverary %s from %s. If this host cannot reach it, install the Liverary CLI %s on it from https://github.com/andongmin94/Liverary/releases (T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" >&2
+      printf 'Could not download Liverary %s from %s. If this host cannot reach it, install the Liverary CLI %s on it from https://github.com/andongmin94/Liverary/releases (T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$LIVERARY_ARCHIVE_VERSION" "$LIVERARY_RELEASE_BASE_URL_SHOWN" "$LIVERARY_ARCHIVE_VERSION" >&2
       exit 1
     }
   }
-  t3_fetch "$T3_RELEASE_BASE_URL/v$T3_ARCHIVE_VERSION/SHA256SUMS" "$T3_STAGING/SHA256SUMS" @@T3_ARCHIVE_CHECKSUMS_SECONDS@@
-  T3_EXPECTED="$(grep " \\*\\{0,1\\}$T3_ARCHIVE$" "$T3_STAGING/SHA256SUMS" | cut -d' ' -f1)"
-  T3_CANONICAL_RELEASE=1
-  if [ -z "$T3_EXPECTED" ]; then
-    T3_CANONICAL_RELEASE=0
-    T3_ARCHIVE="t3-$T3_ARCHIVE_VERSION-$T3_PLATFORM_KEY.tar.gz"
-    T3_EXPECTED="$(grep " \\*\\{0,1\\}$T3_ARCHIVE$" "$T3_STAGING/SHA256SUMS" | cut -d' ' -f1)"
-    if [ -z "$T3_CONFIGURED_HOME" ]; then
-      T3_SERVER_HOME="$HOME/.t3-custom"
-      T3_RUNTIME_DIR="$T3_SERVER_HOME/runtime/versions/$T3_ARCHIVE_VERSION"
+  liverary_fetch "$LIVERARY_RELEASE_BASE_URL/v$LIVERARY_ARCHIVE_VERSION/SHA256SUMS" "$LIVERARY_STAGING/SHA256SUMS" @@LIVERARY_ARCHIVE_CHECKSUMS_SECONDS@@
+  LIVERARY_EXPECTED="$(grep " \\*\\{0,1\\}$LIVERARY_ARCHIVE$" "$LIVERARY_STAGING/SHA256SUMS" | cut -d' ' -f1)"
+  LIVERARY_CANONICAL_RELEASE=1
+  if [ -z "$LIVERARY_EXPECTED" ]; then
+    LIVERARY_CANONICAL_RELEASE=0
+    LIVERARY_ARCHIVE="t3-$LIVERARY_ARCHIVE_VERSION-$LIVERARY_PLATFORM_KEY.tar.gz"
+    LIVERARY_EXPECTED="$(grep " \\*\\{0,1\\}$LIVERARY_ARCHIVE$" "$LIVERARY_STAGING/SHA256SUMS" | cut -d' ' -f1)"
+    if [ -z "$LIVERARY_CONFIGURED_HOME" ]; then
+      LIVERARY_SERVER_HOME="$HOME/.t3-custom"
+      LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
     fi
   fi
-  t3_fetch "$T3_RELEASE_BASE_URL/v$T3_ARCHIVE_VERSION/$T3_ARCHIVE" "$T3_STAGING/$T3_ARCHIVE" @@T3_ARCHIVE_DOWNLOAD_SECONDS@@
+  liverary_fetch "$LIVERARY_RELEASE_BASE_URL/v$LIVERARY_ARCHIVE_VERSION/$LIVERARY_ARCHIVE" "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" @@LIVERARY_ARCHIVE_DOWNLOAD_SECONDS@@
   if command -v sha256sum >/dev/null 2>&1; then
-    T3_ACTUAL="$(sha256sum < "$T3_STAGING/$T3_ARCHIVE" | cut -d' ' -f1)"
+    LIVERARY_ACTUAL="$(sha256sum < "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" | cut -d' ' -f1)"
   else
-    T3_ACTUAL="$(shasum -a 256 < "$T3_STAGING/$T3_ARCHIVE" | cut -d' ' -f1)"
+    LIVERARY_ACTUAL="$(shasum -a 256 < "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" | cut -d' ' -f1)"
   fi
-  if [ -z "$T3_EXPECTED" ] || [ "$T3_ACTUAL" != "$T3_EXPECTED" ]; then
-    printf 'Checksum mismatch for %s.\\n' "$T3_ARCHIVE" >&2; exit 1
+  if [ -z "$LIVERARY_EXPECTED" ] || [ "$LIVERARY_ACTUAL" != "$LIVERARY_EXPECTED" ]; then
+    printf 'Checksum mismatch for %s.\\n' "$LIVERARY_ARCHIVE" >&2; exit 1
   fi
-  if ! T3_TAR_ERROR="$(tar -xzf "$T3_STAGING/$T3_ARCHIVE" -C "$T3_STAGING" --strip-components=1 2>&1)"; then
+  if ! LIVERARY_TAR_ERROR="$(tar -xzf "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" -C "$LIVERARY_STAGING" --strip-components=1 2>&1)"; then
     # Some tars (BusyBox) gunzip internally, so gzip is only blamed once extraction fails.
-    if command -v gzip >/dev/null 2>&1; then printf '%s\\n' "$T3_TAR_ERROR" >&2
-    else printf 'Remote host needs gzip to unpack %s. Install gzip on it and try again.\\n' "$T3_ARCHIVE" >&2
+    if command -v gzip >/dev/null 2>&1; then printf '%s\\n' "$LIVERARY_TAR_ERROR" >&2
+    else printf 'Remote host needs gzip to unpack %s. Install gzip on it and try again.\\n' "$LIVERARY_ARCHIVE" >&2
     fi
     exit 1
   fi
-  rm -f "$T3_STAGING/$T3_ARCHIVE" "$T3_STAGING/SHA256SUMS"
+  rm -f "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" "$LIVERARY_STAGING/SHA256SUMS"
   # Prove the binary runs here (libc, arch) before marking it ready, or every
   # later launch would exec a broken install instead of retrying.
-  if [ ! -x "$T3_STAGING/liverary" ] && [ -x "$T3_STAGING/t3" ]; then cp "$T3_STAGING/t3" "$T3_STAGING/liverary"; fi
-  if ! "$T3_STAGING/liverary" --version >/dev/null 2>&1; then
-    printf 'The Liverary %s executable does not run on this host.\\n' "$T3_ARCHIVE_VERSION" >&2; exit 1
+  if [ ! -x "$LIVERARY_STAGING/liverary" ] && [ -x "$LIVERARY_STAGING/t3" ]; then cp "$LIVERARY_STAGING/t3" "$LIVERARY_STAGING/liverary"; fi
+  if ! "$LIVERARY_STAGING/liverary" --version >/dev/null 2>&1; then
+    printf 'The Liverary %s executable does not run on this host.\\n' "$LIVERARY_ARCHIVE_VERSION" >&2; exit 1
   fi
-  if [ "$T3_CANONICAL_RELEASE" = 1 ] && [ -z "$T3_CONFIGURED_HOME" ]; then
-    T3_SERVER_HOME="$HOME/.liverary"
-    T3_RUNTIME_DIR="$T3_SERVER_HOME/runtime/versions/$T3_ARCHIVE_VERSION"
-    "$T3_STAGING/liverary" __migrate-home "$HOME/.t3-custom" "$T3_SERVER_HOME"
+  if [ "$LIVERARY_CANONICAL_RELEASE" = 1 ] && [ -z "$LIVERARY_CONFIGURED_HOME" ]; then
+    LIVERARY_SERVER_HOME="$HOME/.liverary"
+    LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
+    "$LIVERARY_STAGING/liverary" __migrate-home "$HOME/.t3-custom" "$LIVERARY_SERVER_HOME"
   fi
-  mkdir -p "$T3_SERVER_HOME/runtime/versions"
-  rm -rf "$T3_RUNTIME_DIR"
-  mv "$T3_STAGING" "$T3_RUNTIME_DIR"
-  printf '%s\\n' "$T3_ARCHIVE_VERSION" > "$T3_RUNTIME_DIR/.install-complete"
+  mkdir -p "$LIVERARY_SERVER_HOME/runtime/versions"
+  rm -rf "$LIVERARY_RUNTIME_DIR"
+  mv "$LIVERARY_STAGING" "$LIVERARY_RUNTIME_DIR"
+  printf '%s\\n' "$LIVERARY_ARCHIVE_VERSION" > "$LIVERARY_RUNTIME_DIR/.install-complete"
 fi
-if [ -n "\${T3_LOCK:-}" ]; then
-  rm -rf "$T3_LOCK"
+if [ -n "\${LIVERARY_LOCK:-}" ]; then
+  rm -rf "$LIVERARY_LOCK"
   trap - EXIT
 fi
-if [ "\${1:-}" = __liverary-runtime-home ]; then printf '%s\\n' "$T3_SERVER_HOME"; exit 0; fi
-exec "$(t3_runtime_entry)" "$@"
+if [ "\${1:-}" = __liverary-runtime-home ]; then printf '%s\\n' "$LIVERARY_SERVER_HOME"; exit 0; fi
+exec "$(liverary_runtime_entry)" "$@"
 `;
 
 // Aliases for the same server home must share launch records and their lock.
@@ -666,12 +673,13 @@ managed_server_running() {
 
 // NFS-shared homes can link ~/.liverary to a directory that does not exist yet, and
 // mkdir -p fails with EEXIST on a dangling symlink, so create its target first.
-const REMOTE_ENSURE_T3_HOME_SCRIPT = `if [ -L "$HOME/.liverary" ] && [ ! -e "$HOME/.liverary" ]; then
+const REMOTE_ENSURE_LIVERARY_HOME_SCRIPT = `if [ -L "$HOME/.liverary" ] && [ ! -e "$HOME/.liverary" ]; then
   (cd "$HOME" && mkdir -p "$(readlink .liverary)")
 fi`;
 
+// The desktop app on the host also takes .launch.lock while it takes the home back from a managed server (DesktopHomeOwner.ts).
 const REMOTE_LAUNCH_SCRIPT = `set -eu
-@@T3_NODE_ENV_SCRIPT@@
+@@LIVERARY_NODE_ENV_SCRIPT@@
 STATE_KEY="$1"
 LAUNCHER_ID="\${2:-}"
 ${REMOTE_LAUNCH_STATE_ROOT}
@@ -685,7 +693,7 @@ RUNNER_FILE="$STATE_DIR/run-liverary.sh"
 RUNNER_NEXT="$STATE_DIR/run-liverary.next.$$"
 LAUNCH_LOCK="$LAUNCH_STATE_ROOT/.launch.lock"
 LAUNCH_BREAK_LOCK="$LAUNCH_LOCK.break"
-@@T3_ENSURE_T3_HOME_SCRIPT@@
+@@LIVERARY_ENSURE_LIVERARY_HOME_SCRIPT@@
 mkdir -p "$STATE_DIR"
 # The state directory and log are for their owner only. A umask set here would reach the server.
 chmod 700 "$STATE_DIR"
@@ -702,11 +710,11 @@ trap cleanup_launch EXIT
 # the lock is released.
 trap 'exit 1' HUP INT PIPE TERM
 cat >"$RUNNER_NEXT" <<'SH'
-@@T3_RUNNER_SCRIPT@@
+@@LIVERARY_RUNNER_SCRIPT@@
 SH
 chmod 700 "$RUNNER_NEXT"
-T3_ARCHIVE_MODE=@@T3_ARCHIVE_MODE@@
-if [ "$T3_ARCHIVE_MODE" = "1" ]; then
+LIVERARY_ARCHIVE_MODE=@@LIVERARY_ARCHIVE_MODE@@
+if [ "$LIVERARY_ARCHIVE_MODE" = "1" ]; then
   # The archive ships the helpers below inside the executable; the remote
   # needs no Node at all. Resolving the runner once here also downloads the
   # archive before the port and readiness probes rely on it.
@@ -718,39 +726,67 @@ elif ! ensure_remote_node_path; then
   fi
   exit 1
 fi
+# Writing the owner runs only once noclobber has created the file, so a failed
+# write (a full disk) removes this launch's own empty lock and never another's.
+claim_launch_lock() {
+  (set -C; { printf '%s\\n' "$$" || { rm -f "$1"; exit 1; }; } >"$1") 2>/dev/null
+}
 # Recovery runs under its own lock and re-reads the owner there, so a waiter
 # that judged an earlier lock stale cannot remove its successor's lock. No
 # launch removes another's recovery lock: only SIGKILL inside these lines
 # leaves one behind, and the wait below then fails naming it.
 discard_stale_launch_lock() {
-  (set -C; printf '%s\\n' "$$" >"$LAUNCH_BREAK_LOCK") 2>/dev/null || return 1
+  claim_launch_lock "$LAUNCH_BREAK_LOCK" || return 1
   if [ "$(cat "$LAUNCH_LOCK" 2>/dev/null || true)" = "$1" ]; then
     rm -f "$LAUNCH_LOCK"
   fi
   rm -f "$LAUNCH_BREAK_LOCK"
 }
+launch_pid_alive() {
+  case "$1" in "" | 0* | *[!0-9]*) return 1 ;; esac
+  kill -0 "$1" 2>/dev/null
+}
 # Concurrent launches share this home's owner lock and may share this record.
 # Hold the lock from comparing the runner until the server is recorded and
 # ready, so a waiting launch reuses that server instead of starting or
 # replacing one.
+LAUNCH_BREAK_UNOWNED=0
 LAUNCH_LOCK_WAITED=0
 LAUNCH_LOCK_UNOWNED=0
-while ! (set -C; printf '%s\\n' "$$" >"$LAUNCH_LOCK") 2>/dev/null; do
+while ! claim_launch_lock "$LAUNCH_LOCK"; do
   LAUNCH_LOCK_OWNER="$(cat "$LAUNCH_LOCK" 2>/dev/null || true)"
   if [ -n "$LAUNCH_LOCK_OWNER" ]; then
     LAUNCH_LOCK_UNOWNED=0
-    if ! kill -0 "$LAUNCH_LOCK_OWNER" 2>/dev/null && discard_stale_launch_lock "$LAUNCH_LOCK_OWNER"; then
-      continue
-    fi
   else
     LAUNCH_LOCK_UNOWNED=$((LAUNCH_LOCK_UNOWNED + 1))
-    if [ "$LAUNCH_LOCK_UNOWNED" -ge 5 ] && discard_stale_launch_lock ""; then
+  fi
+  LAUNCH_BREAK_ABANDONED=0
+  if { [ -n "$LAUNCH_LOCK_OWNER" ] && ! launch_pid_alive "$LAUNCH_LOCK_OWNER"; } || [ "$LAUNCH_LOCK_UNOWNED" -ge 5 ]; then
+    if discard_stale_launch_lock "$LAUNCH_LOCK_OWNER"; then
       LAUNCH_LOCK_UNOWNED=0
+      LAUNCH_BREAK_UNOWNED=0
       continue
     fi
+    if LAUNCH_BREAK_OWNER="$(cat "$LAUNCH_BREAK_LOCK" 2>/dev/null)"; then
+      if [ -n "$LAUNCH_BREAK_OWNER" ]; then
+        LAUNCH_BREAK_UNOWNED=0
+        if ! launch_pid_alive "$LAUNCH_BREAK_OWNER" && [ "$(cat "$LAUNCH_BREAK_LOCK" 2>/dev/null || true)" = "$LAUNCH_BREAK_OWNER" ]; then
+          LAUNCH_BREAK_ABANDONED=1
+        fi
+      else
+        LAUNCH_BREAK_UNOWNED=$((LAUNCH_BREAK_UNOWNED + 1))
+        if [ "$LAUNCH_BREAK_UNOWNED" -ge 5 ]; then
+          LAUNCH_BREAK_ABANDONED=1
+        fi
+      fi
+    else
+      LAUNCH_BREAK_UNOWNED=0
+    fi
+  else
+    LAUNCH_BREAK_UNOWNED=0
   fi
-  if [ "$LAUNCH_LOCK_WAITED" -ge @@T3_LAUNCH_LOCK_WAIT_SECONDS@@ ]; then
-    if [ -e "$LAUNCH_BREAK_LOCK" ]; then
+  if [ "$LAUNCH_BREAK_ABANDONED" = "1" ] || [ "$LAUNCH_LOCK_WAITED" -ge @@LIVERARY_LAUNCH_LOCK_WAIT_SECONDS@@ ]; then
+    if [ "$LAUNCH_BREAK_ABANDONED" = "1" ] || [ -e "$LAUNCH_BREAK_LOCK" ]; then
       printf 'A Liverary server launch stopped while recovering %s. If no launch is running, delete %s.\\n' "$LAUNCH_LOCK" "$LAUNCH_BREAK_LOCK" >&2
     else
       printf 'Another Liverary server launch has held %s for too long.\\n' "$LAUNCH_LOCK" >&2
@@ -776,27 +812,27 @@ elif [ -n "$LAUNCHER_ID" ]; then
   printf '%s\\n' "$LAUNCHER_ID" >"$STATE_DIR/launcher"
 fi
 pick_port() {
-  if [ "$T3_ARCHIVE_MODE" = "1" ]; then
-    "$RUNNER_FILE" __ssh-helper pick-port "$PORT_FILE" "@@T3_DEFAULT_REMOTE_PORT@@" "@@T3_REMOTE_PORT_SCAN_WINDOW@@"
+  if [ "$LIVERARY_ARCHIVE_MODE" = "1" ]; then
+    "$RUNNER_FILE" __ssh-helper pick-port "$PORT_FILE" "@@LIVERARY_DEFAULT_REMOTE_PORT@@" "@@LIVERARY_REMOTE_PORT_SCAN_WINDOW@@"
     return
   fi
-  node - "$PORT_FILE" "@@T3_DEFAULT_REMOTE_PORT@@" "@@T3_REMOTE_PORT_SCAN_WINDOW@@" <<'NODE'
-@@T3_PICK_PORT_SCRIPT@@
+  node - "$PORT_FILE" "@@LIVERARY_DEFAULT_REMOTE_PORT@@" "@@LIVERARY_REMOTE_PORT_SCAN_WINDOW@@" <<'NODE'
+@@LIVERARY_PICK_PORT_SCRIPT@@
 NODE
 }
 wait_ready() {
-  if [ "$T3_ARCHIVE_MODE" = "1" ]; then
-    "$RUNNER_FILE" __ssh-helper wait-ready "$REMOTE_PORT" "$1" "@@T3_READY_PROBE_TIMEOUT_MS@@"
+  if [ "$LIVERARY_ARCHIVE_MODE" = "1" ]; then
+    "$RUNNER_FILE" __ssh-helper wait-ready "$REMOTE_PORT" "$1" "@@LIVERARY_READY_PROBE_TIMEOUT_MS@@" "$REMOTE_HOST"
     return
   fi
-  node - "$REMOTE_PORT" "$1" "@@T3_READY_PROBE_TIMEOUT_MS@@" <<'NODE'
-@@T3_WAIT_READY_SCRIPT@@
+  node - "$REMOTE_PORT" "$1" "@@LIVERARY_READY_PROBE_TIMEOUT_MS@@" "$REMOTE_HOST" <<'NODE'
+@@LIVERARY_WAIT_READY_SCRIPT@@
 NODE
 }
 wait_for_pid_exit() {
   PID_TO_WAIT="$1"
   WAIT_COUNT=0
-  while kill -0 "$PID_TO_WAIT" 2>/dev/null && [ "$WAIT_COUNT" -lt @@T3_PID_EXIT_WAIT_TICKS@@ ]; do
+  while kill -0 "$PID_TO_WAIT" 2>/dev/null && [ "$WAIT_COUNT" -lt @@LIVERARY_PID_EXIT_WAIT_TICKS@@ ]; do
     WAIT_COUNT=$((WAIT_COUNT + 1))
     sleep 0.1
   done
@@ -818,17 +854,17 @@ default_runtime_file() {
 }
 # An older client replacing a same-or-newer server would run below the database's migrations.
 keeps_running_server() {
-  [ "$T3_ARCHIVE_MODE" = "1" ] &&
+  [ "$LIVERARY_ARCHIVE_MODE" = "1" ] &&
     "$RUNNER_FILE" __ssh-helper keep-server "$(default_runtime_file)" "$REMOTE_PID" >/dev/null 2>&1
 }
-@@T3_MANAGED_SERVER_RUNNING_SCRIPT@@
+@@LIVERARY_MANAGED_SERVER_RUNNING_SCRIPT@@
 # The server publishes its runtime record only after it answers, so one that
 # has published and now refuses every connection has closed its listener to
 # shut down; a starting server has not published yet. Exit 2 means refused.
 managed_server_stopping() {
   [ "$DEFAULT_RUNTIME_PID" = "$REMOTE_PID" ] || return 1
   READY_STATUS=0
-  wait_ready "@@T3_REUSE_READY_TIMEOUT_MS@@" || READY_STATUS=$?
+  wait_ready "@@LIVERARY_REUSE_READY_TIMEOUT_MS@@" || READY_STATUS=$?
   [ "$READY_STATUS" -eq 2 ]
 }
 # Both are SQLite locks the OS drops with their holder: a server holds
@@ -836,7 +872,7 @@ managed_server_stopping() {
 # before it starts a server, between two of them during its own update, until
 # it stops or idles behind another server.
 home_owned() {
-  if [ "$T3_ARCHIVE_MODE" = "1" ]; then
+  if [ "$LIVERARY_ARCHIVE_MODE" = "1" ]; then
     "$RUNNER_FILE" __ssh-helper home-owned "$DEFAULT_SERVER_HOME" 2>/dev/null
     return
   fi
@@ -866,7 +902,7 @@ process.exitCode =
 NODE
 }
 resolve_default_runtime_port() {
-  if [ "$T3_ARCHIVE_MODE" = "1" ]; then
+  if [ "$LIVERARY_ARCHIVE_MODE" = "1" ]; then
     "$RUNNER_FILE" __ssh-helper runtime-port "$(default_runtime_file)"
     return
   fi
@@ -881,11 +917,17 @@ try {
 	    process.exit(1);
 	  }
   const origin = new URL(String(runtime.origin ?? ""));
-  if (origin.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(origin.hostname)) {
+  const host =
+    origin.hostname === "[::1]"
+      ? "::1"
+      : ["127.0.0.1", "localhost"].includes(origin.hostname)
+        ? "127.0.0.1"
+        : "";
+  if (origin.protocol !== "http:" || !host) {
     process.exit(1);
   }
   process.kill(pid, 0);
-  process.stdout.write(\`\${pid} \${port}\`);
+  process.stdout.write(\`\${pid} \${port} \${host}\`);
 } catch {
   process.exit(1);
 }
@@ -893,11 +935,11 @@ NODE
 }
 # This script ships with the SSH client; older clients do not honor this marker.
 update_remaining() {
-  if [ "$T3_ARCHIVE_MODE" = "1" ]; then
-    "$RUNNER_FILE" __ssh-helper update-remaining "$DEFAULT_SERVER_HOME/runtime/@@T3_UPDATE_MARKER_FILE@@"
+  if [ "$LIVERARY_ARCHIVE_MODE" = "1" ]; then
+    "$RUNNER_FILE" __ssh-helper update-remaining "$DEFAULT_SERVER_HOME/runtime/@@LIVERARY_UPDATE_MARKER_FILE@@"
     return
   fi
-  node - "$DEFAULT_SERVER_HOME/runtime/@@T3_UPDATE_MARKER_FILE@@" <<'NODE'
+  node - "$DEFAULT_SERVER_HOME/runtime/@@LIVERARY_UPDATE_MARKER_FILE@@" <<'NODE'
 const fs = require("node:fs");
 const path = process.argv[2];
 try {
@@ -905,7 +947,7 @@ try {
   const now = Date.now();
   if (Number.isFinite(startedAt) && Number.isFinite(expiresAt) &&
       startedAt <= now && expiresAt > now && expiresAt > startedAt) {
-    process.stdout.write(String(Math.min(expiresAt - now, @@T3_UPDATE_TTL_MS@@)));
+    process.stdout.write(String(Math.min(expiresAt - now, @@LIVERARY_UPDATE_TTL_MS@@)));
   }
 } catch {}
 NODE
@@ -913,14 +955,25 @@ NODE
 REMOTE_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
 REMOTE_PORT="$(cat "$PORT_FILE" 2>/dev/null || true)"
 REMOTE_MANAGED="$(cat "$MANAGED_FILE" 2>/dev/null || true)"
+# The loopback address the server listens on: 127.0.0.1, or ::1 for an adopted server.
+REMOTE_HOST="127.0.0.1"
 adopt_default_server() {
 DEFAULT_RUNTIME_INFO="$(resolve_default_runtime_port 2>/dev/null || true)"
 DEFAULT_RUNTIME_PID=""
 DEFAULT_REMOTE_PORT=""
+DEFAULT_REMOTE_HOST="127.0.0.1"
 ADOPTED_PID=""
+REMOTE_HOST="127.0.0.1"
 if [ -n "$DEFAULT_RUNTIME_INFO" ] && pid_ours "\${DEFAULT_RUNTIME_INFO%% *}"; then
   DEFAULT_RUNTIME_PID="\${DEFAULT_RUNTIME_INFO%% *}"
   DEFAULT_REMOTE_PORT="\${DEFAULT_RUNTIME_INFO#* }"
+  case "$DEFAULT_REMOTE_PORT" in
+    *" "*)
+      DEFAULT_REMOTE_HOST="\${DEFAULT_REMOTE_PORT#* }"
+      DEFAULT_REMOTE_PORT="\${DEFAULT_REMOTE_PORT%% *}"
+      ;;
+  esac
+  REMOTE_HOST="$DEFAULT_REMOTE_HOST"
 else
   # Once its server is gone, another OS account can listen on the recorded port.
   DEFAULT_RUNTIME_INFO=""
@@ -934,7 +987,7 @@ if [ -n "$DEFAULT_REMOTE_PORT" ] && [ "$REMOTE_MANAGED" = "managed" ] && [ "$DEF
   return 0
 elif [ -n "$DEFAULT_REMOTE_PORT" ]; then
   REMOTE_PORT="$DEFAULT_REMOTE_PORT"
-  if wait_ready "@@T3_REUSE_READY_TIMEOUT_MS@@"; then
+  if wait_ready "@@LIVERARY_REUSE_READY_TIMEOUT_MS@@"; then
     ADOPTED_PID="$DEFAULT_RUNTIME_PID"
     if [ "$REMOTE_MANAGED" = "managed" ]; then
       if managed_server_running "$REMOTE_PID"; then
@@ -958,6 +1011,7 @@ elif [ -n "$DEFAULT_REMOTE_PORT" ]; then
     REMOTE_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
     REMOTE_PORT="$(cat "$PORT_FILE" 2>/dev/null || true)"
     REMOTE_MANAGED="$(cat "$MANAGED_FILE" 2>/dev/null || true)"
+    REMOTE_HOST="127.0.0.1"
   fi
 fi
 return 1
@@ -1022,7 +1076,7 @@ elif [ -n "$REMOTE_PORT" ] && managed_server_running "$REMOTE_PID"; then
     REMOTE_PID=""
     REMOTE_PORT=""
     REMOTE_MANAGED=""
-  elif ! wait_ready "@@T3_READY_TIMEOUT_MS@@"; then
+  elif ! wait_ready "@@LIVERARY_READY_TIMEOUT_MS@@"; then
     printf 'Remote Liverary server is still running but did not become ready. Retry the connection; the server was left running.\\n' >&2
     exit 1
   elif [ "$FOREIGN_LAUNCHER" -eq 1 ]; then
@@ -1041,7 +1095,8 @@ if [ -z "$REMOTE_PORT" ] && [ -z "$DEFAULT_RUNTIME_INFO" ]; then
     [ "$SIBLING_DIR" != "$STATE_DIR" ] && [ "$(cat "$SIBLING_DIR/managed" 2>/dev/null || true)" = "managed" ] || continue
     managed_server_running "$(cat "$SIBLING_DIR/pid" 2>/dev/null || true)" || continue
     REMOTE_PORT="$(cat "$SIBLING_DIR/port" 2>/dev/null || true)"
-    if [ -n "$REMOTE_PORT" ] && wait_ready "@@T3_REUSE_READY_TIMEOUT_MS@@"; then
+    REMOTE_HOST="127.0.0.1"
+    if [ -n "$REMOTE_PORT" ] && wait_ready "@@LIVERARY_REUSE_READY_TIMEOUT_MS@@"; then
       REMOTE_MANAGED="external"
       rm -f "$PID_FILE"
       printf '%s\\n' "$REMOTE_PORT" >"$PORT_FILE"
@@ -1056,11 +1111,11 @@ if [ -z "$REMOTE_PORT" ]; then
   # The sleep count bounds a host clock that stops advancing.
   UPDATE_WAITED=0
   UPDATE_SAW_MARKER=0
-  while [ "$UPDATE_WAITED" -le @@T3_UPDATE_TTL_SECONDS@@ ]; do
+  while [ "$UPDATE_WAITED" -le @@LIVERARY_UPDATE_TTL_SECONDS@@ ]; do
     UPDATE_REMAINING="$(update_remaining 2>/dev/null || true)"
     [ -n "$UPDATE_REMAINING" ] || break
     UPDATE_SAW_MARKER=1
-    [ "$UPDATE_WAITED" -lt @@T3_UPDATE_TTL_SECONDS@@ ] || break
+    [ "$UPDATE_WAITED" -lt @@LIVERARY_UPDATE_TTL_SECONDS@@ ] || break
     if adopt_default_server; then break; fi
     REMOTE_PID=""
     REMOTE_PORT=""
@@ -1082,13 +1137,13 @@ fi
 # held and start one only once it is free. The managed server an update just
 # stopped may still be exiting. The sleep count bounds a host clock that stops.
 OWNER_WAITED=0
-OWNER_DEADLINE=$(($(date +%s) + @@T3_READY_TIMEOUT_SECONDS@@))
+OWNER_DEADLINE=$(($(date +%s) + @@LIVERARY_READY_TIMEOUT_SECONDS@@))
 while [ -z "$REMOTE_PORT" ] && ! managed_server_running "$(cat "$PID_FILE" 2>/dev/null || true)" && home_owned; do
   if adopt_default_server; then break; fi
   REMOTE_PID=""
   REMOTE_PORT=""
   REMOTE_MANAGED=""
-  if [ "$OWNER_WAITED" -ge @@T3_READY_TIMEOUT_SECONDS@@ ] || [ "$(date +%s)" -ge "$OWNER_DEADLINE" ]; then
+  if [ "$OWNER_WAITED" -ge @@LIVERARY_READY_TIMEOUT_SECONDS@@ ] || [ "$(date +%s)" -ge "$OWNER_DEADLINE" ]; then
     printf 'A Liverary server or boot service holds %s but did not become ready, so no second server was started. Retry once it has started.\\n' "$DEFAULT_SERVER_HOME" >&2
     exit 1
   fi
@@ -1096,9 +1151,10 @@ while [ -z "$REMOTE_PORT" ] && ! managed_server_running "$(cat "$PID_FILE" 2>/de
   OWNER_WAITED=$((OWNER_WAITED + 1))
 done
 if [ -z "$REMOTE_PORT" ]; then
+  REMOTE_HOST="127.0.0.1"
   REMOTE_PORT="$(pick_port)" || true
   if [ -z "$REMOTE_PORT" ]; then
-    if [ "$T3_ARCHIVE_MODE" = "1" ]; then
+    if [ "$LIVERARY_ARCHIVE_MODE" = "1" ]; then
       printf 'Failed to find an available port on the remote host.\\n' >&2
     else
       printf 'Failed to find an available port on the remote host. Ensure node is available on PATH.\\n' >&2
@@ -1120,7 +1176,7 @@ if [ -z "$REMOTE_PORT" ]; then
   else
     rm -f "$STATE_DIR/launcher"
   fi
-  if ! wait_ready "@@T3_READY_TIMEOUT_MS@@"; then
+  if ! wait_ready "@@LIVERARY_READY_TIMEOUT_MS@@"; then
     printf 'Remote Liverary server did not become ready on 127.0.0.1:%s.\\n' "$REMOTE_PORT" >&2
     if [ -s "$LOG_FILE" ]; then
       tail -n 80 "$LOG_FILE" >&2 2>/dev/null || true
@@ -1134,13 +1190,14 @@ if [ -z "$REMOTE_PORT" ]; then
   fi
   # Keep the lock until another alias's launch can find this server, or it
   # would start a second one that loses the home's owner lock.
-  RECORD_DEADLINE=$(($(date +%s) + @@T3_RUNTIME_RECORD_WAIT_SECONDS@@))
+  RECORD_DEADLINE=$(($(date +%s) + @@LIVERARY_RUNTIME_RECORD_WAIT_SECONDS@@))
   while [ "$(date +%s)" -lt "$RECORD_DEADLINE" ]; do
     DEFAULT_RUNTIME_INFO="$(resolve_default_runtime_port 2>/dev/null || true)"
     [ "\${DEFAULT_RUNTIME_INFO%% *}" = "$REMOTE_PID" ] && break
     # A host wrapper can spawn the server instead of replacing itself.
     RUNTIME_PID="\${DEFAULT_RUNTIME_INFO%% *}"
-    if [ "\${DEFAULT_RUNTIME_INFO#* }" = "$REMOTE_PORT" ] && managed_server_running "$RUNTIME_PID"; then
+    RUNTIME_PORT="\${DEFAULT_RUNTIME_INFO#* }"
+    if [ "\${RUNTIME_PORT%% *}" = "$REMOTE_PORT" ] && managed_server_running "$RUNTIME_PID"; then
       RUNTIME_ANCESTOR="$RUNTIME_PID"
       while [ -n "$RUNTIME_ANCESTOR" ] && [ "$RUNTIME_ANCESTOR" != "1" ] && [ "$RUNTIME_ANCESTOR" != "$REMOTE_PID" ]; do
         RUNTIME_ANCESTOR="$(ps -o ppid= -p "$RUNTIME_ANCESTOR" 2>/dev/null | tr -d '[:space:]')"
@@ -1154,21 +1211,25 @@ if [ -z "$REMOTE_PORT" ]; then
     sleep 0.1
   done
 fi
-printf '{"remotePort":%s,"serverKind":"%s"}\\n' "$REMOTE_PORT" "\${REMOTE_MANAGED:-managed}"
+REMOTE_HOST_FIELD=""
+if [ "$REMOTE_HOST" = "::1" ]; then
+  REMOTE_HOST_FIELD='"remoteHost":"::1",'
+fi
+printf '{"remotePort":%s,%s"serverKind":"%s"}\\n' "$REMOTE_PORT" "$REMOTE_HOST_FIELD" "\${REMOTE_MANAGED:-managed}"
 `;
 
 const REMOTE_PAIRING_SCRIPT = `set -eu
 ${REMOTE_LAUNCH_STATE_ROOT}
-STATE_DIR="$LAUNCH_STATE_ROOT/@@T3_STATE_KEY@@"
+STATE_DIR="$LAUNCH_STATE_ROOT/@@LIVERARY_STATE_KEY@@"
 DEFAULT_SERVER_HOME="\${T3CODE_HOME:-$HOME/.liverary}"
 RUNNER_FILE="$STATE_DIR/run-liverary.sh"
-@@T3_ENSURE_T3_HOME_SCRIPT@@
+@@LIVERARY_ENSURE_LIVERARY_HOME_SCRIPT@@
 mkdir -p "$STATE_DIR"
 cat >"$RUNNER_FILE" <<'SH'
-@@T3_RUNNER_SCRIPT@@
+@@LIVERARY_RUNNER_SCRIPT@@
 SH
 chmod 700 "$RUNNER_FILE"
-if [ "@@T3_ARCHIVE_MODE@@" = 1 ]; then
+if [ "@@LIVERARY_ARCHIVE_MODE@@" = 1 ]; then
   DEFAULT_SERVER_HOME="$("$RUNNER_FILE" __liverary-runtime-home)"
 fi
 PAIRING_BASE_DIR="$DEFAULT_SERVER_HOME"
@@ -1177,11 +1238,11 @@ PAIRING_BASE_DIR="$DEFAULT_SERVER_HOME"
 
 const REMOTE_STOP_SCRIPT = `set -eu
 ${REMOTE_LAUNCH_STATE_ROOT}
-STATE_DIR="$LAUNCH_STATE_ROOT/@@T3_STATE_KEY@@"
+STATE_DIR="$LAUNCH_STATE_ROOT/@@LIVERARY_STATE_KEY@@"
 PID_FILE="$STATE_DIR/pid"
 PORT_FILE="$STATE_DIR/port"
 MANAGED_FILE="$STATE_DIR/managed"
-LAUNCHER_ID="@@T3_LAUNCHER_ID@@"
+LAUNCHER_ID="@@LIVERARY_LAUNCHER_ID@@"
 RECORDED_LAUNCHER="$(cat "$STATE_DIR/launcher" 2>/dev/null || true)"
 # Another desktop with the same connection details launched this server.
 if [ -n "$LAUNCHER_ID" ] && [ -n "$RECORDED_LAUNCHER" ] && [ "$RECORDED_LAUNCHER" != "$LAUNCHER_ID" ]; then
@@ -1190,7 +1251,7 @@ if [ -n "$LAUNCHER_ID" ] && [ -n "$RECORDED_LAUNCHER" ] && [ "$RECORDED_LAUNCHER
 fi
 REMOTE_MANAGED="$(cat "$MANAGED_FILE" 2>/dev/null || true)"
 REMOTE_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
-@@T3_MANAGED_SERVER_RUNNING_SCRIPT@@
+@@LIVERARY_MANAGED_SERVER_RUNNING_SCRIPT@@
 if [ "$REMOTE_MANAGED" != "external" ] && managed_server_running "$REMOTE_PID"; then
   kill "$REMOTE_PID" 2>/dev/null || true
   WAIT_COUNT=0
@@ -1210,32 +1271,32 @@ printf '{"stopped":true}\\n'
 
 const REMOTE_LOG_TAIL_SCRIPT = `set -eu
 ${REMOTE_LAUNCH_STATE_ROOT}
-STATE_DIR="$LAUNCH_STATE_ROOT/@@T3_STATE_KEY@@"
+STATE_DIR="$LAUNCH_STATE_ROOT/@@LIVERARY_STATE_KEY@@"
 LOG_FILE="$STATE_DIR/server.log"
 if [ -f "$LOG_FILE" ]; then
   tail -n 80 "$LOG_FILE" 2>/dev/null || true
 fi
 `;
 
-export class SshInvalidArchiveVersionError extends Schema.TaggedError<SshInvalidArchiveVersionError>()(
-  "SshInvalidArchiveVersionError",
-  { archiveVersion: Schema.String },
-) {
+export class SshInvalidArchiveVersionError extends Schema.TaggedError<
+  SshInvalidArchiveVersionError,
+  { readonly brand: unique symbol }
+>()("SshInvalidArchiveVersionError", { archiveVersion: Schema.String }) {
   override get message(): string {
     return `'${this.archiveVersion}' is not a stable Liverary release version.`;
   }
 }
 
-export class SshMissingRunnerError extends Schema.TaggedError<SshMissingRunnerError>()(
-  "SshMissingRunnerError",
-  {},
-) {
+export class SshMissingRunnerError extends Schema.TaggedError<
+  SshMissingRunnerError,
+  { readonly brand: unique symbol }
+>()("SshMissingRunnerError", {}) {
   override get message(): string {
     return "A remote Liverary runner needs an archive version or a Node script path.";
   }
 }
 
-export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string {
+export function buildRemoteLiveraryRunnerScript(input?: RemoteLiveraryRunnerOptions): string {
   const nodeScriptPath = input?.nodeScriptPath?.trim() || "";
   const archiveVersion = input?.archiveVersion?.trim() || "";
   if (nodeScriptPath === "" && archiveVersion === "") {
@@ -1250,59 +1311,59 @@ export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string
   );
   return stripTrailingNewlines(
     applyScriptPlaceholders(REMOTE_RUNNER_SCRIPT, {
-      T3_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
-      T3_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
-      T3_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
+      LIVERARY_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
+      LIVERARY_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
+      LIVERARY_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
       // The download error reaches the desktop's error and trace, so it names the mirror
       // without its credentials.
-      T3_RELEASE_BASE_URL_SHOWN: shellSingleQuote(redactConfiguredUrl(releaseBaseUrl)),
-      T3_ARCHIVE_LOCK_WAIT_SECONDS: String(REMOTE_ARCHIVE_LOCK_WAIT_SECONDS),
-      T3_ARCHIVE_DOWNLOAD_SECONDS: String(REMOTE_ARCHIVE_DOWNLOAD_SECONDS),
-      T3_ARCHIVE_CHECKSUMS_SECONDS: String(REMOTE_ARCHIVE_CHECKSUMS_SECONDS),
-      T3_NODE_ENV_SCRIPT: buildRemoteNodeEnvScript(input),
+      LIVERARY_RELEASE_BASE_URL_SHOWN: shellSingleQuote(redactConfiguredUrl(releaseBaseUrl)),
+      LIVERARY_ARCHIVE_LOCK_WAIT_SECONDS: String(REMOTE_ARCHIVE_LOCK_WAIT_SECONDS),
+      LIVERARY_ARCHIVE_DOWNLOAD_SECONDS: String(REMOTE_ARCHIVE_DOWNLOAD_SECONDS),
+      LIVERARY_ARCHIVE_CHECKSUMS_SECONDS: String(REMOTE_ARCHIVE_CHECKSUMS_SECONDS),
+      LIVERARY_NODE_ENV_SCRIPT: buildRemoteNodeEnvScript(input),
     }),
   );
 }
 
-export function buildRemoteNodeEnvScript(input?: RemoteT3RunnerOptions): string {
+export function buildRemoteNodeEnvScript(input?: RemoteLiveraryRunnerOptions): string {
   return stripTrailingNewlines(
     applyScriptPlaceholders(REMOTE_NODE_ENV_SCRIPT, {
-      T3_NODE_ENGINE_RANGE: shellSingleQuote(input?.nodeEngineRange?.trim() || ""),
-      T3_NODE_ENGINE_CHECK_SCRIPT: stripTrailingNewlines(buildRemoteNodeEngineCheckScript()),
+      LIVERARY_NODE_ENGINE_RANGE: shellSingleQuote(input?.nodeEngineRange?.trim() || ""),
+      LIVERARY_NODE_ENGINE_CHECK_SCRIPT: stripTrailingNewlines(buildRemoteNodeEngineCheckScript()),
     }),
   );
 }
 
-export function buildRemoteLaunchScript(input?: RemoteT3RunnerOptions): string {
+export function buildRemoteLaunchScript(input?: RemoteLiveraryRunnerOptions): string {
   return applyScriptPlaceholders(REMOTE_LAUNCH_SCRIPT, {
-    T3_UPDATE_MARKER_FILE: DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
-    T3_UPDATE_TTL_MS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS),
-    T3_UPDATE_TTL_SECONDS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS / 1000),
-    T3_ARCHIVE_MODE: isNodeScriptRunner(input) ? "0" : "1",
-    T3_NODE_ENV_SCRIPT: buildRemoteNodeEnvScript(input),
-    T3_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteT3RunnerScript(input)),
-    T3_PICK_PORT_SCRIPT: stripTrailingNewlines(REMOTE_PICK_PORT_SCRIPT),
-    T3_WAIT_READY_SCRIPT: stripTrailingNewlines(REMOTE_WAIT_READY_SCRIPT),
-    T3_MANAGED_SERVER_RUNNING_SCRIPT: REMOTE_MANAGED_SERVER_RUNNING_SCRIPT,
-    T3_ENSURE_T3_HOME_SCRIPT: REMOTE_ENSURE_T3_HOME_SCRIPT,
-    T3_DEFAULT_REMOTE_PORT: String(DEFAULT_REMOTE_PORT),
-    T3_REMOTE_PORT_SCAN_WINDOW: String(REMOTE_PORT_SCAN_WINDOW),
-    T3_READY_TIMEOUT_MS: String(REMOTE_READY_TIMEOUT_MS),
-    T3_READY_TIMEOUT_SECONDS: String(REMOTE_READY_TIMEOUT_MS / 1000),
-    T3_REUSE_READY_TIMEOUT_MS: String(REMOTE_REUSE_READY_TIMEOUT_MS),
-    T3_READY_PROBE_TIMEOUT_MS: String(SSH_READY_PROBE_TIMEOUT_MS),
-    T3_PID_EXIT_WAIT_TICKS: String(REMOTE_PID_EXIT_WAIT_MS / 100),
-    T3_LAUNCH_LOCK_WAIT_SECONDS: String(REMOTE_LAUNCH_LOCK_WAIT_SECONDS),
-    T3_RUNTIME_RECORD_WAIT_SECONDS: String(REMOTE_RUNTIME_RECORD_WAIT_SECONDS),
+    LIVERARY_UPDATE_MARKER_FILE: DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
+    LIVERARY_UPDATE_TTL_MS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS),
+    LIVERARY_UPDATE_TTL_SECONDS: String(DESKTOP_UPDATE_IN_PROGRESS_TTL_MS / 1000),
+    LIVERARY_ARCHIVE_MODE: isNodeScriptRunner(input) ? "0" : "1",
+    LIVERARY_NODE_ENV_SCRIPT: buildRemoteNodeEnvScript(input),
+    LIVERARY_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteLiveraryRunnerScript(input)),
+    LIVERARY_PICK_PORT_SCRIPT: stripTrailingNewlines(REMOTE_PICK_PORT_SCRIPT),
+    LIVERARY_WAIT_READY_SCRIPT: stripTrailingNewlines(REMOTE_WAIT_READY_SCRIPT),
+    LIVERARY_MANAGED_SERVER_RUNNING_SCRIPT: REMOTE_MANAGED_SERVER_RUNNING_SCRIPT,
+    LIVERARY_ENSURE_LIVERARY_HOME_SCRIPT: REMOTE_ENSURE_LIVERARY_HOME_SCRIPT,
+    LIVERARY_DEFAULT_REMOTE_PORT: String(DEFAULT_REMOTE_PORT),
+    LIVERARY_REMOTE_PORT_SCAN_WINDOW: String(REMOTE_PORT_SCAN_WINDOW),
+    LIVERARY_READY_TIMEOUT_MS: String(REMOTE_READY_TIMEOUT_MS),
+    LIVERARY_READY_TIMEOUT_SECONDS: String(REMOTE_READY_TIMEOUT_MS / 1000),
+    LIVERARY_REUSE_READY_TIMEOUT_MS: String(REMOTE_REUSE_READY_TIMEOUT_MS),
+    LIVERARY_READY_PROBE_TIMEOUT_MS: String(SSH_READY_PROBE_TIMEOUT_MS),
+    LIVERARY_PID_EXIT_WAIT_TICKS: String(REMOTE_PID_EXIT_WAIT_MS / 100),
+    LIVERARY_LAUNCH_LOCK_WAIT_SECONDS: String(REMOTE_LAUNCH_LOCK_WAIT_SECONDS),
+    LIVERARY_RUNTIME_RECORD_WAIT_SECONDS: String(REMOTE_RUNTIME_RECORD_WAIT_SECONDS),
   });
 }
 
-function buildRemotePairingScript(stateKey: string, input?: RemoteT3RunnerOptions): string {
+function buildRemotePairingScript(stateKey: string, input?: RemoteLiveraryRunnerOptions): string {
   return applyScriptPlaceholders(REMOTE_PAIRING_SCRIPT, {
-    T3_ARCHIVE_MODE: isNodeScriptRunner(input) ? "0" : "1",
-    T3_STATE_KEY: stateKey,
-    T3_ENSURE_T3_HOME_SCRIPT: REMOTE_ENSURE_T3_HOME_SCRIPT,
-    T3_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteT3RunnerScript(input)),
+    LIVERARY_ARCHIVE_MODE: isNodeScriptRunner(input) ? "0" : "1",
+    LIVERARY_STATE_KEY: stateKey,
+    LIVERARY_ENSURE_LIVERARY_HOME_SCRIPT: REMOTE_ENSURE_LIVERARY_HOME_SCRIPT,
+    LIVERARY_RUNNER_SCRIPT: stripTrailingNewlines(buildRemoteLiveraryRunnerScript(input)),
   });
 }
 
@@ -1312,15 +1373,15 @@ const validLauncherId = (launcherId: string | null | undefined) =>
 
 function buildRemoteStopScript(stateKey: string, launcherId: string | null): string {
   return applyScriptPlaceholders(REMOTE_STOP_SCRIPT, {
-    T3_STATE_KEY: stateKey,
-    T3_LAUNCHER_ID: launcherId ?? "",
-    T3_MANAGED_SERVER_RUNNING_SCRIPT: REMOTE_MANAGED_SERVER_RUNNING_SCRIPT,
+    LIVERARY_STATE_KEY: stateKey,
+    LIVERARY_LAUNCHER_ID: launcherId ?? "",
+    LIVERARY_MANAGED_SERVER_RUNNING_SCRIPT: REMOTE_MANAGED_SERVER_RUNNING_SCRIPT,
   });
 }
 
 function buildRemoteLogTailScript(stateKey: string): string {
   return applyScriptPlaceholders(REMOTE_LOG_TAIL_SCRIPT, {
-    T3_STATE_KEY: stateKey,
+    LIVERARY_STATE_KEY: stateKey,
   });
 }
 
@@ -1338,10 +1399,14 @@ export const launchOrReuseRemoteServer = Effect.fn("ssh/tunnel.launchOrReuseRemo
   function* (
     target: DesktopSshEnvironmentTarget,
     input?: SshAuth.SshAuthOptions,
-    runner?: RemoteT3RunnerOptions,
+    runner?: RemoteLiveraryRunnerOptions,
     launcherId?: string | null,
   ): Effect.fn.Return<
-    { readonly remotePort: number; readonly remoteServerKind: "external" | "managed" | null },
+    {
+      readonly remotePort: number;
+      readonly remoteHost: "127.0.0.1" | "::1";
+      readonly remoteServerKind: "external" | "managed" | null;
+    },
     SshCommandError | SshInvalidTargetError | SshLaunchError,
     ChildProcessSpawner.ChildProcessSpawner | Digest.Digest | FileSystem.FileSystem | Path.Path
   > {
@@ -1393,6 +1458,7 @@ export const launchOrReuseRemoteServer = Effect.fn("ssh/tunnel.launchOrReuseRemo
     });
     return {
       remotePort: parsed.remotePort,
+      remoteHost: parsed.remoteHost ?? "127.0.0.1",
       remoteServerKind: parsed.serverKind ?? null,
     };
   },
@@ -1401,7 +1467,7 @@ export const launchOrReuseRemoteServer = Effect.fn("ssh/tunnel.launchOrReuseRemo
 export const issueRemotePairingToken = Effect.fn("ssh/tunnel.issueRemotePairingToken")(function* (
   target: DesktopSshEnvironmentTarget,
   input?: SshAuth.SshAuthOptions,
-  runner?: RemoteT3RunnerOptions,
+  runner?: RemoteLiveraryRunnerOptions,
 ): Effect.fn.Return<
   {
     readonly credential: string;
@@ -1570,8 +1636,16 @@ export const resolveLoopbackSshHttpBaseUrl = Effect.fn("ssh/tunnel.resolveLoopba
   },
 );
 
-const reserveLocalTunnelPort = Effect.fn("ssh/tunnel.reserveLocalTunnelPort")(function* () {
+const reserveLocalTunnelPort = Effect.fn("ssh/tunnel.reserveLocalTunnelPort")(function* (
+  preferred?: number,
+) {
   const net = yield* NetService.NetService;
+  if (
+    preferred !== undefined &&
+    (yield* net.canListenOnHost(preferred, "127.0.0.1").pipe(Effect.orElseSucceed(() => false)))
+  ) {
+    return preferred;
+  }
   return yield* net.reserveLoopbackPort();
 });
 
@@ -1602,6 +1676,7 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
   readonly key: string;
   readonly resolvedTarget: DesktopSshEnvironmentTarget;
   readonly remotePort: number;
+  readonly remoteHost: "127.0.0.1" | "::1";
   readonly localPort: number;
   readonly httpBaseUrl: string;
   readonly wsBaseUrl: string;
@@ -1640,6 +1715,7 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
         }),
     ),
   );
+  const remoteForwardTarget = `${input.remoteHost === "::1" ? "[::1]" : input.remoteHost}:${input.remotePort}`;
   const directArgs = [
     ...baseSshArgs(input.resolvedTarget, {
       batchMode: input.authOptions.batchMode ?? "no",
@@ -1659,13 +1735,13 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
     "-n",
     "-N",
     "-L",
-    `${input.localPort}:127.0.0.1:${input.remotePort}`,
+    `${input.localPort}:${remoteForwardTarget}`,
     "--",
     hostSpec,
   ];
   const { controlPath, scope } = input;
   // The master's own GatewayPorts would otherwise decide the bind address.
-  const controlMasterForward = `127.0.0.1:${input.localPort}:127.0.0.1:${input.remotePort}`;
+  const controlMasterForward = `127.0.0.1:${input.localPort}:${remoteForwardTarget}`;
   const { args, stdin } =
     controlPath === null
       ? { args: directArgs, stdin: { stream: Stream.empty, endOnDone: true } }
@@ -1878,15 +1954,13 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
         });
       }),
     ),
-    Effect.onExit((exit) =>
-      Exit.isSuccess(exit)
-        ? Effect.void
-        : child
-            .kill({
-              killSignal: "SIGTERM",
-              forceKillAfter: TUNNEL_SHUTDOWN_TIMEOUT_MS,
-            })
-            .pipe(Effect.ignore),
+    Effect.onError(() =>
+      child
+        .kill({
+          killSignal: "SIGTERM",
+          forceKillAfter: TUNNEL_SHUTDOWN_TIMEOUT_MS,
+        })
+        .pipe(Effect.ignore),
     ),
   );
   return tunnelEntry;
@@ -1897,6 +1971,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
 ): Effect.fn.Return<SshEnvironmentManagerShape, never, Scope.Scope> {
   const managerScope = yield* Scope.Scope;
   const tunnels = new Map<string, SshTunnelEntry>();
+  const preferredPorts = new Map<string, number>();
   const tunnelClaims = new Map<string, SshTunnelEntry>();
   const pendingClaims = new Map<SshTunnelEntry, { claims: Set<string>; retained: boolean }>();
   const targetLocks = yield* KeyedLock.make<string>();
@@ -1943,6 +2018,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
     if (!pending.retained && tunnels.get(entry.key) === entry) {
       // An alias can move during onboarding. Close this forward without dialing the alias again.
       tunnels.delete(entry.key);
+      preferredPorts.delete(entry.key);
       yield* closeTunnelEntry(entry);
     }
   });
@@ -1967,6 +2043,11 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
   );
 
   yield* Scope.addFinalizer(managerScope, closeAllTunnels);
+
+  const unverifiedTunnels = new WeakSet<SshTunnelEntry>();
+  const markTunnelsUnverified = Effect.sync(() => {
+    for (const entry of tunnels.values()) unverifiedTunnels.add(entry);
+  });
 
   const promptForPassword = Effect.fn("ssh/tunnel.promptForPassword")(function* (
     target: DesktopSshEnvironmentTarget,
@@ -2086,7 +2167,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
   const createTunnelEntry = Effect.fn("ssh/tunnel.ensureTunnelEntry.create")(function* (input: {
     readonly key: string;
     readonly resolvedTarget: DesktopSshEnvironmentTarget;
-    readonly runner?: RemoteT3RunnerOptions;
+    readonly runner?: RemoteLiveraryRunnerOptions;
   }): Effect.fn.Return<SshTunnelEntry, SshEnvironmentEffectError, SshEnvironmentEffectContext> {
     yield* Effect.logDebug("ssh.environment.tunnel.create.start", {
       ...sshTargetLogFields(input.resolvedTarget),
@@ -2107,7 +2188,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
       remotePort,
       remoteServerKind: remoteLaunch.remoteServerKind,
     });
-    const localPort = yield* reserveLocalTunnelPort();
+    const localPort = yield* reserveLocalTunnelPort(preferredPorts.get(input.key));
     const httpBaseUrl = `http://127.0.0.1:${localPort}/`;
     const wsBaseUrl = `ws://127.0.0.1:${localPort}/`;
     yield* Effect.logDebug("ssh.environment.localPort.reserved", {
@@ -2126,6 +2207,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
             key: input.key,
             resolvedTarget: input.resolvedTarget,
             remotePort,
+            remoteHost: remoteLaunch.remoteHost,
             localPort,
             httpBaseUrl,
             wsBaseUrl,
@@ -2146,12 +2228,9 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
           ),
         );
       },
-    }).pipe(
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit) ? Effect.void : Scope.close(entryScope, Exit.void).pipe(Effect.ignore),
-      ),
-    );
+    }).pipe(Effect.onError(() => Scope.close(entryScope, Exit.void).pipe(Effect.ignore)));
     tunnels.set(input.key, tunnelEntry);
+    preferredPorts.set(input.key, localPort);
     const spawnerService = yield* ChildProcessSpawner.ChildProcessSpawner;
     const digestService = yield* Digest.Digest;
     const fileSystemService = yield* FileSystem.FileSystem;
@@ -2224,7 +2303,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
   const ensureTunnelEntry = Effect.fn("ssh/tunnel.ensureTunnelEntry")(function* (
     key: string,
     resolvedTarget: DesktopSshEnvironmentTarget,
-    runner?: RemoteT3RunnerOptions,
+    runner?: RemoteLiveraryRunnerOptions,
   ): Effect.fn.Return<SshTunnelEntry, SshEnvironmentEffectError, SshEnvironmentEffectContext> {
     const entry = tunnels.get(key) ?? null;
 
@@ -2269,6 +2348,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         Exit.isFailure(readinessExit) &&
         !answered &&
         sshRunning &&
+        !unverifiedTunnels.has(entry) &&
         (yield* (yield* NetService.NetService).hasListenerOnHost(entry.localPort, "127.0.0.1"));
       if (keepSlowForward) {
         yield* Effect.logWarning("ssh.environment.tunnel.existing.slow", {
@@ -2280,6 +2360,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
         return entry;
       }
       if (Exit.isSuccess(readinessExit)) {
+        unverifiedTunnels.delete(entry);
         yield* Effect.logDebug("ssh.environment.tunnel.reused", {
           ...sshTargetLogFields(resolvedTarget),
           key,
@@ -2431,6 +2512,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
             yield* closeTunnelEntry(entry);
           }).pipe(Effect.uninterruptible);
         }
+        preferredPorts.delete(key);
         const launcherId = yield* resolveLauncherId;
         yield* runWithSshAuth({
           key,
@@ -2450,6 +2532,7 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
     finishTunnelClaim,
     disconnectEnvironment,
     closeAllTunnels,
+    markTunnelsUnverified,
   });
 });
 

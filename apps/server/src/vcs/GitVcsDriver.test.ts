@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Raw filename bytes cannot pass through FileSystem's string paths.
+// oxlint-disable effecttsgo/node-builtin-import -- Raw filename bytes cannot pass through FileSystem's string paths.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -197,7 +197,7 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
       const path = yield* Path.Path;
       const driver = yield* GitVcsDriver.makeVcsDriverShape();
       const liveProcess = yield* VcsProcess.VcsProcess;
-      const sandbox = yield* fs.makeTempDirectoryScoped({ prefix: "t3-bulk-checkpoint-" });
+      const sandbox = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-bulk-checkpoint-" });
       const cwd = path.join(sandbox, "repo");
       yield* fs.makeDirectory(cwd);
       const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
@@ -218,6 +218,10 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
       const server = yield* Effect.acquireRelease(
         Effect.sync(() =>
           NodeNet.createServer((socket) => {
+            // Git can close a filter process before its TCP FIN is acknowledged on Windows.
+            socket.on("error", (error: NodeJS.ErrnoException) => {
+              if (error.code !== "ECONNRESET") throw error;
+            });
             sockets.add(socket);
             connected.resolve(socket);
             // Git can run the filter again while refreshing the staged entry.
@@ -275,12 +279,15 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
           ),
         ),
       );
-      const packs = (yield* fs.readDirectory(path.join(objectDirectory, "pack"))).filter(
-        (name) => name.startsWith("tmp_pack_") && name !== "tmp_pack_other_operation",
+      // With core.fsyncMethod=batch Git nests the open pack inside a private fsync directory.
+      const packs = (yield* fs.readDirectory(objectDirectory, { recursive: true })).filter(
+        (name) =>
+          path.basename(name).startsWith("tmp_pack_") &&
+          path.basename(name) !== "tmp_pack_other_operation",
       );
       assert.strictEqual(packs.length, 1);
       assert.isAbove(
-        Number((yield* fs.stat(path.join(objectDirectory, "pack", packs[0]!))).size),
+        Number((yield* fs.stat(path.join(objectDirectory, packs[0]!))).size),
         1024 * 1024,
       );
       // An overlapping capture publishes the same large blob while the first
@@ -324,7 +331,7 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
         sharedPackBytes,
       );
       assert.strictEqual((yield* git(["rev-parse", concurrentRef])).stdout, concurrentOid);
-      assert.isFalse(yield* fs.exists(path.join(objectDirectory, "pack", packs[0]!)));
+      assert.isFalse(yield* fs.exists(path.join(objectDirectory, packs[0]!)));
       assert.isFalse(yield* fs.exists(objectDirectory));
       assert.strictEqual(yield* fs.readFileString(sharedPack), "owned by another Git operation");
       if (stop !== "success")
@@ -453,7 +460,7 @@ it.effect.each(["interrupt"] as const)(
       assert.strictEqual((yield* git(["show-ref"])).stdout, previous);
       assert.deepEqual(
         (yield* fs.readDirectory(path.join(cwd, ".git/objects"))).filter((name) =>
-          name.startsWith("tmp_objdir-t3-checkpoint-"),
+          name.startsWith("tmp_objdir-liverary-checkpoint-"),
         ),
         [],
       );
@@ -1589,7 +1596,9 @@ it.effect("restores empty checkpoints without changing paths outside the workspa
     const path = yield* Path.Path;
     const driver = yield* GitVcsDriver.makeVcsDriverShape();
     for (const nested of [false, true]) {
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-empty-checkpoint-" });
+      const root = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-empty-checkpoint-",
+      });
       yield* runGit(root, ["init"]);
       yield* runGit(root, ["config", "user.email", "test@test.com"]);
       yield* runGit(root, ["config", "user.name", "Test"]);
@@ -1764,6 +1773,55 @@ it.effect.each([
       });
       assert.strictEqual(staged.stdout.trim(), nested ? "outside.txt" : "");
     }
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+// Fails only on a case-insensitive volume (Windows, macOS), where Git sets core.ignorecase.
+it.effect("restores files renamed afterwards to a lowercase spelling", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const driver = yield* GitVcsDriver.makeVcsDriverShape();
+    const cwd = yield* fileSystem.makeTempDirectoryScoped({
+      prefix: "liverary-case-rename-restore-",
+    });
+    yield* runGit(cwd, ["init"]);
+    yield* runGit(cwd, ["config", "user.email", "test@test.com"]);
+    yield* runGit(cwd, ["config", "user.name", "Test"]);
+    yield* fileSystem.makeDirectory(path.join(cwd, "Components"));
+    yield* fileSystem.writeFileString(path.join(cwd, "Components", "Button.tsx"), "button\n");
+    yield* fileSystem.writeFileString(path.join(cwd, "Components", "Card.tsx"), "card\n");
+    yield* fileSystem.writeFileString(path.join(cwd, "Utils.ts"), "utils\n");
+    yield* runGit(cwd, ["add", "-A"]);
+    yield* runGit(cwd, ["commit", "-m", "initial"]);
+    yield* fileSystem.writeFileString(path.join(cwd, "Components", "Button.tsx"), "edited\n");
+    const checkpointRef = CheckpointRef.make("refs/t3/checkpoints/case-rename");
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+    // A one-step case-only `git mv` of a folder fails on a case-insensitive volume.
+    yield* runGit(cwd, ["mv", "Components", "renaming"]);
+    yield* runGit(cwd, ["mv", "renaming", "components"]);
+    yield* runGit(cwd, ["mv", "Utils.ts", "renaming.ts"]);
+    yield* runGit(cwd, ["mv", "renaming.ts", "utils.ts"]);
+    yield* runGit(cwd, ["commit", "-m", "lowercase"]);
+
+    assert.isTrue(
+      yield* driver.checkpoints.restoreCheckpoint({ cwd, checkpointRef, fallbackToHead: false }),
+    );
+
+    assert.deepStrictEqual((yield* fileSystem.readDirectory(cwd)).toSorted(), [
+      ".git",
+      "Components",
+      "Utils.ts",
+    ]);
+    assert.strictEqual(
+      yield* fileSystem.readFileString(path.join(cwd, "Components", "Button.tsx")),
+      "edited\n",
+    );
+    assert.strictEqual(
+      yield* fileSystem.readFileString(path.join(cwd, "Components", "Card.tsx")),
+      "card\n",
+    );
+    assert.strictEqual(yield* fileSystem.readFileString(path.join(cwd, "Utils.ts")), "utils\n");
   }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 

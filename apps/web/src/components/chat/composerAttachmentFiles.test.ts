@@ -1,11 +1,42 @@
+import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
 import {
   classifyComposerAttachmentFile,
+  composerAttachmentCapabilities,
+  fileAttachmentStagingLimit,
+  fileAttachmentCapabilityBlockReason,
   imagesToAttachBesidePastedText,
   shouldHandleComposerAttachmentPaste,
 } from "./composerAttachmentFiles";
 
 describe("composer attachment files", () => {
+  it("distinguishes a server still connecting from one without file uploads and applies both size caps", () => {
+    const environmentId = EnvironmentId.make("env-1");
+    const files = [{ name: "report.pdf", sizeBytes: 101 }];
+    const pending = composerAttachmentCapabilities(null, null);
+    expect(fileAttachmentStagingLimit(pending)).toBe(PROVIDER_SEND_TURN_MAX_FILE_BYTES);
+    expect(
+      fileAttachmentCapabilityBlockReason({ ...pending, files, environmentId }),
+    ).not.toBeNull();
+    const unavailable = composerAttachmentCapabilities({}, null);
+    expect(fileAttachmentStagingLimit(unavailable)).toBeNull();
+    expect(
+      fileAttachmentCapabilityBlockReason({ ...unavailable, files, environmentId }),
+    ).not.toBeNull();
+    const limits = (maxUploadBytes: number) =>
+      composerAttachmentCapabilities({ fileAttachments: { maxUploadBytes } }, null);
+    expect(fileAttachmentStagingLimit(limits(PROVIDER_SEND_TURN_MAX_FILE_BYTES + 1))).toBe(
+      PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+    );
+    expect(
+      fileAttachmentCapabilityBlockReason({ ...limits(100), files, environmentId }),
+    ).not.toBeNull();
+    expect(
+      fileAttachmentCapabilityBlockReason({ ...limits(101), files, environmentId }),
+    ).toBeNull();
+  });
+
   it("keeps previewable images providers cannot accept on the file path", () => {
     expect(classifyComposerAttachmentFile({ name: "diagram.svg", type: "image/svg+xml" })).toBe(
       "file",
@@ -83,5 +114,30 @@ describe("composer attachment files", () => {
     expect(imagesToAttachBesidePastedText(message)).toEqual([image]);
     expect(imagesToAttachBesidePastedText({ ...message, htmlHasImageAndText: false })).toEqual([]);
     expect(imagesToAttachBesidePastedText({ ...message, bypassAutoAttachment: true })).toEqual([]);
+  });
+
+  it("lets a file already stored on this environment pass a smaller route limit", () => {
+    const environmentId = EnvironmentId.make("env-1");
+    const stored = {
+      name: "big.zip",
+      sizeBytes: 60,
+      uploadedAttachmentId: "attachment-1",
+      uploadEnvironmentId: environmentId,
+    };
+    const reason = (file: typeof stored | { name: string; sizeBytes: number }) =>
+      fileAttachmentCapabilityBlockReason({
+        files: [file],
+        environmentId,
+        attachmentUploadsCapabilityKnown: true,
+        supportsQuestionAttachments: true,
+        supportsAttachmentUploads: true,
+        maxFileAttachmentBytes: 50,
+      });
+
+    expect(reason(stored)).toBeNull();
+    expect(reason({ name: "big.zip", sizeBytes: 60 })).toContain("big.zip");
+    expect(reason({ ...stored, uploadEnvironmentId: EnvironmentId.make("env-2") })).toContain(
+      "big.zip",
+    );
   });
 });

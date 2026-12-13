@@ -1,7 +1,11 @@
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { isComposerSubmissionBlocked, submitComposerDraft } from "./composerSubmission";
+import {
+  isQueuedMessageSteerShortcut,
+  resolveComposerSubmissionState,
+  submitComposerDraft,
+} from "./composerSubmission";
 
 describe("submitComposerDraft", () => {
   it("keeps an oversized draft editable and sends a corrected follow-up", () => {
@@ -53,9 +57,10 @@ describe("submitComposerDraft", () => {
   });
 });
 
-describe("isComposerSubmissionBlocked", () => {
+describe("resolveComposerSubmissionState", () => {
   const sendBlocked = {
     noProviderAvailable: true,
+    projectSelectionRequired: true,
     sendDisabledReason: "Messages loading",
     attachmentBlockReason: null,
     environmentUnavailable: false,
@@ -64,10 +69,50 @@ describe("isComposerSubmissionBlocked", () => {
   // regression: #9318
   it("lets a pending answer through while provider-turn sends are blocked", () => {
     expect(
-      isComposerSubmissionBlocked({ ...sendBlocked, submissionTarget: "pending-user-input" }),
-    ).toBe(false);
-    expect(isComposerSubmissionBlocked({ ...sendBlocked, submissionTarget: "provider-turn" })).toBe(
-      true,
-    );
+      resolveComposerSubmissionState({ ...sendBlocked, submissionTarget: "pending-user-input" }),
+    ).toEqual({ blocked: false, primaryActionReason: null, primaryActionUnavailable: false });
+    expect(
+      resolveComposerSubmissionState({ ...sendBlocked, submissionTarget: "provider-turn" }),
+    ).toEqual({
+      blocked: true,
+      primaryActionReason: "Messages loading",
+      primaryActionUnavailable: true,
+    });
   });
+
+  it("blocks an answer for its own attachment or connection, even with a pending turn", () => {
+    const answer = { ...sendBlocked, submissionTarget: "pending-user-input" as const };
+    expect(
+      resolveComposerSubmissionState({ ...answer, attachmentBlockReason: "Still uploading" }),
+    ).toEqual({
+      blocked: true,
+      primaryActionReason: "Still uploading",
+      primaryActionUnavailable: false,
+    });
+    expect(resolveComposerSubmissionState({ ...answer, environmentUnavailable: true })).toEqual({
+      blocked: true,
+      primaryActionReason: null,
+      primaryActionUnavailable: true,
+    });
+  });
+});
+
+it("distinguishes queue steering from send-and-next and keeps the non-Mac Ctrl+Enter binding", () => {
+  const next = {
+    intent: "next",
+    dispatchMode: "queue",
+    requiresModifier: false,
+    ctrlEnter: false,
+    isMac: false,
+  } as const;
+  expect(isQueuedMessageSteerShortcut(next)).toBe(false);
+  expect(isQueuedMessageSteerShortcut({ ...next, requiresModifier: true })).toBe(true);
+  expect(isQueuedMessageSteerShortcut({ ...next, ctrlEnter: true })).toBe(true);
+  expect(isQueuedMessageSteerShortcut({ ...next, ctrlEnter: true, isMac: true })).toBe(false);
+  expect(
+    isQueuedMessageSteerShortcut({ ...next, intent: "alternate", dispatchMode: "steer" }),
+  ).toBe(true);
+  expect(isQueuedMessageSteerShortcut({ ...next, intent: "foreground", ctrlEnter: true })).toBe(
+    false,
+  );
 });

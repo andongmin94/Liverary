@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - standalone report over local git objects.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- standalone report over local git objects.
 // Audit of an upstream release merge: branding leftovers, excluded-feature
 // resurrection, migration id shifts, new English UI literals, and delete/modify cases.
 //
@@ -9,6 +9,7 @@ import * as NodeUtil from "node:util";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as Schema from "effect/Schema";
 import { auditNativeBuild } from "./audit-upstream-native.ts";
+import { diffHunkLines, partialResolutions } from "./lib/upstream-merge-hunks.ts";
 import {
   requiredKoreanCorrections,
   unchangedTranslationContext,
@@ -27,8 +28,30 @@ interface BrandingFinding {
   readonly text: string;
 }
 
+const CLI_HINT =
+  /(?<![\w./-])t3 (?:service|connect|pair|serve|doctor|config|project|thread|auth|update|login|browser|ssh|wsl|up|workflow|triage|environment|--[\w-]+)\b/;
+
+// Restrict this to declarations. Old installation keys and protocol names also occur in values.
+const PRODUCT_DECLARATION =
+  /^\s*(?:(?:export|default|declare|abstract|async|public|static)\s+)*(?:const|let|var|function\*?|class|interface|type|enum)\s+((?:\w+_)?T3_\w+|(?:\w*[a-z]T3|[Tt]3)(?:code)?(?:[A-Z]\w*)?)\b/;
+const PRODUCT_IDENTIFIER = /\b(?:\w*[a-z]T3(?:code)?(?:[A-Z]\w*)?|[Tt]3(?:code)?[A-Z]\w*)\b/;
+const INTERNAL_PRODUCT_MARKER = /\b__t3(?:code|_)/i;
+const SCRIPT_NAME = /@@T3_\w+@@|\bt3_\w+\(\)\s*\{|(?:^\s*|\bset\s+"?)t3_\w+=|%t3_\w+%/i;
+
+// External product names and upstream version metadata can still appear in the review list.
+const REFERENCE_DECLARATIONS = new Set([
+  "T3AppIcon",
+  "T3_CHAT_THEME",
+  "T3_CHAT_THEME_ID",
+  "LEGACY_T3_CHAT_DARK_THEME_ID",
+  "t3CodeVersion",
+  "t3CodeRange",
+]);
+
 export const brandingPatterns: ReadonlyArray<{ readonly id: string; readonly pattern: RegExp }> = [
-  { id: "T3 Code", pattern: /\bT3 Code\b/ },
+  { id: "product declaration", pattern: PRODUCT_DECLARATION },
+  { id: "product identifier", pattern: PRODUCT_IDENTIFIER },
+  { id: "T3 Code", pattern: /\bT3 Code\b/i },
   { id: "T3's", pattern: /\bT3's\b/ },
   { id: "t3code", pattern: /\bt3code\b/i },
   { id: ".t3 path", pattern: /(?<![\w.-])\.t3(?![\w-])/ },
@@ -36,14 +59,12 @@ export const brandingPatterns: ReadonlyArray<{ readonly id: string; readonly pat
   { id: "t3 script", pattern: /-t3\.(?:sh|cmd|ps1|exe)\b/ },
   { id: "t3 version label", pattern: /\bt3@(?=\$?\{|\d)/ },
   { id: "t3 branch prefix", pattern: /["'`]t3\/(?=\$\{|[a-f\d]{8}\b)/ },
+  { id: "t3 generated name", pattern: /\bt3-(?=[a-z$`"'])|\bt3\/pr-/i },
+  { id: "internal product marker", pattern: INTERNAL_PRODUCT_MARKER },
   { id: "legacy config example", pattern: /<code\b[^>]*>t3\.json<\/code>/ },
   { id: "versions/<v>/t3", pattern: /\bversions\/[^/\s"'`]+\/t3\b/ },
   { id: "com.t3tools", pattern: /\bcom\.t3tools\b/ },
-  {
-    id: "t3 CLI hint",
-    pattern:
-      /(?<![\w./-])t3 (?:service|connect|pair|serve|doctor|config|project|thread|auth|update|login|browser|ssh|wsl|up|workflow|triage|environment|--[\w-]+)\b/,
-  },
+  { id: "t3 CLI hint", pattern: CLI_HINT },
 ];
 
 export const brandingAllowlist: ReadonlyArray<{
@@ -84,8 +105,13 @@ const isExcludedIntegration = (name: string) =>
 export const excludedTrees = [
   "docs/",
   ".repos/",
+  ".agents/skills/record-feature-clip/",
+  "apps/docs/",
   "apps/marketing/",
   "apps/mobile/",
+  "apps/mobile-nitro/",
+  "apps/server/src/orchestration-v2/testkit/fixtures/pi_",
+  "apps/web/src/components/onboarding/DesktopSignInStep.",
   "apps/web/vercel.ts",
   "apps/web/public/.well-known/assetlinks.json",
   "apps/web/public/.well-known/apple-app-site-association.json",
@@ -104,6 +130,7 @@ export const excludedTrees = [
   "apps/server/src/cloud/CliTokenManager",
   "apps/server/src/cloud/ManagedEndpointRuntime",
   "apps/server/src/cloud/ConnectReachability",
+  "apps/server/src/cloud/alwaysOn.",
   "apps/server/src/telemetry/AnalyticsService",
   "apps/server/src/telemetry/FeatureUsage",
   "apps/server/src/telemetry/Identify",
@@ -112,6 +139,7 @@ export const excludedTrees = [
   "apps/server/src/telemetry/DelegatedTaskAnalytics",
   "packages/client-runtime/src/relay/",
   "packages/client-runtime/src/state/relay",
+  "packages/client-runtime/src/state/steadyShells.",
   "packages/shared/src/relay",
   "packages/shared/src/telemetryId",
   "packages/shared/src/connectAuth",
@@ -129,8 +157,10 @@ const EXCLUDED_FILES = new Set([
   ".github/scripts/set-mobile-version.cjs",
   ".github/scripts/relay-state-output.test.cjs",
   "scripts/lib/reference-repos.ts",
+  "scripts/whats-new-clip.ts",
   "scripts/resolve-nightly-release.ts",
   "apps/desktop/resources/dmg/dmg-background-nightly.svg",
+  "packages/client-runtime/src/welcomeMotion.ts",
 ]);
 const MOBILE_TOOL = /^(?:scripts|\.github\/(?:scripts|workflows))\/mobile-/;
 const MOBILE_CLIENT_TOOL =
@@ -138,7 +168,7 @@ const MOBILE_CLIENT_TOOL =
 const RESTRICTED_DEPENDENCY =
   /^(?:@clerk\/|expo(?:$|-)|@expo(?:\/|-)|react-native(?:$|-)|@react-native(?:\/|-)|@t3tools\/task-cache$|t3code-relay$)/;
 const TEST_PATH =
-  /(?:^|\/)(?:test|tests|__tests__|testkit|fixtures|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|TestHarness\.[cm]?[jt]sx?$/i;
+  /(?:^|\/)(?:test|tests|__tests__|testkit|fixtures|e2e)\/|\.(?:test|spec|story)\.[cm]?[jt]sx?$|TestHarness\.[cm]?[jt]sx?$/i;
 const MIGRATIONS_FILE = "apps/server/src/persistence/Migrations.ts";
 
 export const brandingSkippedPaths: ReadonlyArray<{
@@ -167,20 +197,28 @@ export function excludedTreeOf(path: string) {
   return excludedTrees.find((tree) => path.startsWith(tree));
 }
 
+export function isExcludedSharedField(path: string, text: string) {
+  if (!path.startsWith("packages/") || isTestPath(path)) return false;
+  const field = /^\s*(?:readonly\s+)?(\w+)\??\s*:/.exec(text)?.[1];
+  return (
+    field === "clerkPublishableKey" ||
+    field === "clerkJwtTemplate" ||
+    ((field === "connectConfig" || field === "relayUrl") &&
+      path === "packages/contracts/src/ipc.ts") ||
+    (field === "alwaysOn" && path === "packages/contracts/src/environment.ts") ||
+    (field === "pendingGuestMessageCount" && path.startsWith("packages/contracts/src/")) ||
+    ((field === "confirmedResumes" || field === "pairedOver") &&
+      path.startsWith("packages/client-runtime/src/connection/"))
+  );
+}
+
 export function parseAddedLines(diff: string): AddedLine[] {
   const added: AddedLine[] = [];
-  let path: string | undefined;
   let line = 0;
-  let previous = "";
-  for (const raw of diff.split("\n")) {
-    const header = previous.startsWith("--- ");
-    previous = raw;
-    if (header && raw.startsWith("+++ ")) {
-      const target = raw.slice(4).replace(/^"(.*)"$/, "$1");
-      path = target === "/dev/null" ? undefined : target.replace(/^b\//, "");
-    } else if (raw.startsWith("@@ ")) {
+  for (const { path, line: raw } of diffHunkLines(diff)) {
+    if (raw.startsWith("@@ ")) {
       line = Number(/\+(\d+)/.exec(raw)?.[1] ?? 0);
-    } else if (raw.startsWith("+") && path !== undefined) {
+    } else if (raw.startsWith("+")) {
       added.push({ path, line, text: raw.slice(1) });
       line++;
     } else if (raw.startsWith(" ")) {
@@ -196,59 +234,201 @@ export function brandingMatches(text: string): string[] {
   const matches = brandingPatterns
     .filter(({ pattern }) => pattern.test(stripped))
     .map(({ id }) => id);
-  if (!matches.length && /(?<![\w./-])(?:t3|t-3)(?![\w./-])/i.test(stripped))
-    matches.push("T3 name");
+  // Output checks also cover compound spellings with no standalone product token.
+  if (!matches.length && PRODUCT_OUTPUTS.some((pattern) => pattern.test(stripped)))
+    matches.push("product output");
+  // Check declarations before the allowlist can hide local shell names as MCP tool IDs.
+  if (SCRIPT_NAME.test(text)) matches.push("script name");
+  if (!matches.length && /(?<![\w./-])t-?3(?![\w/-]|\.\w)/i.test(stripped)) matches.push("T3 name");
   return matches;
 }
 
+// Match archive creation, leaving legacy download names and WSL input aliases readable.
+const BUILD_ARCHIVE_NAME = /^\s*(?:return\s+|const\s+\w+\s*=\s*)?`t3(?:code)?-\$\{/i;
 const FORK_DEFAULTS: Readonly<Record<string, RegExp>> = {
-  "apps/desktop/package.json": /"productName"\s*:\s*"(?:t3|t3 code)"/i,
-  "apps/server/package.json": /"t3"\s*:\s*"\.\/dist\/bin\.mjs"/,
+  "scripts/build-cli-archive.ts": BUILD_ARCHIVE_NAME,
+  "scripts/build-desktop-artifact.ts": BUILD_ARCHIVE_NAME,
+  "packages/shared/src/cliRelease.ts": /\bconst\s+stem\s*=\s*`t3(?:code)?-\$\{/i,
+  "apps/desktop/package.json": /"productName"\s*:\s*"t3(?: ?code)?"/i,
+  "apps/desktop/src/app/DesktopConfig.ts": /^\s*\w*[a-z]T3[A-Z]\w*\s*:/,
+  "apps/desktop/src/wsl/DesktopWslEnvironment.ts": /["'`]t3Home(?=[:'"`])/,
+  "apps/server/package.json": /"t3(?:code)?"\s*:\s*"(?:\.\/)?(?:dist|bin)\/[^"]+"/i,
   "apps/server/src/binCli.ts": /\bCommand\.make\(["']t3["']/,
-  "apps/web/src/branding.ts": /\bAPP_BASE_NAME\b.*["'](?:T3|T3 Code)["']/,
+  "apps/web/src/branding.ts": /\bAPP_BASE_NAME\b.*["']t3(?: ?code)?["']/i,
+  "packages/shared/src/git.ts": /\bWORKTREE_BRANCH_PREFIX\s*=\s*["'`]t3(?:code)?["'`]/i,
   "apps/server/src/cloud/bootService.ts": /^\s*(?:install|restart):\s*["']t3 service\b/,
   "apps/web/src/components/workflows/WorkflowDefinitionEditor.tsx":
     /\bNEW_FILE\s*=.*\bworkflow\b.*\}\s*=\s*T3\b/,
+  "packages/provider-core/src/server/ProviderAdapter.ts":
+    /^\s*\w*[a-z]T3(?:[A-Z]\w*)?\??\s*:\s*Schema\./,
   "packages/provider-core/src/server/runtimeInstructions.ts":
     /you are running in T3(?: Code)? through the /i,
 };
 
 const INSTRUCTION_SURFACE =
-  /^(?:apps\/(?:web|desktop)\/src\/(?:.*\.[jt]sx?|i18n\/translations\/(?:en|ko)\.json)|skills\/[^/]+\/SKILL\.md)$/;
+  /^(?:apps\/(?:web|desktop)\/src\/(?:.*\.[jt]sx?|i18n\/translations\/(?:en|ko)\.json)|apps\/server\/(?:(?:src\/cli|integration)\/.*|src\/binCli)\.ts|packages\/provider-core\/src\/server\/runtimeInstructions\.ts|scripts\/(?:metrics|scenarios)\/.*\.ts|skills\/[^/]+\/SKILL\.md|\.cursor\/rules\/.*\.mdc)$/;
 const REFERENCE_CONTEXT =
-  /\b(?:upstream|legacy|compatibility|formerly|deprecated)\b|원본|업스트림|레거시|호환|이전 버전/i;
+  /\b(?:upstream|legacy|compatibility|formerly|deprecated)\b|원본|업스트림|레거시|호환|이전 버전|T3 Code (?:releases?\b|repository|version|feature integration|기능 반영|정식 릴리스|저장소|버전)|T3 Code .*\btag\b.*Liverary/i;
 const CLI_EXAMPLE =
   /<code\b[^>]*>\s*t3(?:\s+[^<]+)?\s*<\/code>|\b(?:[Rr]un|[Uu]se|[Tt]ype|[Ee]nter) (?:\\?`t3(?:\\?`|\s)|t3 (?=[a-z-]))|^\s*(?:\$ )?t3 (?:[a-z][\w-]*|--[\w-]+)\b/;
 const APP_COPY =
-  /\bWelcome to T3 Code\b(?! for GitHub)|\bT3 Code will restart\b|T3 Code(?:에 오신 것을 환영|가 (?:다시 시작|재시작))|\bt3@\{version\}|\b(?:The t3 command is unavailable|Failed to load the t3 command state)\./;
+  /(?<![\w.-])T3 ?Code\b(?! for GitHub)|\bT3's\b|\bt3@\{version\}|\b[Tt]he t3 command\b|\bFailed to load the t3 command state\b/;
+const UI_NAME = /(?<![\w./-])T-?3(?![\w/-]|\.\w| (?:Chat|Connect|Custom|Code for GitHub)\b)/;
+
+const TEMPORARY_NAMES = [
+  /\b(?:prefix|tempPrefix)\s*[:=]\s*["'`]\.?(?:tmp_objdir-)?t3(?:code)?-/i,
+  /\b(?:mkdtemp(?:Sync)?|makeTempDir(?:ectory)?(?:Scoped)?|tmpdir|mktemp)\b.*["'`\s]\.?t3(?:code)?-[\w-]+-["'`$]|\bmktemp -t t3-/i,
+];
+
+// Check the values we emit, not similarly named protocol fields and persisted keys.
+const PRODUCT_OUTPUTS = [
+  ...TEMPORARY_NAMES,
+  /\b(?:logo|icon|summaryToolIcon)\??\s*:\s*["'\x60]t3-code["'\x60]/,
+  /\bt-?3(?:-?code)?:\/\//i,
+  /\bt3code\/moved\/|\bacp-server-t3-|\bt3-(?:thread-popout:|(?:thread-find|file-find|assistant-citation|read-aloud|tree-icon|file-icon)\b)/,
+  /\bhomedir\(\),\s*["']\.t3["'],\s*["']frontend-keys["']/,
+  /\braisedByT3\b/,
+  /\bt3(?:code)?-(?:resource-monitor|apple-speech|browser-secret|(?:hyprland|kde)-snap-shot)\b/i,
+  /\b(?:DESKTOP_SCHEME|schemes?)["']?\s*[:=]\s*\[?\s*["'`]t3(?:code)?["'`]/i,
+  /["'`]com\.t3tools\.t3code(?:\.dev)?["'`]/i,
+  /\b(?:TERM_PROGRAM|user-agent|userAgent|DISPLAY)["']?\s*[:=]\s*["'`]t3(?: ?code)?(?:["'`/]|$)/i,
+  /\b[Tt]3[Cc]ode(?:CommitHash|WebAuthn)\b/,
+  INTERNAL_PRODUCT_MARKER,
+  /\b\w*Liverary\w*\s*=\s*Effect\.fn\(\s*["'\x60][\w.]*[a-z]T3[A-Z]\w*/,
+  /\[(?:t3|t3code)\]|\bt3code\.preparedServerCache\b/i,
+  /\.cache\/t3(?:code)?\/|["'`]t3(?:code)?["'`],\s*["'`]compile-cache["'`]/i,
+  /["'`]t3(?:code)?-(?:pr-body|(?:handoff|checkpoint|commit|review)-index|ssh-askpass|startup-warmup)\b|\.t3-(?:setup|refresh)\b/i,
+  /["'`]t3(?:code)?\/(?:pr-|\$\{)|\bt3-[\w-]+\.(?:localhost|test)\b/i,
+  /\b(?:worldName|\w+_WORLD|\w+_BRANCH|library|kernel32|KERNEL32|user32|USER32|SOCKET)\s*[:=]\s*["'`]t3(?:code)?-/,
+  /--t3(?:code)?-|data-t3(?:code)?-(?:annotation|recording)-|\bt3code-preview-ephemeral-/i,
+  /["'`]t3-(?:agent|claude|acp-cgroup-wrapper|create-\$\{)|-t3\.(?:sh|cmd|ps1|exe)\b/,
+];
 
 function requiresBrandingFix({ path, text }: AddedLine): boolean {
-  if (FORK_DEFAULTS[path]?.test(text)) return true;
-  if (!INSTRUCTION_SURFACE.test(path) || REFERENCE_CONTEXT.test(text)) return false;
-  return CLI_EXAMPLE.test(text) || APP_COPY.test(text);
+  const declaration = PRODUCT_DECLARATION.exec(text)?.[1];
+  if (
+    declaration &&
+    /\.[cm]?[jt]sx?$/.test(path) &&
+    !REFERENCE_DECLARATIONS.has(declaration) &&
+    path !== "apps/server/src/device/ExpoApi.graphql.ts" &&
+    path !== "scripts/e2e.config.ts" &&
+    !path.startsWith("scripts/scenarios/")
+  )
+    return true;
+  // Local configuration and view models own their field names. Protocol fields stay review-only.
+  if (
+    /^apps\/(?:desktop\/src\/app|server\/src\/resourceTelemetry|web\/src\/components)\//.test(
+      path,
+    ) &&
+    /^\s*readonly\s+\w*[a-z]T3[A-Z]\w*\??\s*:/.test(text)
+  )
+    return true;
+  if (SCRIPT_NAME.test(text) || FORK_DEFAULTS[path]?.test(text)) return true;
+  // Newly generated eval paths use the installed product's home. Keep recorded upstream samples readable.
+  if (
+    path.startsWith("evals/") &&
+    /\$\{home\}\/\.t3(?=\/|\x60)|\b(?:join|resolve)\(\s*home\s*,\s*["']\.t3["']/.test(text)
+  )
+    return true;
+  // The provider accepts this client identity, and the receiving peer validates the branch namespace.
+  if (
+    path === "apps/server/src/provider/CodexProvider.ts" &&
+    text.trim() === 'const CODEX_CLIENT_NAME = "T3 Code";'
+  )
+    return false;
+  if (
+    path === "apps/server/src/peer/handoff/HandoffGit.ts" &&
+    /^export const MOVED_BRANCH_PREFIX = "t3code\/moved\/";$/.test(text.trim())
+  )
+    return false;
+  if (PRODUCT_OUTPUTS.some((pattern) => pattern.test(text))) return true;
+  if (/(?:\/vite[./]|^scripts\/lib\/)/.test(path) && /\bname:\s*["'`]t3(?:code)?:/i.test(text))
+    return true;
+  if (REFERENCE_CONTEXT.test(text)) return false;
+  // Provider errors, tool titles and development launchers also display product copy.
+  if (
+    /^(?:apps\/(?:server|desktop)\/(?:src|scripts)|packages\/[^/]+\/src)\//.test(path) &&
+    (APP_COPY.test(text) || /\bT3 thread\b/.test(text))
+  )
+    return true;
+  if (!INSTRUCTION_SURFACE.test(path)) return false;
+  if (path.endsWith(".json") && /(?<![\w./-])t-?3(?:code)?(?![\w/:-]|\.\w)/i.test(text))
+    return true;
+  return (
+    CLI_EXAMPLE.test(text) ||
+    APP_COPY.test(text) ||
+    CLI_HINT.test(text) ||
+    (/^apps\/(?:desktop|web)\//.test(path) && UI_NAME.test(text))
+  );
 }
 
-export function auditBranding(added: ReadonlyArray<AddedLine>) {
+// A binary asset or an empty file contributes no lines to the text diff.
+const PRODUCT_PATH = /(?:^|[/._ -])t-?3(?:-?code)?(?=$|[/._ -])/i;
+const REFERENCE_PATHS = new Set([
+  "apps/web/src/components/T3AppIcon.tsx",
+  "assets/prod/t3-black-web-apple-touch-180.png", // External GitHub app.
+  "scripts/scenarios/t3.ts", // Shared upstream scenario fixture.
+]);
+
+export function auditBranding(
+  added: ReadonlyArray<AddedLine>,
+  newPaths: ReadonlyArray<string> = [],
+) {
   const source: BrandingFinding[] = [];
   const test: BrandingFinding[] = [];
   const required: BrandingFinding[] = [];
+  for (const path of newPaths) {
+    // The lint package has a stable name. Its own files still need the same checks.
+    const productPath = path.replace(/^oxlint-plugin-t3code\//, "");
+    if (
+      excludedTreeOf(path) ||
+      isBrandingSkipped(path) ||
+      REFERENCE_PATHS.has(path) ||
+      (path.startsWith("apps/web/deps/") && path.endsWith(".tgz")) ||
+      (!PRODUCT_PATH.test(productPath) && !PRODUCT_IDENTIFIER.test(productPath))
+    )
+      continue;
+    const finding = { at: path, patterns: ["product path"], comment: false, text: "new file" };
+    if (isTestPath(path) || path.endsWith(".testkit.ts")) test.push(finding);
+    else {
+      source.push(finding);
+      required.push(finding);
+    }
+  }
   for (const entry of added) {
     if (excludedTreeOf(entry.path) || isBrandingSkipped(entry.path)) continue;
     const patterns = brandingMatches(entry.text);
+    // Only the compatibility constant owns this literal. Callers must select the actual file.
+    const legacyFile =
+      /^(?:apps|packages)\/[^/]+\/src\//.test(entry.path) &&
+      /["'`]t3\.json["'`]/i.test(entry.text) &&
+      !(
+        entry.path === "packages/contracts/src/liveraryProjectFile.ts" &&
+        /^\s*export const LEGACY_PROJECT_FILE_NAME = "t3\.json";\s*$/.test(entry.text)
+      );
+    if (legacyFile) patterns.push("legacy project file");
     if (!patterns.length) continue;
     const at = `${entry.path}:${entry.line}`;
     const text = entry.text.trim();
     const comment = /^(?:\/\/|\/\*|\{\/\*|\*|#)/.test(text);
-    const isTest = isTestPath(entry.path);
+    const isTest = isTestPath(entry.path) || entry.path.endsWith(".testkit.ts");
     const finding = { at, patterns, comment, text };
     (isTest ? test : source).push(finding);
-    if (!comment && !isTest && requiresBrandingFix(entry)) required.push(finding);
+    if (comment) continue;
+    // Application and package tests create real temporary paths. Keep protocol fixtures
+    // and the audit's own negative examples for review.
+    const needsFix = isTest
+      ? /^(?:apps|packages)\//.test(entry.path) &&
+        TEMPORARY_NAMES.some((pattern) => pattern.test(text))
+      : legacyFile || requiresBrandingFix(entry);
+    if (needsFix) required.push(finding);
   }
   return { required, source, test };
 }
 
 const UI_ATTRIBUTE =
   /\b(?:aria-label|title|placeholder|label)=(?:\{\s*)?(["'`])([^"'`{}]+)\1|\b(?:label|title|placeholder)\s*:\s*(["'`])([^"'`{}]+)\3/g;
+const DESKTOP_ERROR_MESSAGE = /\b(?:reportStartupFailure|showErrorBox)\(\s*(["'`])(.+?)\1/g;
 const JSX_TEXT = /(?<![=-])>\s*([^<>{}]+?)\s*</g;
 const BARE_TEXT_LINE = /^\s*([A-Z][A-Za-z']*(?: [A-Za-z'][\w'-]*)*[.!?…]?)\s*$/;
 
@@ -262,6 +442,13 @@ export function isEnglishUiText(value: string): boolean {
 
 export function uiLiterals(path: string, text: string): string[] {
   const found: string[] = [];
+  if (path.startsWith("apps/desktop/src/")) {
+    // A diagnostic in parentheses can follow the localized message.
+    for (const match of text.matchAll(DESKTOP_ERROR_MESSAGE)) {
+      const message = match[2] ?? "";
+      if (isEnglishUiText(message.split(" (")[0] ?? "")) found.push(message);
+    }
+  }
   for (const match of text.matchAll(UI_ATTRIBUTE)) {
     const value = match[2] ?? match[4] ?? "";
     if (isEnglishUiText(value)) found.push(value);
@@ -402,12 +589,9 @@ function isRestrictedPackage(name: string) {
 }
 
 function isRestrictedDependency(name: string, version: unknown) {
-  return (
-    isRestrictedPackage(name) ||
-    (typeof version === "string" &&
-      version.startsWith("npm:") &&
-      isRestrictedPackage(version.slice(4).replace(/@[^@/]*$/, "")))
-  );
+  if (isRestrictedPackage(name)) return true;
+  if (typeof version !== "string" || !/^(?:npm|workspace):/.test(version)) return false;
+  return isRestrictedPackage(version.slice(version.indexOf(":") + 1).replace(/@[^@/]*$/, ""));
 }
 
 const WorkspaceVersions = Schema.optional(Schema.Record(Schema.String, Schema.Unknown));
@@ -475,6 +659,38 @@ function changedFiles(from: string, to: string) {
   return changed;
 }
 
+type Changes = ReturnType<typeof changedFiles>;
+
+// Review only. A deliberate replacement looks the same as a lost change in Git.
+export function oneSidedResolutions({
+  fork,
+  upstream,
+  fromFork,
+  fromUpstream,
+}: {
+  fork: Changes;
+  upstream: Changes;
+  fromFork: Changes;
+  fromUpstream: Changes;
+}) {
+  const forkStatus = new Map(fork.map(({ path, status }) => [path, status]));
+  const differsFromFork = new Set(fromFork.map(({ path }) => path));
+  const differsFromUpstream = new Set(fromUpstream.map(({ path }) => path));
+  const rows = [];
+  for (const { path, status } of upstream) {
+    const local = forkStatus.get(path);
+    if (local === undefined) continue;
+    // Both different means a combined edit or deletion. Both equal means the sides agree.
+    if (differsFromFork.has(path) === differsFromUpstream.has(path)) continue;
+    const kept = differsFromFork.has(path) ? "upstream" : "fork";
+    // Upstream changes missing from the fork are already listed in deleteModify.
+    if (local === "D" && kept === "fork") continue;
+    const deletedBy = local === "D" ? "fork" : status === "D" ? "upstream" : undefined;
+    rows.push({ path, kept, deletedBy });
+  }
+  return rows;
+}
+
 interface Catalogs {
   en: Record<string, unknown>;
   ko: Record<string, unknown>;
@@ -510,14 +726,31 @@ function readCatalogs(rev: string, app: string): Catalogs {
 export function audit(options: { base: string; upstream: string; head: string }) {
   const { base, upstream, head } = options;
   const mergeBase = git(["merge-base", base, upstream]).trim();
-  const added = parseAddedLines(git(["diff", "--no-color", "--no-ext-diff", "-U0", base, head]));
+  // Git for Windows can try to extract text from binary fixtures such as locked Office files.
+  const diffArgs = [
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--inter-hunk-context=0",
+    "-U0",
+  ];
+  const added = parseAddedLines(git([...diffArgs, base, head]));
   const at = ({ path, line }: AddedLine) => `${path}:${line}`;
-
-  const branding = auditBranding(added);
 
   const changed = changedFiles(base, head);
   const present = changed.filter(({ status }) => status !== "D");
+  const branding = auditBranding(
+    added,
+    present.filter(({ status }) => status === "A").map(({ path }) => path),
+  );
   const excludedPaths = present.filter(({ path }) => excludedTreeOf(path));
+  const sharedFields = added
+    .filter(({ path, text }) => isExcludedSharedField(path, text))
+    .map((entry) => ({ at: at(entry), text: entry.text.trim() }));
   const mobileTooling = present.filter(
     ({ path }) => MOBILE_TOOL.test(path) && !MOBILE_CLIENT_TOOL.test(path),
   );
@@ -593,6 +826,19 @@ export function audit(options: { base: string; upstream: string; head: string })
 
   const headTree = listTree(head);
   const upstreamChanges = changedFiles(mergeBase, upstream);
+  const fork = changedFiles(mergeBase, base);
+  const fromUpstream = changedFiles(upstream, head);
+  const revisions = { fork: base, upstream, head };
+  // Whole-file choices and deletions already have their own sections.
+  const modified = (changes: Changes) =>
+    new Set(changes.filter((entry) => entry.status === "M").map((entry) => entry.path));
+  const mixedPaths = modified(changed)
+    .intersection(modified(fork))
+    .intersection(modified(upstreamChanges))
+    .intersection(modified(fromUpstream));
+  const partial = partialResolutions(mixedPaths, (side) =>
+    git([...diffArgs, mergeBase, revisions[side]]),
+  );
   const native = auditNativeBuild(
     [...changed, ...upstreamChanges].map(({ path }) => path),
     headTree,
@@ -619,7 +865,7 @@ export function audit(options: { base: string; upstream: string; head: string })
   return {
     revisions: { base, upstream, head, mergeBase },
     branding,
-    excluded: { paths: excludedPaths, dependencies, nightly, mobileTooling },
+    excluded: { paths: excludedPaths, sharedFields, dependencies, nightly, mobileTooling },
     migrations: {
       ...registrations,
       literalCount: allLiterals.length,
@@ -645,6 +891,13 @@ export function audit(options: { base: string; upstream: string; head: string })
     ),
     native,
     deleteModify,
+    oneSided: oneSidedResolutions({
+      fork,
+      upstream: upstreamChanges,
+      fromFork: changed,
+      fromUpstream,
+    }),
+    partial,
   };
 }
 
@@ -666,6 +919,8 @@ function formatReport(report: Report): string {
     requiredKorean,
     native,
     deleteModify,
+    oneSided,
+    partial,
   } = report;
   out.push(
     `base ${revisions.base}  upstream ${revisions.upstream}  head ${revisions.head}  merge-base ${revisions.mergeBase}`,
@@ -681,6 +936,10 @@ function formatReport(report: Report): string {
   section(
     "2. Excluded trees added/changed",
     excluded.paths.map(({ status, path }) => `${status}\t${path}`),
+  );
+  section(
+    "2. Excluded mobile, cloud or guest fields in shared code",
+    excluded.sharedFields.map(({ at, text }) => `${at}  ${text}`),
   );
   section(
     "2. Restricted dependencies added",
@@ -745,6 +1004,27 @@ function formatReport(report: Report): string {
         })`,
     ),
   );
+  section(
+    "5. Both sides changed, only one version kept (review)",
+    oneSided.map(
+      ({ path, kept, deletedBy }) =>
+        `${path}  (kept ${kept}${deletedBy ? `, deleted by ${deletedBy}` : ""})`,
+    ),
+  );
+  section(
+    "5. Possible partial losses in mixed files (review at merge-base lines)",
+    Array.from(
+      Map.groupBy(partial, (row) => row.path),
+      ([path, rows]) => {
+        const groups = Map.groupBy(rows, (row) => row.missing);
+        const locations = Array.from(
+          groups,
+          ([side, findings]) => `${side} ${findings.map((row) => row.line).join(", ")}`,
+        );
+        return `${path}  (check ${locations.join(" / ")})`;
+      },
+    ),
+  );
   if (native.changed.length > 0) {
     section("6. Changed native build inputs", native.changed);
     section("6. Upstream platform runners", native.upstreamRunners);
@@ -800,6 +1080,7 @@ if (import.meta.main) {
     if (
       values["check-integration"] &&
       (report.excluded.paths.length ||
+        report.excluded.sharedFields.length ||
         report.excluded.dependencies.length ||
         report.migrations.required.length ||
         report.requiredKorean.length ||

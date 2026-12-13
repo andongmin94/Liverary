@@ -1,5 +1,6 @@
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
+  ORCHESTRATION_V2_WORKSPACE_PREPARATION_INPUT,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
@@ -7,11 +8,10 @@ import {
 
 import type { ThreadStructureTurnItem } from "./models.ts";
 
-const WORKSPACE_PREPARATION_INPUT = "Preparing workspace";
-
 export function turnItemIsWorkspacePreparation(item: OrchestrationV2TurnItem): boolean {
   return (
-    (item.type === "command_execution" && item.input === WORKSPACE_PREPARATION_INPUT) ||
+    (item.type === "command_execution" &&
+      item.input === ORCHESTRATION_V2_WORKSPACE_PREPARATION_INPUT) ||
     (item.status === "cancelled" &&
       (item.type === "run_interrupt_request" ||
         item.type === "run_interrupt_result" ||
@@ -72,7 +72,7 @@ export function workspacePreparationRetryRunIds(
         item.failure.code === ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE) ||
       (runStatus === "interrupted" &&
         item.type === "command_execution" &&
-        item.input === WORKSPACE_PREPARATION_INPUT &&
+        item.input === ORCHESTRATION_V2_WORKSPACE_PREPARATION_INPUT &&
         item.status === "interrupted")
     ) {
       retryable.add(item.runId);

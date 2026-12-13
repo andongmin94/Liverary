@@ -121,18 +121,18 @@ const executeBundle = (source, sandboxModules) => {
   );
 };
 
-export const verifyPreloadBundle = (source) => {
-  const runtimeImports = inspectBundle(source);
+export const verifyPreloadBundle = (source, otherPreloads = {}) => {
   const exposedGlobals = new Map();
   const sandboxModules = createSandboxModules(exposedGlobals);
-  const unsupportedImports = [...new Set(runtimeImports)]
-    .filter((moduleName) => !sandboxModules.has(moduleName))
-    .toSorted();
-
-  if (unsupportedImports.length > 0) {
-    throw new Error(
-      `Desktop preload bundle contains unsupported sandbox imports: ${unsupportedImports.join(", ")}`,
-    );
+  for (const [filename, bundle] of Object.entries({ ...otherPreloads, "preload.cjs": source })) {
+    const unsupportedImports = [...new Set(inspectBundle(bundle))]
+      .filter((moduleName) => !sandboxModules.has(moduleName))
+      .toSorted();
+    if (unsupportedImports.length > 0) {
+      throw new Error(
+        `${filename} contains unsupported sandbox imports: ${unsupportedImports.join(", ")}`,
+      );
+    }
   }
 
   executeBundle(source, sandboxModules);
@@ -149,7 +149,15 @@ export const verifyPreloadBundle = (source) => {
 };
 
 if (process.argv[1] && NodeURL.pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const preloadUrl = new URL("../dist-electron/preload.cjs", import.meta.url);
-  const source = await NodeFSP.readFile(preloadUrl, "utf8");
-  verifyPreloadBundle(source);
+  const readPreload = (name) =>
+    NodeFSP.readFile(new URL(`../dist-electron/${name}`, import.meta.url), "utf8");
+  const otherPreloads = {};
+  for (const name of [
+    "preview-pick-preload.cjs",
+    "preview-pip-preload.cjs",
+    "mac-permission-preload.cjs",
+  ]) {
+    otherPreloads[name] = await readPreload(name);
+  }
+  verifyPreloadBundle(await readPreload("preload.cjs"), otherPreloads);
 }

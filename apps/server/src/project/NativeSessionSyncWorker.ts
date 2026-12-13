@@ -12,18 +12,25 @@ export const run = Effect.gen(function* () {
   const instanceChanges = yield* registry.subscribeChanges;
   const retryFailed = sync.retryFailedLifecycle.pipe(Effect.ignoreCause({ log: true }));
   yield* retryFailed;
-  const paths = new Set(
+  const watches = Map.groupBy(
     (yield* registry.listInstances).flatMap((instance) =>
-      instance.enabled ? (instance.nativeSessions?.watchPaths ?? []) : [],
+      instance.enabled
+        ? (instance.nativeSessions?.watchPaths ?? []).map((path) => ({
+            path,
+            matches: instance.nativeSessions?.isSessionChange,
+          }))
+        : [],
     ),
+    (watch) => watch.path,
   );
   const changes = Stream.mergeAll(
     [
       Stream.fromSubscription(instanceChanges).pipe(Stream.tap(() => retryFailed)),
       // Providers without filesystem notifications and newly configured paths are refreshed too.
       Stream.tick("30 seconds"),
-      ...Array.from(paths, (path) =>
+      ...Array.from(watches, ([path, watchers]) =>
         fs.watch(path, { recursive: true }).pipe(
+          Stream.filter((event) => watchers.some(({ matches }) => !matches || matches(event))),
           Stream.map(() => undefined),
           Stream.catch(() => Stream.empty),
         ),

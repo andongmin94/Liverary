@@ -1,15 +1,15 @@
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
-import { T3ProjectFile } from "@t3tools/contracts";
+import { LiveraryProjectFile } from "@t3tools/contracts";
 
 import { fromLenientJson } from "./schemaJson.ts";
 
-export const T3ProjectFileFromJson = fromLenientJson(T3ProjectFile);
+export const LiveraryProjectFileFromJson = fromLenientJson(LiveraryProjectFile);
 
-const decodeT3ProjectFile = Schema.decodeExit(T3ProjectFileFromJson);
+const decodeLiveraryProjectFile = Schema.decodeExit(LiveraryProjectFileFromJson);
 
-export function parseT3ProjectFile(contents: string): T3ProjectFile | null {
-  const decoded = decodeT3ProjectFile(contents);
+export function parseLiveraryProjectFile(contents: string): LiveraryProjectFile | null {
+  const decoded = decodeLiveraryProjectFile(contents);
   return Exit.isSuccess(decoded) ? decoded.value : null;
 }

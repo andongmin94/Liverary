@@ -3,9 +3,11 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
 import { CodexSettings } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CodexShadowHomeEntryConflictError,
   CodexShadowHomePathConflictError,
@@ -149,6 +151,49 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
         expect(
           yield* fileSystem.readFileString(path.join(shadowHome, "sessions", "rollout.jsonl")),
         ).toBe("{}\n");
+      }),
+    );
+
+    it.effect("suggests Developer Mode for file symlink EPERM only on Windows", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* makeTempDir("liverary-codex-link-");
+        const homePath = path.join(root, "shared");
+        const shadowHomePath = path.join(root, "shadow");
+        const config = path.join(homePath, "config.toml");
+        const auth = path.join(shadowHomePath, "auth.json");
+        yield* writeTextFile(config, 'model = "gpt-5-codex"\n');
+        yield* writeTextFile(auth, '{"shadow":true}\n');
+        const layout = yield* resolveCodexHomeLayout(
+          decodeCodexSettings({ homePath, shadowHomePath }),
+        );
+        const denied = materializeCodexShadowHome(layout).pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fileSystem,
+            symlink: () =>
+              Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "symlink",
+                  pathOrDescriptor: config,
+                  cause: { code: "EPERM" },
+                }),
+              ),
+          }),
+          Effect.flip,
+        );
+
+        const windows = yield* denied.pipe(Effect.provideService(HostProcess.Platform, "win32"));
+        expect(windows).toMatchObject({ operation: "symlink", targetPath: config });
+        expect(windows.message).toContain("Developer Mode");
+        expect(yield* fileSystem.readFileString(auth)).toBe('{"shadow":true}\n');
+        expect(yield* fileSystem.exists(path.join(shadowHomePath, "config.toml"))).toBe(false);
+
+        const linux = yield* denied.pipe(Effect.provideService(HostProcess.Platform, "linux"));
+        expect(linux).toMatchObject({ operation: "symlink", targetPath: config });
+        expect(linux.message).not.toContain("Developer Mode");
       }),
     );
 

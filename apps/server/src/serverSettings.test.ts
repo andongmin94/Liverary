@@ -63,7 +63,7 @@ const layerServerSettings = (policy?: ManagedPolicyDocument) =>
     Layer.provideMerge(
       Layer.fresh(
         ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3code-server-settings-test-",
+          prefix: "liverary-server-settings-test-",
         }),
       ),
     ),
@@ -77,7 +77,7 @@ const layerServerSettingsWithSecrets = () =>
     Layer.provideMerge(
       Layer.fresh(
         ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3code-server-settings-test-",
+          prefix: "liverary-server-settings-test-",
         }),
       ),
     ),
@@ -386,7 +386,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const service = yield* ServerSettingsModule.ServerSettingsService;
-      const dotfiles = yield* fs.makeTempDirectoryScoped({ prefix: "t3-settings-dotfiles-" });
+      const dotfiles = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-settings-dotfiles-" });
       const linkedSettingsPath = path.join(dotfiles, "settings.json");
       yield* fs.writeFileString(linkedSettingsPath, `{ "responseStreamingMode": "turn" }`);
       yield* fs.remove(config.settingsPath, { force: true });
@@ -727,7 +727,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
       Layer.provideMerge(
         Layer.fresh(
-          ServerConfig.layerTest(process.cwd(), { prefix: "t3code-settings-secret-cache-test-" }),
+          ServerConfig.layerTest(process.cwd(), { prefix: "liverary-settings-secret-cache-test-" }),
         ),
       ),
     );
@@ -2014,6 +2014,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.equal(settings.usageHistoryRetentionDays, "unlimited");
       assert.isFalse(settings.enablePreviewTunnel);
       assert.isFalse(settings.enableAgentBrowserAccess);
+      assert.isFalse(settings.promptSuggestionsEnabled);
       assert.equal(settings.defaultRuntimeMode, "approval-required");
       assert.deepEqual(settings.projectSettingsOverrides, {});
 
@@ -2344,11 +2345,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           .pipe(Effect.flip);
         assert.equal(refused.managedSetting, "providerInstances.codex_new.config.setupMode");
         // Adding a Codex instance sends the default setup, which leaves the pin in charge.
-        yield* service.updateProviderInstance({
+        const cliId = ProviderInstanceId.make("codex_cli");
+        const saved = yield* service.updateProviderInstance({
           operation: "upsert",
-          instanceId: ProviderInstanceId.make("codex_cli"),
+          instanceId: cliId,
           instance: { driver: codex, config: { setupMode: "existing" } },
         });
+        assert.propertyVal(
+          saved.providerInstances[cliId]?.config,
+          "binaryPath",
+          "/opt/gateway/codex",
+        );
       }).pipe(
         Effect.provide(
           layerServerSettings({
@@ -2478,7 +2485,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       const shared = ServerSecretStore.layer.pipe(
         Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
         Layer.provideMerge(
-          Layer.fresh(ServerConfig.layerTest(process.cwd(), { prefix: "t3code-hidden-secret-" })),
+          Layer.fresh(ServerConfig.layerTest(process.cwd(), { prefix: "liverary-hidden-secret-" })),
         ),
       );
       const withPolicy = <A, E>(
@@ -2642,7 +2649,7 @@ it.effect("publishes edits made before the restored settings watch is registered
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dotfiles = yield* fs.makeTempDirectoryScoped({ prefix: "t3-settings-dotfiles-" });
+    const dotfiles = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-settings-dotfiles-" });
     const active = path.join(dotfiles, "active");
     const restored = path.join(dotfiles, "restored");
     const target = path.join(active, "settings.json");

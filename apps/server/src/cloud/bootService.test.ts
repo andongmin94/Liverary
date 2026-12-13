@@ -1,4 +1,5 @@
 import * as NodeSqlite from "node:sqlite";
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -58,7 +59,7 @@ const windowsTaskOptions = {
 };
 
 it.each([
-  ["a unit", "/home/theo/T3 Data/100%$x", BootService.renderBootServiceUnit],
+  ["a unit", "/home/theo/Liverary Data/100%$x", BootService.renderBootServiceUnit],
   [
     "a plist",
     "/Users/theo/a&b <c>",
@@ -93,6 +94,13 @@ it.each([
 const macInstallerPath =
   "/opt/homebrew/bin:/Users/theo/.npm-global/bin:/Users/theo/.nvm/versions/node/v22.16.0/bin:/usr/bin:/bin";
 
+// These tests pass POSIX paths through a simulated systemd or launchd environment.
+const posixPath = Effect.provide(Path.Path, NodePath.layerPosix);
+const posixDirectory = (directory: string) =>
+  directory.replaceAll("\\", "/").replace(/^[A-Za-z]:\//, "/");
+const serviceHome = (platform: NodeJS.Platform) => (directory: string) =>
+  platform === "win32" ? directory : posixDirectory(directory);
+
 const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
   platform: NodeJS.Platform = "linux",
   installerPath = macInstallerPath,
@@ -101,9 +109,18 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
   installBinDir?: string,
   installerPwd?: string,
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-boot-service-test-" });
+  const hostFs = yield* FileSystem.FileSystem;
+  const fs =
+    platform === "win32"
+      ? hostFs
+      : {
+          ...hostFs,
+          realPath: (dir: string) => hostFs.realPath(dir).pipe(Effect.map(posixDirectory)),
+        };
+  const path = platform === "win32" ? yield* Path.Path : yield* posixPath;
+  const home = yield* fs
+    .makeTempDirectoryScoped({ prefix: "liverary-boot-service-test-" })
+    .pipe(Effect.map(serviceHome(platform)));
   const managerUnitDir = path.join(
     managerXdgConfigHome !== undefined && path.isAbsolute(managerXdgConfigHome)
       ? managerXdgConfigHome
@@ -111,7 +128,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     "systemd",
     "user",
   );
-  const baseDir = path.join(home, ".t3");
+  const baseDir = path.join(home, ".liverary");
   const statePath = path.join(baseDir, "runtime", "service-state.json");
   const runtime = pinnedRuntimePaths(path, baseDir, "1.2.3", platform);
   yield* fs.makeDirectory(path.dirname(runtime.entryPath), { recursive: true });
@@ -291,8 +308,10 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       });
     }).pipe(
       Effect.provideService(ProcessRunner.ProcessRunner, runner),
+      Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provide(
         Layer.mergeAll(
+          platform === "win32" ? NodePath.layer : NodePath.layerPosix,
           Layer.succeed(HostProcess.Platform, platform),
           Layer.succeed(HostProcess.UserId, underSudo ? 0 : 501),
           Layer.succeed(HostProcess.ExecutablePath, hostExecPath),
@@ -492,9 +511,11 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     "manager-unavailable",
   ] as const)("installs, discovers, restarts, and uninstalls with $XDG_CONFIG_HOME %s", (setting) =>
     Effect.gen(function* () {
-      const path = yield* Path.Path;
+      const path = yield* posixPath;
       const fs = yield* FileSystem.FileSystem;
-      const configRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-xdg-config-" });
+      const configRoot = yield* fs
+        .makeTempDirectoryScoped({ prefix: "liverary-xdg-config-" })
+        .pipe(Effect.map(posixDirectory));
       const xdgConfigHome = {
         unset: undefined,
         empty: "",
@@ -664,7 +685,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       Effect.gen(function* () {
         const { service, fs, baseDir, statePath, commands, makeService } =
           yield* makeHarness(platform);
-        const path = yield* Path.Path;
+        const path = yield* posixPath;
         const envPath = path.join(baseDir, SERVICE_ENV_FILE);
         const envBytes = new TextEncoder().encode(
           '# user configuration\r\nT3CODE_TOKEN="literal $HOME # token"',
@@ -767,7 +788,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       control.active = true;
 
       const fs = yield* FileSystem.FileSystem;
-      const otherHome = yield* fs.makeTempDirectoryScoped({ prefix: "t3-doctor-other-" });
+      const otherHome = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-doctor-other-" });
       const other = yield* makeService(undefined, "1.2.3", otherHome);
       commands.length = 0;
       expect(yield* other.withStopped(Effect.sync(() => control.active))).toBe(true);
@@ -784,9 +805,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     ({ operation, homeState }) =>
       Effect.gen(function* () {
         const { service, fs, home, baseDir, commands, control, makeService } = yield* makeHarness();
-        const path = yield* Path.Path;
+        const path = yield* posixPath;
         yield* service.install();
-        const canonicalHome = path.join(home, ".liverary");
+        const canonicalHome = path.join(home, "migrated-liverary");
         let current = service;
         if (homeState === "migrated") {
           yield* fs.rename(baseDir, canonicalHome);
@@ -807,15 +828,19 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       }),
   );
 
-  it.effect("restart and install leave a service that serves another T3 home alone", () =>
+  it.effect("restart and install leave a service that serves another Liverary home alone", () =>
     Effect.gen(function* () {
       const { service, fs, baseDir, commands, makeService } = yield* makeHarness();
       const plan = yield* service.install();
       const unit = yield* fs.readFileString(plan.unitPath);
-      const path = yield* Path.Path;
-      const otherHome = yield* fs.makeTempDirectoryScoped({ prefix: "t3-other-home-" });
+      const path = yield* posixPath;
+      const otherHome = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-other-home-" });
 
-      const other = yield* makeService(undefined, "1.2.3", path.join(otherHome, ".t3"));
+      const other = yield* makeService(
+        undefined,
+        "1.2.3",
+        serviceHome("linux")(path.join(otherHome, ".liverary")),
+      );
       commands.length = 0;
       expect(yield* other.restart).toBe("skipped");
       const refused = yield* other.install().pipe(Effect.flip);
@@ -826,7 +851,11 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(commands).toEqual([]);
       expect((yield* other.status).otherBaseDir).toBe(baseDir);
 
-      const quoted = yield* makeService(undefined, "1.2.3", path.join(otherHome, 'T3 "Data"'));
+      const quoted = yield* makeService(
+        undefined,
+        "1.2.3",
+        serviceHome("linux")(path.join(otherHome, "Liverary 'Data'")),
+      );
       commands.length = 0;
       const unloadable = yield* quoted.install().pipe(Effect.flip);
       expect(unloadable._tag).toBe("BootServiceBaseDirUnsupportedError");
@@ -839,9 +868,11 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
   it.effect("hands the whole install to systemd without changing the running service", () =>
     Effect.gen(function* () {
       const { fs, commands, invocations, control, makeService } = yield* makeHarness();
-      const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-handoff-" });
-      const baseDir = path.join(home, "T3 Data 100%", "${UNSET}", "$literal");
+      const path = yield* posixPath;
+      const home = yield* fs
+        .makeTempDirectoryScoped({ prefix: "liverary-handoff-" })
+        .pipe(Effect.map(posixDirectory));
+      const baseDir = path.join(home, "Liverary Data 100%", "${UNSET}", "$literal");
       const outside = yield* makeService(undefined, "1.2.3", baseDir);
       const plan = yield* outside.install();
       const statePath = path.join(baseDir, "runtime", "service-state.json");
@@ -870,7 +901,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         "service",
         "install",
         "--base-dir",
-        path.join(home, "T3 Data 100%", "$${UNSET}", "$$literal"),
+        path.join(home, "Liverary Data 100%", "$${UNSET}", "$$literal"),
         "--allow-downgrade",
       ]);
 
@@ -968,7 +999,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     Effect.gen(function* () {
       const { service, fs, statePath, commands, timeouts, runtime, control } =
         yield* makeHarness("darwin");
-      const path = yield* Path.Path;
+      const path = yield* posixPath;
       const plan = yield* service.install();
 
       expect(
@@ -1144,9 +1175,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     (homeKind) =>
       Effect.gen(function* () {
         const { makeService, fs, home, baseDir, runtime } = yield* makeHarness("darwin");
-        const path = yield* Path.Path;
+        const path = yield* posixPath;
         const previous = runtime.versionDir;
-        const currentHome = homeKind === "alias" ? path.join(home, ".liverary") : baseDir;
+        const currentHome = homeKind === "alias" ? path.join(home, "migrated-liverary") : baseDir;
         if (homeKind === "alias") {
           yield* fs.rename(baseDir, currentHome);
           yield* fs.symlink(currentHome, baseDir);
@@ -1166,6 +1197,51 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
           `    <key>PATH</key>\n    <string>/usr/bin:${installed}:/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin</string>`,
         );
       }),
+  );
+
+  it.effect("puts the runtime an update installs on PATH through a symlinked Liverary home", () =>
+    Effect.gen(function* () {
+      const { makeService, fs, home, baseDir, runtime } = yield* makeHarness("darwin");
+      const path = yield* posixPath;
+      const linkedBaseDir = path.join(home, "liverary-link");
+      yield* fs.symlink(baseDir, linkedBaseDir);
+      const installed = pinnedRuntimePaths(path, linkedBaseDir, "1.2.4", "darwin").versionDir;
+      // The update runs through the link while PATH still names 1.2.3 by its physical path.
+      const updated = yield* makeService(
+        `/usr/bin:${runtime.versionDir}:/bin`,
+        "1.2.4",
+        linkedBaseDir,
+        false,
+        pinnedRuntimePaths(path, linkedBaseDir, "1.2.3", "darwin").entryPath,
+      );
+      const plan = yield* updated.install();
+
+      expect(yield* fs.readFileString(plan.unitPath)).toContain(
+        `    <key>PATH</key>\n    <string>/usr/bin:${installed}:/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin</string>`,
+      );
+    }),
+  );
+
+  it.effect("puts the custom home's runtime on PATH when the npm launcher installs it", () =>
+    Effect.gen(function* () {
+      const { makeService, fs, home, runtime } = yield* makeHarness("darwin");
+      const path = yield* posixPath;
+      const serviceBaseDir = path.join(home, "service-home");
+      const installed = pinnedRuntimePaths(path, serviceBaseDir, "1.2.4", "darwin").versionDir;
+      // npx runs the default home's pinned runtime, whatever base directory it installs for.
+      const updated = yield* makeService(
+        "/usr/bin:/bin",
+        "1.2.4",
+        serviceBaseDir,
+        false,
+        runtime.entryPath,
+      );
+      const plan = yield* updated.install();
+
+      expect(yield* fs.readFileString(plan.unitPath)).toContain(
+        `    <key>PATH</key>\n    <string>/usr/bin:/bin:${installed}:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin</string>`,
+      );
+    }),
   );
 
   it.effect("leaves project and package runner directories off the launch agent PATH", () =>
@@ -1194,8 +1270,10 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
   it.effect("leaves the enclosing project off the launch agent PATH from a subdirectory", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-boot-service-project-" });
+      const path = yield* posixPath;
+      const root = yield* fs
+        .makeTempDirectoryScoped({ prefix: "liverary-boot-service-project-" })
+        .pipe(Effect.map(posixDirectory));
       const project = path.join(root, "project");
       const linked = path.join(root, "linked");
       yield* fs.makeDirectory(path.join(project, ".git"), { recursive: true });

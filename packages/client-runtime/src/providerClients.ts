@@ -58,6 +58,7 @@ export const providerClients = makeProviderClientRegistry([
     label: "Antigravity",
     modelFamilies: ["Gemini "],
     settingsSchema: AntigravitySettings,
+    nativeCommandsShadowSkills: true,
   },
 ]);
 

@@ -24,11 +24,8 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import {
-  restartContinuationBlocked,
-  restartContinuationRun,
-  restartStopRequested,
-} from "./RestartContinuation.ts";
+import { restartContinuationBlocked } from "./restartContinuationPolicy.ts";
+import { restartContinuationRun, restartStopRequested } from "./RestartContinuation.ts";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import { queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
 import {
@@ -44,14 +41,14 @@ import {
   neverStarted,
 } from "./RestartBackgroundNote.ts";
 
-export class ProviderRuntimeRecoveryError extends Schema.TaggedError<ProviderRuntimeRecoveryError>()(
-  "ProviderRuntimeRecoveryError",
-  {
-    operation: Schema.Literals(["read-projections", "reconcile", "drain-outbox"]),
-    threadId: Schema.optional(ThreadId),
-    cause: Schema.Defect(),
-  },
-) {
+export class ProviderRuntimeRecoveryError extends Schema.TaggedError<
+  ProviderRuntimeRecoveryError,
+  { readonly brand: unique symbol }
+>()("ProviderRuntimeRecoveryError", {
+  operation: Schema.Literals(["read-projections", "reconcile", "drain-outbox"]),
+  threadId: Schema.optional(ThreadId),
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Provider runtime recovery failed during ${this.operation}.`;
   }
@@ -861,6 +858,8 @@ export const make = Effect.gen(function* () {
         });
       }
       const recoveredNonterminalRunIds = new Set(runs.map((run) => run.id));
+      // Past this point nothing belongs to a run this pass cut: the rest ends leftover state.
+      const cutRunEventCount = events.length;
       const cancelledStaleNodeIds = new Set<string>();
       for (const item of projection.turnItems ?? []) {
         if (item.runId !== null && recoveredNonterminalRunIds.has(item.runId)) {
@@ -1078,7 +1077,9 @@ export const make = Effect.gen(function* () {
             threadId: projection.thread.id,
             commandType: "provider-runtime.reconcile",
             acceptedAt: now,
-            events,
+            events: events.map((event, index) =>
+              index < cutRunEventCount ? event : { ...event, cleanup: true as const },
+            ),
             effects,
             cancelUnsettledEffects: {
               effectTypes: EffectOutbox.PROCESS_BOUND_EFFECT_TYPES,

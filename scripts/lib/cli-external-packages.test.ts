@@ -15,6 +15,10 @@ import {
   selectCliRuntimeExternalDependencies,
   shouldBundleCliDependency,
 } from "./cli-external-packages.ts";
+import {
+  isDesktopRuntimeExternalDependency,
+  selectDesktopRuntimeExternalDependencies,
+} from "./desktop-external-packages.ts";
 
 // Native bindings live in optionalDependencies; checking dependencies alone misses them.
 const PackageManifest = Schema.Struct({
@@ -40,10 +44,28 @@ describe("shouldBundleCliDependency", () => {
       "transcribe-cpp",
       "@transcribe-cpp/win32-x64-cpu-vulkan",
       "koffi",
+      "onnxruntime-node",
+      "onnxruntime-common",
       "node-addon-api",
       "undici",
+      "undici/lib/global.js",
+      "@napi-rs/keyring-win32-x64-msvc",
     ]) {
       assert.strictEqual(shouldBundleCliDependency(id), false, id);
+    }
+    assert.isTrue(shouldBundleCliDependency("undici-types"));
+    assert.isTrue(isDesktopRuntimeExternalDependency("@crowecawcaw/xa11y-win32-x64-msvc"));
+    assert.isTrue(isDesktopRuntimeExternalDependency("playwright-core/lib/server"));
+    const dependencies = {
+      "playwright-core": "1",
+      "playwright-core-extra": "2",
+      "undici-types": "3",
+    };
+    for (const select of [
+      selectCliRuntimeExternalDependencies,
+      selectDesktopRuntimeExternalDependencies,
+    ]) {
+      assert.deepStrictEqual(select(dependencies), { "playwright-core": "1" });
     }
   });
 });
@@ -88,6 +110,11 @@ it.layer(NodeServices.layer)("external package dependency closure", (it) => {
   }).pipe(Effect.cached, Effect.runSync);
 
   const isRuntimeExternal = isRuntimeExternalCliDependency;
+  // Only onnxruntime-node's postinstall requires these; its runtime needs onnxruntime-common.
+  const installScriptOnly = new Set([
+    "onnxruntime-node -> adm-zip",
+    "onnxruntime-node -> global-agent",
+  ]);
 
   it.effect("keeps every runtime dependency of an external package external too", () =>
     Effect.gen(function* () {
@@ -109,6 +136,7 @@ it.layer(NodeServices.layer)("external package dependency closure", (it) => {
           ...manifest.peerDependencies,
         };
         for (const dependency of Object.keys(declared)) {
+          if (installScriptOnly.has(`${name} -> ${dependency}`)) continue;
           if (!isRuntimeExternal(dependency)) {
             violations.push(`${name} -> ${dependency}`);
           }
@@ -172,11 +200,17 @@ describe("findInlinedExternalPackages", () => {
       "\0rolldown/runtime.js",
       "../../node_modules/.pnpm/node-addon-api@7.1.1/node_modules/node-addon-api/index.js",
       "../../node_modules/.pnpm/node-gyp-build-optional-packages@5.2.2/node_modules/node-gyp-build-optional-packages/index.js",
+      String.raw`C:\bundle\node_modules\.pnpm\@napi-rs+keyring@1.3.0\node_modules\@napi-rs\keyring\index.js`,
+      "../other_node_modules/node-pty/index.js",
       "../src/server/main.ts",
     ]);
 
-    assert.deepStrictEqual(result.inlined, ["node-addon-api", "node-gyp-build-optional-packages"]);
-    assert.strictEqual(result.moduleCount, 4);
+    assert.deepStrictEqual(result.inlined, [
+      "@napi-rs/keyring",
+      "node-addon-api",
+      "node-gyp-build-optional-packages",
+    ]);
+    assert.strictEqual(result.moduleCount, 6);
   });
 });
 

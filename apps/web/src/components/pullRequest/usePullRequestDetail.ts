@@ -25,8 +25,9 @@ import {
 import {
   readPullRequestDetailSnapshot,
   resolveDisplayedPullRequestDetail,
-  samePullRequestReadExceptStamps,
-} from "./pullRequestDetail.logic";
+  snapshotStorage,
+} from "~/state/pullRequestSnapshots";
+import { samePullRequestReadExceptStamps } from "./pullRequestDetail.logic";
 
 // Query atoms key on JSON order, so the panel and the row prefetch must build the ref here.
 export function pullRequestPanelReference(target: {
@@ -114,22 +115,14 @@ export function usePullRequestDetail(
     checks: liveDetail?.checks ?? [],
   });
   const [cachedDetail, setCachedDetail] = useState(() =>
-    readPullRequestDetailSnapshot(
-      typeof window === "undefined" ? undefined : window.localStorage,
-      environmentId,
-      reference,
-    ),
+    readPullRequestDetailSnapshot(snapshotStorage(), environmentId, reference),
   );
   const [cachedDetailKey, setCachedDetailKey] = useState(scopeKey);
   if (cachedDetailKey !== scopeKey) {
     setCachedDetailKey(scopeKey);
     setCachedDetail(
       detailQuery.data ??
-        readPullRequestDetailSnapshot(
-          typeof window === "undefined" ? undefined : window.localStorage,
-          environmentId,
-          reference,
-        ),
+        readPullRequestDetailSnapshot(snapshotStorage(), environmentId, reference),
     );
   } else if (detailQuery.data !== null && detailQuery.data !== cachedDetail) {
     setCachedDetail(detailQuery.data);

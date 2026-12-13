@@ -1,16 +1,24 @@
-import type {
-  OrchestrationV2Command,
-  OrchestrationV2DomainEvent,
-  OrchestrationV2InternalCommand,
-  OrchestrationV2ThreadProjection,
+import {
+  CommandId,
+  isOrchestrationV2RunTerminal,
+  type OrchestrationV2Command,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2InternalCommand,
+  type OrchestrationV2ThreadProjection,
+  type ThreadId,
 } from "@t3tools/contracts";
-import type * as DateTime from "effect/DateTime";
+import * as DateTime from "effect/DateTime";
+import type { UnallocatedDomainEvent } from "./EventSink.ts";
+import { planSessionDetach } from "./providerSessionDetach.ts";
+import { planThreadWorkCancellation } from "./threadWorkCancellation.ts";
 import * as Effect from "effect/Effect";
 
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { mapDispatchError, OrchestratorProjectionError } from "./OrchestratorErrors.ts";
+import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
-export interface ThreadDeletionPlan {
+interface ThreadDeletionPlan {
   readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
   readonly effects: ReadonlyArray<PendingOrchestrationEffectV2>;
 }
@@ -44,55 +52,29 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
   const { command, projection, now, idAllocator } = input;
   const events: Array<OrchestrationV2DomainEvent> = [];
   const effects: Array<PendingOrchestrationEffectV2> = [];
-  let current = projection;
-  const emitEvent = Effect.fn("ThreadDeletion.emitEvent")(function* <
-    Event extends OrchestrationV2DomainEvent,
-  >(event: Omit<Event, "id">) {
+  const emitEvent = Effect.fn("ThreadDeletion.emitEvent")(function* (
+    event: UnallocatedDomainEvent,
+  ) {
     const id = yield* idAllocator.allocate.event({
       threadId: event.threadId,
       commandId: command.commandId,
     });
-    const withId = { ...event, id } as Event;
-    events.push(withId);
-    if (withId.type === "run.updated") {
-      current = {
-        ...current,
-        runs: current.runs.map((run) => (run.id === withId.payload.id ? withId.payload : run)),
-      };
-    }
-    if (withId.type === "subagent.updated") {
-      current = {
-        ...current,
-        subagents: current.subagents.map((task) =>
-          task.id === withId.payload.id ? withId.payload : task,
-        ),
-      };
-    }
+    events.push({ ...event, id });
   });
 
   const detachSession = Effect.fn("ThreadDeletion.detachSession")(function* (
     session: OrchestrationV2ThreadProjection["providerSessions"][number],
     reason: string,
   ) {
-    yield* emitEvent({
-      type: "provider-session.detached",
-      threadId: command.threadId,
-      driver: session.driver,
-      providerInstanceId: session.providerInstanceId,
-      occurredAt: now,
-      payload: { providerSessionId: session.id, detachedAt: now, reason },
+    const { event, effect } = planSessionDetach({
+      command,
+      session,
+      now,
+      reason,
+      disposition: "revoke-credential",
     });
-    effects.push({
-      id: `effect:${command.commandId}:provider-session.detach:${session.id}`,
-      commandId: command.commandId,
-      threadId: command.threadId,
-      request: {
-        type: "provider-session.detach",
-        providerSessionId: session.id,
-        detail: reason,
-        revokeMcpCredential: true,
-      },
-    });
+    yield* emitEvent(event);
+    effects.push(effect);
   });
 
   if ("providerThreads" in input) {
@@ -101,9 +83,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     if (
       source?.nativeThreadRef?.nativeId !== observed.nativeId ||
       projection.thread.deletedAt !== null ||
-      projection.runs.some((run) =>
-        ["preparing", "queued", "starting", "running", "waiting"].includes(run.status),
-      ) ||
+      projection.runs.some((run) => !isOrchestrationV2RunTerminal(run.status)) ||
       projection.runtimeRequests.some((request) => request.status === "pending")
     )
       return { events, effects };
@@ -159,121 +139,10 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     },
   });
 
-  const activeRuns = projection.runs.filter((run) =>
-    ["preparing", "queued", "starting", "running", "waiting"].includes(run.status),
-  );
-  const activeRunById = new Map(activeRuns.map((run) => [run.id, run]));
-  for (const run of activeRuns) {
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: command.threadId,
-      runId: run.id,
-      providerInstanceId: run.providerInstanceId,
-      occurredAt: now,
-      payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
-    });
-  }
-  for (const attempt of projection.attempts) {
-    const run = activeRunById.get(attempt.runId);
-    if (run === undefined || (attempt.status !== "pending" && attempt.status !== "running")) {
-      continue;
-    }
-    yield* emitEvent({
-      type: "run-attempt.updated",
-      threadId: command.threadId,
-      runId: attempt.runId,
-      nodeId: attempt.rootNodeId,
-      providerInstanceId: run.providerInstanceId,
-      occurredAt: now,
-      payload: { ...attempt, status: "cancelled", completedAt: now },
-    });
-  }
-  for (const node of projection.nodes) {
-    const run = node.runId === null ? undefined : activeRunById.get(node.runId);
-    if (run === undefined || !["pending", "running", "waiting"].includes(node.status)) {
-      continue;
-    }
-    yield* emitEvent({
-      type: "node.updated",
-      threadId: command.threadId,
-      runId: run.id,
-      nodeId: node.id,
-      providerInstanceId: run.providerInstanceId,
-      occurredAt: now,
-      payload: { ...node, status: "cancelled", completedAt: now },
-    });
-  }
-  for (const request of projection.runtimeRequests.filter(
-    (request) => request.status === "pending",
-  )) {
-    yield* emitEvent({
-      type: "runtime-request.updated",
-      threadId: command.threadId,
-      nodeId: request.nodeId,
-      occurredAt: now,
-      payload: {
-        ...request,
-        status: "cancelled",
-        responseCapability: { type: "not_resumable", reason: "The thread was deleted." },
-        resolvedAt: now,
-      },
-    });
-  }
-
-  const cohortRunIds = new Set([
-    ...current.runs.filter((run) => run.delegatedCompletion !== undefined).map((run) => run.id),
-    ...current.subagents
-      .filter((task) => task.origin === "app_owned" && task.runId !== null)
-      .map((task) => task.runId!),
-  ]);
-  for (const parentRunId of cohortRunIds) {
-    // Use the projected cancellation so disposing a cohort cannot revive its run.
-    const parentRun = current.runs.find((run) => run.id === parentRunId);
-    if (parentRun === undefined) continue;
-    const cohort = parentRun.delegatedCompletion;
-    const tasks = current.subagents.filter(
-      (task) => task.origin === "app_owned" && task.runId === parentRunId,
-    );
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: parentRun.threadId,
-      runId: parentRun.id,
-      ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
-      providerInstanceId: parentRun.providerInstanceId,
-      occurredAt: now,
-      payload: {
-        ...parentRun,
-        delegatedCompletion: {
-          disposition: "disposed",
-          nextGeneration: cohort?.nextGeneration ?? 1,
-          delivery: null,
-        },
-      },
-    });
-    for (const task of tasks) {
-      if (
-        task.completionDelivery?.state === "acknowledged" ||
-        task.completionDelivery?.state === "delivered" ||
-        task.completionDelivery?.state === "disposed"
-      ) {
-        continue;
-      }
-      yield* emitEvent({
-        type: "subagent.updated",
-        threadId: parentRun.threadId,
-        ...(task.runId === null ? {} : { runId: task.runId }),
-        nodeId: task.id,
-        driver: task.driver,
-        providerInstanceId: task.providerInstanceId,
-        occurredAt: now,
-        payload: {
-          ...task,
-          completionDelivery: { state: "disposed", observedByRunId: null },
-          updatedAt: now,
-        },
-      });
-    }
-  }
+  const cancellation = planThreadWorkCancellation(projection, "delete", now);
+  for (const event of cancellation.runEvents) yield* emitEvent(event);
+  for (const event of cancellation.workEvents) yield* emitEvent(event);
+  for (const event of cancellation.deliveryEvents) yield* emitEvent(event);
 
   for (const session of projection.providerSessions) {
     // An errored session can still own a reusable live runtime.
@@ -312,3 +181,153 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
   });
   return { events, effects };
 });
+
+export function makeThreadDeletion(
+  projectionStore: ProjectionStoreV2Shape,
+  idAllocator: IdAllocator.IdAllocatorV2["Service"],
+) {
+  /** Side chats live inside their parent, so deleting or archiving the parent takes them too. */
+  const liveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(
+    function* (threadId: ThreadId) {
+      const { contextTransfers } = yield* projectionStore
+        .getThreadRecords(threadId, ["contextTransfers"])
+        .pipe(
+          Effect.catchTags({
+            ProjectionStoreThreadNotFoundError: () => Effect.succeed({ contextTransfers: [] }),
+          }),
+        );
+      const sideChatIds: Array<ThreadId> = [];
+      for (const transfer of contextTransfers) {
+        if (transfer.type !== "fork" || transfer.sourceThreadId !== threadId) continue;
+        const child = yield* projectionStore.findThread(transfer.targetThreadId);
+        if (child?.lineage.sideChat === true && child.deletedAt === null) {
+          sideChatIds.push(child.id);
+        }
+      }
+      return sideChatIds;
+    },
+    (effect, threadId) =>
+      effect.pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
+  );
+
+  /**
+   * Deleting a thread also takes its side chats and the subagents working for it, nested ones too.
+   * Found by lineage, not the parent's subagent records, which a provider can report after the
+   * child. Parents come before their children.
+   */
+  const liveDeletionCascadeIds = Effect.fn("Orchestrator.liveDeletionCascadeIds")(function* (
+    threadId: ThreadId,
+  ) {
+    const sideChatIds = yield* liveSideChatIds(threadId);
+    const nested = yield* projectionStore
+      .listLiveNestedThreads(threadId)
+      .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
+    const childrenByParent = Map.groupBy(nested, (child) => child.parentThreadId);
+    const visited = new Set([threadId, ...sideChatIds]);
+    const queue = [...visited];
+    for (const parentId of queue) {
+      for (const child of childrenByParent.get(parentId) ?? []) {
+        if (visited.has(child.threadId)) continue;
+        visited.add(child.threadId);
+        queue.push(child.threadId);
+      }
+    }
+    return queue.slice(1);
+  });
+
+  const planDeletionCascade = Effect.fn("Orchestrator.planDeletionCascade")(function* (
+    command: DeletionCommand | ObservedDeletionCommand,
+    cascadeIds: ReadonlyArray<ThreadId>,
+  ) {
+    const now = yield* DateTime.now;
+    const planDeletion = Effect.fn("Orchestrator.planDeletion")(function* (
+      deletion: typeof command,
+    ) {
+      const projection = yield* projectionStore
+        .getThreadRecords(
+          deletion.threadId,
+          [
+            "runs",
+            "attempts",
+            "nodes",
+            "runtimeRequests",
+            "subagents",
+            "providerSessions",
+            "providerThreads",
+          ],
+          {
+            forThreadClosure: true,
+            runtimeRequestStatuses: ["pending"],
+            ...(deletion.type === "thread.delete" ? { providerThreadIds: [] } : {}),
+          },
+        )
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: deletion.threadId, cause }),
+          ),
+        );
+      return yield* mapDispatchError(command)(
+        planThreadDeletion({
+          ...(deletion.type === "thread.native-session.deleted"
+            ? {
+                command: deletion,
+                providerThreads: projection.providerThreads,
+                hasSideChats: (yield* liveSideChatIds(deletion.threadId)).length > 0,
+              }
+            : { command: deletion }),
+          projection,
+          now,
+          idAllocator,
+        }),
+      );
+    });
+    // The thread lock protects this check against a concurrent send.
+    if (command.type === "thread.delete" && command.onlyIfUnused === true) {
+      const { threadId } = command;
+      const readError = (cause: unknown) => new OrchestratorProjectionError({ threadId, cause });
+      if (
+        (yield* projectionStore.getRunCount(threadId).pipe(Effect.mapError(readError))) > 0 ||
+        (yield* projectionStore.getMessageCount(threadId).pipe(Effect.mapError(readError))) > 0
+      ) {
+        return { events: [], effects: [] };
+      }
+    }
+    // The dispatch wrapper holds each cascaded thread's lock, so none can commit after this plan.
+    const parent = yield* planDeletion(command);
+    if (
+      command.type === "thread.native-session.deleted" &&
+      !parent.events.some((event) => event.type === "thread.deleted")
+    )
+      return parent;
+    // Cascaded threads have their own provider threads, so they take a plain delete.
+    const plans = [
+      parent,
+      ...(yield* Effect.forEach(cascadeIds, (threadId) =>
+        planDeletion({
+          type: "thread.delete",
+          commandId: CommandId.make(`${command.commandId}:cascade:${threadId}`),
+          threadId,
+        }),
+      )),
+    ];
+    return {
+      events: plans.flatMap((plan) => plan.events),
+      effects: plans.flatMap((plan) => plan.effects),
+      // A continuation would hold off the purge, and a late title would bring text back.
+      // A start still opening its session would attach it after the detach above ran.
+      cancelUnsettledEffects: {
+        threadIds: [command.threadId, ...cascadeIds],
+        effectTypes: [
+          "provider-runtime.continue",
+          "thread-title.generate",
+          "provider-turn.start",
+          "provider-turn.restart",
+          "provider-thread.rollback",
+        ] as const,
+        reason: "Thread deleted.",
+      },
+    };
+  });
+
+  return { liveSideChatIds, liveDeletionCascadeIds, planDeletionCascade };
+}

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -81,8 +82,12 @@ describe("ResetCreditCoordinator", () => {
 
   it.effect("re-probes after a reset until the limits are fresh, then gives up", () =>
     Effect.gen(function* () {
-      const stale = { usageLimits: { checkedAt: "t0", windows: [] } };
-      const run = (freshFrom: number) =>
+      const stale = {
+        driver: ProviderDriverKind.make("codex"),
+        instanceId: ProviderInstanceId.make("codex-work"),
+        usageLimits: { checkedAt: "t0", windows: [] },
+      };
+      const run = (freshFrom: number, outcome: "reset" | "noCredit" = "reset") =>
         Effect.gen(function* () {
           const probes = yield* Ref.make(0);
           const refresh = Ref.updateAndGet(probes, (n) => n + 1).pipe(
@@ -91,16 +96,34 @@ describe("ResetCreditCoordinator", () => {
             ),
           );
           const fiber = yield* ResetCreditCoordinator.refreshAfterRedemption({
-            outcome: "reset",
+            driverName: "Codex",
+            outcome,
             getSnapshot: Effect.succeed(stale),
             refresh,
-          }).pipe(Effect.forkChild);
+          }).pipe(Effect.result, Effect.forkChild);
           yield* TestClock.adjust("1 minute");
-          return { confirmed: yield* Fiber.join(fiber), probes: yield* Ref.get(probes) };
+          return { result: yield* Fiber.join(fiber), probes: yield* Ref.get(probes) };
         });
 
-      assert.deepStrictEqual(yield* run(3), { confirmed: true, probes: 3 });
-      assert.deepStrictEqual(yield* run(Infinity), { confirmed: false, probes: 4 });
+      const updated = yield* run(3);
+      assert.strictEqual(updated.result._tag, "Success");
+      assert.strictEqual(updated.probes, 3);
+
+      const unconfirmed = yield* run(Infinity);
+      assert.strictEqual(unconfirmed.probes, 4);
+      assert(unconfirmed.result._tag === "Failure");
+      const error = unconfirmed.result.failure;
+      assert.strictEqual(error._tag, "ProviderDriverError");
+      assert.strictEqual(error.driver, stale.driver);
+      assert.strictEqual(error.instanceId, stale.instanceId);
+      assert.strictEqual(
+        error.detail,
+        "The reset was applied, but Codex could not confirm the new limits. Refresh to check.",
+      );
+
+      const unchanged = yield* run(Infinity, "noCredit");
+      assert.strictEqual(unchanged.result._tag, "Success");
+      assert.strictEqual(unchanged.probes, 1);
     }),
   );
 });

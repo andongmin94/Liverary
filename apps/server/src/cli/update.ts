@@ -15,15 +15,15 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { Argument, Command, Flag, GlobalFlag, Prompt } from "effect/cli";
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import {
   ensurePinnedRuntimeInstalled,
-  findPosixLauncher,
+  findPosixLaunchers,
   generatedWindowsShimTarget,
-  launcherOwnsVersionsDir,
+  isVersionExecutable,
   isUnpublishedRelease,
   pinnedRuntimePaths,
   PinnedRuntimePreflightBlockedError,
@@ -101,7 +101,7 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap((response) => response.text),
       Effect.mapError(
-        () => new CliUpdateError({ reason: "Could not list Liverary CLI releases." }),
+        (cause) => new CliUpdateError({ cause, reason: "Could not list Liverary CLI releases." }),
       ),
       Effect.timeoutOrElse({
         duration: RELEASE_INDEX_TIMEOUT,
@@ -111,8 +111,11 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
     );
     const releases = yield* decodeReleaseIndex(body).pipe(
       Effect.mapError(
-        () =>
-          new CliUpdateError({ reason: "The Liverary CLI release index had an unexpected shape." }),
+        (cause) =>
+          new CliUpdateError({
+            reason: "The Liverary CLI release index had an unexpected shape.",
+            cause,
+          }),
       ),
     );
     const version = newestCliReleaseVersion(releases);
@@ -169,31 +172,24 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
   if (Option.isNone(versionsDir)) return Option.none<string>();
   const ownsTarget = (candidate: string) =>
     fs.realPath(candidate).pipe(
-      Effect.map((target) => launcherOwnsVersionsDir(path, versionsDir.value, target)),
+      Effect.map((target) => isVersionExecutable(path, versionsDir.value, target)),
       Effect.orElseSucceed(() => false),
     );
   const remember = (launcher: string) =>
     recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
       Effect.mapError(
-        () =>
+        (cause) =>
           new CliUpdateError({
+            cause,
             reason: `Could not record the Liverary CLI launcher at ${launcher}.`,
           }),
       ),
     );
 
-  // A POSIX launcher is a legacy symlink, checked below through real paths so a migrated home
-  // alias still counts, or a script that execs the runtime by path and so is found by its target.
-  const origin =
+  const origins =
     platform === "win32"
-      ? yield* findWindowsShim(input.launchedAs, versionsDir.value)
-      : Option.isSome(yield* fs.readLink(input.launchedAs).pipe(Effect.option))
-        ? input.launchedAs
-        : yield* findPosixLauncher({
-            launchedAs: input.launchedAs,
-            versionsDir: pinnedRuntimeVersionsDir(path, input.baseDir),
-          });
-  if (origin === undefined) return Option.none<string>();
+      ? yield* findWindowsShims(input.launchedAs, versionsDir.value)
+      : yield* findPosixLaunchers({ launchedAs: input.launchedAs, versionsDir: versionsDir.value });
   const targetOf = (launcher: string) =>
     platform === "win32"
       ? fs.readFileString(launcher).pipe(
@@ -205,52 +201,57 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
           Effect.catch(() => readPosixLauncherTarget(launcher)),
           Effect.orElseSucceed(() => undefined),
         );
-  const originTarget = yield* targetOf(origin);
-  if (originTarget === undefined || !(yield* ownsTarget(originTarget)))
-    return Option.none<string>();
-  const name = /^(?:liverary|t3)(\.cmd)?$/.exec(path.basename(origin));
-  const launcher = name ? path.join(path.dirname(origin), `liverary${name[1] ?? ""}`) : origin;
-  const target = yield* targetOf(launcher);
-  const exists = target !== undefined || (yield* fs.exists(launcher));
-  if (exists && (target === undefined || !(yield* ownsTarget(target)))) {
-    return yield* new CliUpdateError({
-      reason: `Another program is already at ${launcher}. The existing CLI launcher was left unchanged.`,
-    });
-  }
-  yield* remember(launcher);
-  yield* (
-    platform === "win32"
-      ? fs.writeFileString(launcher, `@echo off\r\n"${input.targetEntryPath}" %*`, {
-          flag: exists ? "w" : "wx",
-        })
-      : writePosixLauncher({ launcher, executable: input.targetEntryPath, exclusive: !exists })
-  ).pipe(
-    Effect.mapError(
-      (cause) =>
-        new CliUpdateError({
-          reason: `Could not repoint the Liverary CLI launcher at ${launcher}.`,
-          cause,
-        }),
-    ),
-  );
-  for (const legacy of launcherAliasPaths(path, origin)) {
-    if (!/^t3(?:\.cmd)?$/.test(path.basename(legacy))) continue;
-    const legacyTarget = yield* targetOf(legacy);
-    if (legacyTarget === undefined || !(yield* ownsTarget(legacyTarget))) continue;
-    yield* fs.remove(legacy).pipe(
+  const repointed = new Set<string>();
+  for (const origin of origins) {
+    const originTarget = yield* targetOf(origin);
+    if (originTarget === undefined || !(yield* ownsTarget(originTarget))) continue;
+    const name = /^(?:liverary|t3)(\.cmd)?$/.exec(path.basename(origin));
+    const launcher = name ? path.join(path.dirname(origin), `liverary${name[1] ?? ""}`) : origin;
+    if (repointed.has(launcher)) continue;
+    const target = yield* targetOf(launcher);
+    const exists = target !== undefined || (yield* fs.exists(launcher));
+    if (exists && (target === undefined || !(yield* ownsTarget(target)))) {
+      return yield* new CliUpdateError({
+        reason: `Another program is already at ${launcher}. The existing CLI launcher was left unchanged.`,
+      });
+    }
+    yield* remember(launcher);
+    yield* (
+      platform === "win32"
+        ? fs.writeFileString(launcher, `@echo off\r\n"${input.targetEntryPath}" %*`, {
+            flag: exists ? "w" : "wx",
+          })
+        : writePosixLauncher({ launcher, executable: input.targetEntryPath, exclusive: !exists })
+    ).pipe(
       Effect.mapError(
-        () =>
+        (cause) =>
           new CliUpdateError({
-            reason: `Could not remove the old Liverary CLI alias at ${legacy}.`,
+            reason: `Could not repoint the Liverary CLI launcher at ${launcher}.`,
+            cause,
           }),
       ),
     );
+    for (const legacy of launcherAliasPaths(path, origin)) {
+      if (!/^t3(?:\.cmd)?$/.test(path.basename(legacy))) continue;
+      const legacyTarget = yield* targetOf(legacy);
+      if (legacyTarget === undefined || !(yield* ownsTarget(legacyTarget))) continue;
+      yield* fs.remove(legacy).pipe(
+        Effect.mapError(
+          (cause) =>
+            new CliUpdateError({
+              cause,
+              reason: `Could not remove the old Liverary CLI alias at ${legacy}.`,
+            }),
+        ),
+      );
+    }
+    repointed.add(launcher);
   }
-  return Option.some(launcher);
+  return Option.fromNullishOr(repointed.values().next().value);
 });
 
-/** Windows executables see their own path, so locate the installer shim by matching its target. */
-export const findWindowsShim = Effect.fn("cli.update.find_windows_shim")(function* (
+/** Windows executables see their own path, so locate the installer shims by matching their target. */
+const findWindowsShims = Effect.fn("cli.update.find_windows_shims")(function* (
   executablePath: string,
   versionsDir?: string,
 ) {
@@ -258,7 +259,7 @@ export const findWindowsShim = Effect.fn("cli.update.find_windows_shim")(functio
   const path = yield* Path.Path;
   const environment = yield* HostProcess.Environment;
   const executable = yield* fs.realPath(executablePath).pipe(Effect.option);
-  if (Option.isNone(executable)) return undefined;
+  if (Option.isNone(executable)) return [];
   const installBinDir =
     environment["LIVERARY_INSTALL_BIN_DIR"] || environment["T3CODE_INSTALL_BIN_DIR"];
   const candidates = [
@@ -278,7 +279,11 @@ export const findWindowsShim = Effect.fn("cli.update.find_windows_shim")(functio
       }
     }
   }
+  const shims: Array<string> = [];
+  const seen = new Set<string>();
   for (const shimPath of shimPaths) {
+    const key = path.resolve(shimPath).toLowerCase();
+    if (seen.has(key)) continue;
     const contents = yield* fs.readFileString(shimPath).pipe(Effect.option);
     if (Option.isNone(contents)) continue;
     const target = generatedWindowsShimTarget(contents.value);
@@ -288,11 +293,16 @@ export const findWindowsShim = Effect.fn("cli.update.find_windows_shim")(functio
       Option.isSome(targetPath) &&
       targetPath.value.toLowerCase() === executable.value.toLowerCase()
     ) {
-      return shimPath;
+      seen.add(key);
+      shims.push(shimPath);
     }
   }
-  return undefined;
+  return shims;
 });
+
+/** The first of {@link findWindowsShims}: the shim a user most likely ran. */
+export const findWindowsShim = (executablePath: string, versionsDir?: string) =>
+  findWindowsShims(executablePath, versionsDir).pipe(Effect.map((shims) => shims[0]));
 
 const updateFlags = {
   ...projectLocationFlags,
@@ -337,12 +347,7 @@ export const updateCommand = Command.make("update", {
         assumeYes: flags.yes,
       }).pipe(
         Effect.provide(
-          Layer.mergeAll(
-            CliService.layer(config),
-            ProcessRunner.layer,
-            FetchHttpClient.layer,
-            ManagedPolicy.layer,
-          ),
+          Layer.mergeAll(CliService.layer(config), ProcessRunner.layer, ManagedPolicy.layer),
         ),
       );
     }),

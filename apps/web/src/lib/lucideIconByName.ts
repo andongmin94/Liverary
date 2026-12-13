@@ -1,10 +1,8 @@
-/* oxlint-disable eslint/no-restricted-imports -- Resolves saved project icons by name, so it needs the whole set. */
 // Import lazily: one chunk avoids lucide-react/dynamic emitting about 1,900 icon chunks.
-import * as Lucide from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { icons, type LucideIcon } from "lucide-react";
 
-const iconComponents = new Set<unknown>(Object.values(Lucide.icons));
-const lucideExports: Record<string, unknown> = Lucide;
+declare const __LUCIDE_ICON_ALIASES__: Readonly<Record<string, string>>;
+const byName = new Map<string, LucideIcon>(Object.entries(icons));
 
 // Match Lucide export naming to resolve deprecated aliases saved by older overrides.
 function toPascalName(name: string): string {
@@ -19,9 +17,14 @@ function toKebabName(pascalName: string): string {
   return (pascalName.match(/[A-Z][a-z]*|[0-9]+[a-z]*/g) ?? []).join("-").toLowerCase();
 }
 
-export const lucideIconNames: ReadonlyArray<string> = Object.keys(Lucide.icons).map(toKebabName);
+export const lucideIconNames: ReadonlyArray<string> = Object.keys(icons).map(toKebabName);
 
 export function lucideIconByName(name: string): LucideIcon | undefined {
-  const icon = lucideExports[toPascalName(name)];
-  return iconComponents.has(icon) ? (icon as LucideIcon) : undefined;
+  const exported = toPascalName(name);
+  const base = exported.startsWith("Lucide")
+    ? exported.slice(6)
+    : exported.endsWith("Icon")
+      ? exported.slice(0, -4)
+      : exported;
+  return byName.get(__LUCIDE_ICON_ALIASES__[base] ?? base);
 }

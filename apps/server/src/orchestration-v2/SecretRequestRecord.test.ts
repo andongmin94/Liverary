@@ -282,6 +282,42 @@ const seedRunningTurn = Effect.fn("seedRunningTurn")(function* (
   };
 });
 
+it.effect("keeps a request card with its original kind and thread when an id is reused", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { record, readCard } = yield* seedRunningTurn("secret-request-record");
+    yield* record("open-original", originalRoot, cardId);
+    const card = { threadId, runId, nodeId: originalRoot, turnItemId: cardId };
+    const other = yield* seedRunningTurn("second-request-thread");
+    const results = yield* Effect.all([
+      orchestrator
+        .dispatch({
+          ...card,
+          type: "handoff_request.record",
+          commandId: CommandId.make("conflicting-move"),
+          handoffStatus: "pending",
+        })
+        .pipe(Effect.result),
+      orchestrator
+        .dispatch({
+          ...card,
+          type: "link_request.record",
+          commandId: CommandId.make("conflicting-link"),
+          reason: "Connect",
+          linkStatus: "pending",
+        })
+        .pipe(Effect.result),
+      other.record("conflicting-thread", other.rootNodeId, cardId).pipe(Effect.result),
+    ]);
+    assert.deepEqual(
+      results.map((result) => result._tag),
+      ["Failure", "Failure", "Failure"],
+    );
+    assert.equal((yield* readCard(cardId))?.secretStatus, "pending");
+    assert.isUndefined(yield* other.readCard(cardId));
+  }).pipe(Effect.provide(layerTest)),
+);
+
 /**
  * A pending secret card must stay closable after a steering restart replaces the
  * run's root node: the call that opened it only ever carries the card's own node,

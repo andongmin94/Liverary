@@ -1,0 +1,12 @@
+diff --git a/mjs/common/system_external.js b/mjs/common/system_external.js
+--- a/mjs/common/system_external.js
++++ b/mjs/common/system_external.js
+@@ -1,7 +1,7 @@
+ import { Variables } from './variables.js';
+ export class SystemExternal {
+     static nodeRequire() {
+-        return eval('require');
++        return require;
+     }
+     static extRequire(library) {
+         if (typeof process !== 'undefined' && typeof require !== 'undefined') {

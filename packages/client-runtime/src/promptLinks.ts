@@ -25,13 +25,8 @@ import {
 } from "@t3tools/shared/promptLinksCopy";
 import { mFallback, type M } from "gt-i18n";
 import { sourceControlClients } from "./sourceControlClients.ts";
-import {
-  threadPullRequestKeyOf,
-  threadPullRequestsOf,
-  visibleThreadPullRequests,
-} from "./threadPullRequests.ts";
+import { threadPullRequestsOf, visibleThreadPullRequests } from "./threadPullRequests.ts";
 
-/** The repository URL a change request, commit or page URL is in; else the value itself. */
 function repositoryUrlOf(value: string): string {
   const changeRequest = sourceControlClients.parseChangeRequestUrl(value);
   if (changeRequest !== null) return changeRequest.link.repositoryUrl;
@@ -53,7 +48,11 @@ function isRepositoryRoot(kind: string, host: string, path: string, webUrl: stri
   const parsed = changeRequestUrl
     ? sourceControlClients.parseChangeRequestUrl(changeRequestUrl)
     : null;
-  return parsed !== null && parsed.link.repository === canonicalRepositoryPath(path);
+  return (
+    parsed?.definition.kind === kind &&
+    (parsed.link.repository === canonicalRepositoryPath(path) ||
+      parsed.link.repositoryUrl === webUrl)
+  );
 }
 
 function readRepository(value: string): PromptLinkRepository | null {
@@ -91,7 +90,7 @@ export const promptLinkSourceControl: PromptLinkSourceControl = {
     const parsed = sourceControlClients.parseChangeRequestUrl(value);
     if (parsed === null) return null;
     const { definition, link } = parsed;
-    const repository = readRepository(link.repositoryUrl);
+    const repository = readRepository(value);
     if (repository === null) return null;
     const url = definition.changeRequestUrl({
       host: link.host,
@@ -137,18 +136,13 @@ export function findPromptLinkPullRequestThread<
     readonly lineage?: { readonly sideChat?: boolean | undefined } | undefined;
   },
 >(threads: ReadonlyArray<T>, pullRequest: PromptLinkPullRequest): T | undefined {
-  const key = threadPullRequestKeyOf({
-    host: pullRequest.repository.host,
-    repository: pullRequest.repository.path,
-    number: pullRequest.number,
-  });
   let latest: T | undefined;
   for (const thread of threads) {
     if (latest !== undefined && thread.updatedAt <= latest.updatedAt) continue;
     // Side chats inherit their parent's links but stay hidden.
     if (thread.lineage?.sideChat === true) continue;
-    const linked = visibleThreadPullRequests(threadPullRequestsOf(thread)).some(
-      (link) => threadPullRequestKeyOf(link) === key,
+    const linked = visibleThreadPullRequests(threadPullRequestsOf(thread)).some((link) =>
+      sourceControlClients.isSameChangeRequest(link.url, pullRequest.url),
     );
     if (linked) latest = thread;
   }

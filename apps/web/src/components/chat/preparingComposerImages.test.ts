@@ -1,8 +1,8 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, ProjectId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { composerTargetKey, useComposerDraftStore } from "../../composerDraftStore";
+import { composerTargetKey, DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import {
   addPreparingComposerImages,
   cancelHeldComposerSend,
@@ -52,6 +52,10 @@ it("holds a message send until its images join the draft, and cancels on edit, c
       ]),
     () => cancelHeldComposerSend(target),
     () => addPreparingComposerImages(target, [preparingImage("added-mid-wait")]),
+    () => {
+      addPreparingComposerImages("question-answer", [preparingImage("set-aside")]);
+      movePreparingComposerImagesToThread("question-answer", draftTarget);
+    },
     () => removePreparingComposerImages(target, new Set(["later"]), { cancelSubmission: true }),
   ]) {
     addPreparingComposerImages(target, [preparingImage("later")]);
@@ -59,6 +63,32 @@ it("holds a message send until its images join the draft, and cancels on edit, c
     cancel();
     await expect(cancelled).resolves.toEqual({ status: "cancelled" });
     cancelPreparingComposerImages(target);
+  }
+  const draftId = DraftId.make("draft-image-worktree");
+  const project = scopeProjectRef(draftTarget.environmentId, ProjectId.make("image-worktree"));
+  drafts.setProjectDraftThreadId(project, draftId, {
+    threadId: draftTarget.threadId,
+    envMode: "worktree",
+    branch: "main",
+  });
+  const draftKey = composerTargetKey(draftId);
+  try {
+    for (const [patch, status] of [
+      [{ branch: "main" }, "ready"],
+      [{ branch: "release" }, "cancelled"],
+      [{ worktreeRepositories: ["apps/web"] }, "cancelled"],
+      [{ startFromOrigin: true }, "cancelled"],
+      [{ envMode: "local" }, "cancelled"],
+    ] as const) {
+      addPreparingComposerImages(draftKey, [preparingImage("worktree")]);
+      const sending = holdComposerSend(draftId);
+      drafts.setDraftThreadContext(draftId, patch);
+      removePreparingComposerImages(draftKey, new Set(["worktree"]));
+      await expect(sending).resolves.toEqual({ status });
+    }
+  } finally {
+    cancelPreparingComposerImages(draftKey);
+    drafts.clearDraftThread(draftId);
   }
 });
 

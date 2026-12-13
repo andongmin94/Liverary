@@ -1,3 +1,5 @@
+import { renameWithLockRetry } from "@t3tools/shared/atomicWrite";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -33,14 +35,14 @@ export type CliShimTarget =
 export const renderCliShim = (input: {
   readonly target: CliShimTarget;
   readonly shimPath: string;
-  readonly t3Home: string;
+  readonly liveraryHome: string;
 }) => {
   const { target } = input;
   if (target.kind === "windows") {
-    const utf8 = [target.executable, target.entry, input.shimPath, input.t3Home].some((value) =>
-      [...value].some((character) => character.codePointAt(0)! > 0x7f),
+    const utf8 = [target.executable, target.entry, input.shimPath, input.liveraryHome].some(
+      (value) => [...value].some((character) => character.codePointAt(0)! > 0x7f),
     );
-    const restore = utf8 ? ["chcp %t3_codepage% >nul"] : [];
+    const restore = utf8 ? ["chcp %liverary_codepage% >nul"] : [];
     return [
       "@echo off",
       `rem ${MARKER}`,
@@ -49,12 +51,12 @@ export const renderCliShim = (input: {
       // Ctrl-C skips codepage restoration, so switch to UTF-8 only for non-ASCII install paths.
       ...(utf8
         ? [
-            `for /f "tokens=2 delims=:." %%c in ('chcp') do set "t3_codepage=%%c"`,
+            `for /f "tokens=2 delims=:." %%c in ('chcp') do set "liverary_codepage=%%c"`,
             "chcp 65001 >nul",
           ]
         : []),
       `set "T3CODE_CLI_PATH=${cmdText(input.shimPath)}"`,
-      `if not defined T3CODE_HOME set "T3CODE_HOME=${cmdText(input.t3Home)}"`,
+      `if not defined T3CODE_HOME set "T3CODE_HOME=${cmdText(input.liveraryHome)}"`,
       'set "ELECTRON_RUN_AS_NODE=1"',
       // Electron's Windows executable starts without stdin; this tells the CLI to reopen the console.
       'set "T3CODE_DESKTOP_CLI_LAUNCHER=1"',
@@ -65,9 +67,9 @@ export const renderCliShim = (input: {
       "exit /b 127",
       ":run",
       `${cmdWord(target.executable)} ${cmdWord(target.entry)} %*`,
-      'set "t3_exit=%ERRORLEVEL%"',
+      'set "liverary_exit=%ERRORLEVEL%"',
       ...restore,
-      "exit /b %t3_exit%",
+      "exit /b %liverary_exit%",
       "",
     ].join("\r\n");
   }
@@ -75,7 +77,7 @@ export const renderCliShim = (input: {
     "#!/bin/sh",
     `# ${MARKER}`,
     `export T3CODE_CLI_PATH=${shellWord(input.shimPath)}`,
-    `home=${shellWord(input.t3Home)}`,
+    `home=${shellWord(input.liveraryHome)}`,
     'export T3CODE_HOME="${T3CODE_HOME:-$home}"',
     "export ELECTRON_RUN_AS_NODE=1",
     `app=${shellWord(target.kind === "appimage" ? target.appImage : target.executable)}`,
@@ -164,7 +166,10 @@ export const renderCliShim = (input: {
 };
 
 export const launcherPath = (
-  environment: DesktopEnvironment.DesktopEnvironment["Service"],
+  environment: Pick<
+    DesktopEnvironment.DesktopEnvironment["Service"],
+    "path" | "baseDir" | "platform"
+  >,
   command: "liverary" | "t3" = "liverary",
 ) =>
   environment.path.join(
@@ -192,18 +197,28 @@ export const install = Effect.gen(function* () {
         onNone: () => ({ kind: "direct" as const, executable: process.execPath, entry }),
       });
   return yield* Effect.gen(function* () {
-    const content = renderCliShim({ target, shimPath, t3Home: environment.baseDir });
-    const existing = yield* fs.readFileString(shimPath).pipe(Effect.option);
-    if (Option.isSome(existing) && !isOwnedLauncher(existing.value)) {
+    const content = renderCliShim({ target, shimPath, liveraryHome: environment.baseDir });
+    const existing = yield* fs.readFileString(shimPath).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.undefined,
+      ),
+    );
+    if (existing !== undefined && !isOwnedLauncher(existing)) {
       yield* logWarning("leaving a CLI launcher the app did not write", { shimPath });
       return Option.none<string>();
     }
-    if (Option.getOrUndefined(existing) !== content) {
+    if (existing !== content) {
       yield* fs.makeDirectory(path.dirname(shimPath), { recursive: true });
       // Unique per call: backend startup and the first-launch command install can race here.
       const staging = `${shimPath}.${process.pid}.${yield* Random.nextIntBetween(0, 0xffffff)}.tmp`;
-      yield* fs.writeFileString(staging, content, { mode: 0o755 });
-      yield* fs.rename(staging, shimPath);
+      yield* fs.writeFileString(staging, content, { mode: 0o755, flag: "wx" });
+      const platform = yield* HostProcess.Platform;
+      yield* renameWithLockRetry(fs, platform, staging, shimPath).pipe(
+        Effect.onError(() =>
+          fs.remove(staging, { force: true }).pipe(Effect.ignore({ log: true })),
+        ),
+      );
       yield* logInfo("installed Liverary CLI launcher", { shimPath });
     }
     const legacyPath = launcherPath(environment, "t3");

@@ -5,7 +5,7 @@ import { CommandAvailability, WindowsShellEnvironment } from "@t3tools/shared/sh
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Observe the existing synchronous shell probe without launching the user's login shell.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Observe the existing synchronous shell probe without launching the user's login shell.
 import * as NodeChildProcess from "node:child_process";
 import { assert, vi } from "vite-plus/test";
 
@@ -72,7 +72,9 @@ effectIt.effect("hydrates PATH when the desktop handoff is absent", () =>
     Effect.sync(() =>
       vi
         .spyOn(NodeChildProcess, "execFileSync")
-        .mockReturnValue("__T3CODE_ENV_PATH_START__\n/opt/tools/bin\n__T3CODE_ENV_PATH_END__\n"),
+        .mockReturnValue(
+          "__LIVERARY_ENV_PATH_START__\n/opt/tools/bin\n__LIVERARY_ENV_PATH_END__\n",
+        ),
     ),
     (probe) =>
       Effect.gen(function* () {
@@ -96,6 +98,7 @@ effectIt.effect("hydrates PATH when the desktop handoff is absent", () =>
 effectIt.effect("falls back to existing CLI dirs when probes return no PATH", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const cases = [
       {
         localBin: true,
@@ -114,13 +117,15 @@ effectIt.effect("falls back to existing CLI dirs when probes return no PATH", ()
       {
         localBin: true,
         inherited: () => "/usr/bin",
-        probe: "__T3CODE_ENV_PATH_START__\n/opt/tools/bin\n__T3CODE_ENV_PATH_END__\n",
+        probe: "__LIVERARY_ENV_PATH_START__\n/opt/tools/bin\n__LIVERARY_ENV_PATH_END__\n",
         expected: () => "/opt/tools/bin:/usr/bin",
       },
     ];
 
     for (const testCase of cases) {
-      const home = yield* fileSystem.makeTempDirectoryScoped();
+      const temp = yield* fileSystem.makeTempDirectoryScoped();
+      // A POSIX PATH entry cannot contain a Windows drive-letter colon.
+      const home = path.join(path.sep, path.relative(path.parse(temp).root, temp));
       if (testCase.localBin) {
         yield* fileSystem.makeDirectory(`${home}/.local/bin`, { recursive: true });
       }
@@ -156,7 +161,7 @@ effectIt.effect("waits longer for a login shell that times out at startup", () =
       vi.spyOn(NodeChildProcess, "execFileSync").mockImplementation((file, _args, options) => {
         // This profile takes 8 seconds while the machine is under load.
         if ((options?.timeout ?? 0) < 8_000) throw timedOut(String(file));
-        return "__T3CODE_ENV_PATH_START__\n/opt/tools/bin\n__T3CODE_ENV_PATH_END__\n";
+        return "__LIVERARY_ENV_PATH_START__\n/opt/tools/bin\n__LIVERARY_ENV_PATH_END__\n";
       }),
     ),
     () =>

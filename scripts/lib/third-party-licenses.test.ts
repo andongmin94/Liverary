@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Tests exercise the Node filesystem build boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests exercise the Node filesystem build boundary.
 
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -21,7 +21,7 @@ async function createFixture(): Promise<{
   readonly dependencyRoot: string;
   readonly root: string;
 }> {
-  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3code-licenses-"));
+  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-licenses-"));
   tempDirectories.push(root);
   const appManifest = NodePath.join(root, "package.json");
   const dependencyRoot = NodePath.join(root, "node_modules", "demo-dependency");
@@ -70,9 +70,13 @@ afterEach(async () => {
 describe("third-party license generation", () => {
   it("collects production packages and custom asset notices", async () => {
     const fixture = await createFixture();
+    const helper = NodePath.join(fixture.dependencyRoot, "helper.js");
+    await NodeFSP.writeFile(helper, "export {};\n", "utf8");
     const manifest = await generateThirdPartyLicenseManifest({
       configFile: fixture.configFile,
-      packageManifests: [{ bundle: "web", path: fixture.appManifest }],
+      packageManifests: [{ bundle: "server", path: fixture.appManifest }],
+      bundleName: "web",
+      bundledModuleIds: [NodePath.join(fixture.dependencyRoot, "index.js"), helper],
     });
 
     expect(manifest).toEqual({
@@ -88,7 +92,7 @@ describe("third-party license generation", () => {
           version: null,
         },
         {
-          bundles: ["web"],
+          bundles: ["server", "web"],
           kind: "package",
           license: "MIT",
           name: "demo-dependency",

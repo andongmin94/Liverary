@@ -82,7 +82,12 @@ it("rejects oversized embedded images before decoding pixels and retains ordinar
   new DataView(bytes).setUint32(20, 12000);
   const decode = vi.spyOn(globalThis, "createImageBitmap");
   try {
-    await expect(officeImageBitmap(new Blob([bytes]))).rejects.toThrow("픽셀 한도");
+    const failure = officeImageBitmap(new Blob([bytes]));
+    await expect(failure).rejects.toMatchObject({ code: "embedded-image-too-large" });
+    const { previewErrorText } = await import("./previewFailureMessages");
+    await expect(failure.catch((cause: unknown) => previewErrorText(cause, ""))).resolves.toContain(
+      "픽셀 한도",
+    );
     expect(decode).not.toHaveBeenCalled();
     const bitmap = await officeImageBitmap(blob);
     expect([bitmap.width, bitmap.height]).toEqual([2, 3]);
@@ -387,10 +392,8 @@ it("keeps spreadsheet dates on their calendar day west of UTC", async () => {
     '<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>46023</v></c></row></sheetData></worksheet>',
   );
   const bytes = await archive.generateAsync({ type: "arraybuffer" });
-  const workerModule = new URL(
-    "./office/spreadsheet.worker.ts?worker_file&type=module",
-    import.meta.url,
-  ).href;
+  const workerModule = new URL("./office/office.worker.ts?worker_file&type=module", import.meta.url)
+    .href;
   // Give the worker a west-of-UTC default while preserving explicit format options.
   const bootstrap = URL.createObjectURL(
     new Blob(
@@ -411,7 +414,7 @@ it("keeps spreadsheet dates on their calendar day west of UTC", async () => {
       { type: "text/javascript" },
     ),
   );
-  const worker = new Worker(bootstrap, { type: "module" });
+  const worker = new Worker(bootstrap, { type: "module", name: "spreadsheet" });
   try {
     await new Promise<void>((resolve, reject) => {
       worker.addEventListener(

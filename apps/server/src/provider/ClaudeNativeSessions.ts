@@ -183,6 +183,8 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
   return {
     scope: "global",
     watchPaths: [configDir, ...desktopProfiles],
+    isSessionChange: ({ path }) =>
+      path === "config.json" || /^(?:projects|claude-code-sessions)(?:[\\/]|$)/.test(path),
     list: Effect.fn("ClaudeNativeSessions.list")(
       function* ({ cwd }) {
         const catalog = usesDesktopHome ? yield* readDesktopCatalog() : null;

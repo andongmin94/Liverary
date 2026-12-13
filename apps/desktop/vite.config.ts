@@ -28,7 +28,7 @@ const PAGE_WORLD_MODULE = /[\\/]src[\\/]preview[\\/]PageWorld\.ts$/;
  * that text is complete on its own.
  */
 const pageWorldFunction = (): Rolldown.Plugin => ({
-  name: "t3code:preview-page-world",
+  name: "liverary:preview-page-world",
   async load(id) {
     if (!PAGE_WORLD_MODULE.test(id)) return null;
     const bundle = await Rolldown.rolldown({ input: id, platform: "browser" });
@@ -42,9 +42,30 @@ const pageWorldFunction = (): Rolldown.Plugin => ({
   },
 });
 
+const desktopBundle = {
+  format: "cjs" as const,
+  outDir: "dist-electron",
+  dts: false,
+  sourcemap: true,
+  outExtensions: () => ({ js: ".cjs" }),
+  // Electron reads the environment at runtime. Bundled ESM libraries also probe Vite's browser env.
+  define: { "import.meta.env": "undefined" },
+};
+
+// Sandboxed preloads can require Electron but cannot load a sibling runtime chunk.
+const sandboxedPreload = {
+  ...desktopBundle,
+  outputOptions: { codeSplitting: false },
+};
+
 export default defineConfig({
   run: {
     tasks: {
+      // A local tsbuildinfo is leftover build state, not a typecheck input.
+      typecheck: {
+        command: "effect-tsgo tsrs --noEmit",
+        cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
+      },
       build: {
         command:
           "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && vp pack",
@@ -73,20 +94,11 @@ export default defineConfig({
         dependsOn: ["t3#build"],
         cache: false,
       },
-      // A local tsbuildinfo is leftover build state, not a typecheck input.
-      typecheck: {
-        command: "effect-tsgo tsrs --noEmit",
-        cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
-      },
     },
   },
   pack: [
     {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
+      ...desktopBundle,
       // Main only uses a small set of schemas; avoid pulling unused client/RPC re-exports at boot.
       inputOptions: {
         treeshake: {
@@ -110,11 +122,7 @@ export default defineConfig({
       ...(shouldLaunchElectronAfterPack ? { onSuccess: devElectronCommand } : {}),
     },
     {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
+      ...desktopBundle,
       entry: [
         "src/backend/DesktopBackendRecoveryWorker.ts",
         "src/electron/WindowsForegroundFocusWorker.ts",
@@ -131,11 +139,7 @@ export default defineConfig({
     },
     {
       // boot.cjs requires the other two at runtime, so all three stay separate files.
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
+      ...desktopBundle,
       entry: ["src/boot.ts", "src/compileCache.ts", "src/serverCompileCache.ts"],
       clean: false,
       deps: {
@@ -143,19 +147,11 @@ export default defineConfig({
       },
     },
     {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
+      ...sandboxedPreload,
       entry: ["src/preload.ts"],
     },
     {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
+      ...sandboxedPreload,
       entry: ["src/preview-pick-preload.ts"],
       plugins: [pageWorldFunction()],
       deps: {
@@ -166,20 +162,11 @@ export default defineConfig({
       },
     },
     {
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
+      ...sandboxedPreload,
       entry: ["src/preview-pip-preload.ts"],
     },
     {
-      // Sandboxed preloads must be self-contained, without shared runtime chunks.
-      format: "cjs",
-      outDir: "dist-electron",
-      dts: false,
-      sourcemap: true,
-      outExtensions: () => ({ js: ".cjs" }),
+      ...sandboxedPreload,
       entry: ["src/mac-permission-preload.ts"],
     },
   ],

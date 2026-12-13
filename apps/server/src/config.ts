@@ -22,9 +22,9 @@ import { type ReleaseChannel, releaseResourceAttributes } from "@t3tools/shared/
 import packageJson from "../package.json" with { type: "json" };
 
 // Official release workflows set this release channel; other builds report dev.
-declare const __T3CODE_RELEASE_CHANNEL__: ReleaseChannel | undefined;
+declare const __LIVERARY_RELEASE_CHANNEL__: ReleaseChannel | undefined;
 export const releaseChannel: ReleaseChannel =
-  typeof __T3CODE_RELEASE_CHANNEL__ === "undefined" ? "dev" : __T3CODE_RELEASE_CHANNEL__;
+  typeof __LIVERARY_RELEASE_CHANNEL__ === "undefined" ? "dev" : __LIVERARY_RELEASE_CHANNEL__;
 
 export const DEFAULT_PORT = 3773;
 

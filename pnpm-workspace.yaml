@@ -22,6 +22,8 @@ allowBuilds:
   node-pty: true
   # Ships N-API prebuilds; its install script only rebuilds from source.
   objc-js: false
+  # Ships CPU prebuilds; its postinstall downloads CUDA providers on linux x64.
+  onnxruntime-node: false
   sharp: true
   utf-8-validate: false
   workerd: false
@@ -171,6 +173,8 @@ patchedDependencies:
   # and keeps drag selections intact across virtualized scroll renders.
   "@pierre/diffs@1.7.0-beta.4": patches/@pierre__diffs@1.7.0-beta.4.patch
   dbus-next@0.10.2: patches/dbus-next@0.10.2.patch
+  # The web math reader bundles the ESM build. Its Node probe must not evaluate code strings.
+  speech-rule-engine@4.1.5: patches/speech-rule-engine@4.1.5.patch
   node-pty@1.2.0-beta.15: patches/node-pty@1.2.0-beta.15.patch
   # The spawner takes an injected spawn function (and uses it for taskkill) so Windows launches
   # can run on worker threads: apps/server/src/process/SpawnWorker.ts.
@@ -210,14 +214,14 @@ permissions:
     skills: false
 minimumReleaseAgeExclude:
   - "@legendapp/list@3.9.0"
-  - "@effect/tsgo-darwin-arm64@0.67.1"
-  - "@effect/tsgo-darwin-x64@0.67.1"
-  - "@effect/tsgo-linux-arm64@0.67.1"
-  - "@effect/tsgo-linux-arm@0.67.1"
-  - "@effect/tsgo-linux-x64@0.67.1"
-  - "@effect/tsgo-win32-arm64@0.67.1"
-  - "@effect/tsgo-win32-x64@0.67.1"
-  - "@effect/tsgo@0.67.1"
+  - "@effect/tsgo-darwin-arm64@0.76.2"
+  - "@effect/tsgo-darwin-x64@0.76.2"
+  - "@effect/tsgo-linux-arm64@0.76.2"
+  - "@effect/tsgo-linux-arm@0.76.2"
+  - "@effect/tsgo-linux-x64@0.76.2"
+  - "@effect/tsgo-win32-arm64@0.76.2"
+  - "@effect/tsgo-win32-x64@0.76.2"
+  - "@effect/tsgo@0.76.2"
   - "@anthropic-ai/claude-agent-sdk@0.3.321"
   - "@pierre/diffs@1.7.0-beta.4"
   - "@pierre/highlights@0.5.0"

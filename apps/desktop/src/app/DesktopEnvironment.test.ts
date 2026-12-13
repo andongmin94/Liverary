@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
@@ -13,9 +14,9 @@ const defaultInput = {
   platform: "darwin",
   processArch: "arm64",
   appVersion: "0.0.22",
-  appPath: "/Applications/T3 Code.app/Contents/Resources/app.asar",
+  appPath: "/Applications/Liverary.app/Contents/Resources/app.asar",
   isPackaged: false,
-  resourcesPath: "/Applications/T3 Code.app/Contents/Resources",
+  resourcesPath: "/Applications/Liverary.app/Contents/Resources",
   runningUnderArm64Translation: false,
 } satisfies DesktopEnvironment.MakeDesktopEnvironmentInput;
 
@@ -72,9 +73,17 @@ describe("DesktopEnvironment", () => {
       assert.equal(production.stateDir, "/Users/alice/.liverary/data");
       const explicit = yield* makeEnvironment(
         {},
-        { VITE_DEV_SERVER_URL: "http://localhost:5173", T3CODE_HOME: "/Users/alice/.t3-custom" },
+        {
+          VITE_DEV_SERVER_URL: "http://localhost:5173",
+          T3CODE_HOME: "/Users/alice/.t3-custom",
+          T3CODE_DEV_REMOTE_T3_SERVER_ENTRY_PATH: "  /repo/apps/server/dist/bin.mjs  ",
+        },
       );
       assert.equal(explicit.stateDir, "/Users/alice/.t3-custom/data");
+      assert.deepStrictEqual(
+        explicit.devRemoteLiveraryServerEntryPath,
+        Option.some("/repo/apps/server/dist/bin.mjs"),
+      );
     }),
   );
 });

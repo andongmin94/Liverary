@@ -9,7 +9,7 @@ import {
   Uint8ArrayReader,
   ZipReader,
   type FileEntry,
-} from "@zip.js/zip.js/index-native.cjs";
+} from "@zip.js/zip.js/lib/zip-core-native.js";
 import * as DateTime from "effect/DateTime";
 
 import { ZipError } from "./zipError.ts";

@@ -56,7 +56,10 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { toastManager } from "../ui/toast";
 import {
+  formatCpuPercent,
   formatCpuTime,
+  formatDurationMicros,
+  formatDurationSeconds,
   formatHistoryWindowLabel,
   formatSamplingStatus,
   processIdentityKey,
@@ -77,12 +80,6 @@ const HISTORY_WINDOWS = [
 
 function formatRate(value: number): string {
   return `${formatBytes(value)}/s`;
-}
-
-function formatDurationMicros(value: number): string {
-  if (value < 1_000) return `${Math.round(value)} µs`;
-  if (value < 1_000_000) return `${(value / 1_000).toFixed(2).replace(/\.0+$/, "")} ms`;
-  return `${(value / 1_000_000).toFixed(2).replace(/\.0+$/, "")} s`;
 }
 
 function formatProcessName(process: Pick<ResourceTelemetryProcess, "command" | "name">): string {
@@ -294,7 +291,7 @@ function AggregateCard({
         </div>
       </div>
       <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-2.5">
-        <MetricPair label={gt`CPU`} value={`${aggregate.currentCpuPercent.toFixed(1)}%`} />
+        <MetricPair label={gt`CPU`} value={`${formatCpuPercent(aggregate.currentCpuPercent)}%`} />
         <MetricPair label={gt`Memory`} value={formatBytes(aggregate.currentRssBytes)} />
         <MetricPair label={gt`Read`} value={formatRate(aggregate.ioReadBytesPerSecond)} />
         <MetricPair label={gt`Write`} value={formatRate(aggregate.ioWriteBytesPerSecond)} />
@@ -463,8 +460,8 @@ function ResourceHistoryChart({
               label={
                 <>
                   <div className="space-y-0.5">
-                    <div>{gt`CPU avg ${{ percent: bucket.avgCpuPercent.toFixed(1) }}%`}</div>
-                    <div>{gt`CPU peak ${{ percent: bucket.maxCpuPercent.toFixed(1) }}%`}</div>
+                    <div>{gt`CPU avg ${{ percent: formatCpuPercent(bucket.avgCpuPercent) }}%`}</div>
+                    <div>{gt`CPU peak ${{ percent: formatCpuPercent(bucket.maxCpuPercent) }}%`}</div>
                     <div>{gt`Read ${{ bytes: formatBytes(bucket.ioReadBytes) }}`}</div>
                     <div>{gt`Write ${{ bytes: formatBytes(bucket.ioWriteBytes) }}`}</div>
                   </div>
@@ -660,7 +657,7 @@ function ProcessTable({
                   {categoryLabel(process.category, messages)}
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">
-                  {process.cpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.cpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">
                   {formatCpuTime(process.cpuTimeMs / 1_000, messages)}
@@ -788,7 +785,7 @@ function HistoryProcessTable({
                   {formatCpuTime(process.cpuTimeMs / 1_000, messages)}
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">
-                  {process.maxCpuPercent.toFixed(1)}%
+                  {formatCpuPercent(process.maxCpuPercent)}%
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">
                   {formatBytes(process.peakRssBytes)}
@@ -870,7 +867,7 @@ function AttributionTable({ entries }: { entries: ReadonlyArray<ResourceAttribut
               </td>
               <td className="px-3 py-2 text-right font-mono tabular-nums">{entry.count}</td>
               <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground sm:pr-5">
-                {(entry.durationMs / 1_000).toFixed(2).replace(/\.0+$/, "")}s
+                {formatDurationSeconds(entry.durationMs / 1_000)}s
               </td>
             </tr>
           ))}
@@ -919,7 +916,7 @@ function ResourceTelemetryDiagnosticsBody({
   const signalingKeysRef = useRef<ReadonlySet<string>>(new Set());
   const [isRetrying, setIsRetrying] = useState(false);
   const snapshot = telemetry.data;
-  const allT3 = snapshot?.groups.allT3;
+  const liveraryProcesses = snapshot?.groups.allT3;
 
   const signalProcess = async (process: ResourceTelemetryProcess, signal: ServerProcessSignal) => {
     const targetEnvironmentId = environmentId;
@@ -1117,40 +1114,44 @@ function ResourceTelemetryDiagnosticsBody({
             <IconStat
               icon={<CpuIcon className="size-3.5" />}
               label={gt`Current CPU`}
-              value={allT3 ? `${allT3.currentCpuPercent.toFixed(1)}%` : "..."}
+              value={
+                liveraryProcesses
+                  ? `${formatCpuPercent(liveraryProcesses.currentCpuPercent)}%`
+                  : "..."
+              }
               detail={
-                allT3
-                  ? gt`${{ time: formatCpuTime(allT3.cpuTimeMs / 1_000, messages) }} observed CPU time`
+                liveraryProcesses
+                  ? gt`${{ time: formatCpuTime(liveraryProcesses.cpuTimeMs / 1_000, messages) }} observed CPU time`
                   : undefined
               }
             />
             <IconStat
               icon={<MemoryStickIcon className="size-3.5" />}
               label={gt`Resident memory`}
-              value={allT3 ? formatBytes(allT3.currentRssBytes) : "..."}
+              value={liveraryProcesses ? formatBytes(liveraryProcesses.currentRssBytes) : "..."}
               detail={
-                allT3
-                  ? gt`${{ bytes: formatBytes(allT3.peakRssBytes) }} combined process peaks`
+                liveraryProcesses
+                  ? gt`${{ bytes: formatBytes(liveraryProcesses.peakRssBytes) }} combined process peaks`
                   : undefined
               }
             />
             <IconStat
               icon={<ActivityIcon className="size-3.5" />}
               label={gt`Process count`}
-              value={allT3 ? String(allT3.processCount) : "..."}
+              value={liveraryProcesses ? String(liveraryProcesses.processCount) : "..."}
               detail={
-                allT3
+                liveraryProcesses
                   ? gt`${plural(
-                      { processStarts: allT3.processStarts },
+                      { processStarts: liveraryProcesses.processStarts },
                       {
-                        one: part`${{ processStarts: allT3.processStarts }} start`,
-                        other: part`${{ processStarts: allT3.processStarts }} starts`,
+                        one: part`${{ processStarts: liveraryProcesses.processStarts }} start`,
+                        other: part`${{ processStarts: liveraryProcesses.processStarts }} starts`,
                       },
                     )} · ${plural(
-                      { processExits: allT3.processExits },
+                      { processExits: liveraryProcesses.processExits },
                       {
-                        one: part`${{ processExits: allT3.processExits }} exit`,
-                        other: part`${{ processExits: allT3.processExits }} exits`,
+                        one: part`${{ processExits: liveraryProcesses.processExits }} exit`,
+                        other: part`${{ processExits: liveraryProcesses.processExits }} exits`,
                       },
                     )}`
                   : undefined
@@ -1159,20 +1160,28 @@ function ResourceTelemetryDiagnosticsBody({
             <IconStat
               icon={<HardDriveIcon className="size-3.5" />}
               label={gt`Read throughput`}
-              value={allT3 ? formatRate(allT3.ioReadBytesPerSecond) : "..."}
-              detail={allT3 ? gt`${{ bytes: formatBytes(allT3.ioReadBytes) }} observed` : undefined}
+              value={liveraryProcesses ? formatRate(liveraryProcesses.ioReadBytesPerSecond) : "..."}
+              detail={
+                liveraryProcesses
+                  ? gt`${{ bytes: formatBytes(liveraryProcesses.ioReadBytes) }} observed`
+                  : undefined
+              }
             />
             <IconStat
               icon={<DatabaseIcon className="size-3.5" />}
               label={gt`Write throughput`}
-              value={allT3 ? formatRate(allT3.ioWriteBytesPerSecond) : "..."}
+              value={
+                liveraryProcesses ? formatRate(liveraryProcesses.ioWriteBytesPerSecond) : "..."
+              }
               detail={
-                allT3 ? gt`${{ bytes: formatBytes(allT3.ioWriteBytes) }} observed` : undefined
+                liveraryProcesses
+                  ? gt`${{ bytes: formatBytes(liveraryProcesses.ioWriteBytes) }} observed`
+                  : undefined
               }
               tone={
-                allT3 && allT3.ioWriteBytesPerSecond >= 10 * 1_024 * 1_024
+                liveraryProcesses && liveraryProcesses.ioWriteBytesPerSecond >= 10 * 1_024 * 1_024
                   ? "danger"
-                  : allT3 && allT3.ioWriteBytesPerSecond >= 1_024 * 1_024
+                  : liveraryProcesses && liveraryProcesses.ioWriteBytesPerSecond >= 1_024 * 1_024
                     ? "warning"
                     : "default"
               }

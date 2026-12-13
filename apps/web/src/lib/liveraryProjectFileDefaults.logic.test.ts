@@ -1,38 +1,25 @@
-import { EnvironmentId, type ProjectReadFileResult } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  LEGACY_PROJECT_FILE_NAME,
+  type ProjectReadFileResult,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
-const projectFile = vi.hoisted(async () => {
-  const { AsyncResult, Atom } = await import("effect/reactivity");
-  return {
-    query: Atom.make<AsyncResult.AsyncResult<ProjectReadFileResult, never>>(AsyncResult.initial()),
-  };
-});
-
-vi.mock("~/state/projects", async () => {
-  const { Atom } = await import("effect/reactivity");
-  const { query } = await projectFile;
-  const optimistic = Atom.make<{ data: ProjectReadFileResult } | null>(null);
-  return {
-    projectEnvironment: {
-      readFile: () => query,
-      optimisticFile: () => optimistic,
-    },
-  };
-});
-
+import { getProjectFileQueryAtom } from "~/components/files/projectFilesQueryState";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { peekT3ProjectFile, readT3ProjectFile } from "./liveraryProjectFileDefaults";
+import { peekLiveraryProjectFile, readLiveraryProjectFile } from "./liveraryProjectFileDefaults";
 
 const environmentId = EnvironmentId.make("environment-1");
+const query = getProjectFileQueryAtom(environmentId, "/repo", "liverary.json");
 
 function projectJson(contents: string): ProjectReadFileResult {
   return { relativePath: "liverary.json", contents, byteLength: contents.length, truncated: false };
 }
 
-describe("peekT3ProjectFile", () => {
+describe("peekLiveraryProjectFile", () => {
   it.each([
     [
       "after a read",
@@ -44,13 +31,13 @@ describe("peekT3ProjectFile", () => {
       AsyncResult.waiting(AsyncResult.success(projectJson('{"defaultThreadEnvMode":"local"}'))),
       undefined,
     ],
-  ])("returns the cached file %s", async (_, result, expected) => {
-    appAtomRegistry.set((await projectFile).query, result);
-    expect(peekT3ProjectFile(environmentId, "/repo")).toEqual(expected);
+  ])("returns the cached file %s", (_, result, expected) => {
+    appAtomRegistry.ensureNode(query).setInitialValue(result);
+    expect(peekLiveraryProjectFile(environmentId, "/repo")).toEqual(expected);
   });
 });
 
-describe("readT3ProjectFile", () => {
+describe("readLiveraryProjectFile", () => {
   const cached = projectJson('{"defaultThreadEnvMode":"worktree"}');
 
   it.each([
@@ -67,10 +54,21 @@ describe("readT3ProjectFile", () => {
       { defaultThreadEnvMode: "worktree" },
     ],
   ])("%s", async (_, settled, expected) => {
-    const { query } = await projectFile;
-    appAtomRegistry.set(query, AsyncResult.waiting(AsyncResult.success(cached)));
-    const read = readT3ProjectFile(environmentId, "/repo");
-    appAtomRegistry.set(query, settled);
+    const file = appAtomRegistry.ensureNode(query);
+    file.setInitialValue(AsyncResult.waiting(AsyncResult.success(cached)));
+    appAtomRegistry
+      .ensureNode(getProjectFileQueryAtom(environmentId, "/repo", LEGACY_PROJECT_FILE_NAME))
+      .setInitialValue(
+        AsyncResult.success({
+          relativePath: LEGACY_PROJECT_FILE_NAME,
+          contents: "",
+          byteLength: 0,
+          exists: false,
+          truncated: false,
+        }),
+      );
+    const read = readLiveraryProjectFile(environmentId, "/repo");
+    file.setInitialValue(settled);
     await expect(read).resolves.toEqual(expected);
   });
 });

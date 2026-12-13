@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - hashes inputs with node:crypto and sizes the budget with node:os.
+// oxlint-disable effecttsgo/node-builtin-import -- hashes inputs with node:crypto and sizes the budget with node:os.
 // Runs CI's fast checks for this branch's changes: format and lint of the
 // changed files, knip, generated GraphQL operations, i18n catalogs, typecheck of the affected
 // packages and their dependents, the test files beside the changed files, and
@@ -328,7 +328,7 @@ export const comparisonBase = Effect.fn("checkChanged.comparisonBase")(function*
 
 // CI's lint and knip also read Astro components' frontmatter.
 const CODE = /\.(?:[cm]?[jt]sx?|astro)$/;
-const TEST = /\.test\.[cm]?[jt]sx?$/;
+const TEST = /\.(?:test|spec|story)\.[cm]?[jt]sx?$/;
 // CI runs the .github/scripts tests with `node --test`; vitest passes a failing node:test file.
 const NODE_TEST = /^\.github[/\\]scripts[/\\]/;
 export const splitTests = (tests: Iterable<string>) => {
@@ -340,6 +340,19 @@ export const splitTests = (tests: Iterable<string>) => {
 };
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// These commands share transaction boundaries. Their end-to-end tests live under story/.
+const orchestrationRoot = "apps/server/src/orchestration-v2/";
+const commandStories: Readonly<Record<string, readonly string[]>> = {
+  "messageProjection.ts": ["specs/queue-and-holds", "specs/restart-continuation"],
+  "messageContext.ts": ["specs/thread-fork-and-merge-back", "regressions/provider-switch-and-fork"],
+  "messageDispatch.ts": ["specs/run-execution", "specs/queue-and-holds"],
+  "messageSteering.ts": ["specs/steering-completion", "regressions/steering-and-stop"],
+  "queuedRunStarter.ts": ["specs/queue-and-holds", "specs/provider-turn-start"],
+  "threadMutationCommands.ts": ["specs/thread-lifecycle", "specs/thread-stop"],
+  "delegatedTaskLifecycle.ts": ["specs/delegated-completion", "regressions/delegated-and-restart"],
+  "delegatedTaskRecovery.ts": ["specs/runtime-recovery", "regressions/delegated-and-restart"],
+};
+
 // Changed suites and tests beside changed sources. Vitest's import graph once
 // selected 252 of 406 server test files for a single leaf change.
 export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
@@ -350,6 +363,21 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
   const path = yield* Path.Path;
   const tests = new Set(code.filter((file) => TEST.test(file)));
   for (const file of code) {
+    // Both entry points for client messages must strip attribution before persisting them.
+    if (file === "apps/server/src/orchestration-v2/Orchestrator.ts")
+      tests.add("apps/server/src/orchestration-v2/guestMessages.test.ts");
+    if (file.startsWith(orchestrationRoot)) {
+      for (const story of commandStories[file.slice(orchestrationRoot.length)] ?? []) {
+        tests.add(orchestrationRoot + "story/" + story + ".story.ts");
+      }
+    }
+    if (
+      /^apps\/web\/src\/components\/chat\/use(?:Chat(?:ThreadErrors|GitStatus|TerminalActions)|Composer(?:PromptEdits|VoiceDrafts|ContextCopy|MentionDrop))\.ts$/.test(
+        file,
+      )
+    ) {
+      tests.add("apps/web/src/components/ChatView.browser.test.tsx");
+    }
     const dir = path.dirname(file);
     const prefix = `${path.basename(file).replace(CODE, "")}.`;
     for (const entry of yield* fs.readDirectory(path.join(root, dir))) {
@@ -647,7 +675,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   // Cached registry metadata limits this to patches stranded by local changes, not registry drift.
   const checkPatches = Effect.scoped(
     Effect.gen(function* () {
-      const temp = yield* fs.makeTempDirectoryScoped({ prefix: "t3-patch-check-" });
+      const temp = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-patch-check-" });
       const copy = Effect.fnUntraced(function* (relative: string) {
         const dest = path.join(temp, relative);
         yield* fs.makeDirectory(path.dirname(dest), { recursive: true });
@@ -700,7 +728,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     ...(preResults.length === 0
       ? fileCommands("format", ["fmt", "--check", "--no-error-on-unmatched-pattern"], present)
       : []),
-    ...fileCommands("lint", ["lint", "--no-error-on-unmatched-pattern"], code),
+    ...fileCommands(
+      "lint",
+      ["exec", "effect-tsgo", "vp", "lint", "--no-error-on-unmatched-pattern"],
+      code,
+    ),
     ...(runIconCheck
       ? [command("icons:check", ["run", "icons:check", "--brand", "production"])]
       : []),

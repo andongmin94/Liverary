@@ -1,13 +1,12 @@
 import { useGT } from "gt-react";
 import { memo, useRef } from "react";
 import { CheckIcon, CopyIcon, type LucideIcon } from "lucide-react";
-import { Button } from "../ui/button";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import {
   ANCHORED_COPY_TOAST_TIMEOUT_MS,
   showAnchoredCopyErrorToast,
 } from "../ui/anchoredCopyToast";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SharedTooltipButton } from "../ui/shared-tooltip";
 
 export const MessageCopyButton = memo(function MessageCopyButton({
   text,
@@ -36,26 +35,16 @@ export const MessageCopyButton = memo(function MessageCopyButton({
   });
 
   return (
-    <SharedTooltipTrigger
-      render={
-        <Button
-          aria-label={label}
-          disabled={isCopied}
-          onClick={() => copyToClipboard(text)}
-          ref={ref}
-          type="button"
-          size={size}
-          variant={variant === "ghost" ? "ghost-muted" : variant}
-          className={className}
-        />
-      }
-      label={
-        <>
-          <p>{label}</p>
-        </>
-      }
+    <SharedTooltipButton
+      label={label}
+      disabled={isCopied}
+      onClick={() => copyToClipboard(text)}
+      ref={ref}
+      size={size}
+      variant={variant === "ghost" ? "ghost-muted" : variant}
+      className={className}
     >
       {isCopied ? <CheckIcon className="size-3 text-primary" /> : <Icon className="size-3" />}
-    </SharedTooltipTrigger>
+    </SharedTooltipButton>
   );
 });

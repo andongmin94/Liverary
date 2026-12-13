@@ -21,6 +21,7 @@ interface MarkdownRendererOptions {
 const MAX_CACHED_CHARS = 500_000;
 interface Rendered {
   readonly tree: Root;
+  readonly tables: ReadonlyArray<Element>;
   element?: ReactElement;
 }
 const rendered = new Map<string, Rendered>();
@@ -53,10 +54,11 @@ export function createMarkdownRenderer({
   const keyPrefix = `${nextRendererId++}\u0000`;
 
   // URL attributes, as react-markdown transformed them.
-  const prepare = (node: Nodes) => {
+  const prepare = (node: Nodes, tables: Element[]) => {
     if (!("children" in node)) return;
     for (const child of node.children) {
       if (child.type !== "element") continue;
+      if (child.tagName === "table") tables.push(child);
       const { properties } = child;
       for (const key in properties) {
         if (!Object.hasOwn(urlAttributes, key)) continue;
@@ -65,7 +67,7 @@ export function createMarkdownRenderer({
           properties[key] = urlTransform(String(properties[key] || ""), key, child);
         }
       }
-      prepare(child);
+      prepare(child, tables);
     }
   };
 
@@ -80,8 +82,9 @@ export function createMarkdownRenderer({
     }
     const tree = wordsHast(text, markdown);
     addSpeechOffsets(tree);
-    prepare(tree);
-    return { tree };
+    const tables: Element[] = [];
+    prepare(tree, tables);
+    return { tree, tables };
   };
 
   return {

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- shell and PATH probing is synchronous: execFileSync, accessSync and win32/posix path rules
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeChildProcess from "node:child_process";
@@ -264,20 +264,20 @@ export function listExistingPosixCliDirs(
 }
 
 function envCaptureStart(name: string): string {
-  return `__T3CODE_ENV_${name}_START__`;
+  return `__LIVERARY_ENV_${name}_START__`;
 }
 
 function envCaptureEnd(name: string): string {
-  return `__T3CODE_ENV_${name}_END__`;
+  return `__LIVERARY_ENV_${name}_END__`;
 }
 
 const DEBUG_TRAP_SHELLS = new Set(["bash", "zsh", "sh", "ksh", "ksh93"]);
-const POSIX_CAPTURE_SYNTAX = { assignment: "__T3CODE_PRINTENV=$(", orElse: " || " };
+const POSIX_CAPTURE_SYNTAX = { assignment: "__LIVERARY_PRINTENV=$(", orElse: " || " };
 const PRINTENV_CAPTURE_SYNTAX = new Map(
   [...DEBUG_TRAP_SHELLS, "dash", "ash"].map((shell) => [shell, POSIX_CAPTURE_SYNTAX] as const),
-).set("fish", { assignment: "set -l __T3CODE_PRINTENV (", orElse: "; or " });
+).set("fish", { assignment: "set -l __LIVERARY_PRINTENV (", orElse: "; or " });
 // Network PATH entries must be probed inside the shell's deadline, away from the desktop thread.
-const PRINTENV_LOOKUP_COMMAND = `/bin/sh -c 'command -v printenv || { [ -n "$1" ] && PATH="$1" command -v printenv; } || printf %s /usr/bin/printenv' t3`;
+const PRINTENV_LOOKUP_COMMAND = `/bin/sh -c 'command -v printenv || { [ -n "$1" ] && PATH="$1" command -v printenv; } || printf %s /usr/bin/printenv' liverary`;
 
 export function buildEnvironmentCaptureCommand(
   shell: string,
@@ -330,7 +330,7 @@ export function buildEnvironmentCaptureCommand(
       return [
         `printf '%s\\n' '${envCaptureStart(name)}'`,
         supportsFallback
-          ? `printenv ${name}${orElse}"$__T3CODE_PRINTENV" ${name}${orElse}true`
+          ? `printenv ${name}${orElse}"$__LIVERARY_PRINTENV" ${name}${orElse}true`
           : `printenv ${name} || true`,
         `printf '%s\\n' '${envCaptureEnd(name)}'`,
       ].join("; ");
@@ -339,14 +339,16 @@ export function buildEnvironmentCaptureCommand(
 
   // A DEBUG trap that echoes each command (e.g. into the terminal title) would print the markers.
   // OpenBSD ksh (also its /bin/sh) exits on `trap - DEBUG`, so try it in a subshell first.
-  const command = supportsFallback ? resolvePrintenv + capture : capture;
+  // A login banner may not end in a newline. Keep both markers on lines of their own.
+  const separator = isNushell ? "print ''" : "printf '\\n'";
+  const command = (supportsFallback ? resolvePrintenv : "") + separator + "; " + capture;
   return DEBUG_TRAP_SHELLS.has(executableName)
     ? `(trap - DEBUG) 2>/dev/null && trap - DEBUG; ${command}`
     : command;
 }
 
 // Process first so profile prepends win; User and Machine add dirs missing from the launch snapshot.
-export function windowsEnvironmentValueCommand(name: string): string {
+function windowsEnvironmentValueCommand(name: string): string {
   if (name === "PATH") {
     return (
       "$value = (@(" +
@@ -366,11 +368,12 @@ export function windowsEnvironmentValueCommand(name: string): string {
   );
 }
 
-function buildWindowsEnvironmentCaptureCommand(names: ReadonlyArray<string>): string {
+export function buildWindowsEnvironmentCaptureCommand(names: ReadonlyArray<string>): string {
   return [
     "$ErrorActionPreference = 'Stop'",
     // Redirected PowerShell output uses the console code page, which mangles non-ASCII paths.
     "try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}",
+    "Write-Output ''",
     ...names.flatMap((name) => {
       if (!SHELL_ENV_NAME_PATTERN.test(name)) {
         throw new Error(`Unsupported environment variable name: ${name}`);
@@ -387,21 +390,12 @@ function buildWindowsEnvironmentCaptureCommand(names: ReadonlyArray<string>): st
 }
 
 function extractEnvironmentValue(output: string, name: string): string | undefined {
-  const startMarker = envCaptureStart(name);
-  const endMarker = envCaptureEnd(name);
-  const startIndex = output.indexOf(startMarker);
-  if (startIndex === -1) return undefined;
-
-  const valueStartIndex = startIndex + startMarker.length;
-  // The end marker is only a framing line; the same text may appear inside the value.
-  const endLine = new RegExp(`\\r?\\n${endMarker}(?=\\r?\\n|$)`, "g");
-  endLine.lastIndex = valueStartIndex;
-  const endMatch = endLine.exec(output);
-  if (endMatch === null) return undefined;
-
-  const value = output.slice(valueStartIndex, endMatch.index).replace(/^\r?\n/, "");
-
-  return value.length > 0 ? value : undefined;
+  // Shell startup scripts can echo the command, including its quoted markers.
+  const frame = new RegExp(
+    `^${envCaptureStart(name)}\\r?\\n([\\s\\S]*?)^${envCaptureEnd(name)}\\r?$`,
+    "m",
+  );
+  return frame.exec(output)?.[1]?.replace(/\r?\n$/, "") || undefined;
 }
 
 /** Reads the values `buildEnvironmentCaptureCommand` printed; unset or empty names are omitted. */
@@ -837,7 +831,7 @@ async function listResolverPathDirectory(
   if (cached?.modified === modified) return cached.listing;
   resolverPathDirectoryListings.delete(directory);
   // This resolver runs outside Effect, so it has no Clock to read.
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date
   const listedAtMs = Date.now();
   let listing: ResolverPathDirectoryListing;
   try {
@@ -1504,9 +1498,8 @@ interface PathSetupInput {
 }
 
 /**
- * The startup file (`~/...`, or absolute under `configHome`) and line that put `directory` last on
- * PATH for new zsh, bash, or fish terminals, so it never shadows another `t3`. Undefined on Windows (writing PATH there would flatten the registry's
- * `%VAR%` entries), for other shells, macOS bash, or unsafe paths.
+ * Append to PATH in new zsh, bash or fish terminals without shadowing another `liverary`.
+ * Skip unsafe paths, macOS bash and Windows, where writing PATH flattens registry variables.
  */
 export function pathSetup(
   input: PathSetupInput,

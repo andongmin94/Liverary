@@ -1,13 +1,13 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off - observes the children the launcher spawns with Node built-ins.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- observes the children the launcher spawns with Node built-ins.
 import type * as NodeChildProcess from "node:child_process";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - the free-space probe is a plain Promise callback.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the free-space probe is a plain Promise callback.
 import * as NodeFS from "node:fs";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - models the service manager reading disk through the launcher's Promise callback.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- models the service manager reading disk through the launcher's Promise callback.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
 import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
@@ -73,7 +73,14 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof NodeChildProcess>();
   const spawn = (...args: Parameters<typeof actual.spawn>) => {
-    const child = actual.spawn(...args);
+    // Windows cannot execute a shebang. Use Node for the fixture program selected by the launcher.
+    const [command, argv, options] = args;
+    const child =
+      HostProcess.Platform.defaultValue() === "win32" &&
+      argv?.[0] === "serve" &&
+      command.endsWith(".exe")
+        ? actual.spawn(process.execPath, [command + ".js", ...argv], options)
+        : actual.spawn(...args);
     spawnedChildren.push(child);
     spawnHook.current?.(child);
     return child;
@@ -105,7 +112,10 @@ it("orders exact stable versions numerically", () => {
 });
 
 const unitPlan = (root: string, version: string, command = "liverary") => ({
-  program: [`${root}/runtime/versions/${version}/${command}`, "__service-launcher"],
+  program: [
+    `${root.replaceAll("\\", "/")}/runtime/versions/${version}/${command}`,
+    "__service-launcher",
+  ],
   baseDir: root,
   logPath: `${root}/logs/boot-service.log`,
   unitPath: `${root}/unit/t3code.service`,
@@ -119,9 +129,18 @@ const writeFakeRuntime = (
   command = "liverary",
 ) =>
   Effect.gen(function* () {
-    const entryPath = path.join(versionDir, command);
+    const windows = HostProcess.Platform.defaultValue() === "win32";
+    const entryPath = path.join(versionDir, windows ? command + ".exe" : command);
     yield* fs.makeDirectory(versionDir, { recursive: true });
-    yield* fs.writeFileString(entryPath, `#!${process.execPath}\n${childSource}`);
+    // The Windows launcher asks its child to stop over IPC instead of sending SIGTERM.
+    const onStop = windows
+      ? '\nprocess.on("message", (message) => {if (message.type === "stop") process.exit(0);});\n'
+      : "";
+    if (windows) yield* fs.writeFileString(entryPath, "");
+    yield* fs.writeFileString(
+      windows ? entryPath + ".js" : entryPath,
+      `#!${process.execPath}\n${childSource}${onStop}`,
+    );
     yield* fs.chmod(entryPath, 0o755);
     yield* fs.writeFileString(
       path.join(versionDir, ".install-complete"),
@@ -181,7 +200,7 @@ it.layer(NodeServices.layer)("service state persistence", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-disk-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-service-disk-" });
       const statePath = path.join(root, "runtime", "service-state.json");
       const databasePath = path.join(root, "data", "statev2.sqlite");
       let backupPath = path.join(root, "runtime", "db-backup", "disk-update");
@@ -381,7 +400,7 @@ setInterval(() => {}, 1_000);
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-env-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-service-env-" });
         const inherited = Object.freeze({
           PATH: "inherited-path",
           T3CODE_HOME: root,
@@ -425,7 +444,7 @@ setInterval(() => {}, 1_000);
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-task-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-service-launcher-task-" });
       const unitPath = path.join(root, "t3code-task.xml");
       const unit = renderBootServiceTask(unitPlan(root, "1.1.0"), {
         userId: "PC\\theo",
@@ -433,7 +452,7 @@ setInterval(() => {}, 1_000);
         conhostPath: "conhost.exe",
       });
       yield* fs.writeFileString(unitPath, unit);
-      // Task Scheduler's copy: `t3 doctor` disabled it to keep the service stopped.
+      // Task Scheduler's copy: `liverary doctor` disabled it to keep the service stopped.
       let task = disabledServiceTask(unit.replace("1.1.0", "1.0.0"));
       const schtasks = async (...args: ReadonlyArray<string>) => {
         if (args[0] === "/Create") task = decodeServiceUnit(await NodeFSP.readFile(args[2] ?? ""));
@@ -450,75 +469,84 @@ setInterval(() => {}, 1_000);
     }),
   );
 
-  it.effect(
-    "repoints the systemd unit the manager loads when environment.d moves XDG_CONFIG_HOME",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-xdg-" });
-        const home = path.join(root, "home");
-        const managerUnitDir = path.join(home, ".config", "systemd", "user");
-        const unitPath = path.join(managerUnitDir, "t3code.service");
-        const render = (version: string) =>
-          renderBootServiceUnit({ ...unitPlan(root, version), unitPath });
-        yield* fs.makeDirectory(managerUnitDir, { recursive: true });
-        yield* fs.writeFileString(unitPath, render("1.0.0"));
-        // Fake manager: busctl reports the unit search path, systemctl reloads.
-        const bin = path.join(root, "bin");
-        yield* fs.makeDirectory(bin, { recursive: true });
-        const unitPathJson = JSON.stringify({
-          type: "as",
-          data: [`${managerUnitDir}.control`, managerUnitDir, "/usr/lib/systemd/user"],
-        });
-        yield* fs.writeFileString(
-          path.join(bin, "busctl"),
-          `#!/bin/sh\nprintf '%s\\n' '${unitPathJson}'\n`,
-        );
-        yield* fs.writeFileString(
-          path.join(bin, "systemctl"),
-          `#!/bin/sh\n[ "$*" = "--user daemon-reload" ] && echo reload >> '${path.join(root, "reloads")}'\n`,
-        );
-        yield* fs.chmod(path.join(bin, "busctl"), 0o755);
-        yield* fs.chmod(path.join(bin, "systemctl"), 0o755);
-        yield* writeFakeRuntime(
-          fs,
-          path,
-          path.join(root, "runtime", "versions", "1.1.0"),
-          "process.exit(0);\n",
-        );
-        yield* Effect.promise(() =>
-          writeServiceState(path.join(root, "runtime", "service-state.json"), {
-            protocol: SERVICE_LAUNCHER_PROTOCOL,
-            activeVersion: "1.1.0",
-            update: {
-              id: "update-1",
-              fromVersion: "1.0.0",
-              targetVersion: "1.1.0",
-              status: "committed",
-            },
+  describe.runIf(HostProcess.Platform.defaultValue() !== "win32")(
+    "POSIX service manager executables",
+    () => {
+      it.effect(
+        "repoints the systemd unit the manager loads when environment.d moves XDG_CONFIG_HOME",
+        () =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const path = yield* Path.Path;
+            const root = yield* fs.makeTempDirectoryScoped({
+              prefix: "liverary-service-launcher-xdg-",
+            });
+            const home = path.join(root, "home");
+            const managerUnitDir = path.join(home, ".config", "systemd", "user");
+            const unitPath = path.join(managerUnitDir, "t3code.service");
+            const render = (version: string) =>
+              renderBootServiceUnit({ ...unitPlan(root, version), unitPath });
+            yield* fs.makeDirectory(managerUnitDir, { recursive: true });
+            yield* fs.writeFileString(unitPath, render("1.0.0"));
+            // Fake manager: busctl reports the unit search path, systemctl reloads.
+            const bin = path.join(root, "bin");
+            yield* fs.makeDirectory(bin, { recursive: true });
+            const unitPathJson = JSON.stringify({
+              type: "as",
+              data: [`${managerUnitDir}.control`, managerUnitDir, "/usr/lib/systemd/user"],
+            });
+            yield* fs.writeFileString(
+              path.join(bin, "busctl"),
+              `#!/bin/sh\nprintf '%s\\n' '${unitPathJson}'\n`,
+            );
+            yield* fs.writeFileString(
+              path.join(bin, "systemctl"),
+              `#!/bin/sh\n[ "$*" = "--user daemon-reload" ] && echo reload >> '${path.join(root, "reloads")}'\n`,
+            );
+            yield* fs.chmod(path.join(bin, "busctl"), 0o755);
+            yield* fs.chmod(path.join(bin, "systemctl"), 0o755);
+            yield* writeFakeRuntime(
+              fs,
+              path,
+              path.join(root, "runtime", "versions", "1.1.0"),
+              "process.exit(0);\n",
+            );
+            yield* Effect.promise(() =>
+              writeServiceState(path.join(root, "runtime", "service-state.json"), {
+                protocol: SERVICE_LAUNCHER_PROTOCOL,
+                activeVersion: "1.1.0",
+                update: {
+                  id: "update-1",
+                  fromVersion: "1.0.0",
+                  targetVersion: "1.1.0",
+                  status: "committed",
+                },
+              }),
+            );
+            vi.stubEnv("PATH", bin);
+            vi.stubEnv("HOME", home);
+            // environment.d changes what services inherit, not where the manager reads units.
+            vi.stubEnv("XDG_CONFIG_HOME", path.join(home, "service-config"));
+            vi.stubEnv("T3_BOOT_SERVICE_UNIT", "t3code.service");
+
+            yield* Effect.promise(() =>
+              expect(runLauncher(root)).rejects.toThrow("Active child exited unexpectedly (0)."),
+            );
+
+            assert.equal(yield* fs.readFileString(unitPath), render("1.1.0"));
+            assert.equal(yield* fs.readFileString(path.join(root, "reloads")), "reload\n");
           }),
-        );
-        vi.stubEnv("PATH", bin);
-        vi.stubEnv("HOME", home);
-        // environment.d changes what services inherit, not where the manager reads units.
-        vi.stubEnv("XDG_CONFIG_HOME", path.join(home, "service-config"));
-        vi.stubEnv("T3_BOOT_SERVICE_UNIT", "t3code.service");
-
-        yield* Effect.promise(() =>
-          expect(runLauncher(root)).rejects.toThrow("Active child exited unexpectedly (0)."),
-        );
-
-        assert.equal(yield* fs.readFileString(unitPath), render("1.1.0"));
-        assert.equal(yield* fs.readFileString(path.join(root, "reloads")), "reload\n");
-      }),
+      );
+    },
   );
 
   it.effect("adopts a legacy install record without rewriting it", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-migrate-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-service-launcher-migrate-",
+      });
       const statePath = path.join(root, "runtime", "service-state.json");
       const activeVersion = "0.0.43";
       const versionDir = path.join(root, "runtime", "versions", activeVersion);
@@ -551,7 +579,9 @@ process.exit(0);
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-no-state-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-service-launcher-no-state-",
+      });
       const versionDir = path.join(root, "runtime", "versions", "1.0.0");
       yield* writeFakeRuntime(
         fs,
@@ -576,7 +606,9 @@ process.exit(0);
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-reject-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-service-launcher-reject-",
+      });
       const statePath = path.join(root, "runtime", "service-state.json");
       yield* writeFakeRuntime(
         fs,
@@ -620,7 +652,9 @@ process.exit(0);
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-repoint-" });
+        const root = yield* fs.makeTempDirectoryScoped({
+          prefix: "liverary-service-launcher-repoint-",
+        });
         const statePath = path.join(root, "runtime", "service-state.json");
         yield* writeFakeRuntime(
           fs,
@@ -679,7 +713,7 @@ process.exit(0);
         const staleLauncher = yield* createLauncher;
         // A local install can replace the selection or service owner without stopping this launcher.
         const selectedRoot =
-          replacement === "another T3 home" ? path.join(root, "other-home") : root;
+          replacement === "another Liverary home" ? path.join(root, "other-home") : root;
         yield* writeFakeRuntime(
           fs,
           path,
@@ -710,75 +744,77 @@ process.exit(0);
       }),
   );
 
-  it.effect("waits without exiting and restarts once the other owner releases the T3 home", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-reclaim-" });
-      const statePath = path.join(root, "runtime", "service-state.json");
-      const ownerPath = path.join(root, "data", "server-owner.sqlite");
-      yield* fs.makeDirectory(path.dirname(ownerPath), { recursive: true });
-      yield* writeFakeRuntime(
-        fs,
-        path,
-        path.join(root, "runtime", "versions", "1.0.0"),
-        [
-          `const db = new (require("node:sqlite").DatabaseSync)(${JSON.stringify(ownerPath)});`,
-          `try { db.exec("PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE;"); }`,
-          `catch { process.exit(${SERVER_EXIT_CODE_STATE_DIR_OWNED}); }`,
-          'process.send("owner");',
-          "setInterval(() => {}, 1_000);",
-        ].join("\n"),
-      );
-      yield* Effect.promise(() =>
-        writeServiceState(statePath, {
-          protocol: SERVICE_LAUNCHER_PROTOCOL,
-          activeVersion: "1.0.0",
-        }),
-      );
-      using otherOwner = new NodeSqlite.DatabaseSync(ownerPath);
-      otherOwner.exec("BEGIN EXCLUSIVE;");
-      const refused = Promise.withResolvers<void>();
-      const owned = Promise.withResolvers<void>();
-      yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
-            if (String(chunk).includes("owns this Liverary data directory")) refused.resolve();
-            return true;
+  it.effect(
+    "waits without exiting and restarts once the other owner releases the Liverary home",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-service-reclaim-" });
+        const statePath = path.join(root, "runtime", "service-state.json");
+        const ownerPath = path.join(root, "data", "server-owner.sqlite");
+        yield* fs.makeDirectory(path.dirname(ownerPath), { recursive: true });
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(root, "runtime", "versions", "1.0.0"),
+          [
+            `const db = new (require("node:sqlite").DatabaseSync)(${JSON.stringify(ownerPath)});`,
+            `try { db.exec("PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE;"); }`,
+            `catch { process.exit(${SERVER_EXIT_CODE_STATE_DIR_OWNED}); }`,
+            'process.send("owner");',
+            "setInterval(() => {}, 1_000);",
+          ].join("\n"),
+        );
+        yield* Effect.promise(() =>
+          writeServiceState(statePath, {
+            protocol: SERVICE_LAUNCHER_PROTOCOL,
+            activeVersion: "1.0.0",
           }),
-        ),
-        (spy) => Effect.sync(() => spy.mockRestore()),
-      );
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          spawnHook.current = (child) => child.once("message", () => owned.resolve());
-        }),
-        () =>
+        );
+        using otherOwner = new NodeSqlite.DatabaseSync(ownerPath);
+        otherOwner.exec("BEGIN EXCLUSIVE;");
+        const refused = Promise.withResolvers<void>();
+        const owned = Promise.withResolvers<void>();
+        yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+              if (String(chunk).includes("owns this Liverary data directory")) refused.resolve();
+              return true;
+            }),
+          ),
+          (spy) => Effect.sync(() => spy.mockRestore()),
+        );
+        yield* Effect.acquireRelease(
           Effect.sync(() => {
-            spawnHook.current = undefined;
+            spawnHook.current = (child) => child.once("message", () => owned.resolve());
           }),
-      );
-      const spawnsBefore = spawnedChildren.length;
-      const launcher = new Launcher(
-        root,
-        yield* Effect.promise(() => readServiceState(statePath)),
-        { stateDirOwnerPollMs: 10 },
-      );
-      let completed = false;
-      const running = launcher.run().finally(() => {
-        completed = true;
-      });
-      yield* Effect.promise(() => refused.promise);
-      assert.isFalse(completed);
-      // An idle launcher must not make an SSH launch wait for a server it is not starting.
-      assert.isFalse(yield* Effect.promise(() => serviceLauncherIsServing(root)));
-      otherOwner.close();
-      yield* Effect.promise(() => owned.promise);
-      assert.isTrue(yield* Effect.promise(() => serviceLauncherIsServing(root)));
-      yield* Effect.promise(() => launcher.stop("SIGTERM"));
-      yield* Effect.promise(() => running);
-      assert.strictEqual(spawnedChildren.length - spawnsBefore, 2);
-    }),
+          () =>
+            Effect.sync(() => {
+              spawnHook.current = undefined;
+            }),
+        );
+        const spawnsBefore = spawnedChildren.length;
+        const launcher = new Launcher(
+          root,
+          yield* Effect.promise(() => readServiceState(statePath)),
+          { stateDirOwnerPollMs: 10 },
+        );
+        let completed = false;
+        const running = launcher.run().finally(() => {
+          completed = true;
+        });
+        yield* Effect.promise(() => refused.promise);
+        assert.isFalse(completed);
+        // An idle launcher must not make an SSH launch wait for a server it is not starting.
+        assert.isFalse(yield* Effect.promise(() => serviceLauncherIsServing(root)));
+        otherOwner.close();
+        yield* Effect.promise(() => owned.promise);
+        assert.isTrue(yield* Effect.promise(() => serviceLauncherIsServing(root)));
+        yield* Effect.promise(() => launcher.stop("SIGTERM"));
+        yield* Effect.promise(() => running);
+        assert.strictEqual(spawnedChildren.length - spawnsBefore, 2);
+      }),
   );
 
   it.effect(
@@ -787,7 +823,9 @@ process.exit(0);
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-reclaim-update-" });
+        const root = yield* fs.makeTempDirectoryScoped({
+          prefix: "liverary-service-reclaim-update-",
+        });
         const statePath = path.join(root, "runtime", "service-state.json");
         const ownerPath = path.join(root, "data", "server-owner.sqlite");
         const databasePath = path.join(root, "data", "state.sqlite");
@@ -884,7 +922,12 @@ process.exit(0);
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service 100% & <test>-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix:
+          HostProcess.Platform.defaultValue() === "win32"
+            ? "liverary-service 100% & test-"
+            : "liverary-service 100% & <test>-",
+      });
       const statePath = path.join(root, "runtime", "service-state.json");
       const databasePath = path.join(root, "data", "state.sqlite");
       const activatedPath = path.join(root, "activated");
@@ -965,7 +1008,13 @@ if (context.update?.status === "pending") {
       );
       assert.include(failure, "Active child exited unexpectedly (0)");
       const state = yield* Effect.promise(() => readServiceState(statePath));
-      assert.equal(state.activeVersion, "1.1.0");
+      assert.equal(
+        state.activeVersion,
+        "1.1.0",
+        state.update?.status === "failed" || state.update?.status === "rolled-back"
+          ? state.update.reason
+          : state.update?.status,
+      );
       assert.equal(state.update?.status, "committed");
       assert.equal(yield* fs.readFileString(activatedPath), state.update?.id);
       const recover = () =>
@@ -1046,7 +1095,9 @@ if (context.update?.status === "pending") {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-rollback-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-service-launcher-rollback-",
+      });
       const statePath = path.join(root, "runtime", "service-state.json");
       const databasePath = path.join(root, "data", "state.sqlite");
       const observationsPath = path.join(root, "environment-observations.jsonl");
@@ -1138,12 +1189,13 @@ if (context.update?.status === "pending") {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-db-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-service-launcher-db-" });
         const statePath = path.join(root, "runtime", "service-state.json");
         const databasePath = path.join(root, "data", "state.sqlite");
         const databaseFile =
           kind === "file" ? databasePath : path.join(root, "external", "original.sqlite");
-        const linkTarget = kind === "dangling symlink" ? "../original.sqlite" : databaseFile;
+        const linkTarget =
+          kind === "dangling symlink" ? path.join("..", "original.sqlite") : databaseFile;
         const original = "database before migration";
         yield* fs.makeDirectory(path.dirname(databaseFile), { recursive: true });
         if (kind === "dangling symlink") {
@@ -1219,12 +1271,14 @@ if (context.update?.status === "pending") {
         const path = yield* Path.Path;
         const journalMode = scenario === "delete" ? "delete" : "wal";
         const crash = scenario === "wal-crash";
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-online-" });
+        const root = yield* fs.makeTempDirectoryScoped({
+          prefix: "liverary-service-launcher-online-",
+        });
         const statePath = path.join(root, "runtime", "service-state.json");
         const databasePath = path.join(root, "data", "state.sqlite");
         const observationsPath = path.join(root, "observations.json");
         yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
-        // SQLite keeps -wal beside the symlink's target, so the backup must restore it there.
+        // Exercise SQLite's platform-specific WAL location through a symlink.
         yield* fs.symlink("actual.sqlite", databasePath);
         const seed = new NodeSqlite.DatabaseSync(databasePath);
         seed.exec(`
@@ -1273,11 +1327,9 @@ if (context.update?.status === "pending") {
     process.exit(paths.crash ? 1 : 0);
   };
   process.once("SIGTERM", stop);
-  if (paths.crash) {
-    process.on("message", (message) => {
-      if (message.type === "update-accepted") stop();
-    });
-  }
+  process.on("message", (message) => {
+    if (message.type === "stop" || (paths.crash && message.type === "update-accepted")) stop();
+  });
   process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.databasePath });
 } else {
   process.exit(0);
@@ -1353,7 +1405,9 @@ if (context.update?.status === "pending") {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-space-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-service-launcher-space-",
+      });
       const statePath = path.join(root, "runtime", "service-state.json");
       const databasePath = path.join(root, "data", "state.sqlite");
       const replyPath = path.join(root, "rejection.txt");
@@ -1434,7 +1488,7 @@ if (context.update?.status === "pending") {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-control-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-service-control-" });
       const statePath = path.join(root, "runtime", "service-state.json");
       const databasePath = path.join(root, "data", "state.sqlite");
       const reportPath = path.join(root, "stopped-with-marker");
@@ -1503,7 +1557,7 @@ process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.dat
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-backup-stop-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-service-backup-stop-" });
       const statePath = path.join(root, "runtime", "service-state.json");
       const childSource = "setInterval(() => {}, 1000);\n";
       for (const version of ["1.0.0", "1.1.0"]) {
@@ -1553,7 +1607,9 @@ process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.dat
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-blocker-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-service-launcher-blocker-",
+      });
       const databasePath = path.join(root, "state.sqlite");
       yield* writeSparseFile(databasePath, 10 * 1024 ** 3);
       const check = (free: number, cloneable: boolean) =>

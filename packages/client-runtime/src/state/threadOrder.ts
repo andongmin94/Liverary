@@ -18,7 +18,10 @@ export type OrderRow = Pick<
   | "createdAt"
   | "unsettledAt"
   | "pinnedAt"
->;
+> &
+  // A group member's move is dated, so it does not drag members created before it.
+  Partial<Pick<EnvironmentThreadShell, "activeOrderAt">> &
+  Partial<Pick<EnvironmentThreadShell, "group">>;
 
 export interface PendingThreadOrder {
   readonly section: "pinned" | "active";

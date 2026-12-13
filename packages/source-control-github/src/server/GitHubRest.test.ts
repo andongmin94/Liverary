@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- A real socket server verifies the HTTP wire format.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A real socket server verifies the HTTP wire format.
 import * as NodeHttp from "node:http";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The socket fixture owns its temporary directory.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The socket fixture owns its temporary directory.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Keep the native socket path within the temporary directory.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Keep the native socket path within the temporary directory.
 import * as NodePath from "node:path";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -114,14 +114,17 @@ describe("environmentToken", () => {
 });
 
 describe("GitHubRest", () => {
-  it.live("routes REST and GraphQL through gh's plain HTTP Unix socket", () =>
+  it.live("routes REST and GraphQL through gh's local HTTP socket", () =>
     Effect.gen(function* () {
       const directory = yield* Effect.acquireRelease(
         Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "gh-"))),
         (directory) =>
           Effect.promise(() => NodeFSP.rm(directory, { recursive: true, force: true })),
       );
-      const socketPath = NodePath.join(directory, "api.sock");
+      const socketPath =
+        (yield* HostProcess.Platform) === "win32"
+          ? `\\\\.\\pipe\\liverary-${NodePath.basename(directory)}`
+          : NodePath.join(directory, "api.sock");
       const requests: Array<{
         method: string | undefined;
         path: string | undefined;
@@ -197,6 +200,7 @@ describe("GitHubRest", () => {
           ),
         );
       });
+      const closeServer = Effect.promise(() => server[Symbol.asyncDispose]());
       yield* Effect.acquireRelease(
         Effect.promise(
           () =>
@@ -205,13 +209,7 @@ describe("GitHubRest", () => {
               server.listen(socketPath, resolve);
             }),
         ),
-        () =>
-          Effect.promise(
-            () =>
-              new Promise<void>((resolve, reject) =>
-                server.close((error) => (error ? reject(error) : resolve())),
-              ),
-          ),
+        () => (server.listening ? closeServer : Effect.void),
       );
       const directRequests: Array<string> = [];
       const fallback = Layer.succeed(
@@ -225,6 +223,9 @@ describe("GitHubRest", () => {
         process: {
           run: (input) => {
             expect(input.command).toBe("gh");
+            if (input.args[0] === "config" && input.args[2] === "user") {
+              return Effect.succeed(TestSourceControlHost.processOutput("bilal\n"));
+            }
             if (input.args[0] === "config") {
               expect(input.args).toEqual(["config", "get", "http_unix_socket"]);
               return Effect.succeed(TestSourceControlHost.processOutput(`${socketPath}\n`));
@@ -275,7 +276,7 @@ describe("GitHubRest", () => {
             expect(request.headers).toMatchObject({
               host: apiHost,
               authorization: "Bearer placeholder",
-              "user-agent": "t3code",
+              "user-agent": "liverary",
               "x-github-api-version": "2022-11-28",
             });
           }
@@ -351,7 +352,8 @@ describe("GitHubRest", () => {
         expect(requests.at(-1)?.body).toContain("query PullRequestByNumber");
         expect(yield* instance.isRepositoryStarred!("github.com", "acme/web")).toBe(true);
         expect(requests.at(-1)?.path).toBe("/user/starred/acme/web");
-        yield* Effect.promise(() => NodeFSP.unlink(socketPath));
+        // Close the listener to exercise the missing socket on both Unix and Windows.
+        yield* closeServer;
         const error = yield* Effect.flip(
           rest.rest({ host: "github.com", operation: "user", path: "user" }),
         );
@@ -530,6 +532,7 @@ describe("GitHubRest", () => {
       expect(invalidations()).toBe(1);
       const answered = yield* api.rest({ host: "github.com", operation: "user", path: "user" });
       expect(answered.status).toBe(200);
+      expect(requests[1]?.headers["user-agent"]).toBe("liverary");
       expect(requests.map((request) => request.headers.authorization)).toEqual([
         "Bearer first",
         "Bearer second",

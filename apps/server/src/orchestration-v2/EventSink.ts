@@ -12,6 +12,7 @@ import {
   RuntimeRequestId,
   NodeId,
   ProjectId,
+  ProviderUserInputAnswers,
   ThreadId,
 } from "@t3tools/contracts";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
@@ -41,27 +42,31 @@ import { ProjectCommandInvariantError } from "./ProjectCommands.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 
-export class EventSinkWriteError extends Schema.TaggedError<EventSinkWriteError>()(
-  "EventSinkWriteError",
-  {
-    eventCount: Schema.Number,
-    commandId: Schema.optional(CommandId),
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+// Omit on the whole union loses the correspondence between an event's type and payload.
+type WithoutEventId<Event> = Event extends unknown ? Omit<Event, "id"> : never;
+export type UnallocatedDomainEvent = WithoutEventId<OrchestrationV2DomainEvent>;
+
+export class EventSinkWriteError extends Schema.TaggedError<
+  EventSinkWriteError,
+  { readonly brand: unique symbol }
+>()("EventSinkWriteError", {
+  eventCount: Schema.Number,
+  commandId: Schema.optional(CommandId),
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     return `Failed to write ${this.eventCount} orchestration V2 event(s).`;
   }
 }
 
-export class EventSinkStreamError extends Schema.TaggedError<EventSinkStreamError>()(
-  "EventSinkStreamError",
-  {
-    threadId: Schema.optional(ThreadId),
-    afterSequence: Schema.optional(Schema.Number),
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
+export class EventSinkStreamError extends Schema.TaggedError<
+  EventSinkStreamError,
+  { readonly brand: unique symbol }
+>()("EventSinkStreamError", {
+  threadId: Schema.optional(ThreadId),
+  afterSequence: Schema.optional(Schema.Number),
+  cause: Schema.optional(Schema.Defect()),
+}) {
   override get message(): string {
     return this.threadId === undefined
       ? "Failed to stream orchestration V2 events."
@@ -72,10 +77,10 @@ export class EventSinkStreamError extends Schema.TaggedError<EventSinkStreamErro
 export const EventSinkV2Error = Schema.Union([EventSinkWriteError, EventSinkStreamError]);
 export type EventSinkV2Error = typeof EventSinkV2Error.Type;
 
-class ThreadProjectDeletedError extends Schema.TaggedError<ThreadProjectDeletedError>()(
-  "ThreadProjectDeletedError",
-  { projectId: ProjectId },
-) {
+class ThreadProjectDeletedError extends Schema.TaggedError<
+  ThreadProjectDeletedError,
+  { readonly brand: unique symbol }
+>()("ThreadProjectDeletedError", { projectId: ProjectId }) {
   override get message(): string {
     return `Project ${this.projectId} was deleted.`;
   }
@@ -226,10 +231,7 @@ export interface EventSinkV2Shape {
     readonly acceptedAt: DateTime.Utc;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly effects: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
-    readonly cancelUnsettledEffects?: {
-      readonly effectTypes: ReadonlyArray<EffectOutbox.OrchestrationEffectRequestV2["type"]>;
-      readonly reason: string;
-    };
+    readonly cancelUnsettledEffects?: EffectOutbox.UnsettledEffectCancellation;
     /** Like writeWithEffects' updateDelegatedCompletionOnly, for this run's run.updated only. */
     readonly updateDelegatedCompletionOnlyRunId?: RunId;
   }) => Effect.Effect<
@@ -447,6 +449,53 @@ const layerBase: Layer.Layer<
       }
     });
 
+    // Live adapters report a resolved question from their own pending copy, which
+    // never carries the user's answer. Keep the answer the orchestrator recorded.
+    const decodeStoredAnswers = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(ProviderUserInputAnswers),
+    );
+    // The enclosing write span already traces this projection bookkeeping.
+    const keepRecordedAnswer = Effect.fnUntraced(function* (
+      event: OrchestrationV2DomainEvent,
+    ): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
+      if (
+        event.type === "runtime-request.updated" &&
+        event.payload.kind === "user_input" &&
+        event.payload.answers === undefined
+      ) {
+        const rows = yield* sql<{ readonly answers: string | null }>`
+          SELECT json_extract(payload_json, '$.answers') AS answers
+          FROM orchestration_v2_projection_runtime_requests
+          WHERE thread_id = ${event.threadId} AND runtime_request_id = ${event.payload.id}
+        `;
+        const stored = rows[0]?.answers;
+        if (stored != null) {
+          const answers = yield* decodeStoredAnswers(stored);
+          return { ...event, payload: { ...event.payload, answers } };
+        }
+      }
+      if (
+        event.type === "turn-item.updated" &&
+        event.payload.type === "user_input_request" &&
+        event.payload.questionAnswer === undefined
+      ) {
+        const current = yield* projectionStore.getTurnItem({
+          threadId: event.payload.threadId,
+          itemId: event.payload.id,
+        });
+        if (
+          current?.type === "user_input_request" &&
+          current.questionAnswer?.requestId === event.payload.requestId
+        ) {
+          return {
+            ...event,
+            payload: { ...event.payload, questionAnswer: current.questionAnswer },
+          };
+        }
+      }
+      return event;
+    });
+
     const normalizeEvents = (
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
       moveTurnItemToEnd?: OrchestrationV2TurnItem["id"],
@@ -462,18 +511,17 @@ const layerBase: Layer.Layer<
         Effect.andThen(
           Effect.forEach(
             events,
-            (event): Effect.Effect<OrchestrationV2DomainEvent, unknown> =>
-              event.type === "turn-item.updated"
-                ? turnItemPositions
-                    .normalize(
-                      event.payload,
-                      event.payload.runId === null
-                        ? undefined
-                        : runOrdinals.get(event.payload.runId),
-                      event.payload.id === moveTurnItemToEnd,
-                    )
-                    .pipe(Effect.map((payload) => ({ ...event, payload })))
-                : Effect.succeed(event),
+            (input) =>
+              Effect.gen(function* (): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
+                const event = yield* keepRecordedAnswer(input);
+                if (event.type !== "turn-item.updated") return event;
+                const payload = yield* turnItemPositions.normalize(
+                  event.payload,
+                  event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
+                  event.payload.id === moveTurnItemToEnd,
+                );
+                return { ...event, payload };
+              }),
             { concurrency: 1 },
           ),
         ),
@@ -836,6 +884,12 @@ const layerBase: Layer.Layer<
       Effect.fnUntraced(function* (commandId: CommandId) {
         const existing = yield* commandReceipts.getByCommandId(commandId);
         if (Option.isNone(existing)) {
+          const projectExisting = yield* commandReceipts.getProjectByCommandId(commandId);
+          if (Option.isSome(projectExisting)) {
+            return yield* Effect.fail(
+              `Command ${commandId} was already used by a project command.` as const,
+            );
+          }
           return yield* Effect.die(
             new Error(`Command receipt ${commandId} disappeared during its transaction.`),
           );
@@ -937,6 +991,13 @@ const layerBase: Layer.Layer<
             );
           }
           const outcomes = yield* applyStoredEvents(storedEvents);
+          const cancelledEffectIds =
+            input.cancelUnsettledEffects === undefined
+              ? []
+              : yield* effectOutbox.cancelUnsettled({
+                  threadId: input.threadId,
+                  ...input.cancelUnsettledEffects,
+                });
           const effects = [...input.effects];
           const scheduledAttachmentIds = new Set<string>();
           const deletedThreadIds = new Set(
@@ -968,13 +1029,6 @@ const layerBase: Layer.Layer<
             error: null,
           };
           yield* commandReceipts.upsert(receipt);
-          const cancelledEffectIds =
-            input.cancelUnsettledEffects === undefined
-              ? []
-              : yield* effectOutbox.cancelUnsettled({
-                  threadId: input.threadId,
-                  ...input.cancelUnsettledEffects,
-                });
           return {
             receipt,
             storedEvents,

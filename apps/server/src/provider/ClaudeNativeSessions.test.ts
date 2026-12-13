@@ -191,6 +191,10 @@ describe("ClaudeNativeSessions", () => {
         ).toEqual(["Question 7", "Answer 7"]);
         expect(sessions.watchPaths).toContain(f.configDir);
         expect(sessions.watchPaths).toContain(f.profile);
+        for (const path of ["projects/p/a.jsonl", "claude-code-sessions\\a.json", "config.json"]) {
+          expect(sessions.isSessionChange({ _tag: "Update", path })).toBe(true);
+        }
+        expect(sessions.isSessionChange({ _tag: "Update", path: "logs/main.log" })).toBe(false);
         expect(yield* sessions.read!({ nativeId: nativeId(1), cwd: f.cwd })).toEqual([
           { id: userId(1), role: "user", text: "Question 1", createdAt: startedAt },
           { id: assistantId(1), role: "assistant", text: "Answer 1", createdAt: completedAt },

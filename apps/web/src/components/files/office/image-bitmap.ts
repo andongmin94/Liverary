@@ -1,5 +1,4 @@
-import { msg } from "gt-react";
-import { m } from "../../../i18n/messages";
+import { PreviewError } from "../previewFailure";
 
 import {
   IMAGE_DIMENSIONS_HEADER_BYTES,
@@ -23,6 +22,6 @@ export async function officeImageBitmap(blob: Blob) {
   }
   // Unknown dimensions cannot be decoded safely: compressed bytes do not bound pixel memory.
   if (!size || size.width <= 0 || size.height <= 0 || size.width > 16_777_216 / size.height)
-    throw new Error(m(msg("This embedded image exceeds the preview pixel limit.")));
+    throw new PreviewError({ code: "embedded-image-too-large" });
   return createImageBitmap(blob);
 }

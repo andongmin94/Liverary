@@ -1,7 +1,7 @@
 // Adapted from opencode (MIT). Copyright (c) 2025 opencode. See LICENSE.opencode.
 import { openWordDocument, pageSize } from "./word-document";
 import type { WordMethods } from "./word-protocol";
-import { serveWorker, Transfer } from "./worker-rpc";
+import { Transfer, type WorkerHandlers } from "./worker-rpc";
 
 // One worker holds one open Word document. The window terminates the worker when the document closes, which is the only
 // way the engine's memory is given back.
@@ -11,7 +11,7 @@ const opened: { value: Awaited<ReturnType<typeof openWordDocument>> | undefined 
   value: undefined,
 };
 
-serveWorker<WordMethods>({
+export const handlers: WorkerHandlers<WordMethods> = {
   open: async (input) => {
     if (opened.value) throw new Error("The worker already holds a document");
 
@@ -42,7 +42,7 @@ serveWorker<WordMethods>({
   },
   text: (input) => required().text(input.index),
   bookmark: (input) => required().target(input.name),
-});
+};
 
 function required() {
   if (!opened.value) throw new Error("The worker holds no document");

@@ -1,5 +1,3 @@
-// @effect-diagnostics globalDate:off -- list rows read the wall clock for labels and snooze menus.
-
 import { type EnvironmentThreadShell } from "./models.ts";
 import {
   hasUnseenCompletion,
@@ -146,5 +144,3 @@ export type ThreadListV2ListItem<P extends ThreadListPendingTask = ThreadListPen
   | ThreadListV2WorkingShelfListItem
   | ThreadListV2SnoozedShelfListItem
   | ThreadListV2SettledShelfListItem;
-
-// Immutable shells and field-only sorting make element-identical inputs produce identical output.

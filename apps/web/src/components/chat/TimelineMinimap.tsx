@@ -1,9 +1,23 @@
-import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
-import { useRef, useState, type MouseEvent } from "react";
+import type { LegendListRef } from "@legendapp/list/react";
+import {
+  deriveTimelineMinimapItems,
+  resolveTimelineMinimapPreview,
+  type TimelineMinimapItem,
+} from "./timelineMinimapItems";
+import {
+  useImperativeHandle,
+  useRef,
+  useState,
+  type MouseEvent,
+  type Ref,
+  type RefObject,
+} from "react";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import {
+  type MessagesTimelineRow,
+  resolveTimelineMinimapView,
   resolveTimelineMinimapHeightStyle,
   resolveTimelineMinimapIndexFromPointer,
   resolveTimelineMinimapMarkCount,
@@ -36,22 +50,82 @@ function onMouseButtonsReleased(onRelease: () => void): () => void {
 export function TimelineMinimap({
   hasPersistentGutter,
   hitStrip: { left: hitStripLeft, width: hitStripWidth },
-  currentIndex,
-  atEnd,
-  items,
-  stripMap,
+  refreshRef,
+  listRef,
+  rows,
   onWheel,
   onSelect,
 }: {
   hasPersistentGutter: boolean;
   hitStrip: { left: number; width: number };
-  currentIndex: number | null;
-  atEnd: boolean;
-  items: ReadonlyArray<TimelineMinimapItem>;
-  stripMap: Map<string, HTMLSpanElement>;
+  refreshRef: Ref<() => void>;
+  listRef: RefObject<LegendListRef | null>;
+  rows: ReadonlyArray<MessagesTimelineRow>;
   onWheel: (event: WheelEvent) => void;
   onSelect: (item: TimelineMinimapItem) => void;
 }) {
+  const items = deriveTimelineMinimapItems(rows);
+  const [railHeight, setRailHeight] = useState(0);
+  // A short rail groups neighbours onto one strip. Navigation still targets individual turns.
+  const markCount = resolveTimelineMinimapMarkCount(items.length, railHeight);
+  const markFor = (index: number) =>
+    resolveTimelineMinimapMarkIndex(index, items.length, markCount);
+  const viewRef = useRef<ReturnType<typeof resolveTimelineMinimapView>>(null);
+  const strips = useRef(new Map<number, HTMLSpanElement>());
+  const [hasPrevious, setHasPrevious] = useState(false);
+  const [hasNext, setHasNext] = useState(false);
+
+  // Only the strips crossing a viewport edge change. Keep the wheel path out of React
+  // until a navigation button actually changes availability.
+  const paintDifference = (
+    range: ReturnType<typeof resolveTimelineMinimapView>,
+    except: ReturnType<typeof resolveTimelineMinimapView>,
+    visible: boolean,
+  ) => {
+    if (!range || markCount === 0) return;
+    const firstKept = except ? markFor(except.first) : -1;
+    const lastKept = except ? markFor(except.last) : -1;
+    const last = Math.min(markCount - 1, markFor(range.last));
+    for (let index = markFor(range.first); index <= last; index++) {
+      if (index >= firstKept && index <= lastKept) continue;
+      const strip = strips.current.get(index);
+      if (strip) strip.dataset.inView = String(visible);
+    }
+  };
+
+  useImperativeHandle(
+    refreshRef,
+    () => () => {
+      if (items.length < TIMELINE_MINIMAP_MIN_ITEMS) return;
+      const list = listRef.current;
+      const state = list?.getState();
+      if (!list || !state || state.data !== rows) return;
+      const viewport = list.getScrollableNode();
+      const first = state.startBuffered;
+      const row = first == null ? undefined : state.elementAtIndex(first);
+      const top = first == null ? undefined : state.positionAtIndex(first);
+      // Cached positions exclude the header and any pending scroll adjustment.
+      const scroll =
+        row && viewport && top !== undefined
+          ? top + viewport.getBoundingClientRect().top - row.getBoundingClientRect().top
+          : state.scroll;
+      const next = resolveTimelineMinimapView(state, scroll, items);
+      // Next stays available inside the follow re-arm zone, until the exact bottom.
+      const reachedEnd =
+        !!viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1;
+      const previous = viewRef.current;
+      viewRef.current = next;
+      if (previous?.first !== next?.first || previous?.last !== next?.last) {
+        paintDifference(previous, next, false);
+        paintDifference(next, previous, true);
+      }
+      const index = next?.currentIndex;
+      setHasPrevious(index != null && index > 0);
+      setHasNext(index != null && index + 1 < items.length && !reachedEnd);
+    },
+    [listRef, rows, items, paintDifference],
+  );
+
   const gt = useGT();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const wheelTargetRef = (node: HTMLDivElement | null) => {
@@ -60,10 +134,8 @@ export function TimelineMinimap({
     return () => node.removeEventListener("wheel", onWheel);
   };
 
-  const [railHeight, setRailHeight] = useState(0);
   const railRef = (node: HTMLDivElement | null) => {
     if (!node) return;
-    setRailHeight(node.getBoundingClientRect().height);
     return observeResize(node, ([entry]) => {
       if (entry) setRailHeight(entry.contentRect.height);
     });
@@ -83,24 +155,12 @@ export function TimelineMinimap({
     resolvedActiveIndex === null
       ? 0
       : resolveTimelineMinimapTopPercent(resolvedActiveIndex, items.length);
-  const resolvedCurrentIndex =
-    currentIndex !== null && currentIndex >= 0 && currentIndex < items.length ? currentIndex : null;
-  const previousItem =
-    resolvedCurrentIndex === null ? null : (items[resolvedCurrentIndex - 1] ?? null);
-  const nextItem =
-    resolvedCurrentIndex === null || atEnd ? null : (items[resolvedCurrentIndex + 1] ?? null);
-
-  // A rail too short for every item groups neighbours onto one strip; the pointer and
-  // keyboard still resolve single items.
-  const markCount = resolveTimelineMinimapMarkCount(items.length, railHeight);
-  const marks: TimelineMinimapItem[][] = Array.from({ length: markCount }, () => []);
-  for (const [index, item] of items.entries()) {
-    marks[resolveTimelineMinimapMarkIndex(index, items.length, markCount)]?.push(item);
-  }
-  const activeMarkIndex =
-    resolvedActiveIndex === null
-      ? null
-      : resolveTimelineMinimapMarkIndex(resolvedActiveIndex, items.length, markCount);
+  const selectAdjacent = (direction: -1 | 1) => {
+    const index = viewRef.current?.currentIndex;
+    const item = index == null ? undefined : items[index + direction];
+    if (item) onSelect(item);
+  };
+  const activeMarkIndex = resolvedActiveIndex === null ? null : markFor(resolvedActiveIndex);
 
   const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -118,8 +178,9 @@ export function TimelineMinimap({
   };
 
   const moveActiveIndex = (delta: number) => {
+    const currentIndex = viewRef.current?.currentIndex;
     setActiveIndex((current) => {
-      const base = current ?? 0;
+      const base = current ?? currentIndex ?? 0;
       return Math.max(0, Math.min(items.length - 1, base + delta));
     });
   };
@@ -167,11 +228,9 @@ export function TimelineMinimap({
         >
           <TimelineMinimapNavigationButton
             direction="previous"
-            disabled={previousItem === null}
+            disabled={!hasPrevious}
             interactive={navigationInteractive}
-            onClick={() => {
-              if (previousItem) onSelect(previousItem);
-            }}
+            onClick={() => selectAdjacent(-1)}
           />
           <button
             aria-label={gt`Jump to message: ${{ text: activeItem?.userText ?? gt`User message` }}`}
@@ -185,7 +244,12 @@ export function TimelineMinimap({
               }
               event.currentTarget.blur();
             }}
-            onFocus={() => setActiveIndex((current) => current ?? resolvedCurrentIndex ?? 0)}
+            onFocus={() => {
+              const index = viewRef.current?.currentIndex;
+              setActiveIndex(
+                (current) => current ?? (index != null && index < items.length ? index : 0),
+              );
+            }}
             // Capture so Escape dismisses the preview before embedded side-chat bubble listeners.
             onKeyDownCapture={(event) => {
               if (event.key !== "Escape" || activeItem === null || event.defaultPrevented) return;
@@ -222,7 +286,7 @@ export function TimelineMinimap({
             onMouseDown={(event) => event.preventDefault()}
             type="button"
           >
-            {marks.map((markItems, index) => {
+            {Array.from({ length: markCount }, (_, index) => {
               const top = `${resolveTimelineMinimapTopPercent(index, markCount)}%`;
               const activeDistance =
                 activeMarkIndex === null ? null : Math.abs(index - activeMarkIndex);
@@ -244,16 +308,17 @@ export function TimelineMinimap({
                           ? "scale-x-[0.417]"
                           : "scale-x-[0.333]",
                   )}
-                  data-in-view="false"
                   data-minimap-strip
-                  key={markItems[0]?.id ?? index}
+                  key={index}
                   ref={(node) => {
                     if (!node) return;
-                    for (const item of markItems) stripMap.set(item.id, node);
+                    strips.current.set(index, node);
+                    const view = viewRef.current;
+                    node.dataset.inView = String(
+                      !!view && index >= markFor(view.first) && index <= markFor(view.last),
+                    );
                     return () => {
-                      for (const item of markItems) {
-                        if (stripMap.get(item.id) === node) stripMap.delete(item.id);
-                      }
+                      strips.current.delete(index);
                     };
                   }}
                   style={{ top }}
@@ -288,11 +353,9 @@ export function TimelineMinimap({
           </button>
           <TimelineMinimapNavigationButton
             direction="next"
-            disabled={nextItem === null}
+            disabled={!hasNext}
             interactive={navigationInteractive}
-            onClick={() => {
-              if (nextItem) onSelect(nextItem);
-            }}
+            onClick={() => selectAdjacent(1)}
           />
         </div>
       </div>

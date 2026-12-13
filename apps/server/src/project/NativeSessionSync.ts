@@ -60,6 +60,31 @@ type Binding = {
   readonly excluded: number;
 };
 
+function indexBindings(bindings: ReadonlyArray<Binding>) {
+  const byNativeId = new Map<string, number>();
+  const byCatalogId = new Map<string, number>();
+  bindings.forEach(({ nativeId, catalogId }, index) => {
+    if (!byNativeId.has(nativeId)) byNativeId.set(nativeId, index);
+    if (catalogId !== null && !byCatalogId.has(catalogId)) byCatalogId.set(catalogId, index);
+  });
+
+  return (summary: NativeSessionSummary) => {
+    let index =
+      byNativeId.get(summary.nativeId) ??
+      (summary.catalogId === undefined ? undefined : byCatalogId.get(summary.catalogId));
+    // Multiple aliases resolve in binding order, regardless of the provider's alias order.
+    if (index === undefined && summary.aliases) {
+      for (const alias of summary.aliases) {
+        const candidate = byNativeId.get(alias);
+        if (candidate !== undefined && (index === undefined || candidate < index)) {
+          index = candidate;
+        }
+      }
+    }
+    return index === undefined ? undefined : bindings[index];
+  };
+}
+
 const continuationKeyFor = (instance: ProviderInstance) =>
   `${instance.driverKind}:${instance.continuationIdentity.continuationKey}`;
 const stateOf = (thread: OrchestrationV2AppThread): NativeSessionState =>
@@ -145,17 +170,35 @@ function messageEvents(
   ];
 }
 
-const make = Effect.gen(function* () {
+interface NativeSessionSources {
+  readonly registry: Pick<
+    ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
+    "listInstances"
+  >;
+  readonly providers: Pick<
+    ProviderRegistry.ProviderRegistry["Service"],
+    "setNativeSessionSyncError"
+  >;
+  readonly projects: Pick<
+    ProjectService.ProjectService["Service"],
+    "getById" | "registerNativeWorkspace" | "listShells"
+  >;
+  readonly orchestrator: Pick<Orchestrator.OrchestratorV2["Service"], "dispatch">;
+  readonly sessions: Pick<ProviderSessionManager.ProviderSessionManagerV2["Service"], "detach">;
+}
+
+export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
+  registry,
+  providers,
+  projects,
+  orchestrator,
+  sessions,
+}: NativeSessionSources) {
   const sql = yield* SqlClient.SqlClient;
-  const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
-  const providers = yield* ProviderRegistry.ProviderRegistry;
-  const projects = yield* ProjectService.ProjectService;
   const projection = yield* ProjectionStore.ProjectionStoreV2;
-  const orchestrator = yield* Orchestrator.OrchestratorV2;
   const sink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
   const settings = yield* ServerSettings.ServerSettingsService;
-  const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
   const outbox = yield* EffectOutbox.EffectOutboxV2;
   const path = yield* Path.Path;
   const gate = yield* Semaphore.make(1);
@@ -782,6 +825,7 @@ const make = Effect.gen(function* () {
               detail: "The native session belongs to a different provider store.",
             }),
           );
+        const findBinding = indexBindings(bindings);
         const workspaces: Array<string | undefined> = [];
         if (capability.scope === "global") workspaces.push(undefined);
         else {
@@ -812,14 +856,7 @@ const make = Effect.gen(function* () {
           const encountered = new Set<ProviderThreadId>();
           for (const summary of catalog.success.sessions) {
             yield* Effect.gen(function* () {
-              const nativeIds = new Set([summary.nativeId, ...(summary.aliases ?? [])]);
-              let binding =
-                bindings.find((candidate) => candidate.nativeId === summary.nativeId) ??
-                bindings.find(
-                  (candidate) =>
-                    summary.catalogId !== undefined && candidate.catalogId === summary.catalogId,
-                ) ??
-                bindings.find((candidate) => nativeIds.has(candidate.nativeId));
+              let binding = findBinding(summary);
               if (binding?.continuationKey != null && binding.continuationKey !== identity) return;
               if (!binding) binding = (yield* createThread(instance, summary)) ?? undefined;
               if (!binding) return;
@@ -1129,6 +1166,16 @@ const make = Effect.gen(function* () {
     lifecycle: (input: { readonly threadId: ThreadId; readonly state: NativeSessionState }) =>
       lifecycle(input).pipe(Effect.asVoid),
   };
+});
+
+const make = Effect.gen(function* () {
+  return yield* makeFromSources({
+    registry: yield* ProviderInstanceRegistry.ProviderInstanceRegistry,
+    providers: yield* ProviderRegistry.ProviderRegistry,
+    projects: yield* ProjectService.ProjectService,
+    orchestrator: yield* Orchestrator.OrchestratorV2,
+    sessions: yield* ProviderSessionManager.ProviderSessionManagerV2,
+  });
 });
 
 export class NativeSessionSync extends Context.Service<

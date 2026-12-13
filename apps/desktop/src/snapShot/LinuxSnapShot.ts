@@ -1,7 +1,7 @@
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
-// @effect-diagnostics globalTimers:off -- D-Bus deadlines run at a native async boundary.
-// @effect-diagnostics nodeBuiltinImport:off -- Read the portal file through one bounded file descriptor at the native adapter boundary.
+// oxlint-disable effecttsgo/global-timers -- D-Bus deadlines run at a native async boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Read the portal file through one bounded file descriptor at the native adapter boundary.
 
 import * as NodeCrypto from "node:crypto";
 import {

@@ -1,37 +1,24 @@
-import type { EnvironmentId, ProviderInstanceId, RuntimeMode } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { use } from "react";
 import { T, useGT, useMessages } from "gt-react";
 
 import { shortcutLabelForCommand } from "../keybindings";
-import { useManagedPolicy } from "../state/managedPolicy";
-import {
-  RuntimeModeLimitsTargetContext,
-  runtimeModeLimitsTarget,
-  useProviderRuntimeModeLimits,
-} from "../state/runtimeModeLimits";
+import { ComposerPermissionsContext } from "../state/runtimeModeLimits";
+import type { ComposerPermissions } from "./chat/useComposerPermissions";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { HiddenThreadContext } from "./chat/backgroundThread";
 import { ComposerControl } from "./chat/ComposerControl";
 import { ComposerPermissionsSection } from "./chat/ComposerFooterControls";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import { useComposerMenuState } from "./chat/useComposerMenuState";
-import {
-  resolveCompatibleRuntimeMode,
-  resolveRuntimeModeOptions,
-  runtimeModeConfig,
-} from "./chat/runtimeModeConfig";
+import { runtimeModeConfig } from "./chat/runtimeModeConfig";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { Menu, MenuPopup, MenuTrigger } from "./ui/menu";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 export function ComposerContextPermissions(props: {
-  environmentId: EnvironmentId | null;
-  runtimeMode: RuntimeMode;
-  supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
-  /** The one provider this draft sends to and its folder; undefined for a multi-model send. */
-  instanceId: ProviderInstanceId | undefined;
-  cwd: string | null;
+  permissions: ComposerPermissions;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   const gt = useGT();
@@ -40,17 +27,7 @@ export function ComposerContextPermissions(props: {
     useAtomValue(primaryServerKeybindingsAtom),
     "composer.mode",
   );
-  const { mode, modes } = resolveCompatibleRuntimeMode(
-    props.runtimeMode,
-    props.supportedRuntimeModes,
-  );
-  const limitsFor = runtimeModeLimitsTarget(props.environmentId, props.instanceId, props.cwd);
-  const options = resolveRuntimeModeOptions(
-    modes,
-    useManagedPolicy(props.environmentId),
-    messages,
-    useProviderRuntimeModeLimits(limitsFor),
-  );
+  const { mode, options, scope } = props.permissions;
   const composerMenuProps = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState(use(HiddenThreadContext));
   const { icon: Icon } = runtimeModeConfig[mode];
@@ -81,13 +58,13 @@ export function ComposerContextPermissions(props: {
         <ComposerContextLabel>{label}</ComposerContextLabel>
       </SharedTooltipTrigger>
       <MenuPopup side="top" align="end" {...composerMenuProps}>
-        <RuntimeModeLimitsTargetContext value={limitsFor}>
+        <ComposerPermissionsContext value={scope}>
           <ComposerPermissionsSection
             runtimeMode={mode}
             runtimeModeOptions={options}
             onRuntimeModeChange={props.onRuntimeModeChange}
           />
-        </RuntimeModeLimitsTargetContext>
+        </ComposerPermissionsContext>
       </MenuPopup>
     </Menu>
   );

@@ -51,7 +51,11 @@ import {
   type CodexAppServerProviderSnapshot,
 } from "./CodexProvider.ts";
 import { BUNDLED_CLAUDE_MODEL_CATALOG } from "./ClaudeModelCatalog.ts";
-import { checkClaudeProviderStatus, probeClaudeWorkspaceSnapshot } from "./ClaudeProvider.ts";
+import {
+  checkClaudeProviderStatus,
+  makePendingClaudeProvider,
+  probeClaudeWorkspaceSnapshot,
+} from "./ClaudeProvider.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import * as ModelManifest from "./ModelManifest.ts";
@@ -585,6 +589,49 @@ const layerTestNodeServices = Layer.mergeAll(
 it.layer(
   Layer.mergeAll(layerTestNodeServices, ServerSettingsModule.layerTest(), layerTestHttpClient),
 )("ProviderRegistry", (it) => {
+  it.effect("keeps configured models but no commands on disabled CLI providers", () =>
+    Effect.gen(function* () {
+      const customModels = [{ slug: "custom-model", name: "Private model" }];
+      const codex = { ...defaultCodexSettings, enabled: false, customModels };
+      const claude = { ...defaultClaudeSettings, enabled: false, customModels };
+      const disabled = [
+        yield* makePendingCodexProvider(codex),
+        yield* checkCodexProviderStatus(codex, () => Effect.die("Unexpected Codex probe")),
+        yield* makePendingClaudeProvider(claude),
+        yield* checkClaudeProviderStatus(claude, () => Effect.die("Unexpected Claude probe")),
+      ];
+      for (const status of disabled) {
+        assert.strictEqual(status.status, "disabled");
+        assert.strictEqual(
+          status.message,
+          `${status.displayName} is disabled in Liverary settings.`,
+        );
+        assert.strictEqual(status.auth.status, "unknown");
+        assert.deepStrictEqual(status.slashCommands, []);
+        assert.include(
+          status.models.map((model) => model.slug),
+          "custom-model",
+        );
+      }
+    }),
+  );
+
+  it.effect("shows only each CLI's known commands and models before the first probe finishes", () =>
+    Effect.gen(function* () {
+      const status = yield* makePendingCodexProvider(defaultCodexSettings);
+      const claude = yield* makePendingClaudeProvider(defaultClaudeSettings);
+      assert.strictEqual(claude.status, "warning");
+      assert.isAbove(claude.models.length, 0);
+      assert.deepStrictEqual(claude.slashCommands, []);
+      assert.strictEqual(status.status, "warning");
+
+      assert.deepStrictEqual(
+        status.slashCommands.map((command) => command.name),
+        ["compact", "goal", "feedback"],
+      );
+    }),
+  );
+
   describe("checkCodexProviderStatus", () => {
     it.effect("uses the app-server account and model list for provider status", () =>
       Effect.gen(function* () {
@@ -735,17 +782,6 @@ it.layer(
         const status = yield* checkCodexProviderStatus(settings);
 
         assert.strictEqual(status.status, "error");
-        assert.deepStrictEqual(
-          status.slashCommands.map((command) => command.name),
-          ["compact", "goal", "feedback"],
-        );
-      }),
-    );
-
-    it.effect("keeps Codex's built-in slash commands before the first probe finishes", () =>
-      Effect.gen(function* () {
-        const status = yield* makePendingCodexProvider(defaultCodexSettings);
-
         assert.deepStrictEqual(
           status.slashCommands.map((command) => command.name),
           ["compact", "goal", "feedback"],

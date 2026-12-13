@@ -165,6 +165,18 @@ it.effect("a command id reused concurrently for two threads succeeds for only on
       assert.deepEqual(noOpReplay.storedEvents, []);
     }
 
+    // A receipt belongs to one operation even if both requests target the same thread.
+    const wrongKind = yield* Effect.flip(
+      orchestrator.dispatch({
+        type: "queue.resume",
+        commandId: CommandId.make("command:shared-noop"),
+        threadId: threadIds[noOpWinner]!,
+      }),
+    );
+    assert.equal(wrongKind._tag, "OrchestratorCommandIdConflictError");
+    assert.match(wrongKind.message, /thread\.visit/);
+    assert.match(wrongKind.message, /queue\.resume/);
+
     // The winner's own thread still replays its receipt.
     const replay = yield* setModel(threadIds[winner]!);
     if (Exit.isSuccess(winnerExit)) {

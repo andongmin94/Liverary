@@ -1,5 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off - Effect has no incremental digest.
+// oxlint-disable effecttsgo/node-builtin-import -- Effect has no incremental digest.
 import * as EffectNodeStream from "@effect/platform-node/NodeStream";
+import { renameWithLockRetry } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -321,7 +322,7 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
         yield* extract(release, archivePath, unpacked);
         const destination = path.join(installRoot, release.version);
         yield* fs.remove(destination, { recursive: true, force: true });
-        yield* fs.rename(unpacked, destination);
+        yield* renameWithLockRetry(fs, platform, unpacked, destination);
       }).pipe(Effect.scoped);
       // Shared homes may still use the newest other version or staging directories touched within the last hour.
       const entries = yield* fs.readDirectory(installRoot);

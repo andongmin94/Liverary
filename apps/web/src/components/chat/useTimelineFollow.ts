@@ -536,9 +536,11 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   return {
     showScrollToBottom,
     timelineLiveFollowEnabled,
-    onComposerPageScrollKeyDownStable,
-    onComposerPageScrollKeyUpStable,
-    onComposerPageScrollReleaseStable,
+    composerPageScroll: {
+      onPageScrollKeyDown: onComposerPageScrollKeyDownStable,
+      onPageScrollKeyUp: onComposerPageScrollKeyUpStable,
+      onPageScrollRelease: onComposerPageScrollReleaseStable,
+    },
     scrollToEnd: scrollToEndStable,
     onTimelineAnchorReadyStable,
     onTimelineAnchorSizeChangedStable,

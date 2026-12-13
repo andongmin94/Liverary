@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fixtures drive git and cp directly and read raw stat data.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures drive git and cp directly and read raw stat data.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -25,6 +25,9 @@ const makeCopiedCheckout = Effect.acquireRelease(
     const repo = NodePath.join(root, "repo");
     NodeFS.mkdirSync(repo);
     git(repo, ["init", "-q"]);
+    git(repo, ["config", "core.symlinks", "true"]);
+    // Git for Windows writes zero inodes, so compare the timestamp and size on that host.
+    if (NodePath.sep === "\\") git(repo, ["config", "core.checkStat", "minimal"]);
     git(repo, ["config", "filter.probe.clean", "echo read >> ../clean-runs; cat"]);
     NodeFS.writeFileSync(NodePath.join(repo, ".gitattributes"), "*.txt filter=probe\n");
     NodeFS.mkdirSync(NodePath.join(repo, "nested"));

@@ -49,13 +49,17 @@ export function mapRemoteEnvironmentError(
   error: RemoteEnvironmentAuthError,
 ): ConnectionAttemptError {
   switch (error._tag) {
-    case "EnvironmentAuthInvalidError":
+    case "EnvironmentAuthInvalidError": {
+      const failureCause =
+        error.reason === "missing_credential" ? error.reason : error.credentialFailureReason;
       return new ConnectionBlockedError({
         reason: "authentication",
         ...translatableDetail(msg("The environment credential is invalid.")),
+        ...(failureCause === undefined ? {} : { failureCause }),
         traceId: error.traceId,
         hop: "server",
       });
+    }
     case "EnvironmentScopeRequiredError":
     case "EnvironmentOperationForbiddenError":
       return new ConnectionBlockedError({

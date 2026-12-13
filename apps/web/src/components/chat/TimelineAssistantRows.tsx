@@ -9,17 +9,15 @@ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsi
 import { MessageId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
-import { T, useGT, useMessages } from "gt-react";
-import { use, useState } from "react";
+import { useGT, useMessages } from "gt-react";
+import { lazy, Suspense, use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
-import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
-import { HtmlRenderFrame } from "./HtmlRenderFrame";
-import { McpAppFrame } from "./McpAppFrame";
+import { Spinner } from "../ui/spinner";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
@@ -30,7 +28,14 @@ import { readThreadTurnItems } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SharedTooltipButton, SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+const HtmlRenderFrame = lazy(() =>
+  import("./HtmlRenderFrame").then(({ HtmlRenderFrame }) => ({ default: HtmlRenderFrame })),
+);
+const McpAppFrame = lazy(() =>
+  import("./McpAppFrame").then(({ McpAppFrame }) => ({ default: McpAppFrame })),
+);
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -91,7 +96,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             />
           </AssistantCitationSource>
         </div>
-        {!row.showAssistantMeta && row.projectedItem?.item.status === "interrupted" ? (
+        {!row.showAssistantMeta &&
+        !row.assistantMetaBelow &&
+        row.projectedItem?.item.status === "interrupted" ? (
           <div className="mt-1.5 flex">
             <AssistantStatusBadge status="interrupted" />
           </div>
@@ -169,30 +176,20 @@ function AssistantForkButton({
   const runId = projectedItem.item.runId;
 
   return (
-    <SharedTooltipTrigger
-      render={
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void onForkFromRun({ sourceThreadId: projectedItem.sourceThreadId, runId }).finally(
-              () => setBusy(false),
-            );
-          }}
-          aria-label={gt`Fork from this response`}
-        />
-      }
-      label={
-        <>
-          <T>Fork from this response</T>
-        </>
-      }
+    <SharedTooltipButton
+      size="xs"
+      variant="ghost"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void onForkFromRun({ sourceThreadId: projectedItem.sourceThreadId, runId }).finally(() =>
+          setBusy(false),
+        );
+      }}
+      label={gt`Fork from this response`}
     >
       <GitForkIcon className={cn("size-3", busy && "motion-safe:animate-pulse")} />
-    </SharedTooltipTrigger>
+    </SharedTooltipButton>
   );
 }
 
@@ -300,24 +297,14 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
   };
 
   return (
-    <SharedTooltipTrigger
-      render={
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost-muted"
-          onClick={reply}
-          aria-label={gt`Reply to this response`}
-        />
-      }
-      label={
-        <>
-          <T>Reply to this response</T>
-        </>
-      }
+    <SharedTooltipButton
+      size="xs"
+      variant="ghost-muted"
+      onClick={reply}
+      label={gt`Reply to this response`}
     >
       <ReplyIcon className="size-3" />
-    </SharedTooltipTrigger>
+    </SharedTooltipButton>
   );
 }
 
@@ -393,13 +380,15 @@ export function HtmlRenderTimelineRow({
   }
   return (
     <div className="html-preview-lane min-w-0 px-1">
-      <HtmlRenderFrame
-        key={row.htmlRender.attachmentId}
-        environmentId={ctx.activeThreadEnvironmentId}
-        htmlRender={row.htmlRender}
-        threadRef={ctx.threadRef ?? undefined}
-        onFullscreenChange={onFullscreenChange}
-      />
+      <Suspense fallback={<Spinner />}>
+        <HtmlRenderFrame
+          key={row.htmlRender.attachmentId}
+          environmentId={ctx.activeThreadEnvironmentId}
+          htmlRender={row.htmlRender}
+          threadRef={ctx.threadRef ?? undefined}
+          onFullscreenChange={onFullscreenChange}
+        />
+      </Suspense>
     </div>
   );
 }
@@ -410,18 +399,20 @@ export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
 
   return (
     <div className="min-w-0 px-1">
-      <McpAppFrame
-        key={row.mcpApp.attachmentId}
-        environmentId={ctx.activeThreadEnvironmentId}
-        threadId={row.sourceThreadId}
-        conversationThreadId={ctx.threadRef?.threadId ?? row.sourceThreadId}
-        itemId={row.itemId}
-        revision={row.revision}
-        app={row.mcpApp}
-        onSendMessage={ctx.onSendAppMessage}
-        awaitingUser={awaitingUser}
-        onFullscreenChange={(fullscreen) => ctx.onAppFullscreenChange(row.id, fullscreen)}
-      />
+      <Suspense fallback={<Spinner />}>
+        <McpAppFrame
+          key={row.mcpApp.attachmentId}
+          environmentId={ctx.activeThreadEnvironmentId}
+          threadId={row.sourceThreadId}
+          conversationThreadId={ctx.threadRef?.threadId ?? row.sourceThreadId}
+          itemId={row.itemId}
+          revision={row.revision}
+          app={row.mcpApp}
+          onSendMessage={ctx.onSendAppMessage}
+          awaitingUser={awaitingUser}
+          onFullscreenChange={(fullscreen) => ctx.onAppFullscreenChange(row.id, fullscreen)}
+        />
+      </Suspense>
     </div>
   );
 }

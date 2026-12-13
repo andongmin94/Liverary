@@ -9,6 +9,8 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 
+import { ProviderDriverError } from "./Errors.ts";
+
 interface AccountRedemptionState {
   readonly lock: Semaphore.Semaphore;
   readonly pendingKey: Ref.Ref<string | null>;
@@ -74,23 +76,26 @@ export const make = Effect.gen(function* () {
 type UsageSnapshot = Pick<ServerProvider, "usageLimits">;
 
 /**
- * Re-probe after a redemption; true once a `reset` shows fresh limits. A failed
+ * Re-probe after a redemption. A `reset` must show fresh limits. A failed
  * usage read republishes the pre-redemption windows, which are known stale after
  * a reset, so retry briefly instead of leaving them until the periodic check.
  */
 export const refreshAfterRedemption = Effect.fn("resetCreditCoordinator.refreshAfterRedemption")(
   function* <R>(input: {
     readonly outcome: ProviderConsumeResetCreditOutcome;
-    readonly getSnapshot: Effect.Effect<UsageSnapshot>;
+    readonly driverName: string;
+    readonly getSnapshot: Effect.Effect<
+      Pick<ServerProvider, "driver" | "instanceId" | "usageLimits">
+    >;
     readonly refresh: Effect.Effect<UsageSnapshot, never, R>;
   }) {
-    const before = (yield* input.getSnapshot).usageLimits?.checkedAt;
+    const before = yield* input.getSnapshot;
     const confirmed = ({ usageLimits }: UsageSnapshot) =>
       input.outcome !== "reset" ||
       (usageLimits !== undefined &&
-        usageLimits.checkedAt !== before &&
+        usageLimits.checkedAt !== before.usageLimits?.checkedAt &&
         usageLimits.unavailable?.reason !== "probeFailed");
-    return yield* input.refresh.pipe(
+    const fresh = yield* input.refresh.pipe(
       Effect.map(confirmed),
       Effect.repeat({
         until: (ok) => ok,
@@ -98,6 +103,13 @@ export const refreshAfterRedemption = Effect.fn("resetCreditCoordinator.refreshA
         schedule: Schedule.exponential("1 second"),
       }),
     );
+    if (!fresh) {
+      return yield* new ProviderDriverError({
+        driver: before.driver,
+        instanceId: before.instanceId,
+        detail: `The reset was applied, but ${input.driverName} could not confirm the new limits. Refresh to check.`,
+      });
+    }
   },
 );
 

@@ -8,8 +8,6 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
-// The draft route loads ChatView lazily; importing it here keeps its first transform out of the test's timeout.
-import "~/components/ChatView";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
@@ -21,6 +19,9 @@ import {
   type FakeDriver,
 } from "../../../test/fakeEnvironment";
 import { render } from "../../../test/render";
+
+// Warm the lazy route outside the browser test timeout, including on a cold transform cache.
+await import("~/components/ChatView");
 
 // The socket is the only fake layer.
 vi.mock(
@@ -77,4 +78,5 @@ it("starting without a project moves focus to the newly mounted No project trigg
     expect(trigger?.textContent).toBe("프로젝트 없음");
     expect(document.activeElement).toBe(trigger);
   });
+  await expect.element(page.getByRole("combobox", { name: "프로젝트 없음" })).toHaveFocus();
 });

@@ -7,77 +7,29 @@ import {
   NodeId,
   ProjectId,
   ProviderDriverKind,
-  ProviderInstanceId,
   ProviderThreadId,
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
-import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 // A delegated task whose child runs in a linked environment is recorded on
 // its parent without a child thread here, and completing it wakes the parent
 // the way a local child's result does.
 
-const instanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
-const modelSelection = { instanceId, model: "gpt-5.4" };
-const adapter = {
-  instanceId,
+import {
+  layerTest,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
-  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
-  openSession: () => Effect.die("No provider process needed for delegated task records"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
-
-/** Every parent wake the orchestrator offers, for the tests to read. */
-class Offers extends Context.Service<
+  modelSelection,
+  instanceId,
   Offers,
-  Ref.Ref<ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>>
->()("t3/orchestration-v2/RemoteDelegatedTask.test/Offers") {}
-const layerOffers = Layer.effect(
-  Offers,
-  Ref.make<ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>>([]),
-);
-const layerDatabase = SqlitePersistence.layerMemory;
-const layerTest = Layer.mergeAll(
-  layerDatabase,
-  ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
-  ProviderReplayHarness.layerWithRegistry(
-    { name: "remote-delegated-task" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
-    { databaseLayer: layerDatabase, runEffectWorker: false },
-  ),
-).pipe(
-  Layer.provide(
-    Layer.effect(
-      ProviderContinuationRequests.ProviderContinuationRequests,
-      Offers.pipe(
-        Effect.map((offers) => ({
-          offer: (request: ProviderContinuationRequests.ProviderContinuationRequest) =>
-            Ref.update(offers, (seen) => [...seen, request]),
-          take: Effect.never,
-        })),
-      ),
-    ),
-  ),
-  Layer.provideMerge(layerOffers),
-);
-
+} from "./testkit/DelegatedTaskHarness.ts";
 /** A parent thread whose run is live, as when its agent calls delegate_task. */
 const seedLiveParent = (name: string) =>
   Effect.gen(function* () {
@@ -253,6 +205,7 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
         modelSelection,
         remoteChild,
         completionWake: "always",
+        queued: true,
       });
       const taskEvent = recorded.storedEvents.find(
         (stored) => stored.event.type === "subagent.updated",
@@ -261,6 +214,23 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
         taskEvent?.event.type === "subagent.updated" ? taskEvent.event.payload.id : undefined;
       assert.isDefined(taskId);
       // Until it completes, it is open, and a restarted follower picks it up.
+      const taskStates = Effect.gen(function* () {
+        const state = yield* orchestrator.getThreadProjection(parent.threadId);
+        const task = state.subagents.find((candidate) => candidate.id === taskId);
+        const node = state.nodes.find((candidate) => candidate.id === taskId);
+        const item = state.turnItems.find(
+          (candidate) => candidate.type === "subagent" && candidate.subagentId === taskId,
+        );
+        return [task?.status, node?.status, item?.status];
+      });
+      assert.deepEqual(yield* taskStates, ["pending", "pending", "pending"]);
+      yield* orchestrator.dispatch({
+        type: "delegated_task.remote.start",
+        commandId: CommandId.make("command:remote-start:queued"),
+        parentThreadId: parent.threadId,
+        taskId: taskId!,
+      });
+      assert.deepEqual(yield* taskStates, ["running", "running", "running"]);
       const projections = yield* ProjectionStore.ProjectionStoreV2;
       const openFor = projections.getOpenRemoteDelegatedTasks.pipe(
         Effect.map((open) => open.filter((task) => task.parentThreadId === parent.threadId)),
@@ -283,6 +253,7 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
       const late = yield* complete("A late, different answer.").pipe(Effect.flip);
       assert.equal(late._tag, "OrchestratorDispatchError");
 
+      assert.deepEqual(yield* taskStates, ["completed", "completed", "completed"]);
       const projection = yield* orchestrator.getThreadProjection(parent.threadId);
       const task = projection.subagents.find((candidate) => candidate.id === taskId);
       assert.equal(task?.status, "completed");

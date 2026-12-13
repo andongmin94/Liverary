@@ -1,5 +1,3 @@
-import { localizeChatText } from "./chatCopy";
-
 import type {
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItemStatus,
@@ -204,7 +202,7 @@ export function SubagentTooltipContent(props: {
         return (
           <div key={label} className="flex min-w-0 items-center gap-2">
             <Icon aria-hidden className="size-3 shrink-0" />
-            <span className="sr-only">{localizeChatText(label)}</span>
+            <span className="sr-only">{label}</span>
             <MiddleTruncate value={value} className="flex" showTitle={false} />
           </div>
         );

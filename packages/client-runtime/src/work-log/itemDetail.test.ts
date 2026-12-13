@@ -167,7 +167,7 @@ describe("fileReadExcerpt", () => {
     ).toEqual({ path, startLine: null, lines: excerpt.lines });
   });
 
-  it("keeps a Pi continuation note separate from the numbered file content", () => {
+  it("keeps a continuation note separate from the numbered file content", () => {
     const note = "[Showing lines 21-23 of 100. Use offset=24 to continue.]";
     const item = {
       ...toolItem(body + "\n\n" + note),

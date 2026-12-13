@@ -7,42 +7,46 @@ import * as Path from "effect/Path";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
+import { installationHome } from "./installation.testkit.ts";
 import { installCli } from "./install.ts";
 
 const VERSION = packageJson.version;
 
 /** A standalone runtime in a temporary Liverary home. */
-const setup = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-install-" });
+const setup = Effect.fnUntraced(function* (platform: "linux" | "win32") {
+  const { fs, path, root } = yield* installationHome(platform);
   const runtimeDir = path.join(root, ".liverary/runtime");
-  const executable = path.join(runtimeDir, "versions", VERSION, "liverary");
+  const executable = path.join(
+    runtimeDir,
+    "versions",
+    VERSION,
+    platform === "win32" ? "liverary.exe" : "liverary",
+  );
   yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
   yield* fs.writeFileString(executable, "");
   const binDir = path.join(root, "bin");
   const provide = <A, E, R>(effect: Effect.Effect<A, E, R>, env: NodeJS.ProcessEnv = {}) =>
     effect.pipe(
-      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(HostProcess.Platform, platform),
       Effect.provideService(HostProcess.HomeDirectory, root),
       Effect.provideService(HostProcess.IsExecutable, true),
       Effect.provideService(HostProcess.ExecutablePath, executable),
       Effect.provideService(HostProcess.Environment, {
         PATH: "/usr/bin",
         SHELL: "/bin/zsh",
-        T3CODE_INSTALL_BIN_DIR: binDir,
+        LIVERARY_INSTALL_BIN_DIR: binDir,
         ...env,
       }),
     );
-  return { root, runtimeDir, executable, link: path.join(binDir, "liverary"), provide };
+  return { fs, path, root, runtimeDir, executable, link: path.join(binDir, "liverary"), provide };
 });
 
 it.layer(NodeServices.layer)("liverary install", (it) => {
   it.effect("installs the running runtime, records it, and never replaces another liverary", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const { root, runtimeDir, executable, link, provide } = yield* setup;
+      const { fs, path, root, runtimeDir, executable, link, provide } = yield* setup("linux");
 
       const older = path.join(runtimeDir, "versions/0.0.1/liverary");
       yield* fs.makeDirectory(path.dirname(link), { recursive: true });
@@ -122,6 +126,17 @@ it.layer(NodeServices.layer)("liverary install", (it) => {
       yield* provide(installCli());
       assert.equal(yield* fs.readFileString(link), posixLauncherScript(executable));
 
+      // The install script can reach this home through a symlink.
+      yield* fs.makeDirectory(path.dirname(older));
+      yield* fs.writeFileString(older, "", { mode: 0o755 });
+      yield* fs.symlink(path.join(root, ".liverary"), alias);
+      yield* fs.writeFileString(
+        link,
+        posixLauncherScript(path.join(alias, "runtime/versions/0.0.1/liverary")),
+      );
+      yield* provide(installCli());
+      assert.equal(yield* fs.readFileString(link), posixLauncherScript(executable));
+
       // An empty spot is created exclusively: a file that appears first is kept.
       yield* fs.remove(link);
       const racing = installCli().pipe(
@@ -135,12 +150,14 @@ it.layer(NodeServices.layer)("liverary install", (it) => {
       );
       assert.include((yield* provide(racing).pipe(Effect.flip)).message, "Could not write");
       assert.equal(yield* fs.readFileString(link), "#!/bin/sh\necho raced\n");
-      yield* fs.remove(link);
+    }),
+  );
 
-      // Windows writes a liverary.cmd: only over its own, and only for paths cmd can run.
+  it.effect("replaces only managed Windows shims and rejects paths cmd cannot run", () =>
+    Effect.gen(function* () {
+      const { fs, path, root, runtimeDir, executable, provide: windows } = yield* setup("win32");
       const shim = path.join(root, "bin", "liverary.cmd");
-      const windows = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        provide(effect.pipe(Effect.provideService(HostProcess.Platform, "win32")));
+      yield* fs.makeDirectory(path.dirname(shim), { recursive: true });
       const desktopShim =
         '@echo off\r\nrem Written by Liverary\r\n"C:\\Liverary\\Liverary.exe" "x" %*\r\n';
       yield* fs.writeFileString(shim, desktopShim);
@@ -167,6 +184,18 @@ it.layer(NodeServices.layer)("liverary install", (it) => {
       assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
       // A PowerShell command for this window; the saved PATH is left to the user.
       assert.equal(windowsInstalled.pathCommand, `$env:Path += ';${path.join(root, "bin")}'`);
+      // A legacy t3.exe reached through a junction still belongs to this home.
+      const olderExe = path.join(runtimeDir, "versions/0.0.1/t3.exe");
+      yield* fs.makeDirectory(path.dirname(olderExe), { recursive: true });
+      yield* fs.writeFileString(olderExe, "");
+      const junction = path.join(root, "junction");
+      yield* fs.symlink(path.join(root, ".liverary"), junction);
+      yield* fs.writeFileString(
+        shim,
+        `@echo off\r\n"${path.join(junction, "runtime/versions/0.0.1/t3.exe")}" %*`,
+      );
+      yield* windows(installCli());
+      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
       const unrunnable = yield* windows(
         installCli().pipe(
           Effect.provideService(

@@ -5,6 +5,7 @@ import {
   filterAvailableSettingsSearchItems,
   getSettingsSearchTargetScope,
   isSettingsSearchScopeAvailable,
+  movedSettingsPath,
   searchSettings,
   settingsNavGroups,
   SETTINGS_NAV_LABELS,
@@ -58,6 +59,17 @@ describe("searchSettings", () => {
         expect.objectContaining({ id: "upstream-update", to: "/settings/about" }),
       );
     }
+    expect(movedSettingsPath("/settings/general", "upstream-update")).toBe("/settings/about");
+    expect(movedSettingsPath("/settings/connections", "authorized-clients")).toBe(
+      "/settings/access",
+    );
+    expect(movedSettingsPath("/settings/integrations", "")).toBe("/settings/browser");
+    expect(movedSettingsPath("/settings/about", "upstream-update")).toBeNull();
+    for (const query of ["화면 캡처", "스크린샷"]) {
+      expect(searchSettings(query)).toContainEqual(
+        expect.objectContaining({ id: "agent-computer-access", to: "/settings/browser" }),
+      );
+    }
     const sourceControlItems: ReadonlyArray<SettingsSearchItem> = [
       { id: "commit-style", title: "Commit style", to: "/settings/source-control" },
     ];
@@ -104,6 +116,20 @@ describe("searchSettings", () => {
       expect(navPaths.includes("/settings/tools")).toBe(enabled);
       expect(searchPaths.includes("/settings/tools")).toBe(enabled);
     }
+  });
+
+  it("finds settings by the section heading they sit under", () => {
+    const ids = (query: string) => searchSettings(query).map((item) => item.id);
+    expect(ids("creation")).toEqual(
+      expect.arrayContaining([
+        "storage-worktrees-location",
+        "worktree-submodules",
+        "start-from-origin",
+      ]),
+    );
+    expect(ids("confirmations")).toEqual(
+      expect.arrayContaining(["unpin-confirmation", "terminal-close-confirmation"]),
+    );
   });
 
   it("matches query words across fields and ranks the strongest result first", () => {

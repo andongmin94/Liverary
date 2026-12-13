@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - builds real worktree layouts on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- builds real worktree layouts on disk.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -57,7 +57,7 @@ afterAll(() => NodeFS.rmSync(devServerHome, { recursive: true, force: true }));
 
 const devServerInput = {
   mode: "dev:server",
-  t3Home: devServerHome,
+  liveraryHome: devServerHome,
   browser: undefined,
   autoBootstrapProjectFromCwd: undefined,
   logWebSocketEvents: undefined,
@@ -82,7 +82,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             baseEnv: { T3CODE_DEV_WEB_HOST: "::1" },
             serverOffset: 0,
             webOffset: 0,
-            t3Home: undefined,
+            liveraryHome: undefined,
             browser: undefined,
             autoBootstrapProjectFromCwd: undefined,
             logWebSocketEvents: undefined,
@@ -105,7 +105,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          liveraryHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -129,7 +129,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          liveraryHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -156,7 +156,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           baseEnv: { T3CODE_PORT: "3773", T3CODE_HOST: "0.0.0.0", T3CODE_LAN: "true" },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          liveraryHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -295,7 +295,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           baseEnv: { T3CODE_HOME: "/home/user/.t3" },
           serverOffset: 0,
           webOffset: 0,
-          t3Home: undefined,
+          liveraryHome: undefined,
           browser: undefined,
           autoBootstrapProjectFromCwd: undefined,
           logWebSocketEvents: undefined,
@@ -311,13 +311,13 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
     it.effect("expands a home-relative T3 home the way the server does", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        const homeFor = (t3Home: string) =>
+        const homeFor = (liveraryHome: string) =>
           createDevRunnerEnv({
             mode: "dev",
             baseEnv: {},
             serverOffset: 0,
             webOffset: 0,
-            t3Home,
+            liveraryHome,
             browser: undefined,
             autoBootstrapProjectFromCwd: undefined,
             logWebSocketEvents: undefined,
@@ -455,7 +455,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
       const spawnedHome = (input: {
         readonly mode?: "dev" | "dev:server" | "dev:desktop";
-        readonly t3Home: string | undefined;
+        readonly liveraryHome: string | undefined;
         readonly cwd: string;
         readonly ambientHome: string | undefined;
       }) =>
@@ -476,7 +476,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           yield* runDevRunnerWithInput({
             ...devServerInput,
             mode: input.mode ?? devServerInput.mode,
-            t3Home: input.t3Home,
+            liveraryHome: input.liveraryHome,
           }).pipe(
             Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawnerLayer)),
             Effect.provideService(HostProcess.Platform, "linux"),
@@ -497,7 +497,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
           const home = yield* spawnedHome({
-            t3Home: "/tmp/explicit-home",
+            liveraryHome: "/tmp/explicit-home",
             cwd: root,
             ambientHome: "/home/user/.t3",
           });
@@ -511,7 +511,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           const root = yield* makeWorktree;
           const ambientHome = yield* makeAmbientHome;
           const home = yield* spawnedHome({
-            t3Home: "   ",
+            liveraryHome: "   ",
             cwd: root,
             ambientHome,
           });
@@ -526,7 +526,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             const path = yield* Path.Path;
             const root = yield* makeWorktree;
             const home = yield* spawnedHome({
-              t3Home: undefined,
+              liveraryHome: undefined,
               cwd: root,
               mode,
               ambientHome: undefined,
@@ -543,7 +543,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           NodeFS.mkdirSync(path.join(home, ".t3", "userdata"), { recursive: true });
           NodeFS.writeFileSync(path.join(home, ".t3", "userdata", "statev2.sqlite"), "");
 
-          const spawnedArgs = (t3Home: string | undefined, seed?: boolean) =>
+          const spawnedArgs = (liveraryHome: string | undefined, seed?: boolean) =>
             Effect.gen(function* () {
               const spawned: Array<ReadonlyArray<string>> = [];
               const spawnerLayer = Layer.succeed(
@@ -555,7 +555,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
                   return Effect.succeed(mockProcess(0));
                 }),
               );
-              yield* runDevRunnerWithInput({ ...devServerInput, t3Home, seed }).pipe(
+              yield* runDevRunnerWithInput({ ...devServerInput, liveraryHome, seed }).pipe(
                 Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawnerLayer)),
                 Effect.provideService(HostProcess.Platform, "linux"),
                 Effect.provideService(HostProcess.WorkingDirectory, root),
@@ -618,7 +618,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
             yield* runDevRunnerWithInput({
               ...devServerInput,
-              t3Home: path.join(root, ".t3"),
+              liveraryHome: path.join(root, ".t3"),
             }).pipe(
               Effect.provide([
                 emptyConfigLayer,
@@ -673,7 +673,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           const path = yield* Path.Path;
           const ambientHome = yield* makeAmbientHome;
           const home = yield* spawnedHome({
-            t3Home: undefined,
+            liveraryHome: undefined,
             cwd: NodeOS.tmpdir(),
             ambientHome,
           });

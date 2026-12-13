@@ -8,6 +8,7 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { it as effectIt } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -64,11 +65,12 @@ describe("deriveProviderInstanceConfigMap", () => {
 });
 
 describe("resolveDevReplayDriver", () => {
-  const seed = (devUrl: URL | undefined) =>
+  const seed = (devUrl: URL | undefined, env: NodeJS.ProcessEnv = {}) =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
       const driver = yield* resolveDevReplayDriver().pipe(
         Effect.provideService(ServerConfig.ServerConfig, { ...config, devUrl }),
+        Effect.provideService(HostProcess.Environment, env),
       );
       const settings = yield* (yield* ServerSettingsService).getSettings;
       return deriveProviderInstanceConfigMap(settings, driver !== undefined)[
@@ -77,7 +79,7 @@ describe("resolveDevReplayDriver", () => {
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
-          ServerConfig.layerTest(process.cwd(), { prefix: "t3-dev-replay-seed-" }),
+          ServerConfig.layerTest(process.cwd(), { prefix: "liverary-dev-replay-seed-" }),
           ServerSettingsService.layerTest({
             providerInstances: {
               [DEV_REPLAY_INSTANCE_ID]: {
@@ -94,6 +96,16 @@ describe("resolveDevReplayDriver", () => {
 
   effectIt.effect("omits the replay instance outside dev", () =>
     seed(undefined).pipe(Effect.map((instance) => expect(instance).toBeUndefined())),
+  );
+
+  effectIt.effect("uses the source replay driver for built-client metrics without a dev URL", () =>
+    seed(undefined, { LIVERARY_DEV_REPLAY: "1" }).pipe(
+      Effect.map((instance) => {
+        expect(instance?.driver).toBe("devReplay");
+        expect(instance?.enabled).toBe(false);
+        expect(instance?.config).toBeUndefined();
+      }),
+    ),
   );
 
   effectIt.effect("points a dev server at the replay agent and keeps user edits", () =>

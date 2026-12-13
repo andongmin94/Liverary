@@ -94,6 +94,9 @@ export class ConnectionBlockedError extends Schema.TaggedError<ConnectionBlocked
     hop: Schema.optionalKey(ConnectionHop),
     httpStatus: Schema.optionalKey(Schema.Number),
 
+    failureCause: Schema.optionalKey(
+      Schema.Literals(["session_expired", "session_revoked", "missing_credential"]),
+    ),
     serverUpdateRequired: Schema.optionalKey(Schema.Boolean),
   },
 ) {

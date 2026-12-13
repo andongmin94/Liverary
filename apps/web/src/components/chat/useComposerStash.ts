@@ -1,16 +1,14 @@
 import { msg, plural, part } from "gt-react";
 import { m } from "~/i18n/messages";
-import type { ChatComposerProps } from "./ChatComposer";
 import {
   type ComposerContextRecord,
   type EnvironmentId,
+  type ScopedThreadRef,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type PreviewAnnotationPayload,
-  type ThreadContextRecord,
 } from "@t3tools/contracts";
 import {
+  type ComposerThreadTarget,
   type ComposerFileAttachment,
-  type ComposerThreadDraftState,
   type PersistedComposerFileAttachment,
   type PersistedComposerImageAttachment,
   composerFileDedupKey,
@@ -18,6 +16,7 @@ import {
   composerFileNeedsReattach,
   composerTargetKey,
   hydrateImagesFromPersisted,
+  readComposerDraft,
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
@@ -29,7 +28,6 @@ import {
 } from "../../promptStashStore";
 import type { PendingUserInputProgress } from "../../pendingUserInput";
 import { type PendingUserInput } from "../../session-logic";
-import { type ReviewCommentContext } from "../../reviewCommentContext";
 import { collapseExpandedComposerCursor } from "../../composer-logic";
 import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
 import { collectComposerPromptInlineTokens } from "../../composer-editor-mentions";
@@ -43,6 +41,7 @@ import { isContextMenuOpen } from "../../contextMenuFallback";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { countPreparingComposerImages } from "./preparingComposerImages";
 import {
+  asKnownContextRecord,
   isResponseContextRecord,
   previewAnnotationContextRecord,
   reviewCommentContextRecord,
@@ -75,6 +74,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import { isInsideRestingComposerControlScope } from "./composerEventScope";
 import { isEditableFocused } from "../../lib/editableFocus";
@@ -96,20 +96,16 @@ export interface QueuedMessageStashMove {
  */
 export function useComposerStash(input: {
   readonly environmentId: EnvironmentId;
-  readonly composerDraftTarget: ChatComposerProps["composerDraftTarget"];
-  readonly promptRef: ChatComposerProps["promptRef"];
-  readonly readAttachmentDraft: () => Pick<ComposerThreadDraftState, "images" | "files">;
-  readonly readTerminalContexts: () => ComposerThreadDraftState["terminalContexts"];
-  readonly routeThreadRef: ChatComposerProps["routeThreadRef"];
+  readonly composerDraftTarget: ComposerThreadTarget;
+  readonly promptRef: RefObject<string>;
+  readonly routeThreadRef: ScopedThreadRef;
+  readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
   readonly projectSelectionRequired: boolean;
   readonly pendingUserInputs: ReadonlyArray<PendingUserInput>;
   readonly activePendingProgress: PendingUserInputProgress | null;
   readonly prompt: string;
   readonly composerMenuOpen: boolean;
   readonly isComposerCollapsedMobile: boolean;
-  readonly composerPreviewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
-  readonly composerReviewComments: ReadonlyArray<ReviewCommentContext>;
-  readonly composerThreadContexts: ReadonlyArray<ThreadContextRecord>;
   readonly attachmentTargetKey: string;
   readonly isComposerDraftTargetOpen: (targetKey: string) => boolean;
   readonly composerEditorRef: RefObject<ComposerPromptEditorHandle | null>;
@@ -120,7 +116,7 @@ export function useComposerStash(input: {
   readonly importContextRecords: (
     records: ReadonlyArray<ComposerContextRecord>,
     sourceEnvironmentId: EnvironmentId | null,
-    threadDraftTarget?: ChatComposerProps["composerDraftTarget"],
+    threadDraftTarget?: ComposerThreadTarget,
   ) => ReadonlyMap<string, string>;
   readonly expandMobileComposer: () => void;
   /** Set while the composer edits a queued message: stashing moves that message to the stash. */
@@ -136,10 +132,9 @@ export function useComposerStash(input: {
 }) {
   const {
     environmentId,
+    linkedEnvironments,
     composerDraftTarget,
     promptRef,
-    readAttachmentDraft,
-    readTerminalContexts,
     routeThreadRef,
     projectSelectionRequired,
     pendingUserInputs,
@@ -147,9 +142,6 @@ export function useComposerStash(input: {
     prompt,
     composerMenuOpen,
     isComposerCollapsedMobile,
-    composerPreviewAnnotations,
-    composerReviewComments,
-    composerThreadContexts,
     attachmentTargetKey,
     isComposerDraftTargetOpen,
     composerEditorRef,
@@ -242,6 +234,24 @@ export function useComposerStash(input: {
         type: "error",
         title: m(msg("Stashed files belong to another environment")),
         description: m(msg("Restore this prompt in the environment that received its files.")),
+      });
+      return;
+    }
+    // Restoring drops a thread this machine cannot read, so keep the entry for one that can.
+    if (
+      menuEntry.records?.some((candidate) => {
+        const record = asKnownContextRecord(candidate);
+        return (
+          record?.kind === "thread" &&
+          record.environmentId !== environmentId &&
+          !linkedEnvironments.has(record.environmentId)
+        );
+      })
+    ) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Stashed thread mentions belong to another environment")),
+        description: m(msg("Restore this prompt in an environment that can read those threads.")),
       });
       return;
     }
@@ -613,21 +623,20 @@ export function useComposerStash(input: {
       });
       return;
     }
-    const replyTo = getComposerDraft(composerDraftTarget)?.replyTo;
+    const draft = readComposerDraft(composerDraftTarget);
     // Leading whitespace can be code indentation, so only trailing whitespace is dropped.
     const trimmedPrompt = promptRef.current.trimEnd();
     // A trailing chip only parses with whitespace after it, so keep one space to restore it.
     const prompt = restoreTrailingTokenSpace(trimmedPrompt, collectComposerPromptInlineTokens);
-    const attachmentDraft = readAttachmentDraft();
-    const images = [...attachmentDraft.images];
-    const files = [...attachmentDraft.files];
+    const images = [...draft.images];
+    const files = [...draft.files];
     const stashedRecords: ComposerContextRecord[] = [
-      ...(replyTo ? [replyTo] : []),
-      ...composerThreadContexts,
-      ...(getComposerDraft(composerDraftTarget)?.environmentContexts ?? []),
-      ...readTerminalContexts().map(terminalContextRecord),
-      ...composerReviewComments.map(reviewCommentContextRecord),
-      ...composerPreviewAnnotations.map((annotation) =>
+      ...(draft.replyTo ? [draft.replyTo] : []),
+      ...draft.threadContexts,
+      ...draft.environmentContexts,
+      ...draft.terminalContexts.map(terminalContextRecord),
+      ...draft.reviewComments.map(reviewCommentContextRecord),
+      ...draft.previewAnnotations.map((annotation) =>
         previewAnnotationContextRecord(annotation, {
           screenshotContextId: images.some((image) => image.id === annotation.id)
             ? annotation.id
@@ -772,10 +781,10 @@ export function useComposerStash(input: {
         setComposerDraftThreadContexts(stashTarget, []);
         setComposerDraftEnvironmentContexts(stashTarget, []);
         setComposerDraftReplyTo(stashTarget, null);
-        for (const comment of composerReviewComments) {
+        for (const comment of draft.reviewComments) {
           removeComposerDraftReviewComment(stashTarget, comment.id);
         }
-        for (const annotation of composerPreviewAnnotations) {
+        for (const annotation of draft.previewAnnotations) {
           releaseAttachmentUpload(annotation.id);
           removeComposerDraftPreviewAnnotation(stashTarget, annotation.id);
         }
@@ -878,6 +887,7 @@ export function useComposerStash(input: {
   const toggleStashMenuStable = useStableCallback(toggleStashMenu);
 
   const embedded = use(BackgroundThreadContext);
+  const view = useOwnerWindow();
   // Read at event time, so the scope registers once per mounted composer instead of
   // re-registering (and reshuffling capture-scope priority) whenever a guard flips.
   const handleStashShortcut = useStableCallback((event: KeyboardEvent) => {
@@ -886,9 +896,10 @@ export function useComposerStash(input: {
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
-    if (isCommandPaletteOpen() || isRevertingCheckpoint()) return;
-    if (isContextMenuOpen() || document.querySelector(OPEN_MODAL_DIALOG_SELECTOR) !== null) return;
-    if (!embedded && document.querySelector(OPEN_SHEET_SELECTOR) !== null) return;
+    if (isCommandPaletteOpen(view) || isRevertingCheckpoint()) return;
+    if (isContextMenuOpen() || view.document.querySelector(OPEN_MODAL_DIALOG_SELECTOR) !== null)
+      return;
+    if (!embedded && view.document.querySelector(OPEN_SHEET_SELECTOR) !== null) return;
     if (embedded && !isSideChatCommandTarget(event.target)) return;
     if (
       event.target instanceof Element &&
@@ -924,12 +935,13 @@ export function useComposerStash(input: {
       { "composer.stash": handleStashShortcut },
       {
         capture: true,
+        view,
         context: readShortcutContext,
         // A side chat's composer claims the keys pressed in its pane or its popups; the main one takes the rest.
         when: (event) => isSideChatShortcutTarget(event.target) === embedded,
       },
     );
-  }, [embedded, hiddenThread, handleStashShortcut, readShortcutContext]);
+  }, [embedded, hiddenThread, handleStashShortcut, readShortcutContext, view]);
 
   return {
     stashQueue,

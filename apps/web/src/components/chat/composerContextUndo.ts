@@ -7,8 +7,19 @@ import type {
 } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 
-import type { ComposerFileAttachment, ComposerImageAttachment } from "../../composerDraftStore";
-import { fileContextReference, previewAnnotationContextId } from "../../lib/composerContextRecords";
+import {
+  type ComposerFileAttachment,
+  type ComposerImageAttachment,
+  type ComposerThreadDraftState,
+  type ComposerThreadTarget,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
+import {
+  fileContextReference,
+  previewAnnotationContextId,
+  reviewCommentContextId,
+  terminalContextReference,
+} from "../../lib/composerContextRecords";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { isQueuedFileAttachment, isQueuedImageAttachment } from "./queuedMessageEdit";
@@ -37,7 +48,7 @@ export interface RetainedContextPayloads extends RetainedAttachmentContextPayloa
   environments: Map<string, EnvironmentContextRecord>;
 }
 
-function createRetainedContextPayloads(): RetainedContextPayloads {
+export function createRetainedContextPayloads(): RetainedContextPayloads {
   return {
     terminals: new Map(),
     reviewComments: new Map(),
@@ -69,6 +80,111 @@ export function useRetainedContextPayloads(draftTargetKey: string): RetainedCont
   return retained;
 }
 
+/** Keep the existing order, then append restored records in the order their chips returned. */
+function reconcileRecords<T>(
+  records: ReadonlyArray<T>,
+  referenced: ReadonlySet<string>,
+  retained: Map<string, T>,
+  contextId: (record: T) => string,
+) {
+  const live = new Set<string>();
+  const kept: T[] = [];
+  const removed: T[] = [];
+  for (const record of records) {
+    const id = contextId(record);
+    if (referenced.has(id)) {
+      live.add(id);
+      kept.push(record);
+    } else {
+      retained.set(id, record);
+      removed.push(record);
+    }
+  }
+  const restored: T[] = [];
+  for (const id of referenced) {
+    if (live.has(id)) continue;
+    const record = retained.get(id);
+    if (record !== undefined) restored.push(record);
+  }
+  return {
+    removed,
+    restored,
+    next: removed.length || restored.length ? [...kept, ...restored] : null,
+  };
+}
+
+/** Reconcile one editor change with its own draft. Question answers have their own editor state. */
+export function reconcileDraftContextReferences(input: {
+  target: ComposerThreadTarget;
+  draft: ComposerThreadDraftState;
+  contextIds: ReadonlyArray<string>;
+  fromHistory: boolean;
+  retained: RetainedContextPayloads;
+  queuedEdit: {
+    attachments: ReadonlyArray<QueuedAttachmentContextBinding>;
+    removedAttachments: ReadonlyArray<QueuedAttachmentContextBinding>;
+    removeAttachment: (id: string) => void;
+    restoreAttachment: (attachment: ChatAttachment) => void;
+  } | null;
+}) {
+  const { target, draft, retained, queuedEdit } = input;
+  const store = useComposerDraftStore.getState();
+  const referenced = new Set(input.contextIds);
+  const terminals = reconcileRecords(
+    draft.terminalContexts,
+    referenced,
+    retained.terminals,
+    (context) => terminalContextReference(context).contextId,
+  );
+  if (terminals.next) store.setTerminalContexts(target, terminals.next);
+  const threads = reconcileRecords(
+    draft.threadContexts,
+    referenced,
+    retained.threads,
+    (record) => record.contextId,
+  );
+  if (threads.next) store.setThreadContexts(target, threads.next);
+  const environments = reconcileRecords(
+    draft.environmentContexts,
+    referenced,
+    retained.environments,
+    (record) => record.contextId,
+  );
+  if (environments.next) store.setEnvironmentContexts(target, environments.next);
+
+  const comments = reconcileRecords(
+    draft.reviewComments,
+    referenced,
+    retained.reviewComments,
+    (comment) => reviewCommentContextId(comment.id),
+  );
+  for (const comment of comments.removed) store.removeReviewComment(target, comment.id);
+  for (const comment of comments.restored) {
+    store.addReviewComment(target, comment, { appendReference: false });
+  }
+
+  const changes = reconcileAttachmentContextReferences({
+    referencedContextIds: referenced,
+    files: draft.files,
+    queuedAttachments: queuedEdit?.attachments ?? [],
+    removedQueuedAttachments: queuedEdit?.removedAttachments ?? [],
+    fromHistory: input.fromHistory,
+    images: draft.images,
+    previewAnnotations: draft.previewAnnotations,
+    retained,
+  });
+  for (const id of changes.annotationIdsToRemove) store.removePreviewAnnotation(target, id);
+  for (const { image, annotation } of changes.annotationsToRestore) {
+    if (image) store.addImages(target, [image]);
+    store.addPreviewAnnotation(target, annotation, { appendReference: false });
+  }
+  for (const id of changes.filesToRemove) store.removeFile(target, id);
+  if (changes.filesToRestore.length > 0) store.addFiles(target, changes.filesToRestore);
+  for (const id of changes.queuedAttachmentIdsToRemove) queuedEdit?.removeAttachment(id);
+  for (const attachment of changes.queuedAttachmentsToRestore)
+    queuedEdit?.restoreAttachment(attachment);
+}
+
 export function reconcileAttachmentContextReferences(input: {
   referencedContextIds: ReadonlySet<string>;
   files: ReadonlyArray<ComposerFileAttachment>;
@@ -88,21 +204,12 @@ export function reconcileAttachmentContextReferences(input: {
   annotationIdsToRemove: string[];
   annotationsToRestore: RetainedPreviewAnnotation[];
 } {
-  const liveFileContextIds = new Set<string>(
-    input.files.map((file) => fileContextReference(file).contextId),
+  const files = reconcileRecords(
+    input.files,
+    input.referencedContextIds,
+    input.retained.files,
+    (file) => fileContextReference(file).contextId,
   );
-  const filesToRemove: string[] = [];
-  for (const file of input.files) {
-    const contextId = fileContextReference(file).contextId;
-    if (input.referencedContextIds.has(contextId)) continue;
-    input.retained.files.set(contextId, file);
-    filesToRemove.push(file.id);
-  }
-  const filesToRestore = [...input.referencedContextIds].flatMap((contextId) => {
-    if (liveFileContextIds.has(contextId)) return [];
-    const file = input.retained.files.get(contextId);
-    return file ? [file] : [];
-  });
 
   const isReferenced = (entry: QueuedAttachmentContextBinding) =>
     entry.contextIds.some((contextId) => input.referencedContextIds.has(contextId));
@@ -142,8 +249,8 @@ export function reconcileAttachmentContextReferences(input: {
   });
 
   return {
-    filesToRemove,
-    filesToRestore,
+    filesToRemove: files.removed.map((file) => file.id),
+    filesToRestore: files.restored,
     queuedAttachmentIdsToRemove,
     queuedAttachmentsToRestore,
     annotationIdsToRemove,

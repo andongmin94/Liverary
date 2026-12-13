@@ -40,5 +40,12 @@ describe("desktop preload bundle verifier", () => {
       () => verifyPreloadBundle(`${validPreload}\nrequire /* @__PURE__ */ ("node:fs");`),
       /unsupported sandbox imports: node:fs/,
     );
+    assert.throws(
+      () =>
+        verifyPreloadBundle(validPreload, {
+          "preview-pick-preload.cjs": 'require("./runtime.cjs");',
+        }),
+      /preview-pick-preload\.cjs.*unsupported sandbox imports: \.\/runtime\.cjs/,
+    );
   });
 });

@@ -17,13 +17,13 @@ import {
   hasSpecificPierreIconForFileName,
   syntheticFileNameForLanguageId,
 } from "../../pierre-icons";
-import { Button } from "../ui/button";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SharedTooltipButton, SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { HighlightedCodeLines } from "./HighlightedCodeLines";
 import {
   createHighlightCacheKey,
   estimateHighlightedSize,
   extractFenceLanguage,
+  highlighterLanguageOf,
 } from "./MarkdownCodeBlock.logic";
 import { reportMarkdownActionFailure } from "./markdownActionFailure";
 import { PierreEntryIcon } from "./PierreEntryIcon";
@@ -185,20 +185,14 @@ export function MarkdownCodeBlock({
   const handleCopy = () => copyToClipboard(code.endsWith("\n") ? code.slice(0, -1) : code);
 
   const copyButton = (
-    <SharedTooltipTrigger
+    <SharedTooltipButton
+      variant="ghost-muted"
+      size="icon-xs"
+      onClick={handleCopy}
       label={copyLabel}
-      render={
-        <Button
-          type="button"
-          variant="ghost-muted"
-          size="icon-xs"
-          onClick={handleCopy}
-          aria-label={copyLabel}
-        />
-      }
     >
       {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
-    </SharedTooltipTrigger>
+    </SharedTooltipButton>
   );
 
   if (diagram) {
@@ -227,37 +221,25 @@ export function MarkdownCodeBlock({
           aria-label={gt`Code block actions`}
         >
           {canWrap ? (
-            <SharedTooltipTrigger
+            <SharedTooltipButton
+              variant={wrapped ? "secondary" : "ghost-muted"}
+              size="icon-xs"
+              aria-pressed={wrapped}
+              onClick={() => setWrapOverride(!wrapped)}
               label={wrapLabel}
-              render={
-                <Button
-                  type="button"
-                  variant={wrapped ? "secondary" : "ghost-muted"}
-                  size="icon-xs"
-                  aria-pressed={wrapped}
-                  onClick={() => setWrapOverride(!wrapped)}
-                  aria-label={wrapLabel}
-                />
-              }
             >
               <WrapTextIcon className="size-3" />
-            </SharedTooltipTrigger>
+            </SharedTooltipButton>
           ) : null}
           {canRun ? (
-            <SharedTooltipTrigger
+            <SharedTooltipButton
+              variant="ghost-muted"
+              size="icon-xs"
+              onClick={() => onRunShellCommand(command)}
               label={gt`Run in terminal`}
-              render={
-                <Button
-                  type="button"
-                  variant="ghost-muted"
-                  size="icon-xs"
-                  onClick={() => onRunShellCommand(command)}
-                  aria-label={gt`Run in terminal`}
-                />
-              }
             >
               <PlayIcon className="size-3" />
-            </SharedTooltipTrigger>
+            </SharedTooltipButton>
           ) : null}
           {viewToggle}
           {copyButton}
@@ -284,7 +266,7 @@ export function SuspenseShikiCodeBlock({
 }: SuspenseShikiCodeBlockProps) {
   const [hasStreamed, setHasStreamed] = useState(isStreaming);
   if (isStreaming && !hasStreamed) setHasStreamed(true);
-  const language = extractFenceLanguage(className);
+  const language = highlighterLanguageOf(extractFenceLanguage(className));
   const cacheKey = createHighlightCacheKey(code, language, themeName);
   // Once lines are mounted individually, keep that renderer when streaming
   // finishes so switching to cached HTML cannot clear an existing selection.

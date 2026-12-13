@@ -1,5 +1,5 @@
 import "vite-plus/test/config";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- tsdown needs the asset path when it reads this config.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- tsdown needs the asset path when it reads this config.
 import * as NodePath from "node:path";
 import { defineConfig, mergeConfig } from "vite-plus";
 
@@ -12,7 +12,7 @@ import { WeightedShardSequencer } from "./src/testUtils/weightedShardSequencer.t
 // NSIS install time tracks file count, not bytes.
 import { cliAssets } from "../../scripts/lib/cli-assets.ts";
 import {
-  isExternalCliDependency,
+  isRuntimeExternalCliDependency,
   shouldBundleCliDependency,
 } from "../../scripts/lib/cli-external-packages.ts";
 
@@ -78,15 +78,15 @@ export default mergeConfig(
   defineConfig({
     run: {
       tasks: {
-        build: {
-          command: "node scripts/cli.ts build",
-          dependsOn: ["@t3tools/web#build"],
-          cache: false,
-        },
         // A local tsbuildinfo is leftover build state, not a typecheck input.
         typecheck: {
           command: "effect-tsgo tsrs --noEmit",
           cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
+        },
+        build: {
+          command: "node scripts/cli.ts build",
+          dependsOn: ["@t3tools/web#build"],
+          cache: false,
         },
       },
     },
@@ -94,7 +94,7 @@ export default mergeConfig(
       plugins: [
         {
           // Every server module reads its version from this manifest import.
-          name: "t3code:build-version",
+          name: "liverary:build-version",
           load(id) {
             if (NodePath.resolve(id) !== serverManifestPath) return;
             return {
@@ -144,15 +144,14 @@ export default mergeConfig(
         // alwaysBundle=false has no opinion; neverBundle must retain transitive native acceleration.
         alwaysBundle: shouldBundleCliDependency,
         neverBundle: (id: string) =>
-          (packBootstrap && id === "./binMain.ts") || isExternalCliDependency(id),
+          (packBootstrap && id === "./binMain.ts") || isRuntimeExternalCliDependency(id),
         onlyBundle: false,
       },
       banner: {
         js: "#!/usr/bin/env node\n",
       },
       define: {
-        __T3CODE_BUILD_CHANNEL__: JSON.stringify("latest"),
-        __T3CODE_RELEASE_CHANNEL__: JSON.stringify(releaseChannel),
+        __LIVERARY_RELEASE_CHANNEL__: JSON.stringify(releaseChannel),
       },
     },
     test: {

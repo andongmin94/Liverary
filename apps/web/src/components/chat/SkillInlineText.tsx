@@ -12,14 +12,16 @@ import { Button } from "../ui/button";
 import { PopoverClose } from "../ui/popover";
 import { ModelMentionChip } from "./ModelMentionChip";
 
-function SkillInlineText(props: {
-  text: string;
-  skills: ReadonlyArray<ServerProviderSkill>;
-  threadRef: ScopedThreadRef | undefined;
-  environmentId: EnvironmentId | null;
-}) {
+function renderInlineText(
+  text: string,
+  skills: ReadonlyArray<ServerProviderSkill>,
+  threadRef: ScopedThreadRef | undefined,
+  environmentId: EnvironmentId | null,
+): ReactNode {
+  const mentions = collectComposerModelMentions(text);
+  if (skills.length === 0 && mentions.length === 0) return text;
   const chips: Array<{ start: number; end: number; node: ReactNode }> = [];
-  for (const { start, end, skill, rawText } of matchInlineSkills(props.text, props.skills)) {
+  for (const { start, end, skill, rawText } of matchInlineSkills(text, skills)) {
     chips.push({
       start,
       end,
@@ -29,19 +31,19 @@ function SkillInlineText(props: {
           label={formatProviderSkillDisplayName(skill)}
           description={skillPopoverDescription(skill)}
           copyMarkdown={rawText}
-          onViewInstructions={skillInstructionsOpener(props.threadRef, skill)}
+          onViewInstructions={skillInstructionsOpener(threadRef, skill)}
         />
       ),
     });
   }
-  for (const mention of collectComposerModelMentions(props.text)) {
+  for (const mention of mentions) {
     chips.push({
       start: mention.start,
       end: mention.end,
       node: (
         <ModelMentionChip
           key={`${mention.start}:model`}
-          environmentId={props.environmentId}
+          environmentId={environmentId}
           instanceId={mention.instanceId}
           model={mention.model}
           source={mention.source}
@@ -50,7 +52,7 @@ function SkillInlineText(props: {
     });
   }
   if (chips.length === 0) {
-    return <>{props.text}</>;
+    return text;
   }
 
   const nodes: ReactNode[] = [];
@@ -58,13 +60,13 @@ function SkillInlineText(props: {
   for (const chip of chips.toSorted((left, right) => left.start - right.start)) {
     if (chip.start < cursor) continue;
     if (chip.start > cursor) {
-      nodes.push(props.text.slice(cursor, chip.start));
+      nodes.push(text.slice(cursor, chip.start));
     }
     nodes.push(chip.node);
     cursor = chip.end;
   }
-  if (cursor < props.text.length) {
-    nodes.push(props.text.slice(cursor));
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
   }
   return <>{nodes}</>;
 }
@@ -75,16 +77,12 @@ export function renderSkillInlineMarkdownChildren(
   threadRef: ScopedThreadRef | undefined,
   environmentId: EnvironmentId | null,
 ): ReactNode {
+  // A plain table cell needs neither a React component nor a Children.map traversal.
+  if (typeof children === "string")
+    return renderInlineText(children, skills, threadRef, environmentId);
   return Children.map(children, (child) => {
     if (typeof child === "string") {
-      return (
-        <SkillInlineText
-          text={child}
-          skills={skills}
-          threadRef={threadRef}
-          environmentId={environmentId}
-        />
-      );
+      return renderInlineText(child, skills, threadRef, environmentId);
     }
     if (!isValidElement<{ children?: ReactNode; node?: { tagName?: string } }>(child)) {
       return child;

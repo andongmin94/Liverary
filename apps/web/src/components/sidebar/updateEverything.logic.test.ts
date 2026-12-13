@@ -1,4 +1,8 @@
-import { EnvironmentId, type ServerSelfUpdateCapability } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  type ServerSelfUpdateCapability,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -125,7 +129,10 @@ describe("collectUpdateEverythingResult", () => {
         { label: "Laptop", outcome: { status: "updated" } },
         { label: "Office", outcome: { status: "skipped" } },
       ],
-      providers: [{ status: "updated" }, { status: "interrupted" }],
+      providers: [
+        { status: "updated", driver: ProviderDriverKind.make("codex") },
+        { status: "interrupted" },
+      ],
     });
 
     expect(result.updatedServers).toBe(1);

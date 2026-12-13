@@ -1,9 +1,5 @@
-import type { ChatComposerProps } from "./ChatComposer";
+import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { type ComposerCommandItem } from "./ComposerCommandMenu";
-import {
-  type ComposerDispatchMode,
-  resolveComposerDispatchMode,
-} from "@t3tools/client-runtime/state/composer-dispatch";
 import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import {
   type ComposerPromptHistory,
@@ -15,11 +11,10 @@ import {
   type ComposerSubmissionIntent,
   type ComposerTrigger,
   collapseExpandedComposerCursor,
-  composerSubmissionIntentForKey,
 } from "../../composer-logic";
 import { promptSuggestionToAccept } from "./usePromptSuggestion";
 import { type EnvironmentContextRecord, type ThreadContextRecord } from "@t3tools/contracts";
-import { composerTargetKey } from "../../composerDraftStore";
+import { composerTargetKey, type ComposerThreadTarget } from "../../composerDraftStore";
 import {
   type ComposerListEdit,
   listContinuationForEnter,
@@ -34,38 +29,29 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
  * Returns the editor's key handler; it reads the inputs captured by the render that built it.
  */
 export function composerCommandKeyHandler(input: {
-  readonly keybindings: ChatComposerProps["keybindings"];
-  readonly getShortcutContext: ChatComposerProps["getShortcutContext"];
-  readonly sendShortcut: ChatComposerProps["settings"]["sendShortcut"];
-  readonly composerRichTextEnabled: ChatComposerProps["settings"]["composerRichTextEnabled"];
-  readonly routeKind: ChatComposerProps["routeKind"];
-  readonly phase: ChatComposerProps["phase"];
-  readonly canSteer: boolean;
-  readonly followUpBehavior: ChatComposerProps["settings"]["followUpBehavior"];
-  readonly isSoftwareKeyboardOpen: boolean;
+  readonly readSubmissionIntent: (event: KeyboardEvent) => ComposerSubmissionIntent | null;
+  readonly cancelHeldSend: (() => void) | null;
+  readonly composerRichTextEnabled: UnifiedSettings["composerRichTextEnabled"];
   readonly isLiteralPendingAnswer: boolean;
-  readonly readPromptHistory: ChatComposerProps["readPromptHistory"];
+  readonly readPromptHistory: () => ComposerPromptHistory;
   readonly canRecallPromptHistory: (targetKey: string, edge: "start" | "end") => boolean;
   readonly pendingPromptHistoryRef: RefObject<{ targetKey: string } | null>;
   readonly promptHistoryPositionRef: RefObject<{
     targetKey: string;
     position: ComposerPromptHistoryPosition;
   } | null>;
-  readonly composerDraftTarget: ChatComposerProps["composerDraftTarget"];
-  readonly promptRef: ChatComposerProps["promptRef"];
+  readonly composerDraftTarget: ComposerThreadTarget;
+  readonly promptRef: RefObject<string>;
   readonly composerEditorRef: RefObject<ComposerPromptEditorHandle | null>;
   readonly composerMenuItemsRef: RefObject<ComposerCommandItem[]>;
   readonly activeComposerMenuItemRef: RefObject<ComposerCommandItem | null>;
-  readonly setComposerDraftPrompt: (
-    target: ChatComposerProps["composerDraftTarget"],
-    prompt: string,
-  ) => void;
+  readonly setComposerDraftPrompt: (target: ComposerThreadTarget, prompt: string) => void;
   readonly setComposerDraftThreadContexts: (
-    target: ChatComposerProps["composerDraftTarget"],
+    target: ComposerThreadTarget,
     records: ReadonlyArray<ThreadContextRecord>,
   ) => void;
   readonly setComposerDraftEnvironmentContexts: (
-    target: ChatComposerProps["composerDraftTarget"],
+    target: ComposerThreadTarget,
     records: ReadonlyArray<EnvironmentContextRecord>,
   ) => void;
   readonly setComposerCursor: Dispatch<SetStateAction<number>>;
@@ -82,25 +68,15 @@ export function composerCommandKeyHandler(input: {
     replacement: string,
     options?: { expandedCursorAfterReplace?: number },
   ) => boolean;
-  readonly submitComposer: (
-    event: undefined,
-    dispatchMode: ComposerDispatchMode,
-    submissionIntent: ComposerSubmissionIntent,
-  ) => void;
+  readonly submitComposer: (intent: ComposerSubmissionIntent, event: KeyboardEvent) => void;
   /** Predicted next prompt that Tab or ArrowRight fills into an empty composer; Escape dismisses it. */
   readonly promptSuggestion: string | null;
   readonly dismissPromptSuggestion: () => void;
 }) {
   const {
-    keybindings,
-    getShortcutContext,
-    sendShortcut,
+    readSubmissionIntent,
+    cancelHeldSend,
     composerRichTextEnabled,
-    routeKind,
-    phase,
-    canSteer,
-    followUpBehavior,
-    isSoftwareKeyboardOpen,
     isLiteralPendingAnswer,
     readPromptHistory,
     canRecallPromptHistory,
@@ -229,16 +205,11 @@ export function composerCommandKeyHandler(input: {
   };
 
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem = false) => {
-    const submissionIntent = composerSubmissionIntentForKey({
-      event,
-      keybindings,
-      context: () => getShortcutContext(event.target),
-      isSoftwareKeyboardOpen,
-      isDraftThread: routeKind === "draft",
-      isRunning: phase === "running" || phase === "connecting",
-      sendShortcut,
-      prompt: promptRef.current,
-    });
+    if (key === "Escape" && cancelHeldSend && !event.isComposing) {
+      cancelHeldSend();
+      return true;
+    }
+    const submissionIntent = readSubmissionIntent(event);
     if (key === "Tab" && event.shiftKey && submissionIntent === null) {
       return applyListEdit(event, listOutdentForTab);
     }
@@ -267,7 +238,8 @@ export function composerCommandKeyHandler(input: {
     if (
       menuIsActive &&
       !event.shiftKey &&
-      (submissionIntent === null || submissionIntent === "foreground")
+      (submissionIntent === null ||
+        (submissionIntent === "foreground" && !event.metaKey && !event.ctrlKey))
     ) {
       const currentItems = composerMenuItemsRef.current;
       const selectedItem = activeComposerMenuItemRef.current ?? currentItems[0];
@@ -305,16 +277,7 @@ export function composerCommandKeyHandler(input: {
       return navigatePromptHistory(key === "ArrowUp" ? "backward" : "forward", event);
     }
     if (submissionIntent) {
-      submitComposer(
-        undefined,
-        resolveComposerDispatchMode({
-          running: phase === "running" || phase === "connecting",
-          alternateModifier: submissionIntent === "alternate",
-          activeTurnDefault: followUpBehavior,
-          canSteer,
-        }),
-        submissionIntent,
-      );
+      submitComposer(submissionIntent, event);
       return true;
     }
     if (key === "Enter" && isTaskItem) return false;

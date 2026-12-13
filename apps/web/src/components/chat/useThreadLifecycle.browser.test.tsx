@@ -138,7 +138,7 @@ function RestoreBranchHarness(props: {
     } as never,
     composerDraftTarget: { kind: "thread", ref: props.thread.activeThreadRef } as never,
     sendInFlightRef: { current: false },
-    setOptimisticUserMessages: () => undefined,
+    updateOptimisticMessage: () => undefined,
     setThreadError: props.setThreadError ?? (() => undefined),
     clearUsageLimitsFor: () => undefined,
     beginLocalDispatch: () => undefined,

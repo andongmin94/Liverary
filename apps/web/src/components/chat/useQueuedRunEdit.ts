@@ -7,7 +7,6 @@ import {
   makeQueuedRunEditStore,
   makeQueuedRunsAtom,
 } from "@t3tools/client-runtime/queued-run-edit";
-import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
 import {
@@ -58,10 +57,10 @@ import {
 } from "../../lib/composerContextReferences";
 import { readFileAsDataUrl } from "../../lib/imageCompression";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
-import type { ComposerSubmissionIntent } from "../../composer-logic";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "../../state/server";
+import { readPreparedConnection } from "../../state/session";
 import {
   environmentThreadDetails,
   environmentThreadShells,
@@ -69,13 +68,17 @@ import {
 } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import type { ChatComposerHandle } from "./ChatComposer";
-import { fileAttachmentCapabilityBlockReason } from "./composerAttachmentFiles";
-import { composerDraftContentChanged } from "./composerSend.logic";
+import {
+  composerAttachmentCapabilities,
+  fileAttachmentCapabilityBlockReason,
+} from "./composerAttachmentFiles";
+import { composerDraftContentChanged } from "../../lib/composerDraftChanges";
+import { type QueuedEditSubmission, shouldSteerQueuedEdit } from "./composerSubmission";
 import {
   attachmentContextIdsForRecord,
   discardQueuedEditDraft,
   prepareQueuedEditAttachments,
+  queuedEditAttachments,
   recoverQueuedMessageEdit,
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
@@ -131,13 +134,11 @@ async function submitQueuedRunEdit(input: {
   const uploadFiles = async (files: ReadonlyArray<ComposerFileAttachment>) => {
     const validateFiles = () => {
       const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId) ?? null;
-      const reason = fileAttachmentCapabilityBlockReason({
-        files,
-        attachmentUploadsCapabilityKnown: config !== null,
-        supportsAttachmentUploads: config !== null,
-        maxFileAttachmentBytes:
-          config?.environment.capabilities.fileAttachments?.maxUploadBytes ?? null,
-      });
+      const capabilities = composerAttachmentCapabilities(
+        config?.environment.capabilities ?? null,
+        readPreparedConnection(environmentId),
+      );
+      const reason = fileAttachmentCapabilityBlockReason({ ...capabilities, files, environmentId });
       if (reason !== null) throw new Error(reason);
     };
     validateFiles();
@@ -223,7 +224,7 @@ export function useQueuedRunEdit(input: {
   readonly activeThreadId: ThreadId | null;
   readonly serverProjection: ThreadStructure | null;
   readonly promptRef: { current: string };
-  readonly composerRef: RefObject<ChatComposerHandle | null>;
+  readonly composerRef: RefObject<{ focusAtEnd(): void; resetCursorState(): void } | null>;
 }) {
   const {
     environmentId,
@@ -252,14 +253,6 @@ export function useQueuedRunEdit(input: {
   const urlByAttachmentId = new Map(
     imageResources.map((resource, index) => [resource.attachmentId, imageUrls[index] ?? null]),
   );
-  const originalReferencedContextIds =
-    editing === null ? null : new Set(collectInlineContextIds(editing.originalText));
-  const attachmentContextIds = (attachment: ChatAttachment) =>
-    editing === null
-      ? []
-      : attachmentContextIdsForRecord(editing.context, attachment).filter((contextId) =>
-          originalReferencedContextIds!.has(contextId),
-        );
   // A stash entry holds only the draft, so it must hold everything a save would keep: thread and
   // machine records and the referenced reply live in the draft; any other kept record does not.
   const canMoveEditToStash =
@@ -271,26 +264,6 @@ export function useQueuedRunEdit(input: {
         "attachmentId" in record ||
         (record.kind === "response" && record.contextId === editing.originalReplyContextId),
     );
-  const editingAttachments =
-    editing === null
-      ? null
-      : editing.existingAttachments.map((attachment) => ({
-          attachment,
-          url: urlByAttachmentId.get(attachment.id) ?? null,
-          contextIds: attachmentContextIds(attachment),
-        }));
-  const existingAttachmentIds = new Set(
-    (editing?.existingAttachments ?? []).map((attachment) => attachment.id),
-  );
-  const removedEditingAttachments =
-    editing === null
-      ? []
-      : editing.originalAttachments
-          .filter((attachment) => !existingAttachmentIds.has(attachment.id))
-          .map((attachment) => ({
-            attachment,
-            contextIds: attachmentContextIds(attachment),
-          }));
 
   const focusComposerSoon = () => {
     window.requestAnimationFrame(() => {
@@ -507,7 +480,7 @@ export function useQueuedRunEdit(input: {
       workflow.activeRun === null ||
       !workflow.canPromoteToSteer ||
       queued.stopBlocksPromotion ||
-      (queued.run.freshContext === true && !workflow.promoteSkipsCompaction)
+      (queued.startsOwnTurn && !workflow.promoteSkipsCompaction)
     ) {
       return;
     }
@@ -524,10 +497,7 @@ export function useQueuedRunEdit(input: {
   const saveEdit = async (
     content: QueuedRunEditContent,
     setThreadError: (threadId: ThreadId, error: string | null) => void,
-    submission?: {
-      readonly dispatchMode: ComposerDispatchMode;
-      readonly submissionIntent: ComposerSubmissionIntent;
-    },
+    submission?: QueuedEditSubmission,
   ) => {
     if (editing === null || isSaving) return;
     const newAttachments = [...content.images, ...content.files];
@@ -578,13 +548,16 @@ export function useQueuedRunEdit(input: {
       draftChanged,
     });
     const changedAfterSave = error === null && draftChanged();
-    setThreadError(
-      editing.threadId,
-      changedAfterSave
-        ? m(msg("The earlier edit was saved. Review your newer changes and save again."))
-        : error,
-    );
     const current = finishSave(error === null && !changedAfterSave);
+    // Once the edit has closed, there are no newer changes left to save again.
+    if (current || !changedAfterSave) {
+      setThreadError(
+        editing.threadId,
+        changedAfterSave
+          ? m(msg("The earlier edit was saved. Review your newer changes and save again."))
+          : error,
+      );
+    }
     if (!current) {
       // A failed save can recover into the thread draft; a newer edit can also retain resources.
       const drafts = Object.values(useComposerDraftStore.getState().draftsByThreadKey);
@@ -615,9 +588,7 @@ export function useQueuedRunEdit(input: {
       composerRef.current?.resetCursorState();
       focusComposerSoon();
     }
-    // A plain submit means "Update queued message"; only the opposite-action shortcut or
-    // modifier-click asks to steer, as it does for a new follow-up.
-    if (submission?.submissionIntent === "alternate" && submission.dispatchMode === "steer") {
+    if (shouldSteerQueuedEdit(submission)) {
       await steerSavedRun(editing);
     }
   };
@@ -627,14 +598,17 @@ export function useQueuedRunEdit(input: {
     isEditing: editing !== null,
     isSaving,
     draftTarget,
-    editingAttachments,
-    removedEditingAttachments,
     beginEdit,
     cancelEdit,
-    canMoveEditToStash,
-    removeEditedRun,
-    removeEditingAttachment,
-    restoreEditingAttachment,
+    composerEdit:
+      editing === null
+        ? null
+        : {
+            ...queuedEditAttachments(editing, urlByAttachmentId),
+            removeAttachment: removeEditingAttachment,
+            restoreAttachment: restoreEditingAttachment,
+            stash: { canMoveToStash: canMoveEditToStash, onMovedToStash: removeEditedRun },
+          },
     saveEdit,
   };
 }

@@ -11,6 +11,8 @@ import { AppRoot } from "./AppRoot";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { initializeI18n } from "./i18n/initializeI18n";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
+import { resolveThreadRouteTarget } from "./threadRoutes";
+import { ThreadRouteView, WorkspaceShell } from "./workspaceViews";
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
@@ -27,11 +29,13 @@ const app = (
 
 const initialRouteLoad = i18nReady.then(() => router.load());
 if (isElectron) {
-  // Preload the /_chat route chunk while Electron's root auth check waits on the local server.
+  // Electron can fetch the matched views while the local server authenticates.
   const chatRoute = router.routesById["/_chat"];
-  const { matchedRoutes } = router.getMatchedRoutes(router.state.location.pathname);
+  const { matchedRoutes, routeParams } = router.getMatchedRoutes(router.state.location.pathname);
   if (matchedRoutes.includes(chatRoute)) {
     void router.loadRouteChunk(chatRoute)?.catch(() => undefined);
+    void WorkspaceShell.preload?.();
+    if (resolveThreadRouteTarget(routeParams)) void ThreadRouteView.preload?.();
   }
 }
 

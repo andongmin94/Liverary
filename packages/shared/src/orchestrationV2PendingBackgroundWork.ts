@@ -7,10 +7,10 @@ import type {
   ThreadId,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
-import { isOrchestrationV2WorkActive } from "@t3tools/contracts";
+import { isOrchestrationV2RunTerminal, isOrchestrationV2WorkActive } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 
-import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
+import { resolveLiveraryMcpToolId } from "./liveraryMcpToolPresentation.ts";
 
 const BACKGROUND_TURN_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
   "command_execution",
@@ -26,25 +26,6 @@ const EXECUTION_TURN_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
   "web_search",
   "compaction",
 ]);
-
-const TERMINAL_RUN_STATUSES = new Set<OrchestrationV2Run["status"]>([
-  "cancelled",
-  "completed",
-  "failed",
-  "interrupted",
-  "rolled_back",
-]);
-
-// waiting is completed work awaiting checkpoints; exclude rolled_back entirely because provider threads are not run-tied.
-const SETTLED_FOR_BACKGROUND_WAIT_RUN_STATUSES = new Set<OrchestrationV2Run["status"]>([
-  "cancelled",
-  "completed",
-  "failed",
-  "interrupted",
-  "waiting",
-]);
-
-void TERMINAL_RUN_STATUSES;
 
 export type PendingBackgroundWorkTask = OrchestrationV2PendingBackgroundTask;
 
@@ -71,7 +52,7 @@ export function deriveBlockedOnThreadWait(input: {
       continue;
     }
     if (item.type !== "dynamic_tool") return false;
-    const tool = resolveT3McpToolId(item.toolName);
+    const tool = resolveLiveraryMcpToolId(item.toolName);
     if (
       tool !== "t3_thread_wait" &&
       !(
@@ -105,6 +86,13 @@ export function backgroundWorkHoldsCompletion(
   return tasks.some(
     (task) => task.awaited === true || backgroundWorkKindHoldsCompletion(task.kind),
   );
+}
+
+/** The agent waits on work only a person can finish, such as a sign-in link, so the thread asks for input. */
+export function backgroundWorkNeedsUserAction(
+  tasks: ReadonlyArray<Pick<PendingBackgroundWorkTask, "needsUserAction">>,
+): boolean {
+  return tasks.some((task) => task.needsUserAction === true);
 }
 
 // Commands and monitors are as often a dev server or its watchdog as a wait, so they hold
@@ -179,7 +167,11 @@ function isLatestRunSettledForBackgroundWait(
   if (latestRun === undefined || latestRun === null) {
     return false;
   }
-  return SETTLED_FOR_BACKGROUND_WAIT_RUN_STATUSES.has(latestRun.status);
+  // Waiting includes checkpoint capture. A rollback cannot own the provider's background tasks.
+  return (
+    latestRun.status === "waiting" ||
+    (latestRun.status !== "rolled_back" && isOrchestrationV2RunTerminal(latestRun.status))
+  );
 }
 
 function isPersistentDynamicToolInput(input: unknown): boolean {

@@ -1,3 +1,5 @@
+import { isLatestRunSettled } from "@t3tools/client-runtime/state/models";
+import { threadCanSteer } from "@t3tools/client-runtime/state/thread-workflows";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
@@ -5,6 +7,7 @@ import { msg, plural, part } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 import {
   findProviderHandoffAtRewindBoundary,
+  isCompactionCommandMessage,
   type OrchestrationV2ProviderTurn,
   type RunAttemptId,
 } from "@t3tools/contracts";
@@ -33,6 +36,7 @@ import type {
   EnvironmentThread,
   EnvironmentThreadShell,
   ThreadStructure,
+  ThreadStructureRuntime,
 } from "@t3tools/client-runtime/state/shell";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
@@ -108,6 +112,7 @@ import {
   stripInlineContextReferences,
 } from "~/lib/composerContextReferences";
 import {
+  buildMessageContext,
   previewAnnotationContextLabel,
   reviewCommentContextLabel,
   terminalContextReference,
@@ -199,10 +204,42 @@ export function shouldOpenProactivePullRequest(
   return targetKey !== null && targetKey !== previousTargetKey;
 }
 
+export function shouldOpenProactiveSubagents(
+  previousSubagentsKey: string | null | undefined,
+  subagentsKey: string | null,
+): boolean {
+  return subagentsKey !== null && subagentsKey !== previousSubagentsKey;
+}
+
+export function resolveProactiveSubagentsOfferRevision(input: {
+  readonly previousSubagentsKey: string | null | undefined;
+  readonly nextSubagentsKey: string;
+  readonly activeSubagentsKey: string | null;
+  readonly panelIsOpen: boolean;
+  readonly observedUserActionRevision: number;
+  readonly currentUserActionRevision: number;
+}): number {
+  if (
+    input.previousSubagentsKey == null ||
+    input.panelIsOpen ||
+    input.activeSubagentsKey === null ||
+    input.nextSubagentsKey === input.previousSubagentsKey
+  ) {
+    return input.observedUserActionRevision;
+  }
+  const previousIds = new Set(input.previousSubagentsKey.split(",").filter((id) => id.length > 0));
+  const activeIds = new Set(input.activeSubagentsKey.split(",").filter((id) => id.length > 0));
+  const hasNewActiveId = input.nextSubagentsKey
+    .split(",")
+    .some((id) => id.length > 0 && !previousIds.has(id) && activeIds.has(id));
+  return hasNewActiveId ? input.currentUserActionRevision : input.observedUserActionRevision;
+}
+
 interface ProactivePanelObservation {
   threadKey: string;
   runningTurnId: RunId | null | undefined;
   targetKey: string | null | undefined;
+  subagentsKey: string | null | undefined;
   userActionTurnId: RunId | null;
   userActionRevision: number;
 }
@@ -218,6 +255,7 @@ export function observeProactivePanelUserChoice(
     threadKey: input.threadKey,
     runningTurnId: sameThread ? previous.runningTurnId : undefined,
     targetKey: sameThread ? previous.targetKey : undefined,
+    subagentsKey: sameThread ? previous.subagentsKey : undefined,
     userActionTurnId: input.runningTurnId ?? (sameThread ? previous.userActionTurnId : null),
     userActionRevision:
       !sameThread || newTurn ? input.userActionRevision : previous.userActionRevision,
@@ -449,33 +487,6 @@ export function startNewThreadForProject(
   return true;
 }
 
-export function resolveThreadMetadataUpdateForNextTurn(input: {
-  currentModelSelection: ModelSelection;
-  nextModelSelection?: ModelSelection;
-  currentBranch: string | null;
-  nextBranch?: string;
-}): {
-  modelSelection?: ModelSelection;
-  branch?: string;
-  worktreePath?: null;
-} | null {
-  const nextModelSelection = input.nextModelSelection;
-  const modelSelectionChanged =
-    nextModelSelection !== undefined &&
-    (nextModelSelection.model !== input.currentModelSelection.model ||
-      nextModelSelection.instanceId !== input.currentModelSelection.instanceId ||
-      JSON.stringify(nextModelSelection.options ?? null) !==
-        JSON.stringify(input.currentModelSelection.options ?? null));
-  const branchChanged = input.nextBranch !== undefined && input.nextBranch !== input.currentBranch;
-  if (!modelSelectionChanged && !branchChanged) {
-    return null;
-  }
-  return {
-    ...(modelSelectionChanged ? { modelSelection: nextModelSelection } : {}),
-    ...(branchChanged ? { branch: input.nextBranch, worktreePath: null } : {}),
-  };
-}
-
 export function buildLocalDraftThread(
   threadId: ThreadId,
   draftThread: DraftThreadState,
@@ -572,6 +583,45 @@ export function resolveComposerProviderSelection(input: {
   };
 }
 
+// A handoff can unlock the next send while the current conversation stays on its provider.
+export function resolveChatProviderSelections(input: {
+  entries: ReadonlyArray<ProviderInstanceEntry>;
+  thread: Thread | undefined;
+  draftInstanceId: ProviderInstanceId | null;
+  runtimeInstanceId: ProviderInstanceId | null | undefined;
+  projectInstanceId: ProviderInstanceId | undefined;
+  lockedProvider: ProviderDriverKind | null;
+  supportsHandoff: boolean;
+}) {
+  const threadInstanceId = input.thread?.modelSelection.instanceId;
+  const select = (
+    runtimeInstanceId: ProviderInstanceId | null | undefined,
+    lockedProvider: ProviderDriverKind | null,
+  ) =>
+    resolveComposerProviderSelection({
+      entries: input.entries,
+      candidateInstanceIds: [
+        input.draftInstanceId,
+        runtimeInstanceId,
+        threadInstanceId,
+        input.projectInstanceId,
+      ],
+      lockedProvider,
+      lockedInstanceId: runtimeInstanceId ?? threadInstanceId,
+    });
+  const thread = select(input.runtimeInstanceId, input.lockedProvider);
+  const lockedProvider = input.supportsHandoff ? null : input.lockedProvider;
+  const composerInstanceId = input.thread?.runtime?.providerInstanceId;
+  const composer =
+    lockedProvider === input.lockedProvider && composerInstanceId === input.runtimeInstanceId
+      ? thread
+      : select(composerInstanceId, lockedProvider);
+  return {
+    thread,
+    composer: { ...composer, providerInstanceEntries: input.entries, lockedProvider },
+  };
+}
+
 export function getAntigravitySendBlockReason(
   provider:
     | Pick<ServerProvider, "driver" | "installed" | "auth" | "models" | "status">
@@ -632,17 +682,6 @@ export function reconcileMountedTerminalThreadIds(input: {
   }
 
   return nextThreadIds;
-}
-
-// Null identifies the project checkout when a launch or session is known.
-export function resolveTerminalWorktreePath(input: {
-  launchContext: { readonly worktreePath: string | null } | null;
-  summary: { readonly worktreePath: string | null } | null;
-  threadWorktreePath: string | null;
-}): string | null {
-  if (input.launchContext !== null) return input.launchContext.worktreePath;
-  if (input.summary !== null) return input.summary.worktreePath;
-  return input.threadWorktreePath;
 }
 
 export async function resolveFileAttachmentUrl(input: {
@@ -782,23 +821,24 @@ export function deriveComposerSendState(options: {
   trimmedPrompt: string;
   sendableTerminalContexts: TerminalContextDraft[];
   expiredTerminalContextCount: number;
+  hasAttachedContext: boolean;
   hasSendableContent: boolean;
 } {
   const trimmedPrompt = stripInlineContextReferences(options.prompt).trim();
   const sendableTerminalContexts = filterTerminalContextsWithText(options.terminalContexts);
   const expiredTerminalContextCount =
     options.terminalContexts.length - sendableTerminalContexts.length;
-  const elementContextCount = options.elementContextCount ?? 0;
+  const hasAttachedContext =
+    options.imageCount > 0 ||
+    (options.existingAttachmentCount ?? 0) > 0 ||
+    sendableTerminalContexts.length > 0 ||
+    (options.elementContextCount ?? 0) > 0;
   return {
     trimmedPrompt,
     sendableTerminalContexts,
     expiredTerminalContextCount,
-    hasSendableContent:
-      trimmedPrompt.length > 0 ||
-      options.imageCount > 0 ||
-      (options.existingAttachmentCount ?? 0) > 0 ||
-      sendableTerminalContexts.length > 0 ||
-      elementContextCount > 0,
+    hasAttachedContext,
+    hasSendableContent: trimmedPrompt.length > 0 || hasAttachedContext,
   };
 }
 
@@ -1095,18 +1135,6 @@ export function createLocalDispatchSnapshot(
   };
 }
 
-/** Projection messages can precede visible turn items by one event; evict optimistic rows only when
- * visible. */
-export function deriveCommittedServerUserMessageIds(
-  visibleTurnItems: ReadonlyArray<ThreadStructureRow>,
-): ReadonlySet<ChatMessage["id"]> {
-  return new Set(
-    visibleTurnItems.flatMap((row) =>
-      row.item.type === "user_message" ? [row.item.messageId] : [],
-    ),
-  );
-}
-
 /**
  * The server checks the full history, but the first page of an
  * agent-started thread or a long turn can hold no user message.
@@ -1120,7 +1148,11 @@ export function hasCompactableConversation(input: {
     input.visibleTurnItems.some(
       ({ item }) =>
         item.type === "user_message" &&
-        (item.text.trim().toLowerCase() !== "/compact" || item.attachments.length > 0),
+        !isCompactionCommandMessage({
+          role: "user",
+          text: item.text,
+          attachments: item.attachments,
+        }),
     ) ||
     (input.hasMoreHistory && input.latestUserMessageAt !== null)
   );
@@ -1269,9 +1301,68 @@ export function formatOutgoingPrompt(params: {
   return applyClaudePromptEffortPrefix(params.text, promptEffort);
 }
 
-export function isCompactCommandMessage(message: ChatMessage): boolean {
-  const text = message.text.trim().toLowerCase();
-  return message.role === "user" && text === "/compact" && !message.attachments?.length;
+export function deriveChatCompaction(input: {
+  readonly projection: ThreadStructure | null;
+  readonly visibleTurnItems: ReadonlyArray<ThreadStructureRow>;
+  readonly activityRun: Thread["latestRun"] | null;
+  readonly runtime: Pick<ThreadStructureRuntime, "activeRunId"> | null;
+  readonly optimisticMessage: Pick<ChatMessage, "role" | "text" | "attachments"> | undefined;
+  readonly isSendBusy: boolean;
+  readonly phase: SessionPhase;
+}) {
+  const {
+    projection,
+    visibleTurnItems,
+    activityRun,
+    runtime,
+    optimisticMessage,
+    isSendBusy,
+    phase,
+  } = input;
+  const latestUserItem = visibleTurnItems.findLast(
+    ({ item }) => item.type === "user_message",
+  )?.item;
+  const requested =
+    (isSendBusy &&
+      optimisticMessage !== undefined &&
+      isCompactionCommandMessage(optimisticMessage)) ||
+    (latestUserItem?.type === "user_message" &&
+      latestUserItem.runId === activityRun?.runId &&
+      isCompactionCommandMessage({
+        role: "user",
+        text: latestUserItem.text,
+        attachments: latestUserItem.attachments,
+      }) &&
+      !isLatestRunSettled(activityRun, runtime));
+  const compactCommandIsActive =
+    requested &&
+    !visibleTurnItems.some(
+      ({ item }) =>
+        item.type === "compaction" &&
+        item.runId === activityRun?.runId &&
+        (item.status === "completed" ||
+          item.status === "failed" ||
+          item.status === "interrupted" ||
+          item.status === "cancelled"),
+    );
+  const compactionRunning =
+    runtime?.activeRunId != null &&
+    visibleTurnItems.some(
+      ({ item }) =>
+        item.type === "compaction" &&
+        item.runId === runtime.activeRunId &&
+        item.status === "running",
+    );
+  return {
+    isCompacting:
+      (isSendBusy || phase === "connecting" || phase === "running") &&
+      (compactionRunning || compactCommandIsActive),
+    canSteer: threadCanSteer(projection, {
+      compactCommandIsActive,
+      compactionRunning,
+      activeRunId: runtime?.activeRunId,
+    }),
+  };
 }
 
 // Errors surface through two maps (draft-keyed and thread-keyed) whose entries
@@ -1508,8 +1599,7 @@ export function deriveTimelineWorking(input: {
 export function planComposerTurn(input: {
   readonly messageText: string;
   readonly sendQueuesBehindSetup: boolean;
-  readonly isServerThread: boolean;
-  readonly activeMessageCount: number;
+  readonly hasMessages: boolean;
   readonly sendEnvMode: DraftThreadEnvMode;
   readonly worktreePath: string | null;
   readonly activeThreadBranch: string | null;
@@ -1526,8 +1616,7 @@ export function planComposerTurn(input: {
   /** The turn starts a new provider session, so it neither compacts first nor steers. */
   readonly freshContext: boolean;
 }) {
-  const isFirstMessage =
-    !input.sendQueuesBehindSetup && (!input.isServerThread || input.activeMessageCount === 0);
+  const isFirstMessage = !input.sendQueuesBehindSetup && !input.hasMessages;
   const shouldCreateWorktree =
     isFirstMessage && input.sendEnvMode === "worktree" && !input.worktreePath;
   // A stale Claude session compacts before this message so the turn does not re-read the
@@ -1568,19 +1657,19 @@ export function planComposerTurn(input: {
   };
 }
 
-/**
- * The attachment ids a message's context records bind to: the upload id the
- * server returned, or the local id on the data-URL path.
- */
-export function boundAttachmentIds(
-  turnAttachments: ReadonlyArray<{ readonly id?: string | undefined }>,
-  attachments: ReadonlyArray<{ readonly id: string }>,
-): string[] {
-  return turnAttachments.map((attachment, index) =>
-    "id" in attachment && attachment.id !== undefined ? attachment.id : attachments[index]!.id,
-  );
+/** The optimistic row and inline data use local ids. Uploads use the server's ids. */
+export function messageContextForSend(
+  snapshot: ComposerSendSnapshot,
+  sentAttachments?: ReadonlyArray<{ readonly id?: string | undefined }>,
+) {
+  return buildMessageContext({
+    ...snapshot,
+    attachments: snapshot.attachments.map((attachment, index) => ({
+      attachment,
+      attachmentId: sentAttachments?.[index]?.id ?? attachment.id,
+    })),
+  });
 }
-
 export function withMessageContext(input: {
   readonly text: string;
   readonly context: OrchestrationMessageContext | undefined;
@@ -1751,6 +1840,23 @@ export function deriveThreadPendingBackgroundTasks(
   });
 }
 
+export function hasThreadStartCheckpoint(
+  projection: ThreadStructure | null,
+  hasMoreHistory: boolean,
+) {
+  if (!projection || !findRevertCheckpoint(projection, 0)) return false;
+  // The current fork's marker separates the paged parent prefix from all local runs.
+  return (
+    !hasMoreHistory ||
+    projection.visibleTurnItems.some(
+      (row) =>
+        row.visibility === "synthetic" &&
+        row.item.type === "fork" &&
+        row.item.targetThreadId === projection.thread.id,
+    )
+  );
+}
+
 /** A visible predecessor pins a rewind through its provider turn or the first destination handoff. */
 export function deriveAvailableRevertTurnCounts(projection: ThreadStructure | null) {
   const available = new Map<RunId | null, number>();
@@ -1808,9 +1914,9 @@ export function deriveAvailableRevertTurnCounts(projection: ThreadStructure | nu
 
 /** An imported native session is bound before it has messages or runs, and its cwd is fixed. */
 export function isThreadEnvironmentLocked(input: {
-  readonly messageCount: number;
+  readonly hasMessages: boolean;
   readonly hasRuntime: boolean;
   readonly activeProviderThreadId: ProviderThreadId | null;
 }): boolean {
-  return input.messageCount > 0 || input.hasRuntime || input.activeProviderThreadId !== null;
+  return input.hasMessages || input.hasRuntime || input.activeProviderThreadId !== null;
 }

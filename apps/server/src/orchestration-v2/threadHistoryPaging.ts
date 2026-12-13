@@ -1,6 +1,7 @@
 import {
   isProviderNativeSubagentThread,
   NonNegativeInt,
+  ORCHESTRATION_V2_WORKSPACE_PREPARATION_INPUT,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
@@ -319,12 +320,11 @@ function isWithdrawnAssistantItem(item: HistoryRow["item"]): boolean {
   );
 }
 
-const WORKSPACE_PREPARATION_INPUT = "Preparing workspace";
-
 function isWorkspacePreparationItem(item: HistoryRow["item"]): boolean {
   return (
     item.isWorkspacePreparation === true ||
-    (item.type === "command_execution" && item.input === WORKSPACE_PREPARATION_INPUT)
+    (item.type === "command_execution" &&
+      item.input === ORCHESTRATION_V2_WORKSPACE_PREPARATION_INPUT)
   );
 }
 

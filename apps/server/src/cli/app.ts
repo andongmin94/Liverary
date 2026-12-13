@@ -1,5 +1,5 @@
-// @effect-diagnostics globalTimers:off -- The Node socket client owns its response deadline and clears it on every completion path.
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect stat follows symlinks; IPC ownership validation requires lstat.
+// oxlint-disable effecttsgo/global-timers -- The Node socket client owns its response deadline and clears it on every completion path.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect stat follows symlinks; IPC ownership validation requires lstat.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
@@ -32,47 +32,47 @@ const CLI_RESPONSE_TIMEOUT_MS = 17_000;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const isDesktopAppActivationResponse = Schema.is(DesktopAppActivationResponse);
 
-export class DesktopAppSshUnsupportedError extends Schema.TaggedError<DesktopAppSshUnsupportedError>()(
-  "DesktopAppSshUnsupportedError",
-  {},
-) {
+export class DesktopAppSshUnsupportedError extends Schema.TaggedError<
+  DesktopAppSshUnsupportedError,
+  { readonly brand: unique symbol }
+>()("DesktopAppSshUnsupportedError", {}) {
   override get message(): string {
     return "`liverary app` only controls a desktop app on the same machine. It cannot run over SSH.";
   }
 }
 
-export class DesktopAppPlatformUnsupportedError extends Schema.TaggedError<DesktopAppPlatformUnsupportedError>()(
-  "DesktopAppPlatformUnsupportedError",
-  { platform: Schema.String },
-) {
+export class DesktopAppPlatformUnsupportedError extends Schema.TaggedError<
+  DesktopAppPlatformUnsupportedError,
+  { readonly brand: unique symbol }
+>()("DesktopAppPlatformUnsupportedError", { platform: Schema.String }) {
   override get message(): string {
     return `\`liverary app\` is not supported on ${this.platform}.`;
   }
 }
 
-export class DesktopAppUnreachableError extends Schema.TaggedError<DesktopAppUnreachableError>()(
-  "DesktopAppUnreachableError",
-  {
-    candidateAddresses: Schema.Array(Schema.String),
-    requestId: Schema.String,
-    workspaceRoot: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
+export class DesktopAppUnreachableError extends Schema.TaggedError<
+  DesktopAppUnreachableError,
+  { readonly brand: unique symbol }
+>()("DesktopAppUnreachableError", {
+  candidateAddresses: Schema.Array(Schema.String),
+  requestId: Schema.String,
+  workspaceRoot: Schema.String,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return "Could not reach the Liverary desktop app. Start or update the desktop app on this machine, then run `liverary app` again. A running Liverary server is not enough.";
   }
 }
 
-export class DesktopAppRequestFailedError extends Schema.TaggedError<DesktopAppRequestFailedError>()(
-  "DesktopAppRequestFailedError",
-  {
-    code: DesktopAppActivationErrorCode,
-    requestId: Schema.String,
-    workspaceRoot: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
+export class DesktopAppRequestFailedError extends Schema.TaggedError<
+  DesktopAppRequestFailedError,
+  { readonly brand: unique symbol }
+>()("DesktopAppRequestFailedError", {
+  code: DesktopAppActivationErrorCode,
+  requestId: Schema.String,
+  workspaceRoot: Schema.String,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Liverary could not open ${this.workspaceRoot} (${this.code}).`;
   }
@@ -192,7 +192,7 @@ async function sendDesktopAppActivationRequest(input: {
 }
 
 const appEnvironment = Config.all({
-  t3Home: Config.String("T3CODE_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  liveraryHome: Config.String("T3CODE_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
   sshConnection: Config.String("SSH_CONNECTION").pipe(Config.option),
   sshTty: Config.String("SSH_TTY").pipe(Config.option),
 });
@@ -211,9 +211,9 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
   }
 
   const path = yield* Path.Path;
-  const configuredBaseDir = Option.getOrUndefined(flags.baseDir) ?? environment.t3Home;
+  const configuredBaseDir = Option.getOrUndefined(flags.baseDir) ?? environment.liveraryHome;
   const baseDir = yield* resolveBaseDir(configuredBaseDir);
-  const allowDevFallback = Option.isNone(flags.baseDir) && !environment.t3Home?.trim();
+  const allowDevFallback = Option.isNone(flags.baseDir) && !environment.liveraryHome?.trim();
   const rawWorkspaceRoot =
     Option.getOrUndefined(flags.workspaceRoot) ?? (yield* HostProcess.WorkingDirectory);
   const workspaceRoot = path.resolve(yield* expandHomePath(rawWorkspaceRoot));

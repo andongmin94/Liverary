@@ -1,5 +1,5 @@
 import {
-  suggestMcpServerName,
+  isSuggestedMcpServerName,
   type AgentMcpServer,
   type AgentMcpServerSource,
   type McpGatewayServer,
@@ -198,17 +198,15 @@ function sameVariables(found: McpServerTransport, saved: McpServerTransport): bo
  * `-<n>` name an import picks when that one is taken; a different server sharing the name is still
  * offered.
  */
-export function isAgentMcpServerInT3(
+export function isAgentMcpServerInLiverary(
   server: AgentMcpServer,
   configs: Readonly<Record<string, McpServerConfig>>,
 ): boolean {
   const transport = server.transport;
   if (transport === undefined) return false;
-  const base = suggestMcpServerName(server.name, new Set());
   return Object.entries(configs).some(
     ([name, config]) =>
-      (name === base ||
-        (name.startsWith(`${base}-`) && /^\d+$/.test(name.slice(base.length + 1)))) &&
+      isSuggestedMcpServerName(server.name, name) &&
       sameAddress(transport, config.transport) &&
       sameVariables(transport, config.transport),
   );
@@ -220,7 +218,7 @@ export function sortAgentMcpServers(
 ): ReadonlyArray<AgentMcpServer> {
   const rank = (server: AgentMcpServer) => {
     if (server.transport === undefined) return 2;
-    return isAgentMcpServerInT3(server, configs) ? 1 : 0;
+    return isAgentMcpServerInLiverary(server, configs) ? 1 : 0;
   };
   return servers.toSorted(
     (left, right) => rank(left) - rank(right) || left.name.localeCompare(right.name),

@@ -1,8 +1,7 @@
 import type { KeybindingCommand } from "@t3tools/contracts";
-import type { ComposerHandleRef } from "../../composerHandleContext";
+import type { ChatComposerHandle, ComposerHandleRef } from "../../composerHandleContext";
 import type { BranchToolbarHandle } from "../BranchToolbar";
 import { closeOpenPopups } from "../ui/open-popups";
-import type { ChatComposerHandle } from "./ChatComposer";
 import type { ChatShortcutCommands, ChatShortcutHandler } from "./useChatShortcuts";
 
 const COMPOSER_SHORTCUT_KEYS = [

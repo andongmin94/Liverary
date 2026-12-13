@@ -9,35 +9,38 @@ import * as Schema from "effect/Schema";
 import {
   LEGACY_PROJECT_FILE_NAME,
   LIVERARY_PROJECT_FILE_NAME,
-  type T3ProjectFile,
+  type LiveraryProjectFile,
 } from "@t3tools/contracts";
-import { parseT3ProjectFile, T3ProjectFileFromJson } from "@t3tools/shared/liveraryProjectFile";
+import {
+  parseLiveraryProjectFile,
+  LiveraryProjectFileFromJson,
+} from "@t3tools/shared/liveraryProjectFile";
 
-const decodeT3ProjectFileJson = Schema.decodeEffect(T3ProjectFileFromJson);
+const decodeLiveraryProjectFileJson = Schema.decodeEffect(LiveraryProjectFileFromJson);
 
-export class T3ProjectFileLoadError extends Schema.TaggedError<T3ProjectFileLoadError>()(
-  "T3ProjectFileLoadError",
-  {
-    operation: Schema.Literals(["read", "decode"]),
-    workspaceRoot: Schema.String,
-    filePath: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
+export class LiveraryProjectFileLoadError extends Schema.TaggedError<
+  LiveraryProjectFileLoadError,
+  { readonly brand: unique symbol }
+>()("LiveraryProjectFileLoadError", {
+  operation: Schema.Literals(["read", "decode"]),
+  workspaceRoot: Schema.String,
+  filePath: Schema.String,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Failed to ${this.operation} project configuration at ${this.filePath}.`;
   }
 }
 
-export class T3ProjectFileLoader extends Context.Service<
-  T3ProjectFileLoader,
+export class LiveraryProjectFileLoader extends Context.Service<
+  LiveraryProjectFileLoader,
   {
     /** Never fails; missing/unreadable/invalid files return none, with warnings for invalid files. */
-    readonly load: (workspaceRoot: string) => Effect.Effect<Option.Option<T3ProjectFile>>;
+    readonly load: (workspaceRoot: string) => Effect.Effect<Option.Option<LiveraryProjectFile>>;
   }
->()("t3/project/LiveraryProjectFileLoader/T3ProjectFileLoader") {}
+>()("t3/project/LiveraryProjectFileLoader") {}
 
-const logT3ProjectFileLoadError = (error: T3ProjectFileLoadError) =>
+const logLiveraryProjectFileLoadError = (error: LiveraryProjectFileLoadError) =>
   Effect.logWarning(error).pipe(
     Effect.annotateLogs({
       operation: error.operation,
@@ -48,7 +51,7 @@ const logT3ProjectFileLoadError = (error: T3ProjectFileLoadError) =>
   );
 
 /** Leniently parses the project file; the legacy name counts only when the canonical file is absent. */
-export const readProjectFile = Effect.fn("T3ProjectFileLoader.readProjectFile")(function* (
+export const readProjectFile = Effect.fn("LiveraryProjectFileLoader.readProjectFile")(function* (
   workspaceRoot: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -67,7 +70,7 @@ export const readProjectFile = Effect.fn("T3ProjectFileLoader.readProjectFile")(
     }),
     Effect.orElseSucceed(() => null),
   );
-  return contents === null ? null : parseT3ProjectFile(contents);
+  return contents === null ? null : parseLiveraryProjectFile(contents);
 });
 
 /** @public */
@@ -75,53 +78,53 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const load: T3ProjectFileLoader["Service"]["load"] = Effect.fn("T3ProjectFileLoader.load")(
-    function* (workspaceRoot) {
-      let filePath = path.join(workspaceRoot, LIVERARY_PROJECT_FILE_NAME);
-      const raw = yield* fileSystem.readFileString(filePath).pipe(
-        Effect.catchTags({
-          PlatformError: (error) => {
-            if (error.reason._tag !== "NotFound") return Effect.fail(error);
-            filePath = path.join(workspaceRoot, LEGACY_PROJECT_FILE_NAME);
-            return fileSystem.readFileString(filePath);
-          },
-        }),
-        Effect.asSome,
-        Effect.catchTags({
-          PlatformError: (error) =>
-            error.reason._tag === "NotFound"
-              ? Effect.succeed(Option.none<string>())
-              : logT3ProjectFileLoadError(
-                  new T3ProjectFileLoadError({
-                    operation: "read",
-                    workspaceRoot,
-                    filePath,
-                    cause: error,
-                  }),
-                ).pipe(Effect.as(Option.none<string>())),
-        }),
-      );
-      if (Option.isNone(raw)) {
-        return Option.none<T3ProjectFile>();
-      }
-      return yield* decodeT3ProjectFileJson(raw.value).pipe(
-        Effect.asSome,
-        Effect.catchTags({
-          SchemaError: (error) =>
-            logT3ProjectFileLoadError(
-              new T3ProjectFileLoadError({
-                operation: "decode",
-                workspaceRoot,
-                filePath,
-                cause: error,
-              }),
-            ).pipe(Effect.as(Option.none<T3ProjectFile>())),
-        }),
-      );
-    },
-  );
+  const load: LiveraryProjectFileLoader["Service"]["load"] = Effect.fn(
+    "LiveraryProjectFileLoader.load",
+  )(function* (workspaceRoot) {
+    let filePath = path.join(workspaceRoot, LIVERARY_PROJECT_FILE_NAME);
+    const raw = yield* fileSystem.readFileString(filePath).pipe(
+      Effect.catchTags({
+        PlatformError: (error) => {
+          if (error.reason._tag !== "NotFound") return Effect.fail(error);
+          filePath = path.join(workspaceRoot, LEGACY_PROJECT_FILE_NAME);
+          return fileSystem.readFileString(filePath);
+        },
+      }),
+      Effect.asSome,
+      Effect.catchTags({
+        PlatformError: (error) =>
+          error.reason._tag === "NotFound"
+            ? Effect.succeed(Option.none<string>())
+            : logLiveraryProjectFileLoadError(
+                new LiveraryProjectFileLoadError({
+                  operation: "read",
+                  workspaceRoot,
+                  filePath,
+                  cause: error,
+                }),
+              ).pipe(Effect.as(Option.none<string>())),
+      }),
+    );
+    if (Option.isNone(raw)) {
+      return Option.none<LiveraryProjectFile>();
+    }
+    return yield* decodeLiveraryProjectFileJson(raw.value).pipe(
+      Effect.asSome,
+      Effect.catchTags({
+        SchemaError: (error) =>
+          logLiveraryProjectFileLoadError(
+            new LiveraryProjectFileLoadError({
+              operation: "decode",
+              workspaceRoot,
+              filePath,
+              cause: error,
+            }),
+          ).pipe(Effect.as(Option.none<LiveraryProjectFile>())),
+      }),
+    );
+  });
 
-  return T3ProjectFileLoader.of({ load });
+  return LiveraryProjectFileLoader.of({ load });
 });
 
-export const layer = Layer.effect(T3ProjectFileLoader, make);
+export const layer = Layer.effect(LiveraryProjectFileLoader, make);
