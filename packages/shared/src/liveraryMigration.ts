@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Electron must migrate its profile before privileged scheme registration can yield.
+// oxlint-disable effecttsgo/node-builtin-import -- Electron must migrate its profile before privileged scheme registration can yield.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

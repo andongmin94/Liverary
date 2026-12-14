@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- read Codex's native SQLite catalogs without opening them for writes.
+// oxlint-disable effecttsgo/node-builtin-import -- read Codex's native SQLite catalogs without opening them for writes.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";

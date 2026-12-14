@@ -9,8 +9,6 @@ import { useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContext } from "react";
 
-import { PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE } from "../../hooks/useSettings";
-import { m } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
@@ -570,8 +568,6 @@ export function useSettingsControlLock({
   const context = useOptionalSettingsScope();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const primaryEnvironment = usePrimaryEnvironment();
-  const primarySettingsAvailable =
-    primaryEnvironment?.connection.phase === "connected" && primaryEnvironment.serverConfig != null;
   const primaryCanWrite = useEnvironmentScope(primaryEnvironmentId, AuthSettingsWriteScope);
   const writableIds = useEnvironmentsWithScope(
     context?.connectedEnvironments ?? [],
@@ -604,8 +600,7 @@ export function useSettingsControlLock({
   const deviceReadOnly = isProjectScope && devicePreference;
   const unavailable =
     serverScoped &&
-    (!canWriteSettings ||
-      !(context ? context.connectedEnvironments.length > 0 : primarySettingsAvailable));
+    (!canWriteSettings || (context !== null && context.connectedEnvironments.length === 0));
   const lackingPermissionMessage = () => {
     const environments = context
       ? context.connectedEnvironments
@@ -626,9 +621,7 @@ export function useSettingsControlLock({
       : unavailable
         ? !canWriteSettings
           ? lackingPermissionMessage()
-          : context
-            ? gt`Reconnect the selected environment to change this setting.`
-            : m(PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE)
+          : gt`Reconnect the selected environment to change this setting.`
         : environmentWide
           ? gt`Environment-wide setting. Select an environment to change it.`
           : deviceReadOnly

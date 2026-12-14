@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- SQLite fixtures use temporary host paths.
 import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";

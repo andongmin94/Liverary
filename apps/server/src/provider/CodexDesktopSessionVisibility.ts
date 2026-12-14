@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- inspect optional Desktop state without mutating the provider's home.
+// oxlint-disable effecttsgo/node-builtin-import -- inspect optional Desktop state without mutating the provider's home.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as Option from "effect/Option";

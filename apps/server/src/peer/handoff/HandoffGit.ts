@@ -111,7 +111,7 @@ export class HandoffMissingBaseError extends Schema.TaggedError<
   }
 }
 
-/** The branch is checked out in another worktree here, at another commit. */
+/** A carried subagent branch is checked out in another worktree here, at another commit. */
 export class HandoffBranchCheckedOutError extends Schema.TaggedError<
   HandoffBranchCheckedOutError,
   { readonly brand: unique symbol }

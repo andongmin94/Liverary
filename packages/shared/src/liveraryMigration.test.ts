@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Migration fixtures inspect native directory links and inject a failed alias creation.
+// oxlint-disable effecttsgo/node-builtin-import -- Migration fixtures inspect native directory links and inject a failed alias creation.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";

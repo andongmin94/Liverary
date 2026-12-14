@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off - Standalone Windows tooling that drives wsl.exe.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date -- Standalone Windows tooling that drives wsl.exe.
 // Runs the release CI's Linux check from a Windows checkout: syncs HEAD plus the working tree
 // into a reusable WSL clone, installs the pinned Node/pnpm toolchain there, runs
 // `check:changed` like CI, then runs the fork-added tests that adjacency selection can skip.

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Compares JSON catalog values from Git trees.
 import * as NodeUtil from "node:util";
 
 interface Catalogs {

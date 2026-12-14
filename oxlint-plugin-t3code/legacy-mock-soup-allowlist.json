@@ -397,6 +397,7 @@
   "packages/client-runtime/src/state/pullRequests.test.ts",
   "packages/client-runtime/src/state/vcs.test.ts",
   "packages/client-runtime/src/state/vcsAction.test.ts",
+  "packages/shared/src/liveraryMigration.test.ts",
   "packages/shared/src/logging.rotation.test.ts",
   "packages/shared/src/nodeSqliteClient.test.ts",
   "packages/shared/src/shell.test.ts",

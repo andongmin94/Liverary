@@ -41,6 +41,21 @@ describe("Spec: Turn Lifecycle, Runtime Requests & Provider Switch", () => {
     );
   });
 
+  it.effect("does not answer a runtime request after its thread is deleted", () => {
+    const t1 = Thread.ref("approval-after-delete");
+    return story(
+      Story.runningTurn(t1, "run tests"),
+      Story.emit(Provider.approvalRequest(t1, { id: "req-1" })),
+      Story.when(Thread.respond(t1, "req-1", { decision: "accept" }), Thread.delete(t1)),
+      // Only the interrupt reaches the provider; the stale approval is dropped.
+      Story.call(codex.interruptTurn, { threadId: t1 }),
+      Story.succeed(codex.interruptTurn),
+      Story.call(codex.unloadThread, { threadId: t1 }),
+      Story.succeed(codex.unloadThread),
+      Story.projection(t1, (p) => assert.isNotNull(p.thread.deletedAt)),
+    );
+  });
+
   it.effect("routes the next turn to the new provider after provider.switch", () => {
     const t1 = Thread.ref("provider-switch");
     const claudeModel = {

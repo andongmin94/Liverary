@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Compares translation call sites in staged Git trees.
+// oxlint-disable effecttsgo/node-builtin-import -- Compares translation call sites in staged Git trees.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

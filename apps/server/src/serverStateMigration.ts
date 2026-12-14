@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The migration keeps existing directory aliases and SQLite ownership handles intact.
+// oxlint-disable effecttsgo/node-builtin-import -- The migration keeps existing directory aliases and SQLite ownership handles intact.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

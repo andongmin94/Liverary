@@ -1,6 +1,6 @@
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
-// @effect-diagnostics nodeBuiltinImport:off -- Electron profile selection and locking must finish before readiness.
+// oxlint-disable effecttsgo/node-builtin-import -- Electron profile selection and locking must finish before readiness.
 import * as NodeFS from "node:fs";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
