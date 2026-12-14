@@ -694,7 +694,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unzip -q "release/$WINDOWS_PORTABLE_ZIP" -d verify/portable
+          # Git Bash on Windows runners has no unzip; Windows' own bsdtar reads zip archives.
+          mkdir -p verify/portable
+          "$SYSTEMROOT/System32/tar.exe" -xf "release/$WINDOWS_PORTABLE_ZIP" -C verify/portable
           node verify/verify-windows-desktop-artifact.mjs \
             --app-dir "$(cygpath -w "$PWD/verify/portable")" \
             --arch "${{ inputs.arch }}" --verbose
