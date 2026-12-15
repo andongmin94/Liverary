@@ -50,7 +50,7 @@ class SeederTest(unittest.TestCase):
         self.tmp = pathlib.Path(temp.name)
         self.fake_home = self.tmp / 'user'
         (self.fake_home / '.t3/userdata').mkdir(parents=True)
-        self.source_home = self.tmp / 'worktree/.t3/data'
+        self.source_home = self.tmp / 'worktree/.liverary/data'
         self.source_home.mkdir(parents=True)
         self.source = self.source_home / 'statev2.sqlite'
         db = sqlite3.connect(self.source)

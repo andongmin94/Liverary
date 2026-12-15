@@ -289,7 +289,7 @@ vp run dev:desktop
 vp run dev
 
 # 격리된 테스트 데이터로 실행
-vp run dev --home-dir ./.t3
+vp run dev --home-dir ./.liverary
 
 # 배포용 애플리케이션 번들 빌드
 vp run build:desktop

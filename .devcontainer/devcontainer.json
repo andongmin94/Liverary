@@ -20,9 +20,9 @@
     "storage": "32gb"
   },
   "containerEnv": {
-    // Keep all runtime state inside the (gitignored) workspace .t3, matching
+    // Keep all runtime state inside the (gitignored) workspace .liverary, matching
     // the worktree default. An explicit --home-dir still wins.
-    "T3CODE_HOME": "${containerWorkspaceFolder}/.t3"
+    "T3CODE_HOME": "${containerWorkspaceFolder}/.liverary"
   },
   "mounts": [
     // vp keeps the pnpm content-addressable store and metadata cache under
@@ -57,7 +57,7 @@
       "extensions": ["oxc.oxc-vscode", "rust-lang.rust-analyzer"],
       "settings": {
         "files.watcherExclude": {
-          "**/.t3/**": true
+          "**/.liverary/**": true
         }
       }
     }

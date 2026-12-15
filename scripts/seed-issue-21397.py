@@ -45,7 +45,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
 parser.add_argument('mode', nargs='?', default='matching', choices=('matching', 'absent', 'unrelated'))
 parser.add_argument('--home', required=True, type=pathlib.Path, help='new Liverary home to create in a directory that does not exist')
-parser.add_argument('--source', type=pathlib.Path, default=root / '.t3/data/statev2.sqlite')
+parser.add_argument('--source', type=pathlib.Path, default=root / '.liverary/data/statev2.sqlite')
 parser.add_argument('--now', nargs='?', const='now', help='shift fixture times so the limit is hit at this ISO time')
 args = parser.parse_args()
 mode = args.mode

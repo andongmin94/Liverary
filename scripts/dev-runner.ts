@@ -988,7 +988,8 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   }
 
   // After sharing, so the warm step sees the same bundled-dev env as Vite.
-  const worktreeHome = worktreePath === undefined ? undefined : path.join(worktreePath, ".t3");
+  const worktreeHome =
+    worktreePath === undefined ? undefined : path.join(worktreePath, ".liverary");
   yield* prepareFirstStart({
     mode: input.mode,
     seed: input.seed !== false,
@@ -1058,7 +1059,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   liveraryHome: Flag.String("home-dir").pipe(
     Flag.withDescription(
-      "Liverary data directory. Defaults to T3CODE_HOME or ~/.liverary. For isolated development data, pass --home-dir ./.t3.",
+      "Liverary data directory. Defaults to T3CODE_HOME or ~/.liverary. For isolated development data, pass --home-dir ./.liverary.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),

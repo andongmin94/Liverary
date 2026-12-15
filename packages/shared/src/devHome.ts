@@ -61,6 +61,6 @@ export const resolveWorktreeLiveraryHome = Effect.fn("devHome.resolveWorktreeLiv
       return undefined;
     }
     const path = yield* Path.Path;
-    return path.join(worktreePath, ".t3");
+    return path.join(worktreePath, ".liverary");
   },
 );

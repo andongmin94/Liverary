@@ -569,7 +569,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
               );
             });
 
-          const fixtureHome = path.join(root, ".t3");
+          const fixtureHome = path.join(root, ".liverary");
           assert.deepStrictEqual(yield* spawnedArgs(undefined), []);
           assert.deepStrictEqual(yield* spawnedArgs(fixtureHome, false), []);
           const [seedArgs] = yield* spawnedArgs(fixtureHome);
@@ -618,7 +618,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
             yield* runDevRunnerWithInput({
               ...devServerInput,
-              liveraryHome: path.join(root, ".t3"),
+              liveraryHome: path.join(root, ".liverary"),
             }).pipe(
               Effect.provide([
                 emptyConfigLayer,
