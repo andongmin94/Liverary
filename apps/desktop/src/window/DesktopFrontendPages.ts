@@ -4,7 +4,8 @@ import type { CustomFrontendSource } from "../app/DesktopCustomFrontend.ts";
 import { m } from "../i18n/messages.ts";
 
 export const PICKER_ORIGIN = "https://frontend-picker.invalid";
-export const GUIDE = "https://t3.codes/docs/custom-frontends";
+export const GUIDE =
+  "https://github.com/andongmin94/Liverary#%EC%82%AC%EC%9A%A9%EC%9E%90-%EC%A7%80%EC%A0%95-%ED%94%84%EB%9F%B0%ED%8A%B8%EC%97%94%EB%93%9C";
 
 const escapeHtml = (value: string) =>
   value.replace(

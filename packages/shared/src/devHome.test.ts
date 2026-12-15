@@ -6,7 +6,11 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 
-import { resolveGitWorktreePath, resolveWorktreeLiveraryHome } from "./devHome.ts";
+import {
+  resolveGitWorktreePath,
+  resolveLiveStateDatabase,
+  resolveWorktreeLiveraryHome,
+} from "./devHome.ts";
 
 const makeRepo = (
   kind:
@@ -64,6 +68,27 @@ describe("resolveWorktreeLiveraryHome", () => {
       const home = yield* resolveWorktreeLiveraryHome(nested);
       assert.equal(home, NodePath.join(NodePath.resolve(root), ".liverary"));
       assert.isFalse(NodeFS.existsSync(home ?? ""));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("resolveLiveStateDatabase", () => {
+  it.effect("follows the database, not the folder, while the app moves userdata to data", () =>
+    Effect.gen(function* () {
+      const home = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-live-home-")),
+        ),
+        (dir) => Effect.sync(() => NodeFS.rmSync(dir, { recursive: true, force: true })),
+      );
+      const at = (...segments: Array<string>) => NodePath.join(home, ...segments);
+      // Desktop settings can create `data` before the database moves there.
+      NodeFS.mkdirSync(at("data"), { recursive: true });
+      NodeFS.mkdirSync(at("userdata"), { recursive: true });
+      NodeFS.writeFileSync(at("userdata", "statev2.sqlite"), "");
+      assert.equal(yield* resolveLiveStateDatabase(home), at("userdata", "statev2.sqlite"));
+      NodeFS.writeFileSync(at("data", "statev2.sqlite"), "");
+      assert.equal(yield* resolveLiveStateDatabase(home), at("data", "statev2.sqlite"));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

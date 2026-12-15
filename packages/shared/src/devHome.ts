@@ -64,3 +64,18 @@ export const resolveWorktreeLiveraryHome = Effect.fn("devHome.resolveWorktreeLiv
     return path.join(worktreePath, ".liverary");
   },
 );
+
+/**
+ * The installed app's statev2.sqlite under `home`. The app names its folder `userdata` until it
+ * moves it to `data`, and `data` can exist first (desktop settings), so the database decides.
+ */
+export const resolveLiveStateDatabase = Effect.fn("devHome.resolveLiveStateDatabase")(function* (
+  home: string,
+): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const current = path.join(home, "data", "statev2.sqlite");
+  const legacy = path.join(home, "userdata", "statev2.sqlite");
+  const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+  return !(yield* exists(current)) && (yield* exists(legacy)) ? legacy : current;
+});

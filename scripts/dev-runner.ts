@@ -3,7 +3,7 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NetService from "@t3tools/shared/Net";
-import { resolveGitWorktreePath } from "@t3tools/shared/devHome";
+import { resolveGitWorktreePath, resolveLiveStateDatabase } from "@t3tools/shared/devHome";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Config from "effect/Config";
@@ -679,12 +679,8 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
         );
       }
     }
-    // The installed app's database; `userdata` is the folder's name before it moves to `data`.
-    const liveHome = path.join(yield* HostProcess.HomeDirectory, ".liverary");
-    const liveDataDir = path.join(liveHome, "data");
-    const source = path.join(
-      (yield* exists(liveDataDir)) ? liveDataDir : path.join(liveHome, "userdata"),
-      "statev2.sqlite",
+    const source = yield* resolveLiveStateDatabase(
+      path.join(yield* HostProcess.HomeDirectory, ".liverary"),
     );
     // A V1 state.sqlite counts as data too: the server imports it only while
     // statev2.sqlite is missing, so seeding would hide it.

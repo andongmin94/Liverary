@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """python3 scripts/seed-issue-21397.py --home NEW_DIR [matching|absent|unrelated] [--now [ISO]] [--source DB].
 
-Copies a migrated statev2.sqlite (default: this worktree's .t3, with dev stopped;
+Copies a migrated statev2.sqlite (default: this worktree's .liverary, with dev stopped;
 run dev once first to migrate it) into NEW_DIR/data, then replaces every
 thread/project projection in that copy with a synthetic stopped usage-limit run.
 The source is only read as bytes, never opened by SQLite, so it stays unchanged.

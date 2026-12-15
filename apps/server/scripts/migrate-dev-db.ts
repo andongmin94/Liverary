@@ -5,7 +5,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeURL from "node:url";
-import { resolveWorktreeLiveraryHome } from "@t3tools/shared/devHome";
+import { resolveLiveStateDatabase, resolveWorktreeLiveraryHome } from "@t3tools/shared/devHome";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -645,17 +645,7 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function* (
 
   const userHome = yield* HostProcess.HomeDirectory;
   const sharedHome = path.resolve(options.sharedHome ?? path.join(userHome, ".liverary"));
-  // `userdata` is the live folder's name before the app moves it to `data`.
-  const sharedDataDir = path.join(sharedHome, "data");
-  const sourcePath = path.resolve(
-    input.source ??
-      path.join(
-        (yield* fs.exists(sharedDataDir).pipe(Effect.orElseSucceed(() => false)))
-          ? sharedDataDir
-          : path.join(sharedHome, "userdata"),
-        "statev2.sqlite",
-      ),
-  );
+  const sourcePath = path.resolve(input.source ?? (yield* resolveLiveStateDatabase(sharedHome)));
 
   const baseDir =
     input.baseDir !== undefined

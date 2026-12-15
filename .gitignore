@@ -15,7 +15,9 @@ build/
 .logs/
 release/
 release-mock/
-/.liverary/
+# Worktree dev data; the project's VCS selection in the same folder stays tracked.
+/.liverary/*
+!/.liverary/vcs.json
 .t3
 .t3-custom-dev/
 .liverary-dev/
