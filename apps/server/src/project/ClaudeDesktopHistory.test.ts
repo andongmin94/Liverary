@@ -1,10 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import { isClaudeDesktopSessionRunning } from "./ClaudeDesktopHistory.ts";
+import { isClaudeDesktopSessionRunning, processStartedAtMs } from "./ClaudeDesktopHistory.ts";
 
 const id = "45f90719-d4c4-4dba-8809-f0ffeae3c951";
 
@@ -22,7 +23,11 @@ describe("isClaudeDesktopSessionRunning", () => {
           JSON.stringify({ pid, sessionId: id, ...entry }),
         );
       const alive = new Set<number>();
-      const running = isClaudeDesktopSessionRunning(id, configDir, (pid) => alive.has(pid));
+      const started = new Map<number, number>();
+      const running = isClaudeDesktopSessionRunning(id, configDir, {
+        isAlive: (pid) => alive.has(pid),
+        startedAtMs: (pid) => Effect.succeed(started.get(pid)),
+      });
 
       // Liverary's own CLI and a Desktop process that already exited leave registrations behind.
       yield* register(10, { entrypoint: "t3-code" });
@@ -33,9 +38,28 @@ describe("isClaudeDesktopSessionRunning", () => {
 
       alive.add(11);
       expect(yield* running).toBe(true);
-      expect(yield* isClaudeDesktopSessionRunning("not-a-session", configDir, () => true)).toBe(
-        false,
-      );
+      expect(
+        yield* isClaudeDesktopSessionRunning("not-a-session", configDir, {
+          isAlive: () => true,
+          startedAtMs: () => Effect.undefined,
+        }),
+      ).toBe(false);
+
+      // Another program took the exited process's PID.
+      yield* register(11, { entrypoint: "claude-desktop", startedAt: 1_000_000 });
+      started.set(11, 2_000_000);
+      expect(yield* running).toBe(false);
+      started.set(11, 999_600);
+      expect(yield* running).toBe(true);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("reads when a process started", () =>
+    Effect.gen(function* () {
+      const platform = yield* HostProcess.Platform;
+      const started = yield* processStartedAtMs(process.pid, platform);
+      const expected = performance.timeOrigin;
+      expect(Math.abs((started ?? 0) - expected)).toBeLessThan(5_000);
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

@@ -175,6 +175,7 @@ import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
   canAdoptClaudeDesktopSession,
   isClaudeDesktopSessionRunning,
+  processStartedAtMs,
   hasClaudeDesktopHandoffTrust,
 } from "../../project/ClaudeDesktopHistory.ts";
 import {
@@ -2335,6 +2336,25 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         } = sessionEvents;
         const toolExecution = makeClaudeToolCalls(idAllocator, emitProviderEvent, sessionScope);
         let desktopHandoff: ProviderAdapter.ProviderAdapterV2SessionRuntime["desktopHandoff"];
+        let desktopHandoffSession: { readonly nativeId: string; readonly cwd: string } | undefined;
+        const setDesktopHandoff = Effect.fnUntraced(function* (
+          owner: { readonly threadId: ThreadId; readonly providerThreadId: ProviderThreadId },
+          session: { readonly nativeId: string; readonly cwd: string },
+        ) {
+          if (!adapterOptions.prepareDesktopHandoff) return;
+          const prepare = adapterOptions.prepareDesktopHandoff(session.nativeId, session.cwd);
+          desktopHandoffSession = session;
+          desktopHandoff = {
+            threadId: owner.threadId,
+            providerThreadId: owner.providerThreadId,
+            prepare: yield* Effect.cached(
+              claudeTranscriptState(session.nativeId).pipe(
+                Effect.flatMap((state) => (state === "conversation" ? prepare : Effect.undefined)),
+                Effect.orElseSucceed(() => undefined),
+              ),
+            ),
+          };
+        });
         // Wake buffers replay result frames, so ledger growth is measured once on arrival.
         const resultLedgerUsage = new WeakMap<SDKMessage, ClaudeLedgerUsage>();
         const resultsReportingNewContextWindow = new WeakSet<SDKMessage>();
@@ -2812,6 +2832,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           const fromId = context.nativeThreadId;
           context.nativeThreadId = toId;
           context.transcriptPath = undefined;
+          if (desktopHandoff && desktopHandoffSession?.nativeId === fromId) {
+            yield* setDesktopHandoff(desktopHandoff, { ...desktopHandoffSession, nativeId: toId });
+          }
           const active = yield* Ref.get(activeTurn);
           if (active?.nativeThreadId === fromId) adoptTurnNativeSession(active, toId);
           const settled = settledTurnByNativeThread.get(fromId);
@@ -9580,19 +9603,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             turnInput.message.scheduledTaskId == null &&
             resolvedTurnCwd
           ) {
-            const prepare = adapterOptions.prepareDesktopHandoff(nativeThreadId, resolvedTurnCwd);
-            desktopHandoff = {
-              threadId: turnInput.threadId,
-              providerThreadId: turnInput.providerThread.id,
-              prepare: yield* Effect.cached(
-                claudeTranscriptState(nativeThreadId).pipe(
-                  Effect.flatMap((state) =>
-                    state === "conversation" ? prepare : Effect.undefined,
-                  ),
-                  Effect.orElseSucceed(() => undefined),
-                ),
-              ),
-            };
+            yield* setDesktopHandoff(
+              { threadId: turnInput.threadId, providerThreadId: turnInput.providerThread.id },
+              { nativeId: nativeThreadId, cwd: resolvedTurnCwd },
+            );
+          } else if (desktopHandoffSession?.nativeId !== nativeThreadId) {
+            desktopHandoff = undefined;
+            desktopHandoffSession = undefined;
           }
           // A new session's spawn applied this turn's title. A resume keeps the session's stored
           // title, so the last applied one stays authoritative until a turn compares again.
@@ -11983,11 +12000,13 @@ export const createClaudeAdapterV2 = Effect.fn("ClaudeAdapterV2Driver.create")(
       (yield* resolveClaudeHomePath(config, claudeEnvironment)) === path.join(home, ".claude")
         ? {
             desktopSessionRunning: (nativeId: string) =>
-              isClaudeDesktopSessionRunning(
-                nativeId,
-                path.join(home, ".claude"),
-                isProcessAlive,
-              ).pipe(
+              isClaudeDesktopSessionRunning(nativeId, path.join(home, ".claude"), {
+                isAlive: isProcessAlive,
+                startedAtMs: (pid) =>
+                  processStartedAtMs(pid, platform).pipe(
+                    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                  ),
+              }).pipe(
                 Effect.provideService(FileSystem.FileSystem, fileSystem),
                 Effect.provideService(Path.Path, path),
               ),

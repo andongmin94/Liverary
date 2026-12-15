@@ -24,6 +24,7 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  NodeId,
   ProviderThreadId,
   type ProviderSessionId,
   ThreadId,
@@ -2936,8 +2937,17 @@ it.effect.each(["a runtime whose tasks can outlive it", "server shutdown"] as co
 
 it.effect("hands a completed local conversation to Desktop after closing its idle process", () =>
   Effect.gen(function* () {
-    for (const result of ["queued", "opened", "manual", "switched", "switched-busy"] as const) {
+    for (const result of [
+      "queued",
+      "opened",
+      "manual",
+      "switched",
+      "switched-busy",
+      "dev-server",
+      "delegated",
+    ] as const) {
       const queued = result === "queued";
+      const kept = queued || result === "dev-server" || result === "delegated";
       const state = yield* Ref.make(emptyState);
       const handedOffAfterClose = yield* Ref.make<number[]>([]);
       let candidate: ProviderAdapter.ProviderAdapterV2SessionRuntime["desktopHandoff"];
@@ -3001,6 +3011,40 @@ it.effect("hands a completed local conversation to Desktop after closing its idl
             ],
           });
         }
+        if (result === "delegated") {
+          const runId = allocator.derive.run({ threadId, ordinal: 1 });
+          yield* sink.write({
+            events: [
+              {
+                id: yield* allocator.allocate.event({ threadId }),
+                type: "subagent.updated",
+                threadId,
+                occurredAt: now,
+                payload: {
+                  id: NodeId.make("desktop-handoff-delegated-task"),
+                  threadId,
+                  runId,
+                  parentNodeId: allocator.derive.rootNode({ runId }),
+                  origin: "app_owned",
+                  createdBy: "agent",
+                  driver: CODEX_DRIVER,
+                  providerInstanceId: modelSelection.instanceId,
+                  providerThreadId: null,
+                  childThreadId: ThreadId.make("desktop-handoff-child"),
+                  nativeTaskRef: null,
+                  prompt: "Check the logs",
+                  title: "Check the logs",
+                  model: null,
+                  status: "running",
+                  result: null,
+                  startedAt: now,
+                  completedAt: null,
+                  updatedAt: now,
+                },
+              },
+            ],
+          });
+        }
         const providerSessionId = yield* allocator.allocate.providerSession({
           threadId,
           providerInstanceId: modelSelection.instanceId,
@@ -3039,8 +3083,8 @@ it.effect("hands a completed local conversation to Desktop after closing its idl
           });
         }
         yield* TestClock.adjust("6 seconds");
-        assert.deepStrictEqual(yield* Ref.get(handedOffAfterClose), queued ? [] : [1]);
-        assert.strictEqual(yield* manager.isLive(providerSessionId), queued);
+        assert.deepStrictEqual(yield* Ref.get(handedOffAfterClose), kept ? [] : [1]);
+        assert.strictEqual(yield* manager.isLive(providerSessionId), kept);
         if (result === "manual") {
           yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
           yield* TestClock.adjust("6 seconds");
@@ -3059,7 +3103,14 @@ it.effect("hands a completed local conversation to Desktop after closing its idl
         }
       }).pipe(
         Effect.provide(
-          layerTest({ state, idleTimeoutMs: 60_000, desktopHandoff: () => candidate }),
+          layerTest({
+            state,
+            idleTimeoutMs: 60_000,
+            desktopHandoff: () => candidate,
+            portDiscoveryLayer: PortScanner.layerTestWith({
+              hasAgentServerForThreads: () => Effect.succeed(result === "dev-server"),
+            }),
+          }),
         ),
       );
     }

@@ -4040,6 +4040,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     readonly offer?: (message: SDKUserMessage) => Effect.Effect<void>;
     readonly promptSuggestions?: boolean;
     readonly routeModelCatalog?: ClaudeAdapterV2.ClaudeAdapterV2Options["routeModelCatalog"];
+    readonly prepareDesktopHandoff?: ClaudeAdapterV2.ClaudeAdapterV2Options["prepareDesktopHandoff"];
   }) =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -4106,6 +4107,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         idAllocator,
         ...(options?.onSessionInit ? { onSessionInit: options.onSessionInit } : {}),
         ...(options?.routeModelCatalog ? { routeModelCatalog: options.routeModelCatalog } : {}),
+        ...(options?.prepareDesktopHandoff
+          ? { prepareDesktopHandoff: options.prepareDesktopHandoff }
+          : {}),
         continuationRequests: {
           offer: (request) =>
             Effect.sync(() => {
@@ -4402,6 +4406,54 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         }).pipe(Effect.provide(layerAdapterTest)),
     );
   });
+
+  it.effect("hands the conversation Claude moved to after /clear to Desktop", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-claude-handoff-" });
+      const project = path.join(home, "projects", "-workspace");
+      yield* fs.makeDirectory(project, { recursive: true });
+      for (const sessionId of [WAKE_NATIVE_SESSION, "cleared-session"]) {
+        yield* fs.writeFileString(
+          path.join(project, `${sessionId}.jsonl`),
+          `{"type":"user","message":{"role":"user","content":"hello"},"sessionId":"${sessionId}"}\n`,
+        );
+      }
+      const handedOff: string[] = [];
+      const harness = yield* makeWakeHarnessWithOptions({
+        environment: { CLAUDE_CONFIG_DIR: home },
+        prepareDesktopHandoff: (nativeId) =>
+          Effect.succeed(Effect.sync(() => void handedOff.push(nativeId))),
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: DateTime.makeUnsafe(0),
+          attemptId: RunAttemptId.make("desktop-handoff-clear"),
+          text: "Initial task",
+          attachments: [],
+          providerTurnOrdinal: 1,
+        }),
+      );
+      const handOff = Effect.gen(function* () {
+        const open = yield* harness.runtime.desktopHandoff?.prepare ?? Effect.undefined;
+        if (open) yield* open;
+      });
+      yield* handOff;
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "system",
+          subtype: "init",
+          session_id: "cleared-session",
+          uuid: "00000000-0000-4000-8000-000000000552",
+        }),
+      );
+      yield* handOff;
+      assert.deepEqual(handedOff, [WAKE_NATIVE_SESSION, "cleared-session"]);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
 
   it.effect.each([
     { buffered: false, adopted: false, exitedBeforeResume: false },

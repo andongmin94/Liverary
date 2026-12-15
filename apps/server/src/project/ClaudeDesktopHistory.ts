@@ -1,10 +1,13 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
 import { claudeDesktopProfilePaths } from "../provider/ClaudeDesktopExecutable.ts";
 import { claudeAccountConfigPath } from "../provider/claudeResetCredits.ts";
 import type { NativeSessionState } from "@t3tools/provider-core/server/nativeSessions";
@@ -67,6 +70,7 @@ const decodeLiveSession = Schema.decodeUnknownOption(
       pid: Schema.Number,
       sessionId: Schema.String,
       entrypoint: Schema.optional(Schema.String),
+      startedAt: Schema.optional(Schema.Number),
     }),
   ),
 );
@@ -107,13 +111,54 @@ const makeDesktopProfileReader = Effect.gen(function* () {
   });
 });
 
+/** When a process started, from the OS; undefined when it cannot be read. */
+export const processStartedAtMs = Effect.fn("ClaudeDesktopHistory.processStartedAtMs")(
+  function* (pid: number, platform: NodeJS.Platform) {
+    const [command, args] =
+      platform === "win32"
+        ? ([
+            "powershell.exe",
+            [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              `([DateTimeOffset](Get-Process -Id ${pid} -ErrorAction Stop).StartTime).UtcDateTime.ToString("o")`,
+            ],
+          ] as const)
+        : (["ps", ["-o", "lstart=", "-p", String(pid)]] as const);
+    const { stdout } = yield* spawnAndCollect(
+      command,
+      ChildProcess.make(command, args, {
+        env: { LC_ALL: "C", TZ: "UTC" },
+        extendEnv: true,
+        stdin: "ignore",
+      }),
+    );
+    const started = DateTime.make(stdout.trim() + (platform === "win32" ? "" : " GMT"));
+    return Option.isSome(started) ? DateTime.toEpochMillis(started.value) : undefined;
+  },
+  Effect.timeout("10 seconds"),
+  Effect.orElseSucceed(() => undefined),
+);
+
+// Covers ps's whole seconds and small clock corrections.
+const PROCESS_START_TOLERANCE_MS = 5_000;
+
 /**
  * Claude Desktop keeps one CLI process per open session and only shows that process's memory,
  * so another writer's turns stay invisible there and its next turn forks the transcript.
- * The CLI registers each live process in `<config>/sessions/<pid>.json`; files can outlive it.
+ * The CLI registers each live process in `<config>/sessions/<pid>.json`; files can outlive it,
+ * so a process that started after the registration only reuses its PID.
  */
 export const isClaudeDesktopSessionRunning = Effect.fn("ClaudeDesktopHistory.isSessionRunning")(
-  function* (nativeId: string, configDir: string, isAlive: (pid: number) => boolean) {
+  function* (
+    nativeId: string,
+    configDir: string,
+    processes: {
+      readonly isAlive: (pid: number) => boolean;
+      readonly startedAtMs: (pid: number) => Effect.Effect<number | undefined>;
+    },
+  ) {
     if (!isUuid(nativeId)) return false;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -126,9 +171,17 @@ export const isClaudeDesktopSessionRunning = Effect.fn("ClaudeDesktopHistory.isS
         ),
       );
       if (
-        entry?.sessionId === nativeId &&
-        entry.entrypoint === "claude-desktop" &&
-        isAlive(entry.pid)
+        entry?.sessionId !== nativeId ||
+        entry.entrypoint !== "claude-desktop" ||
+        !processes.isAlive(entry.pid)
+      )
+        continue;
+      const started =
+        entry.startedAt === undefined ? undefined : yield* processes.startedAtMs(entry.pid);
+      if (
+        started === undefined ||
+        entry.startedAt === undefined ||
+        started <= entry.startedAt + PROCESS_START_TOLERANCE_MS
       )
         return true;
     }

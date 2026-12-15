@@ -2099,11 +2099,14 @@ export const layerWithOptions = (
             const pendingConversation = Effect.gen(function* () {
               const thread = yield* projectionStore.getThread(handoff.threadId);
               if (thread.archivedAt !== null || thread.deletedAt !== null) return true;
-              const { runs, runtimeRequests, nodes } = yield* projectionStore.getThreadRecords(
+              const records = yield* projectionStore.getThreadRecords(
                 handoff.threadId,
-                ["runs", "runtimeRequests", "nodes"],
+                ["runs", "runtimeRequests", "nodes", "subagents"],
                 { runtimeRequestStatuses: ["pending"] },
               );
+              // Desktop would own the session when the task's result wakes this thread.
+              if (delegatedTaskWillWake(records)) return true;
+              const { runs, runtimeRequests, nodes } = records;
               const relevantRuns = runs.filter(
                 (run) =>
                   run.providerThreadId === handoff.providerThreadId ||
@@ -2147,6 +2150,8 @@ export const layerWithOptions = (
                 return true;
               if (yield* entry.runtime.hasPendingBackgroundWork ?? Effect.succeed(false))
                 return true;
+              // Closing the session would stop a dev server the agent started.
+              if (yield* hasListeningAgentServerFor(currentEntry.attachedThreadIds)) return true;
               return yield* pendingConversation;
             });
             if (!(yield* busy)) {
