@@ -5,7 +5,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { SECOND_HOME, startSecondServer } from "./second-server.ts";
 import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
 
@@ -37,7 +37,7 @@ const linkEnvironments = Effect.fn("scenario.linkEnvironments")(function* (
   primaryOrigin: string,
   secondOrigin: string,
 ) {
-  const primary = yield* rpcClient(T3_HOME, primaryOrigin);
+  const primary = yield* rpcClient(LIVERARY_HOME, primaryOrigin);
   const pairing = yield* makeState(SECOND_HOME).cli(["auth", "pairing", "create", "--json"]);
   const { credential } = yield* decodePairing(pairing.stdout);
   yield* primary["peerLinks.link"]({

@@ -324,7 +324,9 @@ function getUpdateRestriction(args: {
   }
   if (args.disabledByEnv) {
     return {
-      message: m(msg("Automatic updates are disabled by the T3CODE_DISABLE_AUTO_UPDATE setting.")),
+      message: m(
+        msg("Automatic updates are disabled by the LIVERARY_DISABLE_AUTO_UPDATE setting."),
+      ),
     };
   }
   if (args.platform === "win32") {

@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
 import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
 
@@ -18,7 +18,7 @@ const uuid = Effect.flatMap(SecureRandom.SecureRandom, (random) => random.uuidV4
 /** Starts a second thread in `worktreePath` and archives the first one. */
 const shareThenArchive = Effect.fn("scenario.shareThenArchive")(
   function* (origin: string, archivedThreadId: string, worktreePath: string, model: string) {
-    const client = yield* rpcClient(T3_HOME, origin);
+    const client = yield* rpcClient(LIVERARY_HOME, origin);
     const archived = yield* client["orchestration.getThreadProjection"]({
       threadId: ThreadId.make(archivedThreadId),
     });
@@ -51,7 +51,7 @@ test(
       (await runPromise(run("git", args, { cwd: project }))).stdout.trim();
     const start = (model: string) =>
       runPromise(
-        makeState(T3_HOME).cli([
+        makeState(LIVERARY_HOME).cli([
           "thread",
           "start",
           project,

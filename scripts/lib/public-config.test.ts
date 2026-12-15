@@ -19,17 +19,17 @@ describe("loadRepoEnv", () => {
     const repoRoot = makeTemporaryDirectory();
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env"),
-      "T3CODE_PORT=4000\nT3CODE_HOST=127.0.0.1\n",
+      "LIVERARY_PORT=4000\nLIVERARY_HOST=127.0.0.1\n",
     );
-    NodeFS.writeFileSync(NodePath.join(repoRoot, ".env.local"), "T3CODE_PORT=5000\n");
+    NodeFS.writeFileSync(NodePath.join(repoRoot, ".env.local"), "LIVERARY_PORT=5000\n");
 
     expect(loadRepoEnv({ baseEnv: {}, repoRoot })).toMatchObject({
-      T3CODE_PORT: "5000",
-      T3CODE_HOST: "127.0.0.1",
+      LIVERARY_PORT: "5000",
+      LIVERARY_HOST: "127.0.0.1",
     });
-    expect(loadRepoEnv({ baseEnv: { T3CODE_PORT: "6000" }, repoRoot })).toMatchObject({
-      T3CODE_PORT: "6000",
-      T3CODE_HOST: "127.0.0.1",
+    expect(loadRepoEnv({ baseEnv: { LIVERARY_PORT: "6000" }, repoRoot })).toMatchObject({
+      LIVERARY_PORT: "6000",
+      LIVERARY_HOST: "127.0.0.1",
     });
   });
 });

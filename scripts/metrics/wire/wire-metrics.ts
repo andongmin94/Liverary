@@ -131,8 +131,8 @@ const runCommand = Command.make(
             label: "server wire benchmark",
             testFile: SERVER_BENCHMARK_TEST,
             extraEnv: {
-              T3CODE_WIRE_BENCHMARK_RESULT_PATH: serverJsonPath,
-              T3CODE_WIRE_BENCHMARK_REPORT_PATH: serverMdPath,
+              LIVERARY_WIRE_BENCHMARK_RESULT_PATH: serverJsonPath,
+              LIVERARY_WIRE_BENCHMARK_REPORT_PATH: serverMdPath,
             },
           });
           if (code !== 0) failed = true;
@@ -155,8 +155,8 @@ const runCommand = Command.make(
             label: "client wire efficiency benchmark",
             testFile: CLIENT_BENCHMARK_TEST,
             extraEnv: {
-              T3CODE_CLIENT_WIRE_BENCHMARK_RESULT_PATH: clientJsonPath,
-              T3CODE_CLIENT_WIRE_BENCHMARK_REPORT_PATH: clientMdPath,
+              LIVERARY_CLIENT_WIRE_BENCHMARK_RESULT_PATH: clientJsonPath,
+              LIVERARY_CLIENT_WIRE_BENCHMARK_REPORT_PATH: clientMdPath,
             },
           });
           if (code !== 0) failed = true;

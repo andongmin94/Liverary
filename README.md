@@ -118,7 +118,7 @@ Liverary는 [T3 Code](https://github.com/pingdotgg/t3code)를 기반으로 한 �
 
 ### 데이터 저장 위치
 
-기본 로컬 환경의 주요 저장 위치는 다음과 같습니다. `T3CODE_HOME`이나 `--home-dir`을 지정하면 Liverary의 데이터 폴더가 바뀝니다. Codex와 Claude Code의 세션 경로는 각 공급자의 홈 설정을 따릅니다.
+기본 로컬 환경의 주요 저장 위치는 다음과 같습니다. `LIVERARY_HOME`이나 `--home-dir`을 지정하면 Liverary의 데이터 폴더가 바뀝니다. Codex와 Claude Code의 세션 경로는 각 공급자의 홈 설정을 따릅니다.
 
 | 데이터                       | 기본 위치                                                               |
 | ---------------------------- | ----------------------------------------------------------------------- |
@@ -276,7 +276,7 @@ Codex·Claude의 저장 폴더를 바꿔 Liverary가 해당 세션을 확인했�
 
 `Liverary Beta` 키링을 사용했던 macOS·일부 Linux 환경에서는 이름 변경 후 기존 연결 목록을 복호화하지 못할 수 있습니다. 실제로 복호화 오류가 발생하면 앱을 완전히 종료하고 해당 `liverary-connections.json`만 별도 위치로 옮겨 보관한 뒤, 앱을 다시 실행해 원격 연결을 등록하세요. Windows는 같은 사용자의 DPAPI를 사용하므로 이름 변경만으로 이 조치가 필요한 것은 아닙니다.
 
-기본 파일 경로는 `~/.liverary/data/liverary-connections.json`입니다. `T3CODE_HOME`을 지정했다면 그 폴더 아래 `data/liverary-connections.json`을 사용합니다. `T3CODE_HOME` 없이 `VITE_DEV_SERVER_URL`로 직접 개발 모드를 실행했다면 `~/.liverary/dev/liverary-connections.json`입니다. 프로젝트·대화 DB와 제공자 인증 파일은 옮기거나 삭제하지 않습니다.
+기본 파일 경로는 `~/.liverary/data/liverary-connections.json`입니다. `LIVERARY_HOME`을 지정했다면 그 폴더 아래 `data/liverary-connections.json`을 사용합니다. `LIVERARY_HOME` 없이 `VITE_DEV_SERVER_URL`로 직접 개발 모드를 실행했다면 `~/.liverary/dev/liverary-connections.json`입니다. 프로젝트·대화 DB와 제공자 인증 파일은 옮기거나 삭제하지 않습니다.
 
 #### 제외한 원본 구성
 

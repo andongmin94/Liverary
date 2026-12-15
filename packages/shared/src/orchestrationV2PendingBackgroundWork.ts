@@ -54,7 +54,7 @@ export function deriveBlockedOnThreadWait(input: {
     if (item.type !== "dynamic_tool") return false;
     const tool = resolveLiveraryMcpToolId(item.toolName);
     if (
-      tool !== "t3_thread_wait" &&
+      tool !== "liverary_thread_wait" &&
       !(
         tool === "delegate_task" &&
         Predicate.isObject(item.input) &&

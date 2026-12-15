@@ -51,7 +51,7 @@ describe("Regressions: Selection Restart & Workspace Handoff", () => {
                     id: handoffToolId,
                     type: "dynamic_tool",
                     status: "running",
-                    toolName: "t3-code.t3_worktree_handoff",
+                    toolName: "liverary.liverary_worktree_handoff",
                     input: {},
                     output: null,
                   }),

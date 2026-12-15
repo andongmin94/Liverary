@@ -262,9 +262,11 @@ describe("CodexAdapterV2 runtime policy", () => {
       assert.deepEqual((yield* build("approval-required")).sandboxPolicy, { type: "readOnly" });
       assert.deepEqual((yield* build("full-access")).sandboxPolicy, { type: "dangerFullAccess" });
       // The folder list reaches the model without T3 Code's MCP tools.
-      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), ["t3_code_workspace"]);
+      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), [
+        "liverary_workspace",
+      ]);
       assert.include(
-        autoAcceptEdits.additionalContext?.["t3_code_workspace"]?.value,
+        autoAcceptEdits.additionalContext?.["liverary_workspace"]?.value,
         "- api (Git repository): /work/api",
       );
     }),
@@ -297,7 +299,7 @@ describe("CodexAdapterV2 runtime policy", () => {
         kind: "untrusted",
         value: "Filtered to overdue",
       });
-      assert.isDefined(withT3.additionalContext?.["t3_code_runtime"]);
+      assert.isDefined(withT3.additionalContext?.["liverary_runtime"]);
     }),
   );
 });
@@ -337,7 +339,9 @@ describe("CodexAdapterV2 native protocol logging", () => {
             payload: {
               id: requestId,
               method: "thread/start",
-              params: { config: { "shell_environment_policy.set.T3CODE_THREAD_ID": appThreadId } },
+              params: {
+                config: { "shell_environment_policy.set.LIVERARY_THREAD_ID": appThreadId },
+              },
             },
           });
           yield* protocolLogger({
@@ -582,10 +586,11 @@ const CODEX_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolicy
   interactionMode: "default",
   cwd: "/workspace",
 });
-const T3_THREAD_ENV_KEY = "shell_environment_policy.set.T3CODE_THREAD_ID";
+const LIVERARY_THREAD_ENV_KEY = "shell_environment_policy.set.LIVERARY_THREAD_ID";
 const threadEnvOf = (params: unknown) =>
-  Predicate.hasProperty(params, "config") && Predicate.hasProperty(params.config, T3_THREAD_ENV_KEY)
-    ? params.config[T3_THREAD_ENV_KEY]
+  Predicate.hasProperty(params, "config") &&
+  Predicate.hasProperty(params.config, LIVERARY_THREAD_ENV_KEY)
+    ? params.config[LIVERARY_THREAD_ENV_KEY]
     : undefined;
 
 const CODEX_TEST_THREAD_TITLE = "Codex continuation test";
@@ -1727,10 +1732,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   );
 
   it.effect.each([
-    { serverName: "t3-code", asked: true, expected: { own: true } },
+    { serverName: "liverary", asked: true, expected: { own: true } },
     // A server T3 Code did not register, or a request T3 Code did not make: named as ever.
     { serverName: "deploys", asked: true, expected: { own: false } },
-    { serverName: "t3-code", asked: false, expected: { own: false } },
+    { serverName: "liverary", asked: false, expected: { own: false } },
   ] as const)(
     "shows an approval from $serverName (asked by T3 Code: $asked) as T3 Code's own: $expected.own",
     ({ serverName, asked, expected }) =>
@@ -1863,7 +1868,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                   params: {
                     threadId: nativeThreadId,
                     turnId: nativeTurnId,
-                    serverName: "t3-code",
+                    serverName: "liverary",
                     mode: "form",
                     message,
                     requestedSchema: { type: "object", properties: {} },
@@ -2710,7 +2715,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                 args: ["shared.js"],
                 env: [
                   { name: "SOURCE", value: "pilot", sensitive: false },
-                  { name: "T3CODE_THREAD_ID", value: "stale", sensitive: false },
+                  { name: "LIVERARY_THREAD_ID", value: "stale", sensitive: false },
                 ],
               },
             },
@@ -2782,34 +2787,34 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             "tools.update_plan.enabled": true,
             mcp_optional_startup_grace_ms: 10_000,
             "features.concurrent_reasoning_summaries": true,
-            "shell_environment_policy.set.T3CODE_THREAD_ID": `thread-${scenario}`,
-            "mcp_servers.envprobe.env.T3CODE_THREAD_ID": `thread-${scenario}`,
+            "shell_environment_policy.set.LIVERARY_THREAD_ID": `thread-${scenario}`,
+            "mcp_servers.envprobe.env.LIVERARY_THREAD_ID": `thread-${scenario}`,
             "mcp_servers.shared": {
               command: "node",
               args: ["shared.js"],
-              env: { SOURCE: "pilot", T3CODE_THREAD_ID: `thread-${scenario}` },
+              env: { SOURCE: "pilot", LIVERARY_THREAD_ID: `thread-${scenario}` },
             },
             "mcp_servers.managed": {
               command: "node",
               args: [],
-              env: { T3CODE_THREAD_ID: `thread-${scenario}` },
+              env: { LIVERARY_THREAD_ID: `thread-${scenario}` },
             },
             "mcp_servers.switched": { url: "https://example.com/mcp", http_headers: {} },
             "mcp_servers.remote.enabled": false,
-            "mcp_servers.t3-code": {
+            "mcp_servers.liverary": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: { Authorization: "Bearer secret-codex-token" },
-              disabled_tools: ["t3_thread_wait", "delegate_task"],
+              disabled_tools: ["liverary_thread_wait", "delegate_task"],
             },
-            "mcp_servers.t3-code-direct": {
+            "mcp_servers.liverary-direct": {
               url: "http://127.0.0.1:43123/mcp",
               tool_timeout_sec: 3_900,
               http_headers: {
                 Authorization: "Bearer secret-codex-token",
                 "t3-direct-tools": "1",
               },
-              enabled_tools: ["t3_thread_wait", "delegate_task"],
+              enabled_tools: ["liverary_thread_wait", "delegate_task"],
               omit_tools_from: ["code_mode", "deferred"],
             },
           },
@@ -2894,7 +2899,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           }),
       );
       const config = requests[0]?.config ?? {};
-      // One key per server, so launch-argument servers survive like with t3-code.
+      // One key per server, so launch-argument servers survive like with liverary.
       assert.deepEqual(config["mcp_servers.linear"], {
         url: "https://mcp.linear.app/mcp",
         http_headers: { Authorization: "Bearer lin" },
@@ -3906,7 +3911,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         cyberAccess: { defaultProgram: "daybreakBlue" },
       });
       assert.include(
-        params.additionalContext?.t3_code_orchestration_01?.value ?? "",
+        params.additionalContext?.liverary_orchestration_01?.value ?? "",
         "delegate_task",
       );
       const entries = codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "work" });
@@ -9847,8 +9852,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             item: {
               type: "mcpToolCall",
               id: COMPLETED_WAIT_ITEM,
-              server: "t3-code",
-              tool: "t3_thread_wait",
+              server: "liverary",
+              tool: "liverary_thread_wait",
               status: "inProgress",
               arguments: { threadId: "thread:completed-wait", timeoutMs: 30000 },
             },
@@ -9867,8 +9872,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             item: {
               type: "mcpToolCall",
               id: COMPLETED_WAIT_ITEM,
-              server: "t3-code",
-              tool: "t3_thread_wait",
+              server: "liverary",
+              tool: "liverary_thread_wait",
               status: "completed",
               arguments: { threadId: "thread:completed-wait", timeoutMs: 30000 },
               result: { content: [{ type: "text", text: "idle" }] },
@@ -9888,8 +9893,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             item: {
               type: "mcpToolCall",
               id: ORPHAN_WAIT_ITEM,
-              server: "t3-code",
-              tool: "t3_thread_wait",
+              server: "liverary",
+              tool: "liverary_thread_wait",
               status: "inProgress",
               arguments: {
                 threadId:

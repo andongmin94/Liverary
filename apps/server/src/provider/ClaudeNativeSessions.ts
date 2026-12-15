@@ -24,6 +24,7 @@ import { claudeDesktopProfilePaths } from "./ClaudeDesktopExecutable.ts";
 import { runClaudeHistoryOperation } from "./ClaudeHistory.ts";
 import {
   LIVERARY_CLAUDE_ENTRYPOINT,
+  RECORDED_LIVERARY_CLAUDE_ENTRYPOINT,
   makeClaudeEnvironment,
   resolveClaudeHomePath,
 } from "./Drivers/ClaudeHome.ts";
@@ -175,6 +176,7 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
         if (catalog?.complete === false) return entrypoint === "cli";
         return (
           entrypoint !== LIVERARY_CLAUDE_ENTRYPOINT &&
+          entrypoint !== RECORDED_LIVERARY_CLAUDE_ENTRYPOINT &&
           (catalog === null || entrypoint !== "claude-desktop")
         );
       });

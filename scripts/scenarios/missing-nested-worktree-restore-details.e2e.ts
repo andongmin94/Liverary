@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
 import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
 
@@ -34,10 +34,10 @@ test(
       "-m",
       "Initial API commit",
     );
-    const { cli } = makeState(T3_HOME);
+    const { cli } = makeState(LIVERARY_HOME);
     await runPromise(
       Effect.gen(function* () {
-        const client = yield* rpcClient(T3_HOME, app.baseUrl);
+        const client = yield* rpcClient(LIVERARY_HOME, app.baseUrl);
         yield* client.subscribeServerConfig({}).pipe(
           Stream.filter((event) => {
             const providers =
@@ -76,7 +76,7 @@ test(
 
     const { branch, worktreePath } = await runPromise(
       Effect.gen(function* () {
-        const client = yield* rpcClient(T3_HOME, app.baseUrl);
+        const client = yield* rpcClient(LIVERARY_HOME, app.baseUrl);
         const { thread: projection } = yield* client["orchestration.getThreadProjection"](thread);
         if (!projection.branch || !projection.worktreePath) {
           throw new Error("The scenario did not create a worktree thread");

@@ -12,12 +12,12 @@ export const isSupportedLauncherProtocol = (
   protocol: unknown,
 ): protocol is SupportedLauncherProtocol =>
   protocol === 3 || protocol === SERVICE_LAUNCHER_PROTOCOL;
-export const SERVICE_LAUNCHER_CONTEXT_ENV = "T3_SERVICE_LAUNCHER_CONTEXT";
+export const SERVICE_LAUNCHER_CONTEXT_ENV = "LIVERARY_SERVICE_LAUNCHER_CONTEXT";
 export const SERVICE_ENV_FILE = "service.env";
 export const SERVICE_STATE_FILE = "service-state.json";
 /** Set by the unit or launch agent to its own file name, so the launcher can
     find the definition that started it. */
-export const SERVICE_UNIT_ENV = "T3_BOOT_SERVICE_UNIT";
+export const SERVICE_UNIT_ENV = "LIVERARY_BOOT_SERVICE_UNIT";
 /** Written before explicit stop to distinguish shutdown from update handoff. */
 export const SERVICE_STOP_MARKER_FILE = ".service-stopping";
 /** Marks a repointed unit whose service still runs the old version; launcher startup clears it. */
@@ -27,6 +27,54 @@ export const SERVICE_LAUNCHER_LOCK_FILE = "service-launcher.lock";
 /** Held by a launcher while it has, or is about to start, a server: an SSH launch waits for that
     server instead of starting its own. Released while the launcher idles. */
 export const SERVICE_SERVING_LOCK_FILE = "service-serving.lock";
+
+/** Liverary services through {@link LAST_LEGACY_IDENTITY_VERSION} used these names for the above. */
+const LEGACY_SERVICE_ENV_NAMES = {
+  [SERVICE_LAUNCHER_CONTEXT_ENV]: "T3_SERVICE_LAUNCHER_CONTEXT",
+  [SERVICE_UNIT_ENV]: "T3_BOOT_SERVICE_UNIT",
+} as const;
+const LEGACY_ENV_PREFIX = /^T3CODE_(?=.)/;
+
+/**
+ * Renames what a service installed through {@link LAST_LEGACY_IDENTITY_VERSION} started this
+ * process with: its launcher stays in charge across remote updates. Other processes keep
+ * `T3CODE_*` untouched, because there the variables belong to T3 Code.
+ */
+export function adoptLegacyServiceEnvironment(
+  env: NodeJS.ProcessEnv,
+  command: string | undefined,
+): void {
+  const startedByService =
+    command === "__service-launcher" ||
+    (command === "serve" &&
+      env[LEGACY_SERVICE_ENV_NAMES[SERVICE_LAUNCHER_CONTEXT_ENV]] !== undefined);
+  for (const [name, legacy] of Object.entries(LEGACY_SERVICE_ENV_NAMES)) {
+    env[name] ??= env[legacy];
+    if (env[name] === undefined) delete env[name];
+    delete env[legacy];
+  }
+  if (!startedByService) return;
+  for (const [legacy, value] of Object.entries(env)) {
+    if (!LEGACY_ENV_PREFIX.test(legacy)) continue;
+    env[legacy.replace(LEGACY_ENV_PREFIX, "LIVERARY_")] ??= value;
+    delete env[legacy];
+  }
+}
+
+/** Adds the old names for a server that only reads those, such as one an update rolls back to. */
+export function serviceEnvironmentFor(env: NodeJS.ProcessEnv, version: string): NodeJS.ProcessEnv {
+  if (compareExactServiceVersions(version, LAST_LEGACY_IDENTITY_VERSION) > 0) return env;
+  const legacy: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (name.startsWith("LIVERARY_")) legacy[name.replace("LIVERARY_", "T3CODE_")] = value;
+  }
+  for (const [name, old] of Object.entries(LEGACY_SERVICE_ENV_NAMES)) legacy[old] = env[name];
+  return { ...env, ...legacy };
+}
+
+/** `service.env` text with its `T3CODE_*` entries renamed, so a saved LAN choice keeps applying. */
+export const currentServiceEnvText = (contents: string): string =>
+  contents.replace(/^(\s*(?:export\s+)?)T3CODE_(?=\w+\s*=)/gm, "$1LIVERARY_");
 
 /** What one product registers its per-user background service as, on each platform. */
 export interface ServiceIdentity {
@@ -102,16 +150,18 @@ export const disabledServiceTask = (taskXml: string): string =>
 
 export function serviceUnitEnvironmentValueOf(
   contents: string,
-  name: "T3CODE_HOME" | "T3CODE_INSTALL_BIN_DIR",
+  name: "LIVERARY_HOME" | "LIVERARY_INSTALL_BIN_DIR",
 ): string | undefined {
-  const systemd = new RegExp(`^Environment=${name}=(.*)$`, "m").exec(contents)?.[1];
+  // Units written through {@link LAST_LEGACY_IDENTITY_VERSION} have the old names.
+  const key = `(?:${name}|${name.replace("LIVERARY_", "T3CODE_")})`;
+  const systemd = new RegExp(`^Environment=${key}=(.*)$`, "m").exec(contents)?.[1];
   if (systemd !== undefined) return unquoteSystemdValue(systemd.trim());
-  const plist = new RegExp(`<key>${name}</key>\\s*<string>([^<]*)</string>`).exec(contents)?.[1];
+  const plist = new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(contents)?.[1];
   return plist === undefined ? undefined : unescapeXmlText(plist);
 }
 
 export function serviceUnitBaseDirOf(contents: string): string | undefined {
-  const unix = serviceUnitEnvironmentValueOf(contents, "T3CODE_HOME");
+  const unix = serviceUnitEnvironmentValueOf(contents, "LIVERARY_HOME");
   if (unix !== undefined) return unix;
   const task = /<Arguments>[^<]* "--base-dir" "([^"]*)"/.exec(contents)?.[1];
   return task === undefined ? undefined : unquoteWindowsArgument(task);

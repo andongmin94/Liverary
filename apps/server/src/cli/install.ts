@@ -66,9 +66,7 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
   }
   // Absolute, so the PATH hint never adds a folder that changes with the working directory.
   const binDir = path.resolve(
-    environment.LIVERARY_INSTALL_BIN_DIR?.trim() ||
-      environment.T3CODE_INSTALL_BIN_DIR?.trim() ||
-      path.join(home, ".local", "bin"),
+    environment.LIVERARY_INSTALL_BIN_DIR?.trim() || path.join(home, ".local", "bin"),
   );
   const name = windows ? "liverary.cmd" : "liverary";
   const link = path.join(binDir, name);

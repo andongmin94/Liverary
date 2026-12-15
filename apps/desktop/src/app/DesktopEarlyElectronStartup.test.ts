@@ -14,7 +14,7 @@ describe("DesktopEarlyElectronStartup", () => {
   it.each([
     {
       name: "explicit legacy path",
-      env: { T3CODE_HOME: "/home/user/.t3-test" },
+      env: { LIVERARY_HOME: "/home/user/.t3-test" },
       expected: "/home/user/.t3-test/data/desktop-settings.json",
     },
     {
@@ -110,7 +110,7 @@ describe("DesktopEarlyElectronStartup", () => {
 
 describe("Linux device scale persistence failures", () => {
   const input = {
-    env: { T3CODE_HOME: "/isolated" },
+    env: { LIVERARY_HOME: "/isolated" },
     homeDirectory: "/home/user",
     joinPath: NodePath.posix.join,
   };

@@ -507,7 +507,7 @@ fi
 # Unpacked into the pinned-runtime layout so \`liverary service install\` reuses it.
 LIVERARY_RELEASE_BASE_URL=@@LIVERARY_RELEASE_BASE_URL@@
 LIVERARY_RELEASE_BASE_URL_SHOWN=@@LIVERARY_RELEASE_BASE_URL_SHOWN@@
-LIVERARY_CONFIGURED_HOME="\${T3CODE_HOME:-}"
+LIVERARY_CONFIGURED_HOME="\${LIVERARY_HOME:-}"
 LIVERARY_SERVER_HOME="\${LIVERARY_CONFIGURED_HOME:-$HOME/.liverary}"
 LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
 if [ -z "$LIVERARY_CONFIGURED_HOME" ] && [ ! -d "$LIVERARY_RUNTIME_DIR" ] && [ -f "$HOME/.t3-custom/runtime/versions/$LIVERARY_ARCHIVE_VERSION/.install-complete" ]; then
@@ -572,7 +572,7 @@ if ! liverary_runtime_ready; then
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
     else printf 'Remote host needs curl or wget to download %s.\\n' "$LIVERARY_ARCHIVE" >&2; exit 1
     fi || {
-      printf 'Could not download Liverary %s from %s. If this host cannot reach it, install the Liverary CLI %s on it from https://github.com/andongmin94/Liverary/releases (T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$LIVERARY_ARCHIVE_VERSION" "$LIVERARY_RELEASE_BASE_URL_SHOWN" "$LIVERARY_ARCHIVE_VERSION" >&2
+      printf 'Could not download Liverary %s from %s. If this host cannot reach it, install the Liverary CLI %s on it from https://github.com/andongmin94/Liverary/releases (LIVERARY_RELEASE_BASE_URL selects a mirror).\\n' "$LIVERARY_ARCHIVE_VERSION" "$LIVERARY_RELEASE_BASE_URL_SHOWN" "$LIVERARY_ARCHIVE_VERSION" >&2
       exit 1
     }
   }
@@ -635,8 +635,8 @@ exec "$(liverary_runtime_entry)" "$@"
 
 // Aliases for the same server home must share launch records and their lock.
 const REMOTE_LAUNCH_STATE_ROOT = `LAUNCH_STATE_ROOT="$HOME/.cache/liverary/ssh-launch"
-if [ -n "\${T3CODE_HOME:-}" ] && [ "$T3CODE_HOME" != "$HOME/.liverary" ]; then
-  LAUNCH_STATE_ROOT="$T3CODE_HOME/ssh-launch"
+if [ -n "\${LIVERARY_HOME:-}" ] && [ "$LIVERARY_HOME" != "$HOME/.liverary" ]; then
+  LAUNCH_STATE_ROOT="$LIVERARY_HOME/ssh-launch"
 fi`;
 
 // kill -0 also passes for a zombie, a thread ID, and for root any account's process, so a PID
@@ -688,7 +688,7 @@ STATE_KEY="$1"
 LAUNCHER_ID="\${2:-}"
 ${REMOTE_LAUNCH_STATE_ROOT}
 STATE_DIR="$LAUNCH_STATE_ROOT/$STATE_KEY"
-DEFAULT_SERVER_HOME="\${T3CODE_HOME:-$HOME/.liverary}"
+DEFAULT_SERVER_HOME="\${LIVERARY_HOME:-$HOME/.liverary}"
 PORT_FILE="$STATE_DIR/port"
 PID_FILE="$STATE_DIR/pid"
 MANAGED_FILE="$STATE_DIR/managed"
@@ -1169,7 +1169,7 @@ if [ -z "$REMOTE_PORT" ]; then
   # earlier launch can still hold the old log open and keep writing to it.
   rm -f "$LOG_FILE"
   (umask 077 && : >"$LOG_FILE")
-  nohup env T3CODE_NO_BROWSER=1 "$RUNNER_FILE" serve --host 127.0.0.1 --port "$REMOTE_PORT" --base-dir "$DEFAULT_SERVER_HOME" >>"$LOG_FILE" 2>&1 < /dev/null &
+  nohup env LIVERARY_NO_BROWSER=1 "$RUNNER_FILE" serve --host 127.0.0.1 --port "$REMOTE_PORT" --base-dir "$DEFAULT_SERVER_HOME" >>"$LOG_FILE" 2>&1 < /dev/null &
   REMOTE_PID="$!"
   printf '%s\\n' "$REMOTE_PID" >"$PID_FILE"
   printf '%s\\n' "$REMOTE_PORT" >"$PORT_FILE"
@@ -1225,7 +1225,7 @@ printf '{"remotePort":%s,%s"serverKind":"%s"}\\n' "$REMOTE_PORT" "$REMOTE_HOST_F
 const REMOTE_PAIRING_SCRIPT = `set -eu
 ${REMOTE_LAUNCH_STATE_ROOT}
 STATE_DIR="$LAUNCH_STATE_ROOT/@@LIVERARY_STATE_KEY@@"
-DEFAULT_SERVER_HOME="\${T3CODE_HOME:-$HOME/.liverary}"
+DEFAULT_SERVER_HOME="\${LIVERARY_HOME:-$HOME/.liverary}"
 RUNNER_FILE="$STATE_DIR/run-liverary.sh"
 @@LIVERARY_ENSURE_LIVERARY_HOME_SCRIPT@@
 mkdir -p "$STATE_DIR"

@@ -253,10 +253,10 @@ const endpointSignal = (name: OtlpSignalName, own: Settings, generic: Settings):
 
 const sdkFlags = {
   liverary: flag(
-    "T3CODE_OTEL_SDK_DISABLED",
+    "LIVERARY_OTEL_SDK_DISABLED",
     BOOLEAN_TRUE,
     BOOLEAN_FALSE,
-    (value) => `T3CODE_OTEL_SDK_DISABLED=${value} is not a yes or a no and was ignored`,
+    (value) => `LIVERARY_OTEL_SDK_DISABLED=${value} is not a yes or a no and was ignored`,
   ),
   // OTEL booleans are true only for case-insensitive true; warn on unrecognized values.
   spec: flag(
@@ -264,7 +264,7 @@ const sdkFlags = {
     ["true"],
     ["false"],
     (value) =>
-      `OTEL_SDK_DISABLED=${value} was read as false; the OpenTelemetry specification recognizes only the string true, so use OTEL_SDK_DISABLED=true or T3CODE_OTEL_SDK_DISABLED to say it any other way`,
+      `OTEL_SDK_DISABLED=${value} was read as false; the OpenTelemetry specification recognizes only the string true, so use OTEL_SDK_DISABLED=true or LIVERARY_OTEL_SDK_DISABLED to say it any other way`,
   ),
 };
 
@@ -302,8 +302,8 @@ export const load: Effect.Effect<OtelEnvironment> = Config.all({
     if (disabled) {
       warnings.push(
         liverary.value
-          ? "T3CODE_OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it"
-          : "OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it; set T3CODE_OTEL_SDK_DISABLED=false to export anyway",
+          ? "LIVERARY_OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it"
+          : "OTEL_SDK_DISABLED is set, so no telemetry is exported, whatever configured it; set LIVERARY_OTEL_SDK_DISABLED=false to export anyway",
       );
     }
     return {
@@ -343,7 +343,7 @@ export const resolveSignalEndpoint = (
       url: liveraryUrl,
       export: liverary.export,
       source: "environment",
-      variable: `T3CODE_OTLP_${signal.toUpperCase()}_URL`,
+      variable: `LIVERARY_OTLP_${signal.toUpperCase()}_URL`,
     };
   }
   return OtelSignal.$match(otel[signal], {
@@ -361,7 +361,7 @@ export const resolveSignalEndpoint = (
       const url = blankAsUnset(fallback.bootstrapUrl) ?? settingsUrl;
       if (url === undefined) return undefined;
       if (url !== settingsUrl) return { url, export: liverary.export, source: "bootstrap" };
-      // A saved endpoint is not the operator's, so it does not get their T3CODE_OTLP_HEADERS.
+      // A saved endpoint is not the operator's, so it does not get their LIVERARY_OTLP_HEADERS.
       return { url, export: { ...liverary.export, headers: undefined }, source: "settings" };
     },
   });

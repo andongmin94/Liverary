@@ -389,7 +389,7 @@ function makeMockRuntime(input: {
             args: [input.mockAgentPath],
             cwd: runtimeInput.cwd,
             env: {
-              T3_ACP_SESSION_LIFECYCLE: "1",
+              LIVERARY_ACP_SESSION_LIFECYCLE: "1",
               NODE_COMPILE_CACHE: (yield* Deferred.await(bundledAgents)).compileCache,
               ...(typeof input.environment === "function"
                 ? input.environment(runtimeOrdinal)
@@ -753,9 +753,9 @@ const runFormElicitation = (input: {
           childProcessSpawner,
           mockAgentPath,
           environment: {
-            T3_ACP_EMIT_ELICITATION: "1",
-            T3_ACP_ELICITATION_SCHEMA: JSON.stringify(input.requestedSchema),
-            T3_ACP_ELICITATION_RESPONSE_LOG_PATH: responseLog,
+            LIVERARY_ACP_EMIT_ELICITATION: "1",
+            LIVERARY_ACP_ELICITATION_SCHEMA: JSON.stringify(input.requestedSchema),
+            LIVERARY_ACP_ELICITATION_RESPONSE_LOG_PATH: responseLog,
           },
         }),
       },
@@ -1456,7 +1456,7 @@ describe("AcpAdapterV2", () => {
             makeRuntime: makeMockRuntime({
               childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
               mockAgentPath: yield* bundledMockAgentPath,
-              environment: { T3_ACP_IDLE_ERROR: details },
+              environment: { LIVERARY_ACP_IDLE_ERROR: details },
             }),
           },
         });
@@ -1569,7 +1569,7 @@ describe("AcpAdapterV2", () => {
     { modeIds: "plain", environment: {}, planModeId: "architect", buildModeId: "ask" },
     {
       modeIds: "Copilot URL",
-      environment: { T3_ACP_COPILOT_MODES: "1" },
+      environment: { LIVERARY_ACP_COPILOT_MODES: "1" },
       planModeId: "https://agentclientprotocol.com/protocol/session-modes#plan",
       buildModeId: "https://agentclientprotocol.com/protocol/session-modes#agent",
     },
@@ -1676,12 +1676,12 @@ describe("AcpAdapterV2", () => {
 
         const command = yield* runTurn(0, defaultPolicy, "/compact");
         assert.isTrue(command.prompt.startsWith("/compact"));
-        assert.notInclude(command.prompt, "<t3_code_instructions>");
+        assert.notInclude(command.prompt, "<liverary_instructions>");
         assert.equal(command.textBlockCount, 1);
         const whitespaceCommand = yield* runTurn(1, defaultPolicy, "  /repro-skill");
         assert.equal(whitespaceCommand.prompt, "  /repro-skill");
         assert.equal(whitespaceCommand.textBlockCount, 1);
-        assert.notInclude(whitespaceCommand.prompt, "<t3_code_instructions>");
+        assert.notInclude(whitespaceCommand.prompt, "<liverary_instructions>");
         const firstDefault = yield* runTurn(2, defaultPolicy, "First default request.");
         assert.equal(firstDefault.textBlockCount, 2);
         assert.include(firstDefault.prompt, "Liverary interaction mode: Default");
@@ -1724,8 +1724,8 @@ describe("AcpAdapterV2", () => {
   it.live.each([false])("sends a bare /compact prompt with protocol compaction %s", (structured) =>
     Effect.gen(function* () {
       const harness = yield* makeAdvertisedCompactionHarness({
-        T3_ACP_AVAILABLE_COMMANDS: "compact,plan",
-        T3_ACP_COMPACTION_PROMPT_ORDINALS: structured ? "1" : "",
+        LIVERARY_ACP_AVAILABLE_COMMANDS: "compact,plan",
+        LIVERARY_ACP_COMPACTION_PROMPT_ORDINALS: structured ? "1" : "",
       });
       const compacted = yield* harness.compact();
       assert.isTrue(Exit.isSuccess(compacted));
@@ -1772,11 +1772,11 @@ describe("AcpAdapterV2", () => {
     ({ active, target, allowed, loadedCommandsDelayMs }) =>
       Effect.gen(function* () {
         const harness = yield* makeAdvertisedCompactionHarness({
-          T3_ACP_AVAILABLE_COMMANDS: active,
-          ...(target === undefined ? {} : { T3_ACP_LOADED_COMMANDS: target }),
+          LIVERARY_ACP_AVAILABLE_COMMANDS: active,
+          ...(target === undefined ? {} : { LIVERARY_ACP_LOADED_COMMANDS: target }),
           ...(loadedCommandsDelayMs === undefined
             ? {}
-            : { T3_ACP_LOADED_COMMANDS_DELAY_MS: String(loadedCommandsDelayMs) }),
+            : { LIVERARY_ACP_LOADED_COMMANDS_DELAY_MS: String(loadedCommandsDelayMs) }),
         });
         const result = yield* harness.compact(true);
         assert.equal(Exit.isSuccess(result), allowed);
@@ -1818,7 +1818,7 @@ describe("AcpAdapterV2", () => {
             childProcessSpawner,
             mockAgentPath,
             protocolEvents,
-            environment: () => ({ T3_ACP_FAIL_LOAD_SESSION: "1" }),
+            environment: () => ({ LIVERARY_ACP_FAIL_LOAD_SESSION: "1" }),
           }),
         },
         selfInvocation,
@@ -2566,7 +2566,7 @@ describe("AcpAdapterV2", () => {
             childProcessSpawner,
             mockAgentPath,
             protocolEvents,
-            environment: { T3_ACP_EMIT_NOTICE: "1" },
+            environment: { LIVERARY_ACP_EMIT_NOTICE: "1" },
           }),
         },
         selfInvocation,
@@ -2651,7 +2651,7 @@ describe("AcpAdapterV2", () => {
       environment: {},
       acceptsUnadvertisedHttpMcp: undefined,
       includeUnbridgedHttp: true,
-      sent: ["t3-code", "local", "notes"],
+      sent: ["liverary", "local", "notes"],
       noticed: 2,
     },
     {
@@ -2659,15 +2659,15 @@ describe("AcpAdapterV2", () => {
       environment: {},
       acceptsUnadvertisedHttpMcp: undefined,
       includeUnbridgedHttp: false,
-      sent: ["t3-code", "local", "notes"],
+      sent: ["liverary", "local", "notes"],
       noticed: 0,
     },
     {
       name: "stays quiet when the agent advertises http",
-      environment: { T3_ACP_MCP_HTTP: "1" },
+      environment: { LIVERARY_ACP_MCP_HTTP: "1" },
       acceptsUnadvertisedHttpMcp: undefined,
       includeUnbridgedHttp: true,
-      sent: ["t3-code", "linear", "local", "sentry", "notes"],
+      sent: ["liverary", "linear", "local", "sentry", "notes"],
       noticed: 0,
     },
     {
@@ -2675,7 +2675,7 @@ describe("AcpAdapterV2", () => {
       environment: {},
       acceptsUnadvertisedHttpMcp: true,
       includeUnbridgedHttp: true,
-      sent: ["t3-code", "linear", "local", "sentry", "notes"],
+      sent: ["liverary", "linear", "local", "sentry", "notes"],
       noticed: 0,
     },
   ] as const)(
@@ -2832,7 +2832,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
-            environment: { T3_ACP_EMIT_V2_FIDELITY: "1" },
+            environment: { LIVERARY_ACP_EMIT_V2_FIDELITY: "1" },
             wrapRuntime: (runtime) => ({
               ...runtime,
               handleSessionUpdate: (handler) =>
@@ -3105,7 +3105,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
-            environment: { T3_ACP_EMIT_TERMINAL_OUTPUT_BYTES: String(1024 * 1024) },
+            environment: { LIVERARY_ACP_EMIT_TERMINAL_OUTPUT_BYTES: String(1024 * 1024) },
           }),
         },
         selfInvocation: yield* resolveSelfInvocation(),
@@ -3356,8 +3356,8 @@ describe("AcpAdapterV2", () => {
             mockAgentPath,
             protocolEvents,
             environment: {
-              T3_ACP_DELAY_LOAD_SESSION_AFTER_REPLAY: "1",
-              T3_ACP_LOAD_SESSION_DELAY_MS: "500",
+              LIVERARY_ACP_DELAY_LOAD_SESSION_AFTER_REPLAY: "1",
+              LIVERARY_ACP_LOAD_SESSION_DELAY_MS: "500",
             },
             sessionLoadReplayIdleGap: "100 millis",
             wrapRuntime: (runtime) => {
@@ -3528,7 +3528,7 @@ describe("AcpAdapterV2", () => {
             mockAgentPath,
             protocolEvents,
             environment: (runtimeOrdinal) =>
-              runtimeOrdinal === 1 ? { T3_ACP_FAIL_LOAD_SESSION: "1" } : {},
+              runtimeOrdinal === 1 ? { LIVERARY_ACP_FAIL_LOAD_SESSION: "1" } : {},
           }),
         },
         selfInvocation,
@@ -3710,7 +3710,7 @@ describe("AcpAdapterV2", () => {
     Effect.gen(function* () {
       const harness = yield* makePromptInactivityHarness({
         environment: (runtimeOrdinal) =>
-          runtimeOrdinal === 1 ? { T3_ACP_HANG_PROMPT_FOREVER: "1" } : {},
+          runtimeOrdinal === 1 ? { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" } : {},
       });
       const thought = (sessionId: string) => ({
         sessionId,
@@ -3751,7 +3751,7 @@ describe("AcpAdapterV2", () => {
           progressTokens: ["worker-1:10:0", "worker-2:5:0"],
         };
         const harness = yield* makePromptInactivityHarness({
-          environment: () => ({ T3_ACP_HANG_PROMPT_FOREVER: "1" }),
+          environment: () => ({ LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" }),
           readPromptBackgroundActivity: () => Effect.sync(() => activity),
         });
         yield* harness.startTurn(1);
@@ -3778,7 +3778,7 @@ describe("AcpAdapterV2", () => {
 
         // A defect in readPromptBackgroundActivity fails closed and still retires at 15 minutes.
         const defectHarness = yield* makePromptInactivityHarness({
-          environment: () => ({ T3_ACP_HANG_PROMPT_FOREVER: "1" }),
+          environment: () => ({ LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" }),
           readPromptBackgroundActivity: () => Effect.die("background probe crashed"),
         });
         yield* defectHarness.startTurn(1);
@@ -3790,7 +3790,7 @@ describe("AcpAdapterV2", () => {
 
         // A finished reply does not make the turn completed when retirement stops stalled work.
         const stalledHarness = yield* makePromptInactivityHarness({
-          environment: () => ({ T3_ACP_HANG_PROMPT_FOREVER: "1" }),
+          environment: () => ({ LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" }),
           watchPromptOutcome: () => Effect.succeed(() => Effect.succeed("completed" as const)),
           readPromptBackgroundActivity: () =>
             Effect.succeed({ holdsDeadline: false, progressTokens: ["worker-1:40:1"] }),
@@ -3819,7 +3819,7 @@ describe("AcpAdapterV2", () => {
             ? { holdsDeadline: false, progressTokens: ["worker:10:0"] }
             : undefined;
       const harness = yield* makePromptInactivityHarness({
-        environment: () => ({ T3_ACP_HANG_PROMPT_FOREVER: "1" }),
+        environment: () => ({ LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" }),
         unsettledReplyVerifyGrace: "10 seconds",
         watchPromptOutcome: () => Effect.succeed(() => Effect.succeed("completed" as const)),
         readPromptBackgroundActivity: () => Effect.sync(() => activity),
@@ -3871,7 +3871,7 @@ describe("AcpAdapterV2", () => {
         );
       // A hung baseline delays the send by the read bound, and a hung check still retires.
       const hung = yield* makePromptInactivityHarness({
-        environment: () => ({ T3_ACP_HANG_PROMPT_FOREVER: "1" }),
+        environment: () => ({ LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" }),
         readPromptBackgroundActivity: hungRead,
       });
       const sending = yield* hung.startTurn(1).pipe(Effect.forkScoped);
@@ -3945,7 +3945,7 @@ describe("AcpAdapterV2", () => {
         yield* Effect.gen(function* () {
           const harness = yield* makePromptInactivityHarness({
             environment: (runtimeOrdinal) =>
-              runtimeOrdinal === 1 ? { T3_ACP_HANG_PROMPT_FOREVER: "1" } : {},
+              runtimeOrdinal === 1 ? { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" } : {},
           });
           yield* harness.startTurn(1);
           yield* TestClock.adjust("5 minutes");
@@ -3981,7 +3981,9 @@ describe("AcpAdapterV2", () => {
       Effect.gen(function* () {
         const harness = yield* makePromptInactivityHarness({
           environment: (runtimeOrdinal) =>
-            runtimeOrdinal === 1 ? { T3_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: "execute" } : {},
+            runtimeOrdinal === 1
+              ? { LIVERARY_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: "execute" }
+              : {},
         });
         yield* harness.startTurn(1);
         yield* harness.runtime.events.pipe(
@@ -4052,7 +4054,7 @@ describe("AcpAdapterV2", () => {
   it.effect("holds the inactivity timeout while the agent waits on an approval", () =>
     Effect.gen(function* () {
       const harness = yield* makePromptInactivityHarness({
-        environment: () => ({ T3_ACP_EMIT_TOOL_CALLS: "1" }),
+        environment: () => ({ LIVERARY_ACP_EMIT_TOOL_CALLS: "1" }),
         runtimeMode: "approval-required",
       });
       yield* harness.startTurn(1);
@@ -4095,9 +4097,9 @@ describe("AcpAdapterV2", () => {
       const harness = yield* makePromptInactivityHarness({
         environment: (runtimeOrdinal) =>
           runtimeOrdinal === 1
-            ? { T3_ACP_EMIT_TOOL_CALLS: "1" }
+            ? { LIVERARY_ACP_EMIT_TOOL_CALLS: "1" }
             : runtimeOrdinal === 2
-              ? { T3_ACP_HANG_PROMPT_FOREVER: "1" }
+              ? { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" }
               : {},
         runtimeMode: "approval-required",
       });
@@ -4141,8 +4143,8 @@ describe("AcpAdapterV2", () => {
           environment: (runtimeOrdinal) =>
             runtimeOrdinal === 1
               ? {
-                  T3_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: "execute",
-                  ...(agentExits ? {} : { T3_ACP_FAIL_PROMPT: "1" }),
+                  LIVERARY_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: "execute",
+                  ...(agentExits ? {} : { LIVERARY_ACP_FAIL_PROMPT: "1" }),
                 }
               : {},
         });
@@ -4292,7 +4294,7 @@ describe("AcpAdapterV2", () => {
         mcpServers: [
           {
             type: "stdio",
-            name: "t3-code",
+            name: "liverary",
             command: process.execPath,
             args: [
               process.argv[1] === undefined ? "t3" : NodePath.resolve(process.argv[1]),
@@ -4300,8 +4302,8 @@ describe("AcpAdapterV2", () => {
             ],
             env: [
               { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-              { name: "T3_ACP_MCP_ENDPOINT", value: "http://127.0.0.1:43123/mcp" },
-              { name: "T3_ACP_MCP_AUTHORIZATION", value: "Bearer target-thread-token" },
+              { name: "LIVERARY_ACP_MCP_ENDPOINT", value: "http://127.0.0.1:43123/mcp" },
+              { name: "LIVERARY_ACP_MCP_AUTHORIZATION", value: "Bearer target-thread-token" },
             ],
           },
         ],
@@ -4322,7 +4324,7 @@ describe("AcpAdapterV2", () => {
         {
           sessionId: "mock-child-session-without-credential-scope",
           command: process.execPath,
-          args: ["-e", "process.stdout.write(process.env.T3_ACP_MCP_AUTHORIZATION ?? '')"],
+          args: ["-e", "process.stdout.write(process.env.LIVERARY_ACP_MCP_AUTHORIZATION ?? '')"],
         },
         { requestId: "test-unknown-terminal-create", method: "terminal/create" },
       );
@@ -4348,7 +4350,7 @@ describe("AcpAdapterV2", () => {
           command: process.execPath,
           args: [
             "-e",
-            "process.stdout.write(`${process.env.T3CODE_THREAD_ID ?? ''}\n${process.env.T3_ACP_MCP_AUTHORIZATION ?? ''}`)",
+            "process.stdout.write(`${process.env.LIVERARY_THREAD_ID ?? ''}\n${process.env.LIVERARY_ACP_MCP_AUTHORIZATION ?? ''}`)",
           ],
         },
         { requestId: "test-terminal-create", method: "terminal/create" },
@@ -4400,8 +4402,8 @@ describe("AcpAdapterV2", () => {
               mockAgentPath,
               protocolEvents,
               environment: {
-                T3_ACP_CLIENT_FS_PROBE_PATH: probePath,
-                T3_ACP_CLIENT_FS_PROBE_LOG_PATH: probeLogPath,
+                LIVERARY_ACP_CLIENT_FS_PROBE_PATH: probePath,
+                LIVERARY_ACP_CLIENT_FS_PROBE_LOG_PATH: probeLogPath,
               },
             }),
           },
@@ -4477,7 +4479,7 @@ describe("AcpAdapterV2", () => {
       const makeRuntime = makeMockRuntime({
         childProcessSpawner,
         mockAgentPath,
-        environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+        environment: { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
         wrapRuntime: (runtime) => ({
           ...runtime,
           handleRequestPermission: (handler) =>
@@ -4646,7 +4648,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
             mockAgentPath: yield* bundledMockAgentPath,
-            environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+            environment: { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
             wrapRuntime: (runtime) => ({
               ...runtime,
               handleMcpConnect: (handler) =>
@@ -4695,7 +4697,7 @@ describe("AcpAdapterV2", () => {
         return yield* Effect.die("ACP runtime must register MCP-over-ACP handlers");
       }
       const { connectionId } = yield* mcpConnect(
-        { serverId: "t3-code" },
+        { serverId: "liverary" },
         { requestId: "stop-mcp-connect", method: "mcp/connect" },
       );
       const call = yield* mcpMessage(
@@ -4790,9 +4792,9 @@ describe("AcpAdapterV2", () => {
         childProcessSpawner,
         mockAgentPath,
         environment: {
-          T3_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: kind,
-          T3_ACP_TRACKED_COMMAND_FIELD: commandField,
-          T3_ACP_TRACKED_COMMAND: command,
+          LIVERARY_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: kind,
+          LIVERARY_ACP_TRACKED_COMMAND_FIELD: commandField,
+          LIVERARY_ACP_TRACKED_COMMAND: command,
         },
         wrapRuntime: (runtime) => ({
           ...runtime,
@@ -4965,9 +4967,9 @@ describe("AcpAdapterV2", () => {
         childProcessSpawner,
         mockAgentPath,
         environment: {
-          T3_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: trackedKind,
-          T3_ACP_TRACKED_COMMAND_FIELD: "path",
-          T3_ACP_TRACKED_COMMAND: "src/app.ts",
+          LIVERARY_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: trackedKind,
+          LIVERARY_ACP_TRACKED_COMMAND_FIELD: "path",
+          LIVERARY_ACP_TRACKED_COMMAND: "src/app.ts",
         },
         wrapRuntime: (runtime) => ({
           ...runtime,
@@ -5111,7 +5113,7 @@ describe("AcpAdapterV2", () => {
       const makeRuntime = makeMockRuntime({
         childProcessSpawner,
         mockAgentPath,
-        environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+        environment: { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
         wrapRuntime: (runtime) => ({
           ...runtime,
           handleRequestPermission: (handler) =>
@@ -5232,7 +5234,7 @@ describe("AcpAdapterV2", () => {
       childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
       mockAgentPath: yield* bundledMockAgentPath,
       environment: {
-        T3_ACP_HANG_PROMPT_FOREVER: "1",
+        LIVERARY_ACP_HANG_PROMPT_FOREVER: "1",
         ...agentEnvironment?.({ workspace, elsewhere }),
       },
       wrapRuntime: (runtime) => ({
@@ -5445,7 +5447,7 @@ describe("AcpAdapterV2", () => {
   it.effect("auto-accepts an edit named by id whose updates from the agent were all read", () =>
     Effect.gen(function* () {
       const turn = yield* startAutoAcceptEditsTurn("edit-read-updates", ({ workspace }) => ({
-        T3_ACP_EMIT_EDIT_UPDATES_THEN_REQUEST: JSON.stringify([
+        LIVERARY_ACP_EMIT_EDIT_UPDATES_THEN_REQUEST: JSON.stringify([
           {
             sessionUpdate: "tool_call_update",
             toolCallId: "edit-tracked",
@@ -5505,7 +5507,7 @@ describe("AcpAdapterV2", () => {
         const turn = yield* startAutoAcceptEditsTurn("edit-unread-update", ({ workspace }) => {
           const inside = `${workspace}/src/a.ts`;
           return {
-            T3_ACP_EMIT_EDIT_UPDATES_THEN_REQUEST: JSON.stringify([
+            LIVERARY_ACP_EMIT_EDIT_UPDATES_THEN_REQUEST: JSON.stringify([
               {
                 sessionUpdate: "tool_call_update",
                 toolCallId: "edit-tracked",
@@ -5573,7 +5575,7 @@ describe("AcpAdapterV2", () => {
         childProcessSpawner,
         mockAgentPath,
         protocolEvents,
-        environment: { T3_ACP_PROMPT_DELAY_MS: "100" },
+        environment: { LIVERARY_ACP_PROMPT_DELAY_MS: "100" },
         wrapRuntime: (nativeRuntime) => {
           nativeRuntimes.push(nativeRuntime);
           return nativeRuntime;
@@ -5663,11 +5665,11 @@ describe("AcpAdapterV2", () => {
       });
       assert.isString(rolledBack.providerThread.nativeThreadRef?.nativeId);
       assert.equal(
-        runtimeInputs[1]?.processEnvironment?.T3_ACP_MCP_AUTHORIZATION,
+        runtimeInputs[1]?.processEnvironment?.LIVERARY_ACP_MCP_AUTHORIZATION,
         "Bearer rollback-target-token",
       );
       assert.equal(
-        runtimeInputs[1]?.processEnvironment?.T3CODE_THREAD_ID,
+        runtimeInputs[1]?.processEnvironment?.LIVERARY_THREAD_ID,
         "thread-acp-rollback-session-target",
       );
       const replacementMcpServer = runtimeInputs[1]?.mcpServers[0];
@@ -5678,8 +5680,9 @@ describe("AcpAdapterV2", () => {
           ? replacementMcpServer.env
           : undefined;
       assert.equal(
-        replacementMcpEnvironment?.find((variable) => variable.name === "T3_ACP_MCP_AUTHORIZATION")
-          ?.value,
+        replacementMcpEnvironment?.find(
+          (variable) => variable.name === "LIVERARY_ACP_MCP_AUTHORIZATION",
+        )?.value,
         "Bearer rollback-target-token",
       );
       const snapshotAfterRollback = yield* runtime.readThreadSnapshot({
@@ -5801,7 +5804,7 @@ describe("AcpAdapterV2", () => {
         childProcessSpawner,
         mockAgentPath,
         protocolEvents,
-        environment: { T3_ACP_HANG_CLOSE_SESSION: "1" },
+        environment: { LIVERARY_ACP_HANG_CLOSE_SESSION: "1" },
       });
       let runtimeClosed = false;
       const instanceId = ProviderInstanceId.make("acp-test");
@@ -5866,7 +5869,9 @@ describe("AcpAdapterV2", () => {
             childProcessSpawner,
             mockAgentPath,
             environment: (runtimeOrdinal) =>
-              runtimeOrdinal === 1 ? { T3_ACP_EMIT_EMPTY_SUCCESSFUL_BASH_THEN_HANG: "1" } : {},
+              runtimeOrdinal === 1
+                ? { LIVERARY_ACP_EMIT_EMPTY_SUCCESSFUL_BASH_THEN_HANG: "1" }
+                : {},
             ownDetachedProcessGroup: true,
             processGroupTerminationGrace: 0,
             protocolEvents,
@@ -6022,7 +6027,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath: yield* bundledMockAgentPath,
-            environment: { T3_ACP_COMPLETE_FIRST_PROMPT_ON_CANCEL: "1" },
+            environment: { LIVERARY_ACP_COMPLETE_FIRST_PROMPT_ON_CANCEL: "1" },
             protocolEvents,
             cancelBehavior: "wait-for-prompt",
             wrapRuntime: (runtime) => {
@@ -6168,7 +6173,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
-            environment: { T3_ACP_EMIT_TOOL_CALLS: "1" },
+            environment: { LIVERARY_ACP_EMIT_TOOL_CALLS: "1" },
             wrapCancel: (cancel) => Deferred.await(releaseCancel).pipe(Effect.andThen(cancel)),
           }),
         },
@@ -6417,7 +6422,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
-            environment: { T3_ACP_EMIT_MCP_TOOL_APPROVAL_ELICITATION: "1" },
+            environment: { LIVERARY_ACP_EMIT_MCP_TOOL_APPROVAL_ELICITATION: "1" },
           }),
         },
         selfInvocation,
@@ -6482,7 +6487,7 @@ describe("AcpAdapterV2", () => {
             mockAgentPath,
             ownDetachedProcessGroup: true,
             processGroupTerminationGrace: 0,
-            environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+            environment: { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
             protocolEvents,
           }),
         },
@@ -6786,7 +6791,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
-            environment: { T3_ACP_EMIT_GENERIC_TOOL_PLACEHOLDERS: "1" },
+            environment: { LIVERARY_ACP_EMIT_GENERIC_TOOL_PLACEHOLDERS: "1" },
             protocolEvents,
             wrapRuntime: (runtime) => ({
               ...runtime,
@@ -7031,7 +7036,7 @@ describe("AcpAdapterV2", () => {
               mockAgentPath,
               environment: (runtimeOrdinal) => {
                 runtimeOrdinalSeen = Math.max(runtimeOrdinalSeen, runtimeOrdinal);
-                return { T3_ACP_EMIT_GENERIC_TOOL_PLACEHOLDERS: "1" };
+                return { LIVERARY_ACP_EMIT_GENERIC_TOOL_PLACEHOLDERS: "1" };
               },
               wrapCancel: (cancel) =>
                 Effect.sync(() => {
@@ -7155,7 +7160,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
-            environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+            environment: { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
             protocolEvents,
           }),
         },
@@ -7458,7 +7463,7 @@ describe("AcpAdapterV2", () => {
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
               mockAgentPath,
-              environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+              environment: { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
               protocolEvents,
               wrapRuntime: (runtime) => ({
                 ...runtime,
@@ -7703,7 +7708,7 @@ describe("AcpAdapterV2", () => {
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
               mockAgentPath,
-              environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+              environment: { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
               protocolEvents,
               wrapRuntime: (runtime) => ({
                 ...runtime,
@@ -8009,7 +8014,7 @@ describe("AcpAdapterV2", () => {
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
-            environment: { T3_ACP_HANG_PROMPT_FOREVER: "1" },
+            environment: { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
             protocolEvents,
           }),
         },
@@ -8101,7 +8106,7 @@ describe("AcpAdapterV2", () => {
               ),
             environment: (runtimeOrdinal) => {
               runtimeOrdinalSeen = runtimeOrdinal;
-              return runtimeOrdinal === 1 ? { T3_ACP_HANG_PROMPT_FOREVER: "1" } : {};
+              return runtimeOrdinal === 1 ? { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" } : {};
             },
             protocolEvents,
           }),
@@ -8205,7 +8210,7 @@ describe("AcpAdapterV2", () => {
               ),
             environment: (runtimeOrdinal) => {
               runtimeOrdinalSeen = runtimeOrdinal;
-              return runtimeOrdinal === 1 ? { T3_ACP_HANG_PROMPT_FOREVER: "1" } : {};
+              return runtimeOrdinal === 1 ? { LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" } : {};
             },
             protocolEvents,
           }),
@@ -8309,7 +8314,7 @@ describe("AcpAdapterV2", () => {
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
               mockAgentPath,
-              environment: { T3_ACP_EMIT_GENERIC_TOOL_PLACEHOLDERS: "1" },
+              environment: { LIVERARY_ACP_EMIT_GENERIC_TOOL_PLACEHOLDERS: "1" },
             }),
           },
           selfInvocation,

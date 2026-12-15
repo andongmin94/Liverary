@@ -79,7 +79,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           // An inherited value, like one from .env, must not move Vite's bind.
           const env = yield* createDevRunnerEnv({
             mode,
-            baseEnv: { T3CODE_DEV_WEB_HOST: "::1" },
+            baseEnv: { LIVERARY_DEV_WEB_HOST: "::1" },
             serverOffset: 0,
             webOffset: 0,
             liveraryHome: undefined,
@@ -90,7 +90,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             port: undefined,
             devUrl: undefined,
           });
-          assert.equal(env.T3CODE_DEV_WEB_HOST, "127.0.0.1");
+          assert.equal(env.LIVERARY_DEV_WEB_HOST, "127.0.0.1");
           assert.equal(env.VITE_DEV_SERVER_URL, "http://127.0.0.1:5733");
         }),
     );
@@ -100,8 +100,8 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         const env = yield* createDevRunnerEnv({
           mode: "dev",
           baseEnv: {
-            T3_SERVICE_LAUNCHER_CONTEXT: '{"childVersion":"9.9.9"}',
-            T3_BOOT_SERVICE_UNIT: "t3code.service",
+            LIVERARY_SERVICE_LAUNCHER_CONTEXT: '{"childVersion":"9.9.9"}',
+            LIVERARY_BOOT_SERVICE_UNIT: "t3code.service",
           },
           serverOffset: 0,
           webOffset: 0,
@@ -114,8 +114,8 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           devUrl: undefined,
         });
 
-        assert.equal(env.T3_SERVICE_LAUNCHER_CONTEXT, undefined);
-        assert.equal(env.T3_BOOT_SERVICE_UNIT, undefined);
+        assert.equal(env.LIVERARY_SERVICE_LAUNCHER_CONTEXT, undefined);
+        assert.equal(env.LIVERARY_BOOT_SERVICE_UNIT, undefined);
       }),
     );
 
@@ -140,20 +140,20 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
         assert.equal(env.VITE_HTTP_URL, undefined);
         assert.equal(env.VITE_WS_URL, undefined);
-        assert.equal(env.T3CODE_PORT, "13773");
+        assert.equal(env.LIVERARY_PORT, "13773");
         // Vite binds 127.0.0.1; a `localhost` pairing link could open another account's ::1.
         assert.equal(env.VITE_DEV_SERVER_URL, "http://127.0.0.1:5733");
         // Vite binds this even when a HOST from .env would point it elsewhere.
-        assert.equal(env.T3CODE_DEV_WEB_HOST, "127.0.0.1");
-        assert.equal(env.T3CODE_SINGLE_ORIGIN_DEV, "1");
+        assert.equal(env.LIVERARY_DEV_WEB_HOST, "127.0.0.1");
+        assert.equal(env.LIVERARY_SINGLE_ORIGIN_DEV, "1");
       }),
     );
 
-    it.effect("drops an inherited T3CODE_HOST and T3CODE_LAN from a parent T3 server", () =>
+    it.effect("drops an inherited LIVERARY_HOST and LIVERARY_LAN from a parent T3 server", () =>
       Effect.gen(function* () {
         const env = yield* createDevRunnerEnv({
           mode: "dev",
-          baseEnv: { T3CODE_PORT: "3773", T3CODE_HOST: "0.0.0.0", T3CODE_LAN: "true" },
+          baseEnv: { LIVERARY_PORT: "3773", LIVERARY_HOST: "0.0.0.0", LIVERARY_LAN: "true" },
           serverOffset: 0,
           webOffset: 0,
           liveraryHome: undefined,
@@ -165,9 +165,9 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           devUrl: undefined,
         });
 
-        assert.equal(env.T3CODE_PORT, "13773");
-        assert.equal(env.T3CODE_HOST, undefined);
-        assert.equal(env.T3CODE_LAN, undefined);
+        assert.equal(env.LIVERARY_PORT, "13773");
+        assert.equal(env.LIVERARY_HOST, undefined);
+        assert.equal(env.LIVERARY_LAN, undefined);
       }),
     );
   });
@@ -287,12 +287,12 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         }),
     );
 
-    it.effect("uses an ambient T3CODE_HOME when no flag is supplied", () =>
+    it.effect("uses an ambient LIVERARY_HOME when no flag is supplied", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const env = yield* createDevRunnerEnv({
           mode: "dev",
-          baseEnv: { T3CODE_HOME: "/home/user/.liverary" },
+          baseEnv: { LIVERARY_HOME: "/home/user/.liverary" },
           serverOffset: 0,
           webOffset: 0,
           liveraryHome: undefined,
@@ -304,7 +304,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           devUrl: undefined,
         });
 
-        assert.equal(env.T3CODE_HOME, path.resolve("/home/user/.liverary"));
+        assert.equal(env.LIVERARY_HOME, path.resolve("/home/user/.liverary"));
       }),
     );
 
@@ -326,7 +326,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             devUrl: undefined,
           }).pipe(
             Effect.provideService(HostProcess.HomeDirectory, "/home/dev"),
-            Effect.map((env) => env.T3CODE_HOME),
+            Effect.map((env) => env.LIVERARY_HOME),
           );
 
         assert.equal(yield* homeFor("~/t3-dev"), path.join("/home/dev", "t3-dev"));
@@ -342,7 +342,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
     // A shared origin means a remote browser, where unbundled dev's
     // per-module waterfall pays a tailnet round trip per import level. The
     // runner defaults bundled dev on for the spawned stack, but only
-    // defaults: an explicit T3CODE_BUNDLED_DEV (even "0") must pass through.
+    // defaults: an explicit LIVERARY_BUNDLED_DEV (even "0") must pass through.
     describe("--share spawn wiring", () => {
       const shareSpawned = (input: {
         readonly ambientBundledDev?: string | undefined;
@@ -409,7 +409,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
               HostProcess.Environment,
               input.ambientBundledDev === undefined
                 ? {}
-                : { T3CODE_BUNDLED_DEV: input.ambientBundledDev },
+                : { LIVERARY_BUNDLED_DEV: input.ambientBundledDev },
             ),
           );
 
@@ -420,7 +420,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         Effect.gen(function* () {
           const { env, tailscaleCalls } = yield* shareSpawned({ built: true, host: "::" });
           const serve = tailscaleCalls.find((args) => args.includes("--bg"));
-          assert.equal(serve?.at(-1), `http://[::1]:${env?.T3CODE_PORT}`);
+          assert.equal(serve?.at(-1), `http://[::1]:${env?.LIVERARY_PORT}`);
         }),
       );
 
@@ -429,7 +429,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         Effect.gen(function* () {
           const { env, tailscaleCalls } = yield* shareSpawned({ built: true, host: "localhost" });
           const serve = tailscaleCalls.find((args) => args.includes("--bg"));
-          assert.equal(serve?.at(-1), `http://127.0.0.1:${env?.T3CODE_PORT}`);
+          assert.equal(serve?.at(-1), `http://127.0.0.1:${env?.LIVERARY_PORT}`);
         }),
       );
     });
@@ -485,14 +485,14 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.provideService(HostProcess.HomeDirectory, NodePath.join(input.cwd, "home")),
             Effect.provideService(
               HostProcess.Environment,
-              input.ambientHome === undefined ? {} : { T3CODE_HOME: input.ambientHome },
+              input.ambientHome === undefined ? {} : { LIVERARY_HOME: input.ambientHome },
             ),
           );
 
-          return captured?.T3CODE_HOME;
+          return captured?.LIVERARY_HOME;
         });
 
-      it.effect("prefers an explicit --home-dir over T3CODE_HOME", () =>
+      it.effect("prefers an explicit --home-dir over LIVERARY_HOME", () =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
@@ -678,7 +678,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           }).pipe(Effect.scoped),
       );
 
-      it.effect("falls back to an ambient T3CODE_HOME outside a worktree", () =>
+      it.effect("falls back to an ambient LIVERARY_HOME outside a worktree", () =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const ambientHome = yield* makeAmbientHome;

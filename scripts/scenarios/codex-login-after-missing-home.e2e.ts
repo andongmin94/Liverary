@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
@@ -55,14 +55,14 @@ test(
     const binaryPath = await runPromise(
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        const homePath = path.join(T3_HOME, "fresh-codex-home");
+        const homePath = path.join(LIVERARY_HOME, "fresh-codex-home");
         const binaryPath = writeFakeCli({
-          directory: path.join(T3_HOME, "bin"),
+          directory: path.join(LIVERARY_HOME, "bin"),
           name: "codex-login-demo",
           source: peer,
           env: { CODEX_HOME: homePath },
         });
-        const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+        const client = yield* rpcClient(LIVERARY_HOME, app.baseUrl ?? "");
         yield* client["server.updateSettings"]({
           patch: {
             backgroundActivity: {
@@ -102,8 +102,8 @@ test(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const home = path.join(T3_HOME, "fresh-codex-home");
-          yield* fs.rename(home, path.join(T3_HOME, "previous-codex-home"));
+          const home = path.join(LIVERARY_HOME, "fresh-codex-home");
+          yield* fs.rename(home, path.join(LIVERARY_HOME, "previous-codex-home"));
           yield* fs.makeDirectory(home);
         }),
       );
@@ -118,7 +118,7 @@ test(
     } finally {
       await runPromise(
         Effect.gen(function* () {
-          const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+          const client = yield* rpcClient(LIVERARY_HOME, app.baseUrl ?? "");
           yield* client["server.updateSettings"]({
             patch: { backgroundActivity: { profile: "balanced", overrides: {} } },
             providerInstanceMutation: { operation: "remove", instanceId },

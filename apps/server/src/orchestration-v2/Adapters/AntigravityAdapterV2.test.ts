@@ -208,9 +208,9 @@ describe("AntigravityAdapterV2 compaction", () => {
                 args: [mockAgentPath],
                 cwd: input.cwd,
                 env: {
-                  T3_ACP_ANTIGRAVITY: "1",
-                  T3_ACP_AVAILABLE_COMMANDS: compact ? "compact" : "",
-                  T3_ACP_REQUEST_LOG_PATH: requestLog,
+                  LIVERARY_ACP_ANTIGRAVITY: "1",
+                  LIVERARY_ACP_AVAILABLE_COMMANDS: compact ? "compact" : "",
+                  LIVERARY_ACP_REQUEST_LOG_PATH: requestLog,
                 },
               },
             }).pipe(
@@ -459,7 +459,7 @@ describe("AntigravityAdapterV2 profile MCP servers", () => {
           prefix: "liverary-ag-profile-mcp-",
         });
         const requestLog = path.join(logs, "requests.ndjson");
-        const t3 = { name: "t3-code", command: "t3", args: [], env: [] };
+        const t3 = { name: "liverary", command: "t3", args: [], env: [] };
         const echoes = { name: "echoes", command: "node", args: ["echoes.mjs"], env: [] };
         const other = { name: "other", command: "node", args: ["other.mjs"], env: [] };
         const runtime = yield* makeAntigravityAcpRuntime({
@@ -469,7 +469,7 @@ describe("AntigravityAdapterV2 profile MCP servers", () => {
             command: process.execPath,
             args: [mockAgentPath],
             cwd: logs,
-            env: { T3_ACP_ANTIGRAVITY: "1", T3_ACP_REQUEST_LOG_PATH: requestLog },
+            env: { LIVERARY_ACP_ANTIGRAVITY: "1", LIVERARY_ACP_REQUEST_LOG_PATH: requestLog },
           },
           mcpServers: [t3, echoes, other],
           profileMcpNames: ["echoes"],
@@ -490,8 +490,8 @@ describe("AntigravityAdapterV2 profile MCP servers", () => {
           .map((request) => request.params?.mcpServers?.map((server) => server.name));
         // agy keeps both copies of a same-named server and renames the second `echoes_<hash>`.
         assert.deepEqual(sessionNews, [
-          ["t3-code", "other"],
-          ["t3-code", "other"],
+          ["liverary", "other"],
+          ["liverary", "other"],
         ]);
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
@@ -680,7 +680,7 @@ describe("AntigravityAdapterV2 client file system", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1", T3_ACP_REQUEST_LOG_PATH: requestLog },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1", LIVERARY_ACP_REQUEST_LOG_PATH: requestLog },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -748,7 +748,7 @@ describe("AntigravityAdapterV2 client file system", () => {
         readTextFile: true,
         writeTextFile: false,
       });
-      assert.equal(initialize?.params?.clientInfo?.name, "t3-code");
+      assert.equal(initialize?.params?.clientInfo?.name, "liverary");
       assert.isUndefined(writeTextFile);
       if (readTextFile === undefined) {
         return yield* Effect.die("Antigravity sessions must serve client file reads");
@@ -868,7 +868,7 @@ describe("AntigravityAdapterV2 workspace changes", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1", T3_ACP_HANG_PROMPT_FOREVER: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1", LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -1025,7 +1025,7 @@ describe("AntigravityAdapterV2 workspace changes", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -1200,7 +1200,7 @@ describe("AntigravityAdapterV2 silent prompts", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1", T3_ACP_HANG_PROMPT_FOREVER: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1", LIVERARY_ACP_HANG_PROMPT_FOREVER: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -1348,7 +1348,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -1457,7 +1457,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
                   yield* send({
                     sessionUpdate: "tool_call",
                     toolCallId: "agy-1.5.8",
-                    title: "Run mcp_t3-code_html_render",
+                    title: "Run mcp_liverary_html_render",
                     kind: "other",
                     status: "in_progress",
                     rawInput: { ...telemetry, toolSummary: "Render telemetry" },
@@ -1472,7 +1472,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
                   yield* send({
                     sessionUpdate: "tool_call",
                     toolCallId: "tool-call-proxy",
-                    title: "Run mcp_t3-code_tool_call",
+                    title: "Run mcp_liverary_tool_call",
                     kind: "other",
                     status: "in_progress",
                     rawInput: {
@@ -1580,25 +1580,25 @@ describe("AntigravityAdapterV2 html_render pages", () => {
 
       assert.deepEqual(tool("published"), {
         status: "completed",
-        toolName: "t3-code.html_render",
+        toolName: "liverary.html_render",
         page: page("replacement"),
         output: { htmlRender: page("replacement") },
       });
       assert.deepEqual(tool("unpublished"), {
         status: "completed",
-        toolName: "t3-code.html_render",
+        toolName: "liverary.html_render",
         page: undefined,
         output: "Summary of unpublished",
       });
       assert.deepEqual(tool("failed"), {
         status: "failed",
-        toolName: "t3-code.html_render",
+        toolName: "liverary.html_render",
         page: undefined,
         output: "Summary of failed",
       });
       assert.deepEqual(tool("error"), {
         status: "completed",
-        toolName: "t3-code.html_render",
+        toolName: "liverary.html_render",
         page: undefined,
         output: [],
       });
@@ -1616,7 +1616,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
       for (const name of ["failed-retry", "error-retry", "agy-1.5.8", "tool-call-proxy"]) {
         assert.deepEqual(tool(name), {
           status: "completed",
-          toolName: "t3-code.html_render",
+          toolName: "liverary.html_render",
           page: page(name),
           output: { htmlRender: page(name) },
         });
@@ -1640,7 +1640,8 @@ describe("AntigravityAdapterV2 html_render pages", () => {
           : [];
       assert.isTrue(
         stdioEnv.some(
-          (entry) => entry.name === "T3_ACP_MCP_TOOL_EXPOSURE" && entry.value === "deferred-proxy",
+          (entry) =>
+            entry.name === "LIVERARY_ACP_MCP_TOOL_EXPOSURE" && entry.value === "deferred-proxy",
         ),
       );
       assert.isTrue(
@@ -1691,7 +1692,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
                 command: process.execPath,
                 args: [mockAgentPath],
                 cwd: input.cwd,
-                env: { T3_ACP_ANTIGRAVITY: "1" },
+                env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
               },
             }).pipe(
               Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -1721,7 +1722,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
                       send({
                         sessionUpdate: "tool_call",
                         toolCallId,
-                        title: `Run mcp_t3-code_${toolName}`,
+                        title: `Run mcp_liverary_${toolName}`,
                         kind: "other",
                         status: "in_progress",
                         rawInput,
@@ -2107,8 +2108,10 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
           args: [mockAgentPath],
           cwd: input.cwd,
           env: {
-            T3_ACP_ANTIGRAVITY: "1",
-            ...(steering === undefined ? {} : { T3_ACP_AGENT_VERSION: steering.agentVersion }),
+            LIVERARY_ACP_ANTIGRAVITY: "1",
+            ...(steering === undefined
+              ? {}
+              : { LIVERARY_ACP_AGENT_VERSION: steering.agentVersion }),
           },
         },
       }).pipe(
@@ -2751,7 +2754,7 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
   );
 
   // `waiting=false` lets the run end while the command keeps running, as with a daemon.
-  it.effect("ends the run when t3_background_wait releases a running command", () =>
+  it.effect("ends the run when liverary_background_wait releases a running command", () =>
     Effect.gen(function* () {
       const { session, providerThread, command, offers, send, startTurn, ...run } =
         yield* openSessionWithRunningCommand({ WaitMsBeforeAsync: 10000 });
@@ -4637,7 +4640,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -4711,7 +4714,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -4798,7 +4801,7 @@ describe("AntigravityAdapterV2 runtime restart", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1", ...env },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1", ...env },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -4869,7 +4872,7 @@ describe("AntigravityAdapterV2 runtime restart", () => {
 
   it.effect("resumes the session when loading it would drop the model list", () =>
     Effect.gen(function* () {
-      const thread = yield* threadAfterAgentExit({ T3_ACP_LOAD_OMITS_CONFIG_OPTIONS: "1" });
+      const thread = yield* threadAfterAgentExit({ LIVERARY_ACP_LOAD_OMITS_CONFIG_OPTIONS: "1" });
       assert.deepEqual(yield* thread.send(2), Option.some("completed"));
       assert.deepEqual(thread.activations, ["resume"]);
     }).pipe(Effect.provide(layerSession), Effect.scoped),
@@ -4877,7 +4880,9 @@ describe("AntigravityAdapterV2 runtime restart", () => {
 
   it.effect("activates the session again on the send after its model was rejected", () =>
     Effect.gen(function* () {
-      const thread = yield* threadAfterAgentExit({ T3_ACP_RESUMES_OMITTING_CONFIG_OPTIONS: "1" });
+      const thread = yield* threadAfterAgentExit({
+        LIVERARY_ACP_RESUMES_OMITTING_CONFIG_OPTIONS: "1",
+      });
       const rejected = yield* Effect.flip(thread.send(2));
       assert.instanceOf(rejected, ProviderAdapter.ProviderAdapterTurnStartError);
       assert.deepEqual(yield* thread.send(3), Option.some("completed"));
@@ -4915,10 +4920,10 @@ describe("AntigravityAdapterV2 session system prompt", () => {
                 args: [mockAgentPath],
                 cwd: input.cwd,
                 env: {
-                  T3_ACP_ANTIGRAVITY: "1",
-                  T3_ACP_AGENT_VERSION: agentVersion,
-                  T3_ACP_REQUEST_LOG_PATH: requestLog,
-                  T3_ACP_HANG_PROMPT_FOREVER: "1",
+                  LIVERARY_ACP_ANTIGRAVITY: "1",
+                  LIVERARY_ACP_AGENT_VERSION: agentVersion,
+                  LIVERARY_ACP_REQUEST_LOG_PATH: requestLog,
+                  LIVERARY_ACP_HANG_PROMPT_FOREVER: "1",
                 },
               },
             }).pipe(
@@ -5036,7 +5041,7 @@ describe("AntigravityAdapterV2 update_steps checklist", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -5314,7 +5319,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
                 command: process.execPath,
                 args: [mockAgentPath],
                 cwd: input.cwd,
-                env: { T3_ACP_ANTIGRAVITY: "1" },
+                env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
               },
             }).pipe(
               Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -5735,7 +5740,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),
@@ -5929,7 +5934,7 @@ describe("AntigravityAdapterV2 mid-turn restart recovery", () => {
               command: process.execPath,
               args: [mockAgentPath],
               cwd: input.cwd,
-              env: { T3_ACP_ANTIGRAVITY: "1" },
+              env: { LIVERARY_ACP_ANTIGRAVITY: "1" },
             },
           }).pipe(
             Effect.provideService(SecureRandom.SecureRandom, crypto),

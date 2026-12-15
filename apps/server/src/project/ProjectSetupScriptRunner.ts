@@ -259,8 +259,8 @@ function wrapCommandForCompletion(
       // Nu resolves imports before running cd; source a file rooted in the worktree.
       return [
         "$env.LAST_EXIT_CODE = 0",
-        "let __liverary_file = try { mktemp --tmpdir-path $env.T3CODE_WORKTREE_PATH --suffix .nu .liverary-setup-XXXXXXXX } catch {|e| print -e $e.msg; null }",
-        `if $__liverary_file == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__liverary_file | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__liverary_file; ^$nu.current-exe --login --commands $"cd $env.T3CODE_WORKTREE_PATH; source ($__liverary_file | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
+        "let __liverary_file = try { mktemp --tmpdir-path $env.LIVERARY_WORKTREE_PATH --suffix .nu .liverary-setup-XXXXXXXX } catch {|e| print -e $e.msg; null }",
+        `if $__liverary_file == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__liverary_file | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__liverary_file; ^$nu.current-exe --login --commands $"cd $env.LIVERARY_WORKTREE_PATH; source ($__liverary_file | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
         "let __liverary_status = $env.LAST_EXIT_CODE",
         "try { if $__liverary_file != null and ($__liverary_file | path exists) { rm --permanent $__liverary_file } } catch {|e| print -e $e.msg }",
         `print $"\\n${sentinel}($__liverary_status)"`,
@@ -550,7 +550,7 @@ export const make = Effect.gen(function* () {
       // Before client attachment, truecolor probes wait for terminal replies nobody can send.
       COLORTERM: "",
       // Project scripts keep the default shell; the preference is for interactive terminals only.
-      T3CODE_TERMINAL_SHELL: "",
+      LIVERARY_TERMINAL_SHELL: "",
     };
     const observe = input.observeCompletion;
     const completionToken = observe ? (yield* random.uuidV4()).replaceAll("-", "") : null;

@@ -141,7 +141,7 @@ describe("ClaudeNativeSessions", () => {
           );
         yield* f.writeSession(8);
         yield* f.writeSession(9, { entrypoint: "claude-desktop" });
-        yield* f.writeSession(10, { entrypoint: "t3-code" });
+        yield* f.writeSession(10, { entrypoint: "liverary" });
         yield* f.writeSession(11, { entrypoint: "sdk-ts" });
         for (const n of [1, 2, 3]) yield* f.writeDesktop(n);
         yield* f.writeDesktop(4, {
@@ -214,7 +214,8 @@ describe("ClaudeNativeSessions", () => {
         yield* f.writeSession(2, { entrypoint: "sdk-ts" });
         yield* f.writeSession(3, { sessionKind: "daemon-worker" });
         // A `claude` command run by a Liverary agent inherits Liverary's entrypoint.
-        yield* f.writeSession(4, { entrypoint: "t3-code" });
+        yield* f.writeSession(4, { entrypoint: "liverary" });
+        yield* f.writeSession(5, { entrypoint: "t3-code" });
         yield* f.writeDesktop(2);
         let homePath = f.configDir;
         if (mode === "without Desktop") {
@@ -230,6 +231,7 @@ describe("ClaudeNativeSessions", () => {
           nativeId(2),
           nativeId(3),
           nativeId(4),
+          nativeId(5),
         ]);
         expect(yield* sessions.read!({ nativeId: nativeId(2), cwd: f.cwd })).toHaveLength(2);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -244,7 +246,7 @@ describe("ClaudeNativeSessions", () => {
         yield* f.writeDesktop(1, { isArchived: true });
         yield* f.writeSession(2, { entrypoint: "cli" });
         yield* f.writeSession(3, { entrypoint: "claude-desktop" });
-        yield* f.writeSession(4, { entrypoint: "t3-code" });
+        yield* f.writeSession(4, { entrypoint: "liverary" });
         yield* f.fs.writeFileString(f.path.join(f.catalogDir, `deleted_${nativeId(5)}`), "");
         if (mode === "multiple organizations") {
           yield* f.fs.makeDirectory(f.path.join(f.path.dirname(f.catalogDir), nativeId(6)));

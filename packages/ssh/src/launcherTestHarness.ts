@@ -285,7 +285,7 @@ ${script}`,
       env: {
         ...process.env,
         HOME: home,
-        T3CODE_HOME: "",
+        LIVERARY_HOME: "",
         TEST_REAL_NODE: process.execPath.replaceAll("\\", "/"),
         TEST_CLEAR_MARKER: options.clearMarkerOnReady ? "1" : "0",
         TEST_CLOCK_JUMP: options.clockJump === undefined ? "" : String(options.clockJump),

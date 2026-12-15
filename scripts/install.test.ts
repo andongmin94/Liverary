@@ -36,10 +36,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
             env: {
               ...process.env,
               HOME: root,
-              T3CODE_HOME: homeName,
-              T3CODE_VERSION: version,
-              T3CODE_INSTALL_BIN_DIR: NodePath.dirname(launcher),
-              T3CODE_RELEASE_BASE_URL: "http://127.0.0.1:1",
+              LIVERARY_HOME: homeName,
+              LIVERARY_VERSION: version,
+              LIVERARY_INSTALL_BIN_DIR: NodePath.dirname(launcher),
+              LIVERARY_RELEASE_BASE_URL: "http://127.0.0.1:1",
             },
             encoding: "utf8",
           });
@@ -118,11 +118,11 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer rele
             const child = NodeChildProcess.spawn("sh", [installer], {
               env: {
                 ...process.env,
-                T3CODE_VERSION: "",
-                T3CODE_HOME: NodePath.join(root, "home"),
-                T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
+                LIVERARY_VERSION: "",
+                LIVERARY_HOME: NodePath.join(root, "home"),
+                LIVERARY_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
                 // A wrong version must fail here instead of downloading a real release.
-                T3CODE_RELEASE_BASE_URL: origin,
+                LIVERARY_RELEASE_BASE_URL: origin,
               },
               stdio: ["ignore", "pipe", "pipe"],
             });
@@ -174,9 +174,9 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
                 env: {
                   ...process.env,
                   LIVERARY_VERSION: "1.2.3",
-                  T3CODE_HOME: NodePath.join(root, "home"),
-                  T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
-                  T3CODE_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
+                  LIVERARY_HOME: NodePath.join(root, "home"),
+                  LIVERARY_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
+                  LIVERARY_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
                 },
                 stdio: ["ignore", "pipe", "pipe"],
               },
@@ -226,9 +226,9 @@ async function installOver(input: {
     env: {
       ...process.env,
       LIVERARY_VERSION: "1.2.3",
-      T3CODE_HOME: input.home,
-      T3CODE_INSTALL_BIN_DIR: input.binDir,
-      T3CODE_RELEASE_BASE_URL: "http://127.0.0.1:9",
+      LIVERARY_HOME: input.home,
+      LIVERARY_INSTALL_BIN_DIR: input.binDir,
+      LIVERARY_RELEASE_BASE_URL: "http://127.0.0.1:9",
       ...input.env,
     },
   });
@@ -419,7 +419,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
             env: {
               ...process.env,
               LIVERARY_VERSION: "1.2.3",
-              T3CODE_HOME: home,
+              LIVERARY_HOME: home,
               LIVERARY_INSTALL_BIN_DIR: binDir,
               LIVERARY_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
             },
@@ -464,7 +464,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
         expect(await NodeFSP.readFile(shim, "utf8")).toBe(desktopShim);
 
         // A hand-edited wrapper may set its own environment; replacing it would drop that.
-        const edited = `@echo off\r\nset "T3CODE_HOME=D:\\other"\r\n"${NodePath.join(home, "runtime", "versions", "1.0.0", "liverary.exe")}" %*`;
+        const edited = `@echo off\r\nset "LIVERARY_HOME=D:\\other"\r\n"${NodePath.join(home, "runtime", "versions", "1.0.0", "liverary.exe")}" %*`;
         await NodeFSP.writeFile(shim, edited, "utf8");
         const wrapper = await installOver({ script: "install.ps1", home, binDir });
         expect(wrapper.code).not.toBe(0);
@@ -637,14 +637,14 @@ echo 'liverary v1.2.3'
                     ...process.env,
                     PATH: tools,
                     HOME: root,
-                    LIVERARY_HOME: NodePath.join(root, "ignored-liverary-home"),
+                    // T3 Code's variables never steer a Liverary install.
+                    T3CODE_HOME: NodePath.join(root, "t3-code-home"),
+                    T3CODE_VERSION: "9.9.9",
+                    T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "t3-code-bin"),
                     LIVERARY_VERSION: version,
+                    LIVERARY_HOME: defaultHome ? "" : home,
                     LIVERARY_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
                     LIVERARY_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
-                    T3CODE_VERSION: version,
-                    T3CODE_HOME: defaultHome ? "" : home,
-                    T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
-                    T3CODE_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
                   },
                   stdio: ["ignore", "pipe", "pipe"],
                 },

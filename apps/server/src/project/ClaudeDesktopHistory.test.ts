@@ -30,7 +30,7 @@ describe("isClaudeDesktopSessionRunning", () => {
       });
 
       // Liverary's own CLI and a Desktop process that already exited leave registrations behind.
-      yield* register(10, { entrypoint: "t3-code" });
+      yield* register(10, { entrypoint: "liverary" });
       yield* register(11, { entrypoint: "claude-desktop" });
       yield* fs.writeFileString(path.join(sessions, "12.json"), "{");
       alive.add(10);

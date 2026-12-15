@@ -35,7 +35,7 @@ export const makeLayoutScript =
 const fs = require("node:fs");
 const {join} = require("node:path");
 const git = (...args) => require("node:child_process").execFileSync("git", args);
-const { T3_PROJECT_ROOT: project, T3_WORKTREE_PROJECT_PATH: folder, T3_WORKTREE_BRANCH: branch } = process.env;
+const { LIVERARY_PROJECT_ROOT: project, LIVERARY_WORKTREE_PROJECT_PATH: folder, LIVERARY_WORKTREE_BRANCH: branch } = process.env;
 ${body}
 `,
       )

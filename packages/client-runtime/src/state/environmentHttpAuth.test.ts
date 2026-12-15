@@ -65,7 +65,7 @@ const AUTH = {
   policy: "remote-reachable",
   bootstrapMethods: ["one-time-token"],
   sessionMethods: ["bearer-access-token"],
-  sessionCookieName: "t3_session",
+  sessionCookieName: "liverary_session",
 } satisfies AuthSessionState["auth"];
 const SESSION = {
   authenticated: true,

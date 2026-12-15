@@ -589,12 +589,12 @@ const make = Effect.gen(function* () {
               ...hostEnvironment,
               // A `GIT_DIR` the server inherited would point the command's Git at another repository.
               ...VcsProcess.unsetInheritedRepositoryEnv(hostEnvironment, hostPlatform),
-              T3_PROJECT_ROOT: taskFolder.projectRoot,
-              T3_WORKTREE_ROOT: taskFolder.root,
-              T3_WORKTREE_PROJECT_PATH: taskFolder.projectPath,
-              T3_WORKTREE_BRANCH: branch,
-              T3_WORKTREE_BASE: baseBranch ?? "",
-              T3_WORKTREE_REPOSITORIES: repositories.join("\n"),
+              LIVERARY_PROJECT_ROOT: taskFolder.projectRoot,
+              LIVERARY_WORKTREE_ROOT: taskFolder.root,
+              LIVERARY_WORKTREE_PROJECT_PATH: taskFolder.projectPath,
+              LIVERARY_WORKTREE_BRANCH: branch,
+              LIVERARY_WORKTREE_BASE: baseBranch ?? "",
+              LIVERARY_WORKTREE_REPOSITORIES: repositories.join("\n"),
             },
             timeoutMs: LAYOUT_COMMAND_TIMEOUT_MS,
           })

@@ -47,13 +47,13 @@ const browserResourceAttributes = (): Record<string, unknown> => {
 const RELEASE_CHANNEL =
   import.meta.env.DEV || import.meta.env.VITE_RELEASE_CHANNEL === "dev" ? "dev" : "stable";
 const CLIENT_TRACING_RESOURCE = {
-  serviceName: "t3code-web",
+  serviceName: "liverary-web",
   attributes: {
-    "service.namespace": "t3code",
+    "service.namespace": "liverary",
     "service.instance.id": ClientTracer.serviceInstanceId,
     ...releaseResourceAttributes(RELEASE_CHANNEL),
     "service.runtime": "t3-web",
-    "t3code.client.surface": isElectron ? "desktop" : "web",
+    "liverary.client.surface": isElectron ? "desktop" : "web",
     "service.version": APP_VERSION,
     ...browserResourceAttributes(),
   },

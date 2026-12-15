@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 test(
@@ -29,7 +29,7 @@ test(
 
     const label = await runPromise(
       Effect.gen(function* () {
-        const client = yield* rpcClient(T3_HOME, app.baseUrl);
+        const client = yield* rpcClient(LIVERARY_HOME, app.baseUrl);
         const terminal = yield* client.subscribeTerminalMetadata({}).pipe(
           Stream.flatMap((event) =>
             Stream.fromIterable(

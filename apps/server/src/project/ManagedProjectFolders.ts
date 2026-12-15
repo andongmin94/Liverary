@@ -40,7 +40,7 @@ export class ScratchUnavailableError extends Schema.TaggedError<ScratchUnavailab
     if (this.repositoryRoot === undefined) {
       return "Threads without a project are not available on this environment.";
     }
-    return `Liverary 데이터 폴더(${this.baseDir})가 Git 저장소(${this.repositoryRoot}) 안에 있어 프로젝트 없이 대화를 시작할 수 없습니다. 실수로 만든 저장소라면 ${this.repositoryRoot}/.git을 다른 위치로 옮기세요. 저장소를 유지하려면 T3CODE_HOME 또는 --base-dir로 저장소 밖의 폴더를 지정하세요. 그런 다음 Liverary를 다시 시작하세요.`;
+    return `Liverary 데이터 폴더(${this.baseDir})가 Git 저장소(${this.repositoryRoot}) 안에 있어 프로젝트 없이 대화를 시작할 수 없습니다. 실수로 만든 저장소라면 ${this.repositoryRoot}/.git을 다른 위치로 옮기세요. 저장소를 유지하려면 LIVERARY_HOME 또는 --base-dir로 저장소 밖의 폴더를 지정하세요. 그런 다음 Liverary를 다시 시작하세요.`;
   }
 }
 

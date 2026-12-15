@@ -174,7 +174,7 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
       [
         { platform: "linux", binEnv: "LIVERARY_INSTALL_BIN_DIR" },
         { platform: "win32", binEnv: "LIVERARY_INSTALL_BIN_DIR" },
-        { platform: "win32", binEnv: "T3CODE_INSTALL_BIN_DIR" },
+        { platform: "win32", binEnv: "LIVERARY_INSTALL_BIN_DIR" },
       ] as const
     ).flatMap(({ platform, binEnv }) =>
       [false, true].map((legacyOnly) => ({ platform, binEnv, legacyOnly })),
@@ -330,7 +330,7 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
           targetEntryPath: newExe,
         }).pipe(
           Effect.provideService(HostProcess.Environment, {
-            T3CODE_INSTALL_BIN_DIR: path.dirname(launcher),
+            LIVERARY_INSTALL_BIN_DIR: path.dirname(launcher),
             PATH: "",
           }),
         );

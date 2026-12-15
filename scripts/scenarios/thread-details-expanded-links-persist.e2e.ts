@@ -5,14 +5,14 @@ import { expect } from "e2e";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 const uuid = Effect.flatMap(SecureRandom.SecureRandom, (random) => random.uuidV4());
 
 const linkThreadItems = Effect.fn("scenario.linkThreadItems")(
   function* (origin: string, threadId: ThreadId) {
-    const client = yield* rpcClient(T3_HOME, origin);
+    const client = yield* rpcClient(LIVERARY_HOME, origin);
     const { thread } = yield* client["orchestration.getThreadProjection"]({ threadId });
     for (const [index, title] of [
       [1, "First linked issue"],

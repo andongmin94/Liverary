@@ -168,7 +168,7 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     runShell(
       [
         `export HOME=${sh(`${fixture.work}/home`)}`,
-        'export T3CODE_HOME="$HOME/custom data"',
+        'export LIVERARY_HOME="$HOME/custom data"',
         'export NVM_DIR="$HOME/.nvm" FNM_DIR="$HOME/.fnm" VOLTA_HOME="$HOME/.volta"',
         "bash() { (",
         "  command() {",

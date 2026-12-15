@@ -262,8 +262,7 @@ const findWindowsShims = Effect.fn("cli.update.find_windows_shims")(function* (
   const environment = yield* HostProcess.Environment;
   const executable = yield* fs.realPath(executablePath).pipe(Effect.option);
   if (Option.isNone(executable)) return [];
-  const installBinDir =
-    environment["LIVERARY_INSTALL_BIN_DIR"] || environment["T3CODE_INSTALL_BIN_DIR"];
+  const installBinDir = environment["LIVERARY_INSTALL_BIN_DIR"];
   const candidates = [
     ...(installBinDir ? [installBinDir] : []),
     ...(environment["PATH"] ?? environment["Path"] ?? "").split(";"),

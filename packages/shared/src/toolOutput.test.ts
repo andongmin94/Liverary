@@ -34,17 +34,17 @@ describe("compactDynamicToolOutput", () => {
     }
     expect(compactDynamicToolOutput({ sentMessage: `${longest}界` })).toBeUndefined();
     const output = JSON.stringify({ sentMessage: "Draft", message: "Shown to the user." });
-    expect(sentMessageFromToolItem({ toolName: "t3-code.send_to_user", output })).toBe("Draft");
-    expect(compactLiveraryMcpToolOutput("t3-code.send_to_user", output)).toEqual({
+    expect(sentMessageFromToolItem({ toolName: "liverary.send_to_user", output })).toBe("Draft");
+    expect(compactLiveraryMcpToolOutput("liverary.send_to_user", output)).toEqual({
       sentMessage: "Draft",
     });
     expect(
-      compactLiveraryMcpToolOutput("t3-code.preview_recording_stop", {
+      compactLiveraryMcpToolOutput("liverary.preview_recording_stop", {
         structuredContent: { id: "thread-rec-1", path: "/tmp/rec.webm" },
       }),
     ).toEqual({ id: "thread-rec-1" });
     expect(
-      compactLiveraryMcpToolOutput("t3-code.preview_recording_stop", {
+      compactLiveraryMcpToolOutput("liverary.preview_recording_stop", {
         isError: true,
         id: "ignored",
       }),

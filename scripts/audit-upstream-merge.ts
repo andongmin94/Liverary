@@ -65,15 +65,15 @@ export const brandingPatterns: ReadonlyArray<{ readonly id: string; readonly pat
   { id: "versions/<v>/t3", pattern: /\bversions\/[^/\s"'`]+\/t3\b/ },
   { id: "com.t3tools", pattern: /\bcom\.t3tools\b/ },
   { id: "t3 CLI hint", pattern: CLI_HINT },
+  { id: "T3 environment variable", pattern: /(?<![A-Za-z0-9_])T3(?:CODE)?_(?!CHAT_THEME)[A-Z]/ },
+  { id: "t3 agent tool", pattern: /(?<![A-Za-z0-9])t3_[a-z]/ },
 ];
 
 export const brandingAllowlist: ReadonlyArray<{
   readonly pattern: RegExp;
   readonly reason: string;
 }> = [
-  { pattern: /\bT3CODE_\w*/g, reason: "environment variable kept for compatibility" },
   { pattern: /@t3tools\/[\w.-]*/g, reason: "workspace package scope" },
-  { pattern: /\bt3_\w+/g, reason: "MCP tool name (model-facing protocol id)" },
   { pattern: /\bt3code\/(?:no-|require-|prefer-|max-)[\w-]+/g, reason: "lint rule id" },
   { pattern: /\boxlint-plugin-t3code\b/g, reason: "lint plugin package" },
   { pattern: /\.t3code\/vcs\.json/g, reason: "legacy VCS selection reader" },
@@ -307,7 +307,21 @@ const PRODUCT_OUTPUTS = [
   /["'`]t3-(?:agent|claude|acp-cgroup-wrapper|create-\$\{)|-t3\.(?:sh|cmd|ps1|exe)\b/,
 ];
 
+// Names a running T3 Code also sets or reads. Liverary uses its own for all of these.
+const RUNTIME_NAMES = [
+  /(?<![A-Za-z0-9_])T3(?:CODE)?_(?!CHAT_THEME)[A-Z]/,
+  /(?<![A-Za-z0-9])t3_[a-z]/,
+  /["'`]t3-code(?:-direct)?["'`]|\bmcp(?:_servers\.|_{1,2})t3[-_]?code/,
+  /\bt3-(?:merge-base|pull-request|snap-shot-)|["'`]t3code-(?:server|desktop|web)["'`]/,
+  /["']service\.namespace["']\s*:\s*["']t3code["']/,
+];
+/** Files that read the old names from existing installs and conversations, or name a theme. */
+const RUNTIME_NAME_READERS =
+  /^(?:apps\/server\/src\/(?:cloud\/serviceProtocol|provider\/Drivers\/ClaudeHome)|packages\/shared\/src\/(?:liveraryMcpToolPresentation|themePalettes))(?:\.test)?\.ts$|^scripts\/audit-upstream-merge(?:\.test)?\.ts$/;
+
 function requiresBrandingFix({ path, text }: AddedLine): boolean {
+  if (!RUNTIME_NAME_READERS.test(path) && RUNTIME_NAMES.some((pattern) => pattern.test(text)))
+    return true;
   const declaration = PRODUCT_DECLARATION.exec(text)?.[1];
   if (
     declaration &&

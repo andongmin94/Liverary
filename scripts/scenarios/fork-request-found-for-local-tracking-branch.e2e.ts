@@ -2,7 +2,7 @@ import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
@@ -57,7 +57,7 @@ test(
       target_project_id: 1,
     };
     writeFakeCli({
-      directory: `${T3_HOME}/bin`,
+      directory: `${LIVERARY_HOME}/bin`,
       name: "glab",
       source: `
         const args = process.argv.slice(2);
@@ -78,7 +78,7 @@ test(
     const thread = await t3.thread({ project, title: "Fork feature", messages: ["Start"] });
     await t3.open(thread);
     const status = await runPromise(
-      Effect.flatMap(rpcClient(T3_HOME, app.baseUrl ?? ""), (client) =>
+      Effect.flatMap(rpcClient(LIVERARY_HOME, app.baseUrl ?? ""), (client) =>
         client["vcs.refreshStatus"]({ cwd: project }),
       ).pipe(Effect.scoped),
     );

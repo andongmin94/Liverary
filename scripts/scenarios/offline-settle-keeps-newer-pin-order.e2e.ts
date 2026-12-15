@@ -3,7 +3,7 @@ import { CommandId, ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 test(
@@ -16,7 +16,10 @@ test(
 
     const withClient = <A, E>(
       use: (client: Effect.Success<ReturnType<typeof rpcClient>>) => Effect.Effect<A, E>,
-    ) => runPromise(rpcClient(T3_HOME, app.baseUrl ?? "").pipe(Effect.flatMap(use), Effect.scoped));
+    ) =>
+      runPromise(
+        rpcClient(LIVERARY_HOME, app.baseUrl ?? "").pipe(Effect.flatMap(use), Effect.scoped),
+      );
 
     await withClient((client) =>
       Effect.gen(function* () {

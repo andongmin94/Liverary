@@ -109,7 +109,7 @@ export class DesktopWslEnvironment extends Context.Service<
     readonly getUserHome: (distro: string | null) => Effect.Effect<Option.Option<string>>;
     // Use the distro IP to avoid unreliable wslhost localhost forwarding.
     readonly getDistroIp: (distro: string | null) => Effect.Effect<Option.Option<string>>;
-    // A null liveraryHome means the distro's login shell has no absolute T3CODE_HOME, so ~/.liverary applies.
+    // A null liveraryHome means the distro's login shell has no absolute LIVERARY_HOME, so ~/.liverary applies.
     readonly prepareRuntime: (
       distro: string | null,
       archive: WslRuntimeArchive,
@@ -499,9 +499,9 @@ const formatNodePtyProbeFailureReason = (exitCode: number): string | null =>
 
 // Capture login-shell PATH because the server launches provider CLIs by name.
 const RESOLVED_PATH_LINE = `printf 'resolvedPath:%s\\n' "$PATH"`;
-// wsl.exe --exec skips the profile, so the server only sees a profile-exported T3CODE_HOME if passed on.
+// wsl.exe --exec skips the profile, so the server only sees a profile-exported LIVERARY_HOME if passed on.
 const LIVERARY_HOME_FIELD = "liveraryHome";
-const LIVERARY_HOME_LINE = `printf '${LIVERARY_HOME_FIELD}:%s\\n' "\${T3CODE_HOME:-}"`;
+const LIVERARY_HOME_LINE = `printf '${LIVERARY_HOME_FIELD}:%s\\n' "\${LIVERARY_HOME:-}"`;
 
 const NODE_PTY_PROBE_SCRIPT = (
   linuxServerDir: string,

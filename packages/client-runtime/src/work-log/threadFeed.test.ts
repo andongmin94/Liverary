@@ -1227,7 +1227,7 @@ describe("buildThreadFeed", () => {
     const watchTool: OrchestrationV2TurnItem = {
       ...base("item-watch", "2026-06-20T00:00:03.000Z", 3),
       type: "dynamic_tool",
-      toolName: "mcp__t3-code__watch_pull_request",
+      toolName: "mcp__liverary__watch_pull_request",
       input: { number: 25632 },
       output: { watching: true },
     };
@@ -1916,7 +1916,7 @@ describe("retained v2 feed presentation", () => {
           {
             ...base(id, "2026-06-20T00:00:02.000Z", index),
             type: "dynamic_tool",
-            toolName: "t3-code.delegate_task",
+            toolName: "liverary.delegate_task",
             input: { task: "Identical task" },
             output,
             ...overrides,
@@ -2584,7 +2584,7 @@ describe("streamed feed updates", () => {
   const delegation: OrchestrationV2TurnItem = {
     ...item("delegation", 3, runs[0]),
     type: "dynamic_tool",
-    toolName: "t3-code.delegate_task",
+    toolName: "liverary.delegate_task",
     input: { task: "Check" },
     output: { taskId: "child" },
   };

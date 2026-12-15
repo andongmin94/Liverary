@@ -3,7 +3,7 @@ import { CommandId, ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 test(
@@ -25,7 +25,7 @@ test(
 
     await runPromise(
       Effect.gen(function* () {
-        const client = yield* rpcClient(T3_HOME, app.baseUrl ?? "");
+        const client = yield* rpcClient(LIVERARY_HOME, app.baseUrl ?? "");
         // Older versions saved pins without a manual order key.
         yield* client["orchestration.dispatchCommand"]({
           type: "thread.pin",

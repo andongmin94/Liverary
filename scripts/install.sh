@@ -6,19 +6,18 @@
 #
 # Environment:
 #   LIVERARY_VERSION           exact stable X.Y.Z version (default: latest stable)
-#   T3CODE_HOME                Liverary home directory (default: ~/.liverary)
+#   LIVERARY_HOME              Liverary home directory (default: ~/.liverary)
 #   LIVERARY_INSTALL_BIN_DIR   where the `liverary` command goes (default: ~/.local/bin)
 #   LIVERARY_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
-#   T3CODE_* aliases remain supported for existing installations.
 #
-# The archive is unpacked into $T3CODE_HOME/runtime/versions/<version>, the
+# The archive is unpacked into $LIVERARY_HOME/runtime/versions/<version>, the
 # same layout `liverary service install` uses, so the service reuses this download
 # instead of fetching the release again.
 set -eu
 
 repo="andongmin94/Liverary"
-base_url="${LIVERARY_RELEASE_BASE_URL:-${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}}"
-configured_home="${T3CODE_HOME:-}"
+base_url="${LIVERARY_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
+configured_home="${LIVERARY_HOME:-}"
 liverary_home="${configured_home:-$HOME/.liverary}"
 case "$liverary_home" in
   /*) ;;
@@ -28,7 +27,7 @@ case "$liverary_home" in
     liverary_home="${liverary_cwd%??}/$liverary_home"
     ;;
 esac
-bin_dir="${LIVERARY_INSTALL_BIN_DIR:-${T3CODE_INSTALL_BIN_DIR:-$HOME/.local/bin}}"
+bin_dir="${LIVERARY_INSTALL_BIN_DIR:-$HOME/.local/bin}"
 # Trailing slashes would put `//` in the paths the liverary command guard compares.
 while [ "${liverary_home%/}" != "$liverary_home" ] && [ "$liverary_home" != / ]; do liverary_home="${liverary_home%/}"; done
 while [ "${bin_dir%/}" != "$bin_dir" ] && [ "$bin_dir" != / ]; do bin_dir="${bin_dir%/}"; done
@@ -176,7 +175,7 @@ else
   fail "sha256sum or shasum is required"
 fi
 
-version="${LIVERARY_VERSION:-${T3CODE_VERSION:-}}"
+version="${LIVERARY_VERSION:-}"
 if [ -z "$version" ]; then
   tmp_index="$(mktemp)"
   fetch "https://github.com/${repo}/releases/latest" "$tmp_index" application/json

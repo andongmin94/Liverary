@@ -30,7 +30,7 @@ export function threadReadTarget(
 ) {
   if (
     item?.type !== "dynamic_tool" ||
-    resolveLiveraryMcpToolId(item.toolName) !== "t3_thread_read"
+    resolveLiveraryMcpToolId(item.toolName) !== "liverary_thread_read"
   ) {
     return null;
   }

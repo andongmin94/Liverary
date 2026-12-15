@@ -749,7 +749,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
                 ConfigProvider.fromEnv({
                   env: {
                     npm_config_python: pythonPath,
-                    T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
+                    LIVERARY_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
                   },
                 }),
               ),
@@ -797,7 +797,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
               spawner,
               ConfigProvider.layer(
                 ConfigProvider.fromEnv({
-                  env: { T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true" },
+                  env: { LIVERARY_DESKTOP_REUSE_RESOURCE_MONITOR: "true" },
                 }),
               ),
             ),
@@ -1184,8 +1184,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
   it("resolves macOS signing configuration without account settings", () => {
     const configuration = resolveMacSigningConfiguration({
-      T3CODE_APPLE_TEAM_ID: "abc1234567",
-      T3CODE_MACOS_PROVISIONING_PROFILE: "/tmp/liverary.provisionprofile",
+      LIVERARY_APPLE_TEAM_ID: "abc1234567",
+      LIVERARY_MACOS_PROVISIONING_PROFILE: "/tmp/liverary.provisionprofile",
     });
 
     assert.deepStrictEqual(configuration, {
@@ -1197,8 +1197,8 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
   it("renders required app entitlements without account domains", () => {
     const configuration = resolveMacSigningConfiguration({
-      T3CODE_APPLE_TEAM_ID: "ABC1234567",
-      T3CODE_MACOS_PROVISIONING_PROFILE: "/tmp/liverary.provisionprofile",
+      LIVERARY_APPLE_TEAM_ID: "ABC1234567",
+      LIVERARY_MACOS_PROVISIONING_PROFILE: "/tmp/liverary.provisionprofile",
     });
     const entitlements = renderMacEntitlements(configuration, {
       touchIdKeychainAccessGroup: undefined,
@@ -1297,17 +1297,17 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     };
 
     const missingProfileError = captureError({
-      T3CODE_APPLE_TEAM_ID: "ABC1234567",
+      LIVERARY_APPLE_TEAM_ID: "ABC1234567",
     });
     assert.instanceOf(missingProfileError, MissingMacProvisioningProfileError);
     assert.equal(
       missingProfileError.message,
-      "T3CODE_MACOS_PROVISIONING_PROFILE must point to a macOS provisioning profile.",
+      "LIVERARY_MACOS_PROVISIONING_PROFILE must point to a macOS provisioning profile.",
     );
 
     const invalidTeamIdError = captureError({
-      T3CODE_APPLE_TEAM_ID: "invalid",
-      T3CODE_MACOS_PROVISIONING_PROFILE: "/tmp/liverary.provisionprofile",
+      LIVERARY_APPLE_TEAM_ID: "invalid",
+      LIVERARY_MACOS_PROVISIONING_PROFILE: "/tmp/liverary.provisionprofile",
     });
     assert.instanceOf(invalidTeamIdError, InvalidAppleTeamIdError);
   });
@@ -1453,11 +1453,11 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           ConfigProvider.layer(
             ConfigProvider.fromEnv({
               env: {
-                T3CODE_DESKTOP_SKIP_BUILD: "true",
-                T3CODE_DESKTOP_KEEP_STAGE: "true",
-                T3CODE_DESKTOP_SIGNED: "true",
-                T3CODE_DESKTOP_VERBOSE: "true",
-                T3CODE_DESKTOP_MOCK_UPDATES: "true",
+                LIVERARY_DESKTOP_SKIP_BUILD: "true",
+                LIVERARY_DESKTOP_KEEP_STAGE: "true",
+                LIVERARY_DESKTOP_SIGNED: "true",
+                LIVERARY_DESKTOP_VERBOSE: "true",
+                LIVERARY_DESKTOP_MOCK_UPDATES: "true",
               },
             }),
           ),

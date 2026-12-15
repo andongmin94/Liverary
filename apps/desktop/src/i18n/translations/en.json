@@ -100,38 +100,38 @@
   "39bfe6753296ca87": "Liverary will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
   "c4cf81353c51e46e": "Falling back to the Windows backend so Liverary can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "defbe8438efabb12": "Another Liverary server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `liverary update`. If the older launcher cannot update, run `liverary service uninstall` and optionally reinstall with `liverary service install` from a current CLI. Install the current Liverary CLI from https://github.com/andongmin94/Liverary/releases/latest if `liverary` is missing or outdated, and pass `--base-dir` with the service's Liverary data directory to each command. Then reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "89c15d6a0a43ba21": [
+  "7c79d7805ebd579b": "Another Liverary server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `liverary update`. If the older launcher cannot update, run `liverary service uninstall` and optionally reinstall with `liverary service install` from a current CLI. Install the current Liverary CLI from https://github.com/andongmin94/Liverary/releases/latest if `liverary` is missing or outdated, and pass `--base-dir` with the service's Liverary data directory to each command. Then reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server.",
+  "645747a7137dd3f8": [
     "The Liverary background service is using this Liverary data directory (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Stop it with `liverary service uninstall`, passing `--base-dir` with this Liverary data directory, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). Stop it with `liverary service uninstall`, passing `--base-dir` with this Liverary data directory, and reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server."
   ],
-  "737ec6f8acefaf2e": [
+  "7c484864d061a6b5": [
     "The Liverary background service is using this Liverary data directory (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Stop it with `liverary service uninstall`, passing `--base-dir` with this Liverary data directory, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). Stop it with `liverary service uninstall`, passing `--base-dir` with this Liverary data directory, and reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server."
   ],
-  "f7126025698105ea": [
+  "37325e41d9f549e0": [
     "Another Liverary server (for example `liverary serve`, or one started over SSH) is using this Liverary data directory (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). If a Liverary app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a Liverary app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server."
   ],
-  "ed00efb58175a2d4": [
+  "da79dbd7975a567c": [
     "Another Liverary server (for example `liverary serve`, or one started over SSH) is using this Liverary data directory (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). If a Liverary app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Liverary. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a Liverary app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server."
   ],
   "06377b5d61f6e8ce": "Desktop",
   "a0d235e2e38f9a13": "Manual",
@@ -408,7 +408,7 @@
   ],
   "4098427c0fdc188d": "Updates are off on this computer.",
   "8f162d317d1c7dd9": "Automatic updates are only available in packaged production builds.",
-  "2285b4279bb921c5": "Automatic updates are disabled by the T3CODE_DISABLE_AUTO_UPDATE setting.",
+  "ffe26d92ddfcf390": "Automatic updates are disabled by the LIVERARY_DISABLE_AUTO_UPDATE setting.",
   "37492d19fcba9412": "To update, close Liverary, extract the new portable ZIP, and run Liverary.exe.",
   "ea082490e2d242a2": "Automatic updates are not available because no update feed is configured.",
   "12d8ea1893037f2e": "Automatic updates on Linux require the AppImage or the .deb package.",

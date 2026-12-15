@@ -81,7 +81,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+      LIVERARY_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
     steps:
       # Public source checkout needs no persisted credentials.
       - name: Checkout

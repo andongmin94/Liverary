@@ -94,8 +94,8 @@ try {
         APPDATA: NodePath.join(home, "AppData", "Roaming"),
         XDG_CONFIG_HOME: NodePath.join(home, ".config"),
         XDG_DATA_HOME: NodePath.join(home, ".local/share"),
-        T3CODE_HOME: appHome,
-        T3CODE_DISABLE_AUTO_UPDATE: "true",
+        LIVERARY_HOME: appHome,
+        LIVERARY_DISABLE_AUTO_UPDATE: "true",
       },
     },
   );

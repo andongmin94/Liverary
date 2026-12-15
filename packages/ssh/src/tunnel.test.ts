@@ -166,7 +166,7 @@ const localRemoteShellLayer = (home: string, serverHome?: string) =>
             ["-c", `${gate}exec sh -s -- "$1"`, "sh", launchStateKey(command) ?? ""],
             {
               ...command.options,
-              env: { ...command.options.env, HOME: home, T3CODE_HOME: serverHome ?? "" },
+              env: { ...command.options.env, HOME: home, LIVERARY_HOME: serverHome ?? "" },
               // Like an SSH session ending, the shell's exit leaves its nohup'd server running.
               detached: false,
             },
@@ -178,7 +178,7 @@ const localRemoteShellLayer = (home: string, serverHome?: string) =>
 
 describe("ssh tunnel scripts", () => {
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
-    "uses the server's T3CODE_HOME for the remote runtime",
+    "uses the server's LIVERARY_HOME for the remote runtime",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -197,7 +197,7 @@ describe("ssh tunnel scripts", () => {
         }
         const child = yield* spawner.spawn(
           ChildProcess.make("sh", ["-s", "--", "__liverary-runtime-home"], {
-            env: { HOME: root, T3CODE_HOME: serverHome, LIVERARY_HOME: ignoredHome },
+            env: { HOME: root, LIVERARY_HOME: serverHome, T3CODE_HOME: ignoredHome },
             stdin: Stream.make(
               new TextEncoder().encode(
                 SshTunnel.buildRemoteLiveraryRunnerScript({ archiveVersion: "1.2.3" }),

@@ -75,8 +75,8 @@ describe("DesktopEnvironment", () => {
         {},
         {
           VITE_DEV_SERVER_URL: "http://localhost:5173",
-          T3CODE_HOME: "/Users/alice/.t3-custom",
-          T3CODE_DEV_REMOTE_T3_SERVER_ENTRY_PATH: "  /repo/apps/server/dist/bin.mjs  ",
+          LIVERARY_HOME: "/Users/alice/.t3-custom",
+          LIVERARY_DEV_REMOTE_SERVER_ENTRY_PATH: "  /repo/apps/server/dist/bin.mjs  ",
         },
       );
       assert.equal(explicit.stateDir, "/Users/alice/.t3-custom/data");

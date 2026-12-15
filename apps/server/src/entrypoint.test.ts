@@ -68,7 +68,7 @@ describe("isEntrypoint", () => {
           'import * as NodeFS from "node:fs";',
           'process.on("exit", () => {',
           "  NodeFS.writeFileSync(",
-          "    process.env.T3_ENTRYPOINT_PROBE_OUT,",
+          "    process.env.LIVERARY_ENTRYPOINT_PROBE_OUT,",
           "    JSON.stringify({",
           '      comm: NodeFS.readFileSync(`/proc/${process.pid}/comm`, "utf8").trim(),',
           '      cmdline: NodeFS.readFileSync(`/proc/${process.pid}/cmdline`, "utf8")',
@@ -88,7 +88,7 @@ describe("isEntrypoint", () => {
           encoding: "utf8",
           env: {
             ...process.env,
-            T3_ENTRYPOINT_PROBE_OUT: outputPath,
+            LIVERARY_ENTRYPOINT_PROBE_OUT: outputPath,
           },
         },
       );

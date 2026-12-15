@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { stubIssueDetail } from "./issue-link-picker-fixture.ts";
 import { SECOND_HOME, startSecondServer } from "./second-server.ts";
 import { environmentId, makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
@@ -19,7 +19,7 @@ test(
     const localProject = await t3.project("demo");
     const localProjectId = await runPromise(
       Effect.gen(function* () {
-        const client = yield* rpcClient(T3_HOME, primary);
+        const client = yield* rpcClient(LIVERARY_HOME, primary);
         const { projects } = yield* client["orchestration.getArchivedShellSnapshot"]({});
         const id = projects.find((project) => project.workspaceRoot === localProject)?.id;
         if (id === undefined) throw new Error("The issue project was not found.");

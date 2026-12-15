@@ -90,7 +90,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       const desktop = {
         node: "/tmp/.mount_Liveraabc123/liverary",
         entry: "/tmp/.mount_Liveraabc123/resources/app.asar/apps/server/dist/bin.mjs",
-        env: { T3CODE_CLI_PATH: shim },
+        env: { LIVERARY_CLI_PATH: shim },
       };
 
       expect(yield* rootCommand(desktop)).toBe(`sudo '${shim}' browser setup`);
@@ -127,7 +127,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       ).toBe("sudo /opt/liverary/liverary browser setup");
 
       expect(
-        yield* rootCommand({ ...desktop, env: { T3CODE_CLI_PATH: path.join(home, "gone") } }),
+        yield* rootCommand({ ...desktop, env: { LIVERARY_CLI_PATH: path.join(home, "gone") } }),
       ).toBe('sudo env "PATH=$PATH" liverary browser setup');
     }),
   );

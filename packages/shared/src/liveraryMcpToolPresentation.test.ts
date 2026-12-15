@@ -12,18 +12,23 @@ describe("resolveLiveraryMcpToolPresentation", () => {
       const presentation = resolveLiveraryMcpToolPresentation(tool);
       expect(presentation?.logo, tool).toBe("liverary");
       for (const prefix of [
+        "mcp__liverary__",
+        "liverary.",
         "mcp__t3-code__",
         "mcp__t3_code__",
         "mcp__t3code__",
         "T3-code.",
         "t3code.",
+        "liverary-direct.",
+        "mcp__liverary_direct__",
+        "liverary/",
         "t3-code-direct.",
         "mcp__t3_code_direct__",
-        "t3_code/",
+        "mcp_liverary_",
         "t3code:",
         "mcp_t3-code_",
         "T3 Code ",
-        "t3-code · ",
+        "liverary · ",
       ]) {
         expect(resolveLiveraryMcpToolPresentation(`${prefix}${tool} completed`), tool).toEqual(
           presentation,
@@ -34,16 +39,32 @@ describe("resolveLiveraryMcpToolPresentation", () => {
   });
 });
 
+it("keeps showing calls recorded under the names used through 2.3.1", () => {
+  const presentation = resolveLiveraryMcpToolPresentation("liverary_thread_read");
+  for (const recorded of [
+    "t3_thread_read",
+    "mcp__t3-code__t3_thread_read",
+    "t3-code.t3_thread_read",
+    "Run mcp_t3-code_t3_thread_read".slice(4),
+  ]) {
+    expect(resolveLiveraryMcpToolPresentation(recorded), recorded).toEqual(presentation);
+  }
+});
+
 describe("resolveLiveraryMcpSummaryAction", () => {
   it("summarizes an action tool by the action each call ran", () => {
-    expect(resolveLiveraryMcpSummaryAction("mcp__t3-code__t3_queue", { action: "list" })).toBe(
-      "queue-list",
+    expect(
+      resolveLiveraryMcpSummaryAction("mcp__liverary__liverary_queue", { action: "list" }),
+    ).toBe("queue-list");
+    expect(resolveLiveraryMcpSummaryAction("liverary_queue", { action: "edit" })).toBe(
+      "queue-edit",
     );
-    expect(resolveLiveraryMcpSummaryAction("t3_queue", { action: "edit" })).toBe("queue-edit");
-    expect(resolveLiveraryMcpSummaryAction("t3_thread_transfer", { action: "status" })).toBe(
+    expect(resolveLiveraryMcpSummaryAction("liverary_thread_transfer", { action: "status" })).toBe(
       "thread-transfers",
     );
-    expect(resolveLiveraryMcpSummaryAction("t3_thread_configure", {})).toBe("thread-configuration");
+    expect(resolveLiveraryMcpSummaryAction("liverary_thread_configure", {})).toBe(
+      "thread-configuration",
+    );
     expect(resolveLiveraryMcpSummaryAction("schedule_task", { scheduledTaskId: "task-1" })).toBe(
       "schedule-update",
     );

@@ -40,7 +40,7 @@ const run = (shim: string, args: ReadonlyArray<string>, env: NodeJS.ProcessEnv =
   });
 
 const REPORTER =
-  '#!/bin/sh\necho "node=$ELECTRON_RUN_AS_NODE cli=$T3CODE_CLI_PATH home=$T3CODE_HOME appimage=$APPIMAGE"\nprintf "%s\\n" "$@"\nexit 3\n';
+  '#!/bin/sh\necho "node=$ELECTRON_RUN_AS_NODE cli=$LIVERARY_CLI_PATH home=$LIVERARY_HOME appimage=$APPIMAGE"\nprintf "%s\\n" "$@"\nexit 3\n';
 
 const fakeAppImage = (canMount = true, app = REPORTER) => {
   const root = tempRoot();
@@ -149,7 +149,7 @@ describe.runIf(HostProcess.Platform.defaultValue() !== "win32")("renderCliShim (
       entry: "/bin.mjs",
     });
     expect(run(shim, []).stdout).toContain(`home=${root}/home`);
-    expect(run(shim, [], { T3CODE_HOME: "/elsewhere" }).stdout).toContain("home=/elsewhere");
+    expect(run(shim, [], { LIVERARY_HOME: "/elsewhere" }).stdout).toContain("home=/elsewhere");
     const relative = NodeChildProcess.spawnSync(NodePath.relative(root, shim), [], {
       cwd: root,
       encoding: "utf8",
@@ -186,7 +186,7 @@ describe("renderCliShim (Windows)", () => {
       writeExecutable(
         entry,
         [
-          "console.log(JSON.stringify([process.env.T3CODE_HOME, process.env.T3CODE_CLI_PATH, ...process.argv.slice(2)]));",
+          "console.log(JSON.stringify([process.env.LIVERARY_HOME, process.env.LIVERARY_CLI_PATH, ...process.argv.slice(2)]));",
           "process.exitCode = 31;",
         ].join("\n"),
       );
@@ -230,6 +230,8 @@ describe("renderCliShim (Windows)", () => {
       (line) => line.includes("whoami") && !/"[^"]*whoami[^"]*"/.test(line),
     );
     expect(bare).toEqual([]);
-    expect(lines).toContain('set "T3CODE_CLI_PATH=C:\\Users\\José\\.liverary\\bin\\liverary.cmd"');
+    expect(lines).toContain(
+      'set "LIVERARY_CLI_PATH=C:\\Users\\José\\.liverary\\bin\\liverary.cmd"',
+    );
   });
 });

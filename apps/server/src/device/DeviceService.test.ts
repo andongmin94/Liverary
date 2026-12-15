@@ -1688,13 +1688,13 @@ describe("locating a device id across hosts", () => {
 
   it.effect("opens a running emulator by its AVD name when it booted before open refreshed", () =>
     withHosts(
-      [listingHost(macMini, [{ id: "emulator-5554", name: "T3_Agent_Fold_API37" }])],
+      [listingHost(macMini, [{ id: "emulator-5554", name: "LIVERARY_Agent_Fold_API37" }])],
       (service) =>
         Effect.gen(function* () {
           const opened = yield* service.open({
             threadId,
             hostId: "mac-mini",
-            deviceId: DeviceId.make("T3_Agent_Fold_API37"),
+            deviceId: DeviceId.make("LIVERARY_Agent_Fold_API37"),
             platform: "android",
           });
           expect(opened).toMatchObject({

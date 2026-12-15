@@ -237,7 +237,10 @@ it.each([
   ["const branch = `t3code/pr-${number}`;", ["t3code"]],
   ["const branch = `t3/${slug}`;", ["t3 branch prefix"]],
   ["<code>t3.json</code>", ["legacy config example"]],
-  ["process.env.T3CODE_HOME ?? T3CODE_DEV_AUTH_TOKEN", []],
+  [
+    "process.env.T3CODE_HOME ?? T3CODE_DEV_AUTH_TOKEN",
+    ["product identifier", "T3 environment variable"],
+  ],
   ["config.devRemoteT3ServerEntryPath", ["product identifier"]],
   ["const icon = value.isT3Storage;", ["product identifier"]],
   ["cause.raisedByT3 !== true", ["product identifier"]],
@@ -246,7 +249,7 @@ it.each([
   ["parsed.t3codeCommitHash", ["product identifier"]],
   ["const result = { statusT302: 1 };", []],
   ['import { x } from "@t3tools/contracts";', []],
-  ['name: "t3_thread_create",', []],
+  ['name: "t3_thread_create",', ["t3 agent tool"]],
   ["// oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reason", []],
   ['readLegacy(".t3code/vcs.json", "t3.json")', []],
   ['"https://github.com/pingdotgg/t3code/issues"', []],
@@ -429,19 +432,30 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       "packages/shared/src/devHome.ts",
       'export const resolveWorktreeLiveraryHome = Effect.fn("devHome.resolveWorktreeT3Home")(',
     ],
-  ] as const;
-  const allowed = [
-    [
-      "apps/server/src/binCli.ts",
-      'const example = "Run liverary doctor to check your configuration."',
-    ],
     ["packages/provider-core/src/server/runtimeInstructions.ts", 'const server = "t3-code";'],
-    ["packages/shared/src/devHome.ts", 'return path.join(worktreePath, ".t3");'],
-    ["evals/mcp-tool-use/secret-grading.ts", 'const legacy = "/home/user/.t3/data/secrets/files";'],
     ["evals/mcp-tool-use/run.ts", 'mcpServers: { "t3-code": server }'],
     ["packages/shared/src/tools.ts", 'name: "t3_thread_read",'],
     ["apps/server/src/adapter.ts", 'name: "mcp__t3_code__t3_thread_list",'],
     ["packages/ssh/src/tunnel.ts", 'T3CODE_HOME="$HOME/.liverary"'],
+    ["apps/desktop/src/config.ts", "const home = process.env.T3CODE_HOME"],
+    ["apps/server/src/provider/acp.ts", "const serverName = 't3-code';"],
+    ["apps/web/src/components/Timeline.tsx", 'const icon = appName === "t3-code";'],
+    [
+      "apps/desktop/src/app/DesktopConfig.ts",
+      'devRemoteLiveraryServerEntryPath: trimmedString("T3CODE_DEV_REMOTE_T3_SERVER_ENTRY_PATH"),',
+    ],
+    ["apps/server/src/config.ts", 'serviceName: "t3code-server",'],
+    ["apps/server/src/git/GitManager.ts", "`branch.${branch}.t3-merge-base-ref`"],
+    ["apps/server/src/mcp/server.ts", 'name: "t3-code"'],
+  ] as const;
+  const allowed = [
+    ["packages/shared/src/liveraryMcpToolPresentation.ts", '  "t3-code",'],
+    [
+      "apps/server/src/binCli.ts",
+      'const example = "Run liverary doctor to check your configuration."',
+    ],
+    ["packages/shared/src/devHome.ts", 'return path.join(worktreePath, ".t3");'],
+    ["evals/mcp-tool-use/secret-grading.ts", 'const legacy = "/home/user/.t3/data/secrets/files";'],
     ["packages/shared/src/cliRelease.ts", "return `t3-${version}-${platformKey}.tar.gz`;"],
     [
       "scripts/build-desktop-artifact.ts",
@@ -477,7 +491,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ],
     ["apps/web/src/i18n/translations/en.json", '"key": "Upstream package t3@{version}"'],
     ["apps/web/src/i18n/translations/ko.json", '"key": "T3 Code 기능 반영"'],
-    ["apps/desktop/src/config.ts", "const home = process.env.T3CODE_HOME"],
     ["apps/server/src/provider/compatibility.ts", "const t3CodeVersion = release.version;"],
     ["apps/web/src/components/T3AppIcon.tsx", "export function T3AppIcon() {"],
     ["apps/server/src/provider/compatibility.ts", "const t3CodeRange = entry.range;"],
@@ -495,12 +508,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       "apps/server/src/resourceTelemetry/HostResources.ts",
       "...(entry.isLiveraryStorage ? { isT3Storage: true } : {}),",
     ],
-    [
-      "apps/desktop/src/app/DesktopConfig.ts",
-      'devRemoteLiveraryServerEntryPath: trimmedString("T3CODE_DEV_REMOTE_T3_SERVER_ENTRY_PATH"),',
-    ],
-    ["apps/server/src/provider/acp.ts", "const serverName = 't3-code';"],
-    ["apps/web/src/components/Timeline.tsx", 'const icon = appName === "t3-code";'],
     ["packages/shared/src/theme.ts", "export const T3_CHAT_THEME = { id: 't3-chat' };"],
     [
       "apps/server/src/project/config.ts",
@@ -517,7 +524,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["apps/desktop/src/preview/BrowserSession.ts", 'const key = "persist:t3code-preview-";'],
     ["apps/server/src/cloud/service.ts", 'const service = "t3code.service"'],
     ["apps/server/src/provider/locks.ts", 'path.join(os.tmpdir(), "t3code-provider-updates")'],
-    ["apps/server/src/mcp/server.ts", 'name: "t3-code"'],
     ["apps/desktop/src/app/DesktopCliShim.ts", 'const LEGACY_MARKER = "Written by T3 Custom";'],
     ["apps/web/src/components/Tools.tsx", 'gt("Connect to T3 Chat")'],
     ["apps/server/src/git/Files.test.ts", 'expect(path).toContain("t3code-pr-body-")'],

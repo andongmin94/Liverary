@@ -1,7 +1,7 @@
 const CLI_RELEASE_REPOSITORY = "andongmin94/Liverary";
 export const LIVERARY_RELEASES_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
-export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
+export const CLI_RELEASE_BASE_URL_ENV = "LIVERARY_RELEASE_BASE_URL";
 
 // CLI targets recognized by the downloader and SSH runner. Liverary publishes only
 // the subset selected in release.yml. Keep the host check in packages/ssh/src/tunnel.ts aligned.

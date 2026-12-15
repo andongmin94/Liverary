@@ -125,9 +125,9 @@ const LOGIN_SHELL_ENV_NAMES = [
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
-  "T3CODE_GITHUB_APP_CLIENT_ID",
-  "T3CODE_FEATURE_FLAGS",
-  "T3CODE_RELEASE_BASE_URL",
+  "LIVERARY_GITHUB_APP_CLIENT_ID",
+  "LIVERARY_FEATURE_FLAGS",
+  "LIVERARY_RELEASE_BASE_URL",
   "__MISE_DIFF",
   "JAVA_HOME",
   "PNPM_HOME",
@@ -548,13 +548,13 @@ const installPosixEnvironment = Effect.fn("desktop.shellEnvironment.installPosix
       "SSL_CERT_DIR",
       "NODE_EXTRA_CA_CERTS",
       "JAVA_HOME",
-      "T3CODE_GITHUB_APP_CLIENT_ID",
+      "LIVERARY_GITHUB_APP_CLIENT_ID",
       "PNPM_HOME",
       // Source-control CLIs read their login and defaults from these.
       "GH_CONFIG_DIR",
       "GLAB_CONFIG_DIR",
-      "T3CODE_FEATURE_FLAGS",
-      "T3CODE_RELEASE_BASE_URL",
+      "LIVERARY_FEATURE_FLAGS",
+      "LIVERARY_RELEASE_BASE_URL",
     ] as const) {
       if (!config.env[name] && shellEnvironment[name]) {
         config.env[name] = shellEnvironment[name];
@@ -662,7 +662,7 @@ const CACHED_ENV_NAMES = [
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
   // The server reads its flags once at start, before discovery can finish.
-  "T3CODE_FEATURE_FLAGS",
+  "LIVERARY_FEATURE_FLAGS",
 ] as const;
 
 // A fallback's PATH replaces an untrusted cached PATH together with the mise metadata describing it.

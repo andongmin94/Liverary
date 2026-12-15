@@ -3644,9 +3644,9 @@ const withLayoutProject = <A, E>(
       path.join(shop, "layout.cjs"),
       `const { appendFileSync } = require("node:fs");
 const { execFileSync } = require("node:child_process");
-const { T3_WORKTREE_BRANCH, T3_WORKTREE_PROJECT_PATH } = process.env;
+const { LIVERARY_WORKTREE_BRANCH, LIVERARY_WORKTREE_PROJECT_PATH } = process.env;
 appendFileSync(${JSON.stringify(ran)}, "create\\n");
-execFileSync("git", ["worktree", "add", "-q", "-b", T3_WORKTREE_BRANCH, T3_WORKTREE_PROJECT_PATH]);`,
+execFileSync("git", ["worktree", "add", "-q", "-b", LIVERARY_WORKTREE_BRANCH, LIVERARY_WORKTREE_PROJECT_PATH]);`,
     );
     yield* fileSystem.writeFileString(
       path.join(shop, "liverary.json"),

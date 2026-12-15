@@ -1065,7 +1065,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     const workspaceContext =
       workspaceInstructions === ""
         ? undefined
-        : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
+        : { liverary_workspace: { kind: "application" as const, value: workspaceInstructions } };
     const additionalContext =
       liveraryContext === undefined &&
       workspaceContext === undefined &&
@@ -1830,10 +1830,10 @@ const CODEX_BACKGROUND_COMPACTION_CONFIG = {
 
 // request_secret can wait an hour; keep Codex's MCP timeout above that.
 const CODEX_LIVERARY_MCP_TOOL_TIMEOUT_SEC = 65 * 60;
-const CODEX_LIVERARY_MCP_SERVER = "t3-code";
+const CODEX_LIVERARY_MCP_SERVER = "liverary";
 // Holds Liverary tools Codex must call directly, never from Code Mode. Calls arrive as
-// `t3-code-direct.<tool>`; liveraryMcpToolPresentation.ts must keep resolving that form.
-const CODEX_LIVERARY_DIRECT_MCP_SERVER = "t3-code-direct";
+// `liverary-direct.<tool>`; liveraryMcpToolPresentation.ts must keep resolving that form.
+const CODEX_LIVERARY_DIRECT_MCP_SERVER = "liverary-direct";
 // The names this adapter registers Liverary's MCP server under, and so the ones Codex gives for it.
 const CODEX_LIVERARY_MCP_SERVERS: ReadonlySet<string> = new Set([
   CODEX_LIVERARY_MCP_SERVER,
@@ -2262,7 +2262,7 @@ export const layerAppServerClientFactory: Layer.Layer<
           ),
         );
         if (unit !== undefined) yield* agentScope.hold(unit, handle.pid);
-        // Its shells carry each thread's T3CODE_THREAD_ID, so port discovery reads listeners' threads.
+        // Its shells carry each thread's LIVERARY_THREAD_ID, so port discovery reads listeners' threads.
         yield* Effect.acquireRelease(Effect.sync(portDiscovery.trackAgent), (release) =>
           Effect.sync(release),
         );

@@ -66,7 +66,9 @@ const CLAUDE_HOST_SESSION_VARIABLES = [
   "CLAUDE_AGENT_SDK_VERSION",
 ];
 
-export const LIVERARY_CLAUDE_ENTRYPOINT = "t3-code";
+export const LIVERARY_CLAUDE_ENTRYPOINT = "liverary";
+/** Recorded in Claude session files by Liverary through 2.3.1. */
+export const RECORDED_LIVERARY_CLAUDE_ENTRYPOINT = "t3-code";
 
 /**
  * Base env for the Claude processes T3 Code runs, before `makeClaudeEnvironment`.

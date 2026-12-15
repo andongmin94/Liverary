@@ -363,8 +363,8 @@ it.live("adopts the checkouts a project's own layout command makes, and runs its
               `const name = ${JSON.stringify(apiName)};
 fs.mkdirSync(join(folder,"cache"),{recursive:true});
 git("init","-q",folder);
-fs.writeFileSync(join(folder,"chosen"), process.env.T3_WORKTREE_REPOSITORIES);
-git("-C",join(project,name),"worktree","add","-q","-b",branch,join(folder,name),process.env.T3_WORKTREE_BASE);`,
+fs.writeFileSync(join(folder,"chosen"), process.env.LIVERARY_WORKTREE_REPOSITORIES);
+git("-C",join(project,name),"worktree","add","-q","-b",branch,join(folder,name),process.env.LIVERARY_WORKTREE_BASE);`,
             ),
             // Cleanup never deletes files that exist only here, so the teardown clears its own.
             remove: yield* layout(
@@ -437,7 +437,7 @@ it.live("adopts and restores symlinked layout worktrees with relative Git paths"
         path.join(project, "layout.cjs"),
         `const { execFileSync } = require("node:child_process");
 const { rmdirSync, symlinkSync } = require("node:fs");
-const { T3_WORKTREE_PROJECT_PATH: folder, T3_WORKTREE_BRANCH: branch } = process.env;
+const { LIVERARY_WORKTREE_PROJECT_PATH: folder, LIVERARY_WORKTREE_BRANCH: branch } = process.env;
 const checkout = ${JSON.stringify(checkout)};
 execFileSync("git", ["worktree", "add", "-q", checkout, branch]);
 rmdirSync(folder);
@@ -489,7 +489,7 @@ it.live("keeps a checkout that gained work while its folder's remove command wai
             create: yield* layout("create", addApi),
             remove: yield* layout(
               "remove",
-              `fs.appendFileSync(join(__dirname,"ran"),process.env.T3_WORKTREE_ROOT+"\\n");
+              `fs.appendFileSync(join(__dirname,"ran"),process.env.LIVERARY_WORKTREE_ROOT+"\\n");
 fs.rmSync(join(folder,"api","draft.txt"), {force:true});`,
             ),
           },

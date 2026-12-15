@@ -333,7 +333,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                 HOME: home,
                 ...(serviceInstallBinDir === undefined || serviceInstallBinDir === null
                   ? {}
-                  : { T3CODE_INSTALL_BIN_DIR: serviceInstallBinDir }),
+                  : { LIVERARY_INSTALL_BIN_DIR: serviceInstallBinDir }),
                 ...(xdgConfigHome === undefined ? {} : { XDG_CONFIG_HOME: xdgConfigHome }),
                 USERPROFILE: home,
                 LOCALAPPDATA: path.join(home, "AppData", "Local"),
@@ -346,7 +346,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                   : { PATH: environmentPath }),
                 ...(insideService
                   ? {
-                      T3_BOOT_SERVICE_UNIT:
+                      LIVERARY_BOOT_SERVICE_UNIT:
                         typeof insideService === "string"
                           ? insideService
                           : platform === "win32"
@@ -568,7 +568,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       });
       expect(plan.program).toEqual([runtime.entryPath, "__service-launcher"]);
       const unit = yield* fs.readFileString(plan.unitPath);
-      expect(unit).not.toContain("T3CODE_INSTALL_BIN_DIR");
+      expect(unit).not.toContain("LIVERARY_INSTALL_BIN_DIR");
       expect(unit).toContain(`ExecStart=${runtime.entryPath} __service-launcher`);
       expect(unit).not.toContain("ManagedOOMPreference=");
       expect(yield* service.status).toMatchObject({
@@ -700,7 +700,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         const path = yield* posixPath;
         const envPath = path.join(baseDir, SERVICE_ENV_FILE);
         const envBytes = new TextEncoder().encode(
-          '# user configuration\r\nT3CODE_TOKEN="literal $HOME # token"',
+          '# user configuration\r\nLIVERARY_TOKEN="literal $HOME # token"',
         );
         yield* fs.writeFile(envPath, envBytes);
         yield* service.install();
@@ -908,7 +908,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         "--quiet",
         `--property=StandardOutput=append:${plan.logPath}`,
         `--property=StandardError=append:${plan.logPath}`,
-        "--setenv=T3_BOOT_SERVICE_UNIT=",
+        "--setenv=LIVERARY_BOOT_SERVICE_UNIT=",
         pinnedRuntimePaths(path, baseDir, "1.2.4", "linux").entryPath,
         "service",
         "install",
@@ -1380,7 +1380,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(commands.filter((command) => legacyName.test(command))).toEqual([]);
       const unit = yield* fs.readFileString(unitPath);
       expect(BootService.bootServiceProgramOf(unit)).toContain("/1.2.4/");
-      expect(unit).toContain("T3_BOOT_SERVICE_UNIT=t3code.service");
+      expect(unit).toContain("LIVERARY_BOOT_SERVICE_UNIT=t3code.service");
       expect(yield* newer.restart).toBe("restarted");
       expect(commands).toContain("systemctl --user restart t3code.service");
     }),

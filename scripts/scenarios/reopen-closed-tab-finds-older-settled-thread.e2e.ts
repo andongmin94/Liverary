@@ -4,7 +4,7 @@ import { expect } from "e2e";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
-import { T3_HOME } from "../e2e.config.ts";
+import { LIVERARY_HOME } from "../e2e.config.ts";
 import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 
 // A shell keeps an environment's 25 newest settled threads; older ones are paged in.
@@ -14,7 +14,7 @@ const uuid = Effect.flatMap(SecureRandom.SecureRandom, (random) => random.uuidV4
 
 const settle = Effect.fn("scenario.settle")(
   function* (origin: string, threadIds: ReadonlyArray<string>) {
-    const client = yield* rpcClient(T3_HOME, origin);
+    const client = yield* rpcClient(LIVERARY_HOME, origin);
     for (const threadId of threadIds) {
       yield* client["orchestration.dispatchCommand"]({
         type: "thread.settle",

@@ -16,12 +16,12 @@ const resolved = await Effect.gen(function* () {
     node: yield* HostProcess.ExecutablePath,
     scripts,
     /** The checkout whose app runs. `prove-scenario.ts` points it at a base or head worktree. */
-    appDir: path.resolve(scripts, env.T3_SCENARIO_APP_DIR ?? ".."),
+    appDir: path.resolve(scripts, env.LIVERARY_SCENARIO_APP_DIR ?? ".."),
     home,
     startApp: path.join(scripts, "scenarios/start-app.ts"),
     // e2e gives the app only PATH, HOME and the temp directory. A scenario that needs more names
     // it here: exact names or prefixes ending in `*`, separated by commas.
-    inheritEnv: (env.T3_SCENARIO_INHERIT_ENV ?? "")
+    inheritEnv: (env.LIVERARY_SCENARIO_INHERIT_ENV ?? "")
       .split(",")
       .map((name) => name.trim())
       .filter((name) => name !== ""),
@@ -30,7 +30,7 @@ const resolved = await Effect.gen(function* () {
 
 export const APP_DIR = resolved.appDir;
 /** Isolated Liverary homes recreated for each scenario run. */
-export const T3_HOME = resolved.home;
+export const LIVERARY_HOME = resolved.home;
 const startApp = resolved.startApp;
 /**
  * The one address e2e opens the web app at and the app is told to bind. Never `localhost`: the
@@ -52,7 +52,7 @@ export default {
         readyUrl: `http://${LOOPBACK}:{port}/.well-known/t3/environment`,
         command: {
           executable: resolved.node,
-          args: [startApp, T3_HOME, LOOPBACK, "{port}"],
+          args: [startApp, LIVERARY_HOME, LOOPBACK, "{port}"],
           cwd: APP_DIR,
           inheritEnv: resolved.inheritEnv,
           startupTimeout: 300_000,

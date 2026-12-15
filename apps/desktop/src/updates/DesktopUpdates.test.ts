@@ -130,17 +130,17 @@ describe("DesktopUpdates", () => {
   it.effect.each([
     {
       scenario: "disabled by environment",
-      env: { T3CODE_DISABLE_AUTO_UPDATE: "true" },
-      reason: m(msg("Automatic updates are disabled by the T3CODE_DISABLE_AUTO_UPDATE setting.")),
+      env: { LIVERARY_DISABLE_AUTO_UPDATE: "true" },
+      reason: m(msg("Automatic updates are disabled by the LIVERARY_DISABLE_AUTO_UPDATE setting.")),
     },
     {
       scenario: "development without an update feed",
-      env: { VITE_DEV_SERVER_URL: "http://localhost:5173", T3CODE_DESKTOP_MOCK_UPDATES: "false" },
+      env: { VITE_DEV_SERVER_URL: "http://localhost:5173", LIVERARY_DESKTOP_MOCK_UPDATES: "false" },
       reason: m(msg("Automatic updates are only available in packaged production builds.")),
     },
     {
       scenario: "packaged without an update feed",
-      env: { T3CODE_DESKTOP_MOCK_UPDATES: "false" },
+      env: { LIVERARY_DESKTOP_MOCK_UPDATES: "false" },
       reason: m(msg("Automatic updates are not available because no update feed is configured.")),
     },
   ])("keeps the disabled reason available after configuration: $scenario", ({ env, reason }) => {
@@ -1304,7 +1304,7 @@ describe("DesktopUpdates under a managed policy", () => {
   it.effect("updates from the administrator's feed", () => {
     const harness = makeHarness({
       // Any user can set the mock flag; it must not redirect a managed feed.
-      env: { T3CODE_DESKTOP_MOCK_UPDATES: "true" },
+      env: { LIVERARY_DESKTOP_MOCK_UPDATES: "true" },
       policy: managed({ feedUrl: "https://updates.example.com/liverary" }),
     });
 

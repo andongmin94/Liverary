@@ -174,9 +174,7 @@ const findUnrecordedLaunchers = Effect.fn("cli.uninstall.find_unrecorded_launche
   const candidates = [
     // Resolved as `liverary install` resolves it.
     path.resolve(
-      environment["LIVERARY_INSTALL_BIN_DIR"]?.trim() ||
-        environment["T3CODE_INSTALL_BIN_DIR"]?.trim() ||
-        path.join(home, ".local", "bin"),
+      environment["LIVERARY_INSTALL_BIN_DIR"]?.trim() || path.join(home, ".local", "bin"),
     ),
     // A relative PATH entry names a different folder in every working directory.
     ...(environment["PATH"] ?? environment["Path"] ?? "")

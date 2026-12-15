@@ -41,10 +41,10 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   });
 }
 
-const projectRoot = process.env.T3CODE_PROJECT_ROOT;
+const projectRoot = process.env.LIVERARY_PROJECT_ROOT;
 if (!projectRoot) {
   throw new Error(
-    "T3CODE_PROJECT_ROOT is not set. Run this through the liverary.json setup action.",
+    "LIVERARY_PROJECT_ROOT is not set. Run this through the liverary.json setup action.",
   );
 }
 

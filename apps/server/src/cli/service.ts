@@ -13,7 +13,11 @@ import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import * as ServiceProtection from "../cloud/serviceProtection.ts";
-import { compareExactServiceVersions, SERVICE_ENV_FILE } from "../cloud/serviceProtocol.ts";
+import {
+  compareExactServiceVersions,
+  currentServiceEnvText,
+  SERVICE_ENV_FILE,
+} from "../cloud/serviceProtocol.ts";
 import { deriveServerPaths } from "../config.ts";
 import { resolveBaseDir } from "../os-jank.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -23,7 +27,7 @@ import { resolveEntryPath, resolveHostCliHint } from "./invocation.ts";
 export const resolveServiceLocation = Effect.fn("cli.service.resolveLocation")(function* (
   explicit: Option.Option<string>,
 ) {
-  const envHome = yield* Config.String("T3CODE_HOME").pipe(Config.option);
+  const envHome = yield* Config.String("LIVERARY_HOME").pipe(Config.option);
   const raw = Option.getOrUndefined(Option.orElse(explicit, () => envHome))?.trim();
   const baseDir = yield* resolveBaseDir(raw, "existing");
   const devUrl = yield* Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option);
@@ -113,7 +117,9 @@ export const upsertServiceEnv = (
 export const readServiceEnv = Effect.fn("cli.service.read_env")(function* (baseDir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = (yield* Path.Path).join(baseDir, SERVICE_ENV_FILE);
-  const contents = (yield* fs.exists(path)) ? yield* fs.readFileString(path) : "";
+  const contents = currentServiceEnvText(
+    (yield* fs.exists(path)) ? yield* fs.readFileString(path) : "",
+  );
   const entries = Object.entries(NodeUtil.parseEnv(contents)).flatMap(([key, value]) =>
     value === undefined ? [] : [[key, value] as const],
   );
@@ -154,8 +160,8 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (
   if (status.supported && !status.installed) {
     // A new service listens on this machine only, until `liverary up` opens the local network.
     const { entries } = yield* readServiceEnv(baseDir);
-    if (entries.T3CODE_LAN === undefined && entries.T3CODE_HOST === undefined) {
-      yield* writeServiceEnv(baseDir, { T3CODE_LAN: "false" });
+    if (entries.LIVERARY_LAN === undefined && entries.LIVERARY_HOST === undefined) {
+      yield* writeServiceEnv(baseDir, { LIVERARY_LAN: "false" });
     }
   }
   if (
