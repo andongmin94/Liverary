@@ -10,7 +10,7 @@ import {
   exitCodeBlockOnTrailingBlankLines,
   indentedNewlineInCodeBlock,
 } from "./composer-code-block";
-import StarterKit from "@tiptap/starter-kit";
+import { StarterKit } from "@tiptap/starter-kit";
 
 import {
   buildTiptapContent,

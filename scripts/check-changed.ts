@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- hashes inputs with node:crypto and sizes the budget with node:os.
-// Runs CI's fast checks for this branch's changes: format and lint of the
-// changed files, knip, generated GraphQL operations, i18n catalogs, typecheck of the affected
+// Runs CI's fast checks for this branch's changes: format of the changed files, knip,
+// generated GraphQL operations, i18n catalogs, lint and type check of the affected
 // packages and their dependents, the test files beside the changed files, and
 // the cross-file checks those miss (agent context budget, production icon assets,
 // React Compiler coverage of the changed client files).
@@ -46,7 +46,7 @@ import { ciRequirements, decide, readWorkspace } from "../.github/scripts/ci-cha
 
 const GiB = 1024 ** 3;
 
-// A typecheck or test step can take several cores and gigabytes of memory, so
+// A lint or test step can take several cores and gigabytes of memory, so
 // allow one step per two cores and per 6 GiB of available memory.
 export const defaultConcurrency = (cores: number, availableBytes: number) =>
   Math.max(1, Math.min(Math.floor(cores / 2), Math.floor(availableBytes / (6 * GiB))));
@@ -113,7 +113,7 @@ export const runSteps = Effect.fn("checkChanged.runSteps")(function* <R>(
 ) {
   const budget = yield* Semaphore.make(options.concurrency);
   // Steps claim budget one at a time, in order: Semaphore lets a light request
-  // take free slots ahead of a waiting heavier one, which would delay typecheck.
+  // take free slots ahead of a waiting heavier one, which would delay lint.
   const admission = yield* Semaphore.make(1);
   const serial = yield* Semaphore.make(1);
   return yield* Effect.forEach(
@@ -707,8 +707,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   // CI's Lint job checks the GT catalogs, which gt generates from these apps and the
   // packages they depend on.
   const runI18n = ["@t3tools/desktop", "@t3tools/web"].some((app) => affected.includes(app));
-  const filters = (names: ReadonlyArray<string>) => names.flatMap((name) => ["--filter", name]);
-  const typecheckWorkers = Math.min(concurrency, affected.length);
+  // The affected packages include dependents, so a change is checked against its callers too.
+  // A change that affects every package checks the whole workspace, root files included.
+  const affectedDirs = packages.filter((pkg) => affected.includes(pkg.name)).map((pkg) => pkg.dir);
+  const checkPaths =
+    affectedDirs.length === packages.length
+      ? []
+      : [
+          ...affectedDirs,
+          ...code.filter((file) => !affectedDirs.some((dir) => file.startsWith(`${dir}/`))),
+        ];
+  // Lint rules, type errors and the Effect rules, which only this build of Oxlint has.
+  const lintArgs = ["exec", "effect-tsgo", "vp", "lint", "--no-error-on-unmatched-pattern"];
   const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
   const compilerArgs = [
     "test",
@@ -728,11 +738,12 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     ...(preResults.length === 0
       ? fileCommands("format", ["fmt", "--check", "--no-error-on-unmatched-pattern"], present)
       : []),
-    ...fileCommands(
-      "lint",
-      ["exec", "effect-tsgo", "vp", "lint", "--no-error-on-unmatched-pattern"],
-      code,
-    ),
+    ...(code.length > 0 || affected.length > 0
+      ? (checkPaths.length === 0
+          ? [command("lint", lintArgs)]
+          : fileCommands("lint", lintArgs, checkPaths)
+        ).map((step) => ({ ...step, weight: concurrency }))
+      : []),
     ...(runIconCheck
       ? [command("icons:check", ["run", "icons:check", "--brand", "production"])]
       : []),
@@ -741,24 +752,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       command(`graphql (${dir})`, ["run", "--filter", `./${dir}`, "generate", "--check"]),
     ),
     ...(runI18n ? [command("i18n", ["run", "i18n:check"])] : []),
-    ...(affected.length > 0
-      ? [
-          {
-            // `effect-tsgo tsrs --noEmit` writes nothing another package reads, so dependency order
-            // only made dependents wait: --parallel cut a contracts change from 13 s to 9 s.
-            ...command(`typecheck (${affected.length} packages)`, [
-              "run",
-              "--cache",
-              "--parallel",
-              "--concurrency-limit",
-              String(typecheckWorkers),
-              ...filters(affected),
-              "typecheck",
-            ]),
-            weight: typecheckWorkers,
-          },
-        ]
-      : []),
     // From the repo root, the root vite.config.ts hands each file to its package's config.
     ...fileCommands(
       `test (${vitestTests.length} files)`,
@@ -837,7 +830,7 @@ export const checkChangedCommand = Command.make(
     ),
     concurrency: Flag.Int("concurrency").pipe(
       Flag.withDescription(
-        "Budget of parallel steps and typecheck workers; also CHECK_CHANGED_CONCURRENCY. Defaults to one per two cores and per 6 GiB of available memory.",
+        "Budget of parallel steps and test workers; also CHECK_CHANGED_CONCURRENCY. Defaults to one per two cores and per 6 GiB of available memory.",
       ),
       Flag.optional,
     ),

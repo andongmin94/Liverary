@@ -326,7 +326,7 @@ export const make = Effect.gen(function* () {
       windowBounds: snapshot.windowBounds,
       restoreWindow: input.foreground === true,
     };
-    const operation = yield* Effect.gen(function* () {
+    const operationFor = function* () {
       switch (input.action) {
         case "click":
           return {
@@ -386,7 +386,8 @@ export const make = Effect.gen(function* () {
             action: input.name,
           };
       }
-    });
+    };
+    const operation = yield* operationFor();
     // A failed input can already have changed the window, so its old snapshot cannot be reused.
     snapshots.delete(threadId);
     const result = yield* run(operation, SnapshotResponse);

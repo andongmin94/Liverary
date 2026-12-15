@@ -1,7 +1,7 @@
 import { getSchema } from "@tiptap/core";
 import { history, undo } from "@tiptap/pm/history";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
-import StarterKit from "@tiptap/starter-kit";
+import { StarterKit } from "@tiptap/starter-kit";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

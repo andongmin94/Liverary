@@ -454,6 +454,7 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
   write("pnpm-workspace.yaml", "packages:\n  - packages/*\n");
   write("package.json", JSON.stringify({ type: "module" }));
   write("packages/example/package.json", JSON.stringify({ name: "example" }));
+  write("packages/other/package.json", JSON.stringify({ name: "other" }));
   const source = "packages/example/space & (draft) %PATH% ! 研究.ts";
   write(source, "export const value = 1;\n");
   write(".repos/library/reference.ts", "export const reference = 0;\n");
@@ -605,18 +606,15 @@ it.each([
     expect(
       calls.filter(({ args }) => args.includes("icons:check")).map(({ args }) => args),
     ).toEqual(brandFile ? [["run", "icons:check", "--brand", "production"]] : []);
+    // Lint type checks affected packages whole; a root-level change affects every package.
     const lintCalls = calls.filter(({ args }) => args[1] === "lint");
-    expect(lintCalls.flatMap(({ args }) => args.slice(3)).sort()).toEqual(sources.sort());
+    expect(lintCalls.map(({ args }) => args.slice(3))).toEqual([
+      compilerFiles > 0 ? [] : ["packages/example"],
+    ]);
     expect(lintCalls.every(({ cwd }) => cwd === project.root)).toBe(true);
     const testCalls = calls.filter(({ args }) => args[0] === "test" && !args.includes("-t"));
     const compilerCalls = calls.filter(({ args }) => args[0] === "test" && args.includes("-t"));
     if (platform === "win32") {
-      expect(
-        lintCalls.every(
-          ({ args }) =>
-            args.reduce((size, file) => size + JSON.stringify(file).length + 1, 0) <= 24_000,
-        ),
-      ).toBe(true);
       expect(
         compilerCalls.every(
           ({ args }) =>
@@ -625,7 +623,6 @@ it.each([
       ).toBe(true);
       if (compilerFiles > 0) expect(compilerCalls.length).toBeGreaterThan(1);
     } else {
-      expect(lintCalls).toHaveLength(1);
       expect(testCalls).toHaveLength(extraFiles > 0 ? 1 : 0);
       expect(compilerCalls).toHaveLength(compilerFiles > 0 ? 1 : 0);
     }
@@ -640,7 +637,7 @@ it.each([
     );
     expect(calls.some(({ args }) => args[0] === "fmt" && args.includes(project.source))).toBe(true);
     expect(calls.flatMap(({ args }) => args).some((arg) => arg.startsWith(".repos/"))).toBe(false);
-    expect(calls.some(({ args }) => args[0] === "run" && args.includes("typecheck"))).toBe(true);
+    expect(calls.some(({ args }) => args.includes("typecheck"))).toBe(false);
     expect(calls.some(({ args }) => args[0] === "install")).toBe(false);
     expect(result.stdout).toContain("fixture stdout: vp");
     expect(result.stdout).toContain("fixture stderr: vp");
@@ -654,11 +651,9 @@ it("lints an Astro component and runs knip when only it changed", () => {
   const result = project.run();
   expect(result.status, result.stdout + result.stderr).toBe(0);
   const calls = project.calls();
-  expect(calls.find(({ args }) => args[1] === "lint")?.args).toEqual([
-    "vp",
-    "lint",
-    "--no-error-on-unmatched-pattern",
-    page,
+  // Only the affected package is linted and type checked.
+  expect(calls.filter(({ args }) => args[1] === "lint").map(({ args }) => args)).toEqual([
+    ["vp", "lint", "--no-error-on-unmatched-pattern", "packages/example"],
   ]);
   const commands = calls.map(({ args }) => args);
   expect(commands).toContainEqual(["run", "knip:check"]);
@@ -804,8 +799,6 @@ it("--format rebuilds the check plan after formatting so concurrent edits are ch
     .calls()
     .find(({ args }) => args[0] === "fmt" && args.includes("--check"));
   expect(checkFmtCall?.args).toContain(added);
-  const lintCall = project.calls().find(({ args }) => args[1] === "lint");
-  expect(lintCall?.args).toContain(added);
 });
 
 it("reports which input category changed when files mutate during a passing run", () => {
