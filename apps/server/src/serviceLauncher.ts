@@ -23,6 +23,9 @@ import type {
 import {
   compareExactServiceVersions,
   decodeServiceLauncherChildMessage,
+  SERVICE_IDENTITY,
+  serviceIdentityOf,
+  type ServiceIdentity,
   isExactServiceVersion,
   parseLegacyServiceState,
   decodeServiceUnit,
@@ -200,7 +203,7 @@ async function readSystemdUnitDirectory(): Promise<string | undefined> {
   }
 }
 
-async function serviceUnitFromEnvironment(
+export async function serviceUnitFromEnvironment(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ServiceUnit | undefined> {
   const unitName = env[SERVICE_UNIT_ENV]?.trim();
@@ -208,8 +211,16 @@ async function serviceUnitFromEnvironment(
   if (unitName.endsWith(".xml")) {
     const localAppData = env.LOCALAPPDATA?.trim();
     if (!localAppData) return undefined;
-    const path = NodePath.win32.join(localAppData, "t3code", unitName);
-    const taskName = serviceTaskName(env.USERDOMAIN ?? "", env.USERNAME ?? "");
+    const path = NodePath.win32.join(
+      localAppData,
+      serviceIdentityOf(unitName).taskDirectory,
+      unitName,
+    );
+    const taskName = serviceTaskName(
+      env.USERDOMAIN ?? "",
+      env.USERNAME ?? "",
+      serviceIdentityOf(unitName),
+    );
     return { path, reload: () => registerServiceTask(path, taskName) };
   }
   const home = env.HOME?.trim();
@@ -896,7 +907,11 @@ async function terminateChild(
 }
 
 /** Task Scheduler names are machine-wide, so each Windows account runs its own task. */
-export const serviceTaskName = (domain: string, userName: string) => `t3code-${domain}-${userName}`;
+export const serviceTaskName = (
+  domain: string,
+  userName: string,
+  identity: ServiceIdentity = SERVICE_IDENTITY,
+) => `${identity.taskPrefix}-${domain}-${userName}`;
 
 export const serviceLauncherLockPath = (baseDir: string) =>
   NodePath.join(baseDir, "runtime", SERVICE_LAUNCHER_LOCK_FILE);
@@ -1766,7 +1781,11 @@ export async function main(options: LauncherOptions = {}): Promise<void> {
     // Agents the server left behind keep the console host, and so the task, running; ending it
     // lets the next repeating trigger start the service again.
     if (windows && options.serviceUnit !== undefined) {
-      const taskName = serviceTaskName(process.env.USERDOMAIN ?? "", process.env.USERNAME ?? "");
+      const taskName = serviceTaskName(
+        process.env.USERDOMAIN ?? "",
+        process.env.USERNAME ?? "",
+        serviceIdentityOf(options.serviceUnit),
+      );
       NodeChildProcess.spawnSync(SCHTASKS(), ["/End", "/TN", taskName], {
         stdio: "ignore",
         windowsHide: true,

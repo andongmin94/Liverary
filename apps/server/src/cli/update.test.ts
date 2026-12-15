@@ -667,7 +667,7 @@ it.layer(NodeServices.layer)("liverary update with a background service", (it) =
         yield* fs.writeFileString(runtime.entryPath, "");
         yield* fs.writeFileString(runtime.sentinelPath, `${version}\n`);
         if (homeKind === "alias") yield* fs.symlink(baseDir, installedBaseDir);
-        const unitPath = path.join(baseDir, "t3code.service");
+        const unitPath = path.join(baseDir, "liverary.service");
         const logPath = path.join(baseDir, "boot-service.log");
         // An earlier `t3 update` pointed the service at this version without restarting it.
         const service = Layer.mock(BootService.BootService, {
@@ -771,6 +771,16 @@ it.layer(NodeServices.layer)("liverary update checks the database before switchi
       failure: blockedReason,
     },
     {
+      // 2.3.1 and earlier look for the service under its old name and would add a second one.
+      name: "refuses an older target that cannot manage the renamed service",
+      targetVersion: "0.1.8",
+      launcherProtocol: undefined,
+      installedVersion: "3-beta",
+      preflight: preflightOutput(""),
+      failure:
+        "Liverary CLI 0.1.8 manages the background service under an older name, so it cannot take over this one. Nothing was changed. Run `liverary service uninstall` first, repeat this command, then run `liverary service install`.",
+    },
+    {
       name: "refuses an older target too old to check the database",
       targetVersion: "0.1.8",
       launcherProtocol: 3,
@@ -792,7 +802,7 @@ it.layer(NodeServices.layer)("liverary update checks the database before switchi
       ),
       failure: undefined,
     },
-  ])("$name", ({ targetVersion, launcherProtocol, preflight, failure }) =>
+  ])("$name", ({ targetVersion, launcherProtocol, installedVersion, preflight, failure }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -805,9 +815,12 @@ it.layer(NodeServices.layer)("liverary update checks the database before switchi
       const service = Layer.mock(BootService.BootService, {
         status: Effect.succeed<BootService.BootServiceStatus>({
           supported: true,
-          installed: false,
+          installed: installedVersion !== undefined,
           current: false,
-          unitPath: path.join(baseDir, "t3code.service"),
+          ...(installedVersion === undefined
+            ? {}
+            : { installedVersion, installedBaseDir: baseDir }),
+          unitPath: path.join(baseDir, "liverary.service"),
           logPath: path.join(baseDir, "boot-service.log"),
         }),
       });
@@ -852,15 +865,20 @@ it.layer(NodeServices.layer)("liverary update checks the database before switchi
       const error = Option.getOrUndefined(Exit.findErrorOption(exit));
       assert.equal(error?.message, failure);
       assert.equal(Exit.isSuccess(exit), failure === undefined);
-      assert.deepEqual(preflightArgs, [
-        [
-          "__service-preflight",
-          "--database-path",
-          databasePath,
-          "--launcher-protocol",
-          String(launcherProtocol),
-        ],
-      ]);
+      assert.deepEqual(
+        preflightArgs,
+        launcherProtocol === undefined
+          ? []
+          : [
+              [
+                "__service-preflight",
+                "--database-path",
+                databasePath,
+                "--launcher-protocol",
+                String(launcherProtocol),
+              ],
+            ],
+      );
     }).pipe(
       Effect.provideService(HostProcess.Platform, "linux"),
       Effect.provideService(HostProcess.Environment, { PATH: "" }),

@@ -36,9 +36,11 @@ import {
 } from "../cloud/pinnedRuntime.ts";
 import {
   compareExactServiceVersions,
-  decodeServiceUnit,
+  LAST_LEGACY_IDENTITY_VERSION,
   isExactServiceVersion,
+  SERVICE_IDENTITY,
   SERVICE_LAUNCHER_PROTOCOL,
+  serviceIdentityOf,
 } from "../cloud/serviceProtocol.ts";
 import { runStagedServicePreflight } from "../cloud/servicePreflight.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
@@ -356,25 +358,32 @@ export const updateCommand = Command.make("update", {
 
 const findForegroundServer = Effect.fn("cli.update.find_foreground_server")(function* (input: {
   readonly serverRuntimeStatePath: string;
-  readonly serviceInstalled: boolean;
+  /** The installed service's unit, undefined without one for this home. */
+  readonly serviceUnit: string | undefined;
 }) {
   const state = yield* readPersistedServerRuntimeState(input.serverRuntimeStatePath);
   if (Option.isNone(state) || state.value.serviceManaged || !isProcessAlive(state.value.pid)) {
     return undefined;
   }
-  if (input.serviceInstalled && (yield* belongsToBootService(state.value.pid))) return undefined;
+  if (
+    input.serviceUnit !== undefined &&
+    (yield* belongsToBootService(state.value.pid, input.serviceUnit))
+  ) {
+    return undefined;
+  }
   return state.value;
 });
 
 const belongsToBootService = Effect.fn("cli.update.belongs_to_boot_service")(function* (
   pid: number,
+  systemdUnit: string,
 ) {
   const platform = yield* HostProcess.Platform;
   const fs = yield* FileSystem.FileSystem;
   const runner = yield* ProcessRunner.ProcessRunner;
   if (platform === "linux") {
     const cgroup = yield* fs.readFileString(`/proc/${pid}/cgroup`).pipe(Effect.option);
-    return Option.isSome(cgroup) && cgroup.value.includes("/t3code.service");
+    return Option.isSome(cgroup) && cgroup.value.includes(`/${systemdUnit}`);
   }
   if (platform === "darwin") {
     const parent = yield* runner
@@ -443,7 +452,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   const serviceInstalled = status.supported && status.installed && servesThisHome;
   const foreground = yield* findForegroundServer({
     serverRuntimeStatePath: input.serverRuntimeStatePath,
-    serviceInstalled,
+    serviceUnit: serviceInstalled ? path.basename(status.unitPath) : undefined,
   });
   const serviceVersion = serviceInstalled ? status.installedVersion : undefined;
   const executableCurrent = targetVersion === currentVersion;
@@ -468,6 +477,16 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   if (!input.allowDowngrade && compareExactServiceVersions(targetVersion, newestInstalled) < 0) {
     return yield* new CliUpdateError({
       reason: `Liverary CLI ${targetVersion} is older than the installed ${newestInstalled}. Pass --allow-downgrade to install it anyway.`,
+    });
+  }
+  if (
+    serviceInstalled &&
+    serviceIdentityOf(path.basename(status.unitPath)) === SERVICE_IDENTITY &&
+    compareExactServiceVersions(targetVersion, currentVersion) < 0 &&
+    compareExactServiceVersions(targetVersion, LAST_LEGACY_IDENTITY_VERSION) <= 0
+  ) {
+    return yield* new CliUpdateError({
+      reason: `Liverary CLI ${targetVersion} manages the background service under an older name, so it cannot take over this one. Nothing was changed. Run \`liverary service uninstall\` first, repeat this command, then run \`liverary service install\`.`,
     });
   }
 
@@ -603,13 +622,14 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   // A handed-off service install rewrites the unit later, while the old launcher may be stopped.
   if (servicePlan?.handedOff !== true) {
     // A stopped service's unit still names the launcher runtime it will start.
-    const unit = yield* fs
-      .readFile(status.unitPath)
-      .pipe(Effect.map(decodeServiceUnit), Effect.option);
+    const references = yield* BootService.readServicePrograms([
+      status.unitPath,
+      ...(yield* BootService.bootServiceUnitPaths()),
+    ]);
     yield* prunePinnedRuntimes({
       baseDir: input.baseDir,
       keep: [currentVersion, targetVersion],
-      references: Option.toArray(Option.flatMapNullishOr(unit, BootService.bootServiceProgramOf)),
+      references,
     });
   }
 

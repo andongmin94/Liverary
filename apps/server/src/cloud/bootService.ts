@@ -12,6 +12,7 @@ import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import { CliError } from "effect/cli";
 import { HttpClient } from "effect/http";
+import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
@@ -34,6 +35,8 @@ import {
   PinnedRuntimeInstallError,
 } from "./pinnedRuntime.ts";
 import {
+  LEGACY_SERVICE_IDENTITY,
+  SERVICE_IDENTITY,
   SERVICE_LAUNCHER_PROTOCOL,
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STATE_FILE,
@@ -42,13 +45,16 @@ import {
   decodeServiceUnit,
   disabledServiceTask,
   encodeServiceTask,
+  isLiveraryServiceUnit,
   serviceTaskIsDisabled,
   serviceUnitBaseDirOf as bootServiceBaseDirOf,
   serviceUnitEnvironmentValueOf,
+  serviceUnitProgramOf,
   parseServiceState,
   serviceStateActiveVersion,
   serviceStateHasPendingUpdate,
   systemdUnitDirectoryOf,
+  type ServiceIdentity,
   type ServiceState,
 } from "./serviceProtocol.ts";
 
@@ -57,17 +63,9 @@ export {
   serviceUnitProgramOf as bootServiceProgramOf,
 } from "./serviceProtocol.ts";
 
-const BOOT_SERVICE_NAME = "t3code";
-export const BOOT_SERVICE_UNIT_FILE = `${BOOT_SERVICE_NAME}.service`;
-// `.service` suffix keeps the label distinct from the desktop app's bundle id
-// (com.t3tools.t3code), so launchd and TCC records never collide.
-export const BOOT_SERVICE_LAUNCHD_LABEL = "com.t3tools.t3code.service";
-export const BOOT_SERVICE_PLIST_FILE = `${BOOT_SERVICE_LAUNCHD_LABEL}.plist`;
 export const BOOT_SERVICE_LOG_FILE = "boot-service.log";
 /** `schtasks /Query /HRESULT` exits with this when the task is not registered. */
 const WINDOWS_TASK_NOT_FOUND = 0x80070002;
-/** Task Scheduler keeps its own copy; this one lets status and repair read the task back. */
-const BOOT_SERVICE_TASK_FILE = `${BOOT_SERVICE_NAME}-task.xml`;
 
 /** systemd expands `%` specifiers, including in unquoted append-log paths. */
 function escapeSystemdSpecifiers(value: string): string {
@@ -100,7 +98,10 @@ const systemdUnsafeValue = (plan: BootServicePlan) =>
   /[\x00-\x1f\x7f"'\\]/.test(plan.program[0] ?? "");
 
 /** Service units cannot rely on the user's shell or PATH. */
-export function renderBootServiceUnit(plan: BootServicePlan): string {
+export function renderBootServiceUnit(
+  plan: BootServicePlan,
+  identity: ServiceIdentity = SERVICE_IDENTITY,
+): string {
   if (systemdUnsafeValue(plan)) {
     throw new BootServiceBaseDirUnsupportedError({ baseDir: plan.baseDir });
   }
@@ -118,7 +119,7 @@ export function renderBootServiceUnit(plan: BootServicePlan): string {
     ...(plan.installBinDir === undefined
       ? []
       : [`Environment=T3CODE_INSTALL_BIN_DIR=${quoteSystemdValue(plan.installBinDir)}`]),
-    `Environment=${SERVICE_UNIT_ENV}=${BOOT_SERVICE_UNIT_FILE}`,
+    `Environment=${SERVICE_UNIT_ENV}=${identity.systemdUnit}`,
     `ExecStart=${plan.program.map(quoteSystemdValue).join(" ")}`,
     // Let the launcher mark an explicit stop before it signals the server.
     // systemd still SIGKILLs the whole cgroup if graceful shutdown times out.
@@ -152,8 +153,13 @@ function escapeXmlText(value: string): string {
 /** Launch agents cannot rely on the user's shell or PATH. */
 export function renderBootServicePlist(
   plan: BootServicePlan,
-  options: { readonly homeDir: string; readonly environmentPath: string },
+  options: {
+    readonly homeDir: string;
+    readonly environmentPath: string;
+    readonly identity?: ServiceIdentity;
+  },
 ): string {
+  const identity = options.identity ?? SERVICE_IDENTITY;
   // Allow 90s stops for update handoffs.
   // Interactive avoids background throttling.
   // AbandonProcessGroup=false reaps agents only on launcher exit, preserving them across child updates.
@@ -163,7 +169,7 @@ export function renderBootServicePlist(
     `<plist version="1.0">`,
     `<dict>`,
     `  <key>Label</key>`,
-    `  <string>${BOOT_SERVICE_LAUNCHD_LABEL}</string>`,
+    `  <string>${identity.launchdLabel}</string>`,
     `  <key>ProgramArguments</key>`,
     `  <array>`,
     ...plan.program.map((argument) => `    <string>${escapeXmlText(argument)}</string>`),
@@ -181,7 +187,7 @@ export function renderBootServicePlist(
           `    <string>${escapeXmlText(plan.installBinDir)}</string>`,
         ]),
     `    <key>${SERVICE_UNIT_ENV}</key>`,
-    `    <string>${BOOT_SERVICE_PLIST_FILE}</string>`,
+    `    <string>${identity.plist}</string>`,
     `  </dict>`,
     `  <key>WorkingDirectory</key>`,
     `  <string>${escapeXmlText(options.homeDir)}</string>`,
@@ -212,7 +218,12 @@ export function renderBootServicePlist(
  */
 export function renderBootServiceTask(
   plan: BootServicePlan,
-  options: { readonly userId: string; readonly homeDir: string; readonly conhostPath: string },
+  options: {
+    readonly userId: string;
+    readonly homeDir: string;
+    readonly conhostPath: string;
+    readonly identity?: ServiceIdentity;
+  },
 ): string {
   const launcherArguments = [
     ...plan.program,
@@ -221,7 +232,7 @@ export function renderBootServiceTask(
     "--log-file",
     plan.logPath,
     "--service-unit",
-    BOOT_SERVICE_TASK_FILE,
+    (options.identity ?? SERVICE_IDENTITY).taskFile,
   ]
     .map(quoteWindowsArgument)
     .join(" ");
@@ -298,7 +309,11 @@ export interface BootServiceManager {
   readonly restart: ReadonlyArray<BootServiceStep>;
   /** Queue a restart owned by the manager, since stopping would kill the caller. */
   readonly handoff?: BootServiceHandoff;
+  /** Stop without waiting, so two tasks sharing one launcher lock can be stopped together. */
+  readonly release?: ReadonlyArray<BootServiceStep>;
   readonly deactivate: ReadonlyArray<BootServiceStep>;
+  /** Unregister a stopped service whose replacement already runs. */
+  readonly retire: ReadonlyArray<BootServiceStep>;
   readonly finalize: ReadonlyArray<BootServiceStep>;
 }
 
@@ -309,23 +324,25 @@ const defaultSystemdUnitDir = (path: Path.Path, homeDir: string, xdgConfigHome: 
     "user",
   );
 
-const scheduledTaskPath = (path: Path.Path, localAppData: string) =>
-  path.join(localAppData, "t3code", BOOT_SERVICE_TASK_FILE);
+/** Task Scheduler keeps its own copy; this one lets status and repair read the task back. */
+const scheduledTaskPath = (path: Path.Path, localAppData: string, identity: ServiceIdentity) =>
+  path.join(localAppData, identity.taskDirectory, identity.taskFile);
 
-const launchdPlistPath = (path: Path.Path, homeDir: string) =>
-  path.join(homeDir, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE);
+const launchdPlistPath = (path: Path.Path, homeDir: string, identity: ServiceIdentity) =>
+  path.join(homeDir, "Library", "LaunchAgents", identity.plist);
 
 function systemdManager(input: {
   readonly path: Path.Path;
   readonly unitDir: string;
+  readonly identity: ServiceIdentity;
 }): BootServiceManager {
-  const unitPath = input.path.join(input.unitDir, BOOT_SERVICE_UNIT_FILE);
+  const unitPath = input.path.join(input.unitDir, input.identity.systemdUnit);
   // Once StartLimitBurst trips, systemd refuses every start until the failed state is cleared.
   const resetFailed = {
     step: "clearing the service's failed state",
     optional: true,
     command: "systemctl",
-    args: ["--user", "reset-failed", BOOT_SERVICE_UNIT_FILE],
+    args: ["--user", "reset-failed", input.identity.systemdUnit],
   };
   const reload = [
     {
@@ -345,19 +362,19 @@ function systemdManager(input: {
     {
       step: "enabling the service",
       command: "systemctl",
-      args: ["--user", "enable", BOOT_SERVICE_UNIT_FILE],
+      args: ["--user", "enable", input.identity.systemdUnit],
     },
     resetFailed,
   ];
   return {
     kind: "systemd",
     unitPath,
-    render: renderBootServiceUnit,
+    render: (plan) => renderBootServiceUnit(plan, input.identity),
     stop: [
       {
         step: "stopping the installed service",
         command: "systemctl",
-        args: ["--user", "stop", BOOT_SERVICE_UNIT_FILE],
+        args: ["--user", "stop", input.identity.systemdUnit],
         timeout: STOP_STEP_TIMEOUT,
       },
     ],
@@ -366,7 +383,7 @@ function systemdManager(input: {
       {
         step: "starting the service",
         command: "systemctl",
-        args: ["--user", "restart", BOOT_SERVICE_UNIT_FILE],
+        args: ["--user", "restart", input.identity.systemdUnit],
       },
     ],
     restart: [
@@ -374,7 +391,7 @@ function systemdManager(input: {
       {
         step: "restarting the service after a failed update",
         command: "systemctl",
-        args: ["--user", "restart", BOOT_SERVICE_UNIT_FILE],
+        args: ["--user", "restart", input.identity.systemdUnit],
       },
     ],
     handoff: {
@@ -383,7 +400,7 @@ function systemdManager(input: {
         {
           step: "restarting the service",
           command: "systemctl",
-          args: ["--user", "restart", "--no-block", BOOT_SERVICE_UNIT_FILE],
+          args: ["--user", "restart", "--no-block", input.identity.systemdUnit],
         },
       ],
     },
@@ -391,7 +408,15 @@ function systemdManager(input: {
       {
         step: "stopping the service",
         command: "systemctl",
-        args: ["--user", "disable", "--now", BOOT_SERVICE_UNIT_FILE],
+        args: ["--user", "disable", "--now", input.identity.systemdUnit],
+        timeout: STOP_STEP_TIMEOUT,
+      },
+    ],
+    retire: [
+      {
+        step: "removing the old service",
+        command: "systemctl",
+        args: ["--user", "disable", "--now", input.identity.systemdUnit],
         timeout: STOP_STEP_TIMEOUT,
       },
     ],
@@ -404,10 +429,11 @@ function launchdManager(input: {
   readonly homeDir: string;
   readonly uid: number;
   readonly environmentPath: string;
+  readonly identity: ServiceIdentity;
 }): BootServiceManager {
-  const unitPath = launchdPlistPath(input.path, input.homeDir);
+  const unitPath = launchdPlistPath(input.path, input.homeDir, input.identity);
   const domainTarget = `gui/${input.uid}`;
-  const serviceTarget = `${domainTarget}/${BOOT_SERVICE_LAUNCHD_LABEL}`;
+  const serviceTarget = `${domainTarget}/${input.identity.launchdLabel}`;
   // Unloaded jobs may reject bootout/enable. Bootstrap starts RunAtLoad/KeepAlive jobs; kickstart would restart them.
   return {
     kind: "launchd",
@@ -416,6 +442,7 @@ function launchdManager(input: {
       renderBootServicePlist(plan, {
         homeDir: input.homeDir,
         environmentPath: input.environmentPath,
+        identity: input.identity,
       }),
     // bootout --wait is undocumented but waits through ExitTimeOut, preventing bootstrap EIO races.
     stop: [
@@ -458,6 +485,15 @@ function launchdManager(input: {
         timeout: STOP_STEP_TIMEOUT,
       },
     ],
+    retire: [
+      {
+        step: "removing the old service",
+        command: "launchctl",
+        args: ["bootout", "--wait", serviceTarget],
+        optional: true,
+        timeout: STOP_STEP_TIMEOUT,
+      },
+    ],
     finalize: [],
   };
 }
@@ -466,7 +502,7 @@ export interface WindowsSession {
   readonly localAppData: string;
   /** `DOMAIN\user`, the account whose logon starts the task. */
   readonly userId: string;
-  readonly taskName: string;
+  readonly taskName: (identity: ServiceIdentity) => string;
   readonly systemRoot: string;
 }
 
@@ -486,18 +522,27 @@ function schtasksManager(input: {
   readonly homeDir: string;
   readonly session: WindowsSession;
   readonly steps: WindowsTaskSteps;
+  readonly identity: ServiceIdentity;
 }): BootServiceManager {
-  const unitPath = scheduledTaskPath(input.path, input.session.localAppData);
+  const unitPath = scheduledTaskPath(input.path, input.session.localAppData, input.identity);
   const schtasks = schtasksPath(input.session.systemRoot);
-  const task = ["/TN", input.session.taskName];
+  const task = ["/TN", input.session.taskName(input.identity)];
   const register = {
     step: "registering the scheduled task",
     command: schtasks,
     args: ["/Create", "/XML", unitPath, ...task, "/F"],
   };
   const run = { step: "starting the service", command: schtasks, args: ["/Run", ...task] };
+  const disable = { step: "disabling the scheduled task", run: input.steps.disable };
+  const end = {
+    step: "ending the scheduled task",
+    command: schtasks,
+    args: ["/End", ...task],
+    optional: true,
+  };
+  const remove = { step: "removing the scheduled task", run: input.steps.remove };
   const stop: ReadonlyArray<BootServiceStep> = [
-    { step: "disabling the scheduled task", run: input.steps.disable },
+    disable,
     {
       step: "stopping the installed service",
       run: input.steps.stopLauncher,
@@ -512,6 +557,7 @@ function schtasksManager(input: {
         userId: input.session.userId,
         homeDir: input.homeDir,
         conhostPath: input.path.join(input.session.systemRoot, "System32", "conhost.exe"),
+        identity: input.identity,
       }),
     stop,
     // Registration also enables the task.
@@ -528,22 +574,18 @@ function schtasksManager(input: {
     // stops gracefully while the replacement waits for its lock.
     handoff: {
       prepare: [register],
-      restart: [
-        {
-          step: "ending the scheduled task",
-          command: schtasks,
-          args: ["/End", ...task],
-          optional: true,
-        },
-        { ...run, step: "restarting the service" },
-      ],
+      restart: [end, { ...run, step: "restarting the service" }],
     },
-    deactivate: [...stop, { step: "removing the scheduled task", run: input.steps.remove }],
+    release: [disable, end],
+    deactivate: [...stop, remove],
+    // Waiting for the launcher here would wait for the replacement, which holds the same lock.
+    retire: [remove],
     finalize: [],
   };
 }
 
 function selectBootServiceManager(input: {
+  readonly identity: ServiceIdentity;
   readonly platform: NodeJS.Platform;
   readonly homeDir: string;
   readonly xdgConfigHome: string;
@@ -557,10 +599,16 @@ function selectBootServiceManager(input: {
     return undefined;
   }
   if (input.platform === "win32" && input.windows !== undefined) {
-    return schtasksManager({ path: input.path, homeDir: input.homeDir, ...input.windows });
+    return schtasksManager({
+      path: input.path,
+      homeDir: input.homeDir,
+      identity: input.identity,
+      ...input.windows,
+    });
   }
   if (input.platform === "linux") {
     return systemdManager({
+      identity: input.identity,
       path: input.path,
       unitDir:
         input.systemdUnitDir ??
@@ -569,6 +617,7 @@ function selectBootServiceManager(input: {
   }
   if (input.platform === "darwin" && input.uid !== undefined) {
     return launchdManager({
+      identity: input.identity,
       path: input.path,
       homeDir: input.homeDir,
       uid: input.uid,
@@ -605,22 +654,46 @@ const readSystemdUnitDirectory = Effect.fn("cloud.boot_service.read_systemd_unit
   Effect.orElseSucceed(() => undefined),
 );
 
-/** Where this platform's service manager keeps the unit, whether or not one is installed. */
-export const bootServiceUnitPath = Effect.fn("cloud.boot_service.unit_path")(function* () {
+/**
+ * Where this platform's service manager keeps Liverary's unit, whether or not one is installed,
+ * then the legacy path, where the unit can also be T3 Code's.
+ */
+export const bootServiceUnitPaths = Effect.fn("cloud.boot_service.unit_paths")(function* () {
+  const identities = [SERVICE_IDENTITY, LEGACY_SERVICE_IDENTITY];
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const homeDir = yield* HostProcess.HomeDirectory;
-  if (homeDir === "") return undefined;
-  if (platform === "darwin") return launchdPlistPath(path, homeDir);
+  if (homeDir === "") return [];
+  if (platform === "darwin") {
+    return identities.map((identity) => launchdPlistPath(path, homeDir, identity));
+  }
   if (platform === "win32") {
     const localAppData = (yield* HostProcess.Environment).LOCALAPPDATA ?? "";
-    return localAppData === "" ? undefined : scheduledTaskPath(path, localAppData);
+    return localAppData === ""
+      ? []
+      : identities.map((identity) => scheduledTaskPath(path, localAppData, identity));
   }
-  if (platform !== "linux") return undefined;
+  if (platform !== "linux") return [];
   const unitDir =
     (yield* readSystemdUnitDirectory(yield* ProcessRunner.ProcessRunner)) ??
     defaultSystemdUnitDir(path, homeDir, (yield* HostProcess.Environment).XDG_CONFIG_HOME ?? "");
-  return path.join(unitDir, BOOT_SERVICE_UNIT_FILE);
+  return identities.map((identity) => path.join(unitDir, identity.systemdUnit));
+});
+
+/** The executables the units at `unitPaths` start, whoever owns them; pruning must keep them. */
+export const readServicePrograms = Effect.fn("cloud.boot_service.read_programs")(function* (
+  unitPaths: ReadonlyArray<string>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const programs: Array<string> = [];
+  for (const unitPath of new Set(unitPaths)) {
+    const unit = yield* fs
+      .readFile(unitPath)
+      .pipe(Effect.map(decodeServiceUnit), Effect.option, Effect.map(Option.getOrUndefined));
+    const program = unit === undefined ? undefined : serviceUnitProgramOf(unit);
+    if (program !== undefined) programs.push(program);
+  }
+  return programs;
 });
 
 export class BootServiceUnsupportedError extends Schema.TaggedError<BootServiceUnsupportedError>()(
@@ -665,6 +738,7 @@ const BootServiceProblem = Schema.Literals([
   "service-disabled",
   "service-stopped",
   "restart-pending",
+  "old-service-name",
 ]);
 type BootServiceProblem = typeof BootServiceProblem.Type;
 
@@ -674,6 +748,7 @@ export function formatBootServiceProblem(
     install: "liverary service install",
     restart: "liverary service restart",
   },
+  systemdUnit: string = SERVICE_IDENTITY.systemdUnit,
 ): string {
   switch (problem) {
     case "user-manager-unavailable":
@@ -685,9 +760,11 @@ export function formatBootServiceProblem(
     case "service-disabled":
       return `The service is not enabled to start automatically. Run \`${commands.install}\` to repair it.`;
     case "service-stopped":
-      return `The service is not running. Check the service log (on Linux, also \`systemctl --user status t3code.service\`), then run \`${commands.install}\`.`;
+      return `The service is not running. Check the service log (on Linux, also \`systemctl --user status ${systemdUnit}\`), then run \`${commands.install}\`.`;
     case "restart-pending":
       return `A newer version is installed but the service is still running the previous one. Run \`${commands.restart}\` to switch.`;
+    case "old-service-name":
+      return `The service still uses a name that T3 Code also uses. Run \`${commands.install}\` to move it to Liverary's own name.`;
   }
 }
 
@@ -837,9 +914,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   // Root under sudo must not reach or start a separate root service.
   const rootUnderSudo =
     uid === 0 && (yield* Config.String("SUDO_USER").pipe(Config.withDefault(""))) !== "";
-  const runningInsideService = [BOOT_SERVICE_UNIT_FILE, BOOT_SERVICE_TASK_FILE].includes(
-    yield* Config.String(SERVICE_UNIT_ENV).pipe(Config.withDefault("")),
-  );
+  // T3 Code sets this too, so it only counts when it names an installed Liverary service.
+  const callerUnit = yield* Config.String(SERVICE_UNIT_ENV).pipe(Config.withDefault(""));
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const processRunner = yield* ProcessRunner.ProcessRunner;
@@ -930,38 +1006,38 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
 
   const windowsVariable = (name: string) =>
     platform === "win32" ? Config.String(name).pipe(Config.withDefault("")) : Config.succeed("");
+  const domain = yield* windowsVariable("USERDOMAIN");
+  const userName = yield* windowsVariable("USERNAME");
   const windowsSession: WindowsSession = {
     localAppData: yield* windowsVariable("LOCALAPPDATA"),
-    userId: `${yield* windowsVariable("USERDOMAIN")}\\${yield* windowsVariable("USERNAME")}`,
-    taskName: serviceTaskName(
-      yield* windowsVariable("USERDOMAIN"),
-      yield* windowsVariable("USERNAME"),
-    ),
+    userId: `${domain}\\${userName}`,
+    taskName: (identity) => serviceTaskName(domain, userName, identity),
     systemRoot:
       (yield* windowsVariable("SystemRoot")) || (yield* windowsVariable("windir")) || "C:\\Windows",
   };
   // The unit is per user, so the launcher to stop is the one serving the installed unit's home.
-  const launcherLockPath = (unit: Option.Option<string>) =>
+  const launcherLockPath = (unit: string | undefined) =>
     serviceLauncherLockPath(
-      Option.getOrUndefined(Option.flatMapNullishOr(unit, bootServiceBaseDirOf)) ?? input.baseDir,
+      (unit === undefined ? undefined : bootServiceBaseDirOf(unit)) ?? input.baseDir,
     );
-  const windowsTask = ["/TN", windowsSession.taskName];
+  const windowsTask = (identity: ServiceIdentity) => ["/TN", windowsSession.taskName(identity)];
   const schtasks = schtasksPath(windowsSession.systemRoot);
   /** Runs a command that changes the task; a task that is not registered has nothing to change. */
   const changeWindowsTask = Effect.fn("cloud.boot_service.change_windows_task")(function* (
+    identity: ServiceIdentity,
     step: string,
     verb: string,
     flag: string,
   ) {
     const toError = (cause: unknown) => new BootServiceCommandError({ step, cause });
     const changed = yield* runner
-      .run({ command: schtasks, args: [verb, ...windowsTask, flag] })
+      .run({ command: schtasks, args: [verb, ...windowsTask(identity), flag] })
       .pipe(Effect.mapError(toError));
     if (changed.code === 0) return;
     const queried = yield* runner
       .run({
         command: schtasks,
-        args: ["/Query", ...windowsTask, "/HRESULT"],
+        args: ["/Query", ...windowsTask(identity), "/HRESULT"],
         timeout: Duration.seconds(5),
       })
       .pipe(Effect.mapError(toError));
@@ -975,23 +1051,26 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   });
   // Under the unit lease: a launcher registering its task again reads whether it is disabled
   // first, and must not do that around this.
-  const disableWindowsTask = Effect.suspend(() =>
+  const disableWindowsTask = (identity: ServiceIdentity, unitPath: string) =>
     Effect.acquireUseRelease(
       Effect.tryPromise({
         try: () => acquireServiceSelectionLock(unitPath),
         catch: (cause) =>
           new BootServiceCommandError({ step: "disabling the scheduled task", cause }),
       }),
-      () => changeWindowsTask("disabling the scheduled task", "/Change", "/DISABLE"),
+      () => changeWindowsTask(identity, "disabling the scheduled task", "/Change", "/DISABLE"),
       (release) => Effect.sync(release),
-    ),
-  );
-  const readUnit = () => fs.readFile(unitPath).pipe(Effect.map(decodeServiceUnit));
+    );
+  const readUnit = (target: { readonly unitPath: string }) =>
+    fs.readFile(target.unitPath).pipe(Effect.map(decodeServiceUnit));
+  const readUnitIfPresent = (target: { readonly unitPath: string }) =>
+    readUnit(target).pipe(Effect.option, Effect.map(Option.getOrUndefined));
   /**
    * Task Scheduler runs its own copy of the task, so an install that starts nothing still
    * registers the new one. A task that was disabled or absent stays stopped.
    */
   const refreshWindowsTask = Effect.fn("cloud.boot_service.refresh_windows_task")(function* (
+    { identity, unitPath }: BootServiceTarget,
     unit: string,
   ) {
     const register = (xmlPath: string) =>
@@ -999,10 +1078,10 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         "/Create",
         "/XML",
         xmlPath,
-        ...windowsTask,
+        ...windowsTask(identity),
         "/F",
       ]);
-    const registered = yield* probe(schtasks, ["/Query", ...windowsTask, "/XML"]);
+    const registered = yield* probe(schtasks, ["/Query", ...windowsTask(identity), "/XML"]);
     if (
       Option.isSome(registered) &&
       registered.value.code === 0 &&
@@ -1023,9 +1102,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   });
   // Ending the task closes the launcher's console, which the launcher takes as its SIGTERM.
   // Task Scheduler then reports the task stopped at once, so the lock says when it really is.
-  const stopWindowsLauncher = Effect.gen(function* () {
-    const unit = yield* readUnit().pipe(Effect.option);
-    yield* runner.run({ command: schtasks, args: ["/End", ...windowsTask] }).pipe(Effect.ignore);
+  const stopWindowsLauncher = Effect.fn("cloud.boot_service.stop_windows_launcher")(function* (
+    identity: ServiceIdentity,
+    unitPath: string,
+  ) {
+    const unit = yield* readUnitIfPresent({ unitPath });
+    yield* runner
+      .run({ command: schtasks, args: ["/End", ...windowsTask(identity)] })
+      .pipe(Effect.ignore);
     yield* Effect.tryPromise({
       try: (signal) => waitForServiceLauncherExit(launcherLockPath(unit), signal),
       catch: (cause) =>
@@ -1033,8 +1117,19 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     });
   });
   const logPath = path.join(input.logsDir, BOOT_SERVICE_LOG_FILE);
-  const resolveTarget = (systemdUnitDir: string | undefined) => {
+  interface BootServiceTarget {
+    readonly identity: ServiceIdentity;
+    readonly manager: BootServiceManager;
+    readonly unitPath: string;
+    readonly plan: BootServicePlan;
+  }
+  const resolveTarget = (
+    systemdUnitDir: string | undefined,
+    identity: ServiceIdentity,
+  ): BootServiceTarget | undefined => {
+    const windowsUnitPath = scheduledTaskPath(path, windowsSession.localAppData, identity);
     const manager = selectBootServiceManager({
+      identity,
       platform,
       homeDir,
       xdgConfigHome,
@@ -1048,28 +1143,38 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
             windows: {
               session: windowsSession,
               steps: {
-                disable: disableWindowsTask,
-                stopLauncher: stopWindowsLauncher,
-                remove: changeWindowsTask("removing the scheduled task", "/Delete", "/F"),
+                disable: disableWindowsTask(identity, windowsUnitPath),
+                stopLauncher: stopWindowsLauncher(identity, windowsUnitPath),
+                remove: changeWindowsTask(identity, "removing the scheduled task", "/Delete", "/F"),
               },
             },
           }),
     });
-    const unitPath = manager?.unitPath ?? "";
+    if (manager === undefined) return undefined;
+    const { unitPath } = manager;
     const plan: BootServicePlan = {
       program: [runtimePaths.entryPath, "__service-launcher"],
       baseDir: input.baseDir,
       logPath,
       unitPath,
     };
-    return { manager, unitPath, plan };
+    return { identity, manager, unitPath, plan };
   };
   let systemdUnitDir = platform === "linux" ? yield* readSystemdUnitDirectory(runner) : undefined;
-  let { manager: detectedManager, unitPath, plan } = resolveTarget(systemdUnitDir);
+  const resolveTargets = () => {
+    const own = resolveTarget(systemdUnitDir, SERVICE_IDENTITY);
+    const legacy = resolveTarget(systemdUnitDir, LEGACY_SERVICE_IDENTITY);
+    return own === undefined || legacy === undefined ? undefined : { own, legacy };
+  };
+  let targets = resolveTargets();
   const statePath = path.join(input.baseDir, "runtime", SERVICE_STATE_FILE);
   const restartPendingPath = path.join(input.baseDir, "runtime", SERVICE_RESTART_PENDING_FILE);
   const isThisHome = (dir: string) =>
     Effect.zipWith(canonicalPath(dir), canonicalPath(input.baseDir), (a, b) => a === b);
+  const servesThisHome = (unit: string | undefined) => {
+    const installedBaseDir = unit === undefined ? undefined : bootServiceBaseDirOf(unit);
+    return installedBaseDir === undefined ? Effect.succeed(false) : isThisHome(installedBaseDir);
+  };
   const otherBaseDirOf = (unit: string) => {
     const installedBaseDir = bootServiceBaseDirOf(unit);
     return installedBaseDir === undefined
@@ -1097,16 +1202,54 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         );
       }),
     ).pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
-  const planForUnit = (unit: string): BootServicePlan => {
+  const planForUnit = (target: BootServiceTarget, unit: string | undefined): BootServicePlan => {
     const effectiveInstallBinDir =
-      installBinDir || serviceUnitEnvironmentValueOf(unit, "T3CODE_INSTALL_BIN_DIR");
-    return effectiveInstallBinDir ? { ...plan, installBinDir: effectiveInstallBinDir } : plan;
+      installBinDir ||
+      (unit === undefined
+        ? undefined
+        : serviceUnitEnvironmentValueOf(unit, "T3CODE_INSTALL_BIN_DIR"));
+    return effectiveInstallBinDir
+      ? { ...target.plan, installBinDir: effectiveInstallBinDir }
+      : target.plan;
   };
-  const requireManager = Effect.suspend(() =>
-    detectedManager === undefined
-      ? new BootServiceUnsupportedError({ platform })
-      : Effect.succeed(detectedManager),
+  const requireTargets = Effect.suspend(() =>
+    targets === undefined ? new BootServiceUnsupportedError({ platform }) : Effect.succeed(targets),
   );
+  interface InstalledService {
+    readonly target: BootServiceTarget;
+    /** Undefined when the file exists but cannot be read. */
+    readonly unit: string | undefined;
+    /** This home's service under the legacy names, left beside the renamed one. */
+    readonly leftover?: BootServiceTarget;
+  }
+  /**
+   * The Liverary service on this machine: the one serving this home if there are two. A unit under
+   * the legacy names that is not proven to be Liverary's belongs to T3 Code and is never returned.
+   */
+  const locateInstalled = Effect.fn("cloud.boot_service.locate_installed")(function* ({
+    own,
+    legacy,
+  }: NonNullable<typeof targets>): Effect.fn.Return<
+    InstalledService | undefined,
+    PlatformError.PlatformError
+  > {
+    const ownInstalled: InstalledService | undefined = (yield* fs.exists(own.unitPath))
+      ? { target: own, unit: yield* readUnitIfPresent(own) }
+      : undefined;
+    const legacyUnit = yield* readUnitIfPresent(legacy);
+    if (legacyUnit === undefined || !isLiveraryServiceUnit(legacyUnit)) return ownInstalled;
+    const legacyInstalled: InstalledService = { target: legacy, unit: legacyUnit };
+    if (ownInstalled === undefined) return legacyInstalled;
+    if (!(yield* servesThisHome(legacyUnit))) return ownInstalled;
+    return (yield* servesThisHome(ownInstalled.unit))
+      ? { ...ownInstalled, leftover: legacy }
+      : legacyInstalled;
+  });
+  const isCallerInside = ({ target, leftover }: InstalledService) =>
+    target.manager.handoff !== undefined &&
+    [target, ...(leftover === undefined ? [] : [leftover])].some(
+      ({ unitPath }) => path.basename(unitPath) === callerUnit,
+    );
 
   const logFailure = (error: { readonly message: string }) =>
     DateTime.now.pipe(
@@ -1166,13 +1309,13 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     runner.run({ command, args, timeout: Duration.seconds(5) }).pipe(Effect.option);
   const succeeded = (result: Option.Option<ProcessRunner.ProcessRunOutput>) =>
     Option.isSome(result) && result.value.code === 0;
-  const launchdJobLoaded = probe("launchctl", [
-    "print",
-    `gui/${uid}/${BOOT_SERVICE_LAUNCHD_LABEL}`,
-  ]).pipe(Effect.map(succeeded));
-  const readLaunchdProblems = Effect.fn("cloud.boot_service.read_launchd_problems")(function* () {
+  const launchdJobLoaded = ({ launchdLabel }: ServiceIdentity) =>
+    probe("launchctl", ["print", `gui/${uid}/${launchdLabel}`]).pipe(Effect.map(succeeded));
+  const readLaunchdProblems = Effect.fn("cloud.boot_service.read_launchd_problems")(function* (
+    identity: ServiceIdentity,
+  ) {
     const [loaded, disabled] = yield* Effect.all(
-      [launchdJobLoaded, probe("launchctl", ["print-disabled", `gui/${uid}`])],
+      [launchdJobLoaded(identity), probe("launchctl", ["print-disabled", `gui/${uid}`])],
       { concurrency: "unbounded" },
     );
     const problems: BootServiceProblem[] = [];
@@ -1180,8 +1323,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       Option.isSome(disabled) &&
       disabled.value.code === 0 &&
       // Older macOS versions print `true` instead of `disabled`.
-      (disabled.value.stdout.includes(`"${BOOT_SERVICE_LAUNCHD_LABEL}" => disabled`) ||
-        disabled.value.stdout.includes(`"${BOOT_SERVICE_LAUNCHD_LABEL}" => true`))
+      (disabled.value.stdout.includes(`"${identity.launchdLabel}" => disabled`) ||
+        disabled.value.stdout.includes(`"${identity.launchdLabel}" => true`))
     ) {
       problems.push("service-disabled");
     }
@@ -1195,7 +1338,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     "--value",
   ];
   const readSystemdProblems = Effect.fn("cloud.boot_service.read_systemd_problems")(function* (
-    includeService: boolean,
+    service: ServiceIdentity | undefined,
   ) {
     const [manager, linger] = yield* Effect.all(
       [probe("systemctl", ["--user", "show-environment"]), probe("loginctl", lingerArgs)],
@@ -1207,11 +1350,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     if (lingering !== "yes") {
       problems.push(lingering === "no" ? "linger-disabled" : "linger-unavailable");
     }
-    if (includeService && succeeded(manager)) {
+    if (service !== undefined && succeeded(manager)) {
       const [enabled, active] = yield* Effect.all(
         [
-          probe("systemctl", ["--user", "is-enabled", BOOT_SERVICE_UNIT_FILE]),
-          probe("systemctl", ["--user", "is-active", BOOT_SERVICE_UNIT_FILE]),
+          probe("systemctl", ["--user", "is-enabled", service.systemdUnit]),
+          probe("systemctl", ["--user", "is-active", service.systemdUnit]),
         ],
         { concurrency: "unbounded" },
       );
@@ -1227,7 +1370,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   });
 
   const requireSystemdPrerequisites = Effect.gen(function* () {
-    const problems = yield* readSystemdProblems(false);
+    const problems = yield* readSystemdProblems(undefined);
     const firstProblem = problems[0];
     if (firstProblem === undefined) return;
     // Logind reports a user without a session, whose manager is not running yet, as linger-unavailable.
@@ -1252,7 +1395,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       ),
     );
     // Lingering starts the user manager asynchronously.
-    const remaining = yield* readSystemdProblems(false).pipe(
+    const remaining = yield* readSystemdProblems(undefined).pipe(
       Effect.repeat({
         schedule: Schedule.spaced("500 millis"),
         times: 10,
@@ -1275,11 +1418,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   // Running means the launcher holds its lock: a task can stay running after the
   // launcher exits, while agents it left behind hold the console host open.
   const readSchtasksProblems = Effect.fn("cloud.boot_service.read_schtasks_problems")(function* (
-    unit: Option.Option<string>,
+    identity: ServiceIdentity,
+    unit: string | undefined,
   ) {
     const [task, running] = yield* Effect.all(
       [
-        probe(schtasks, ["/Query", "/TN", windowsSession.taskName, "/XML"]),
+        probe(schtasks, ["/Query", ...windowsTask(identity), "/XML"]),
         Effect.promise(() => serviceLauncherIsRunning(launcherLockPath(unit))),
       ],
       { concurrency: "unbounded" },
@@ -1292,6 +1436,18 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     return problems;
   });
 
+  // Two tasks for one home share a launcher lock: end both before waiting on either.
+  const stopAll = Effect.fn("cloud.boot_service.stop_all")(function* ({
+    target,
+    leftover,
+  }: InstalledService) {
+    const stopping = leftover === undefined ? [target] : [target, leftover];
+    if (leftover !== undefined) {
+      for (const { manager } of stopping) yield* runSteps(manager.release ?? []);
+    }
+    for (const { manager } of stopping) yield* runSteps(manager.stop);
+  });
+
   const handOffRestart = (handoff: BootServiceHandoff) =>
     runSteps(handoff.prepare).pipe(Effect.andThen(runSteps(handoff.restart)));
 
@@ -1299,37 +1455,43 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     readonly allowDowngrade?: boolean;
     readonly start?: boolean;
   }) {
-    let manager = yield* requireManager;
-    if (manager.kind === "systemd" && systemdUnsafeValue(plan)) {
+    let current = yield* requireTargets;
+    const { kind } = current.own.manager;
+    if (kind === "systemd" && systemdUnsafeValue(current.own.plan)) {
       return yield* new BootServiceBaseDirUnsupportedError({ baseDir: input.baseDir });
     }
     // The unit is per user. Rewriting one that serves another home moves the
     // service onto this home's data, which looks like every thread vanished.
     const refuseOtherBaseDir = Effect.gen(function* () {
-      const existingUnit = yield* readUnit().pipe(Effect.option);
-      const installedBaseDir = Option.isSome(existingUnit)
-        ? yield* otherBaseDirOf(existingUnit.value)
-        : undefined;
-      if (installedBaseDir !== undefined) {
-        return yield* new BootServiceOtherBaseDirError({
-          installedBaseDir,
-          baseDir: input.baseDir,
-        });
+      const installed = yield* locateInstalled(current);
+      if (installed === undefined) return;
+      for (const unit of [installed.unit, yield* readUnitIfPresent(current.own)]) {
+        const installedBaseDir = unit === undefined ? undefined : yield* otherBaseDirOf(unit);
+        if (installedBaseDir !== undefined) {
+          return yield* new BootServiceOtherBaseDirError({
+            installedBaseDir,
+            baseDir: input.baseDir,
+          });
+        }
       }
-    });
+    }).pipe(
+      Effect.mapError((cause) =>
+        cause._tag === "PlatformError" ? new BootServiceInstallError({ cause }) : cause,
+      ),
+    );
     yield* refuseOtherBaseDir;
     yield* fs
       .makeDirectory(input.logsDir, { recursive: true })
       .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
 
-    if (manager.kind === "systemd") {
+    if (kind === "systemd") {
       yield* requireSystemdPrerequisites.pipe(Effect.tapError(logFailure));
       // Without a session the manager was unreachable at construction, and the one lingering
       // started may use another config root than this shell's XDG_CONFIG_HOME.
       if (systemdUnitDir === undefined) {
         systemdUnitDir = yield* readSystemdUnitDirectory(runner);
-        ({ manager: detectedManager, unitPath, plan } = resolveTarget(systemdUnitDir));
-        manager = yield* requireManager;
+        targets = resolveTargets();
+        current = yield* requireTargets;
         yield* refuseOtherBaseDir;
       }
     }
@@ -1386,12 +1548,13 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           : new BootServiceInstallError({ cause: error }),
       ),
     );
-    const installed = yield* fs
-      .exists(unitPath)
-      .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
+    const installed = yield* locateInstalled(current).pipe(
+      Effect.mapError((cause) => new BootServiceInstallError({ cause })),
+    );
     // Stop outside the selection lock: the launcher may be waiting to acquire it.
     const start = options?.start !== false;
-    if (installed && start && runningInsideService && manager.kind === "systemd") {
+    const inside = installed !== undefined && start && isCallerInside(installed);
+    if (inside && kind === "systemd") {
       // Stopping the unit from inside it kills this process before the start.
       // A transient unit runs the same install from outside, stop first, so it
       // still serialises with a remote update the launcher may be starting.
@@ -1411,19 +1574,47 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         input.baseDir.replaceAll("$", () => "$$"),
         ...(options?.allowDowngrade === true ? ["--allow-downgrade"] : []),
       ]);
-      const unit = yield* readUnit().pipe(
-        Effect.mapError((cause) => new BootServiceInstallError({ cause })),
-      );
-      return { ...planForUnit(unit), handedOff: true };
+      return { ...planForUnit(installed.target, installed.unit), handedOff: true };
     }
+    // Renaming means stopping the old service, so an install that must not restart keeps the old
+    // name and only points it at this version.
+    const target = start ? current.own : (installed?.target ?? current.own);
+    const migrating = !start
+      ? undefined
+      : (installed?.leftover ??
+        (installed?.target === current.legacy ? current.legacy : undefined));
     // Task Scheduler restarts the task itself, so the files are written as for a deferred
     // restart while this launcher keeps running, then the restart is handed to the manager.
-    const handoff =
-      installed && start && runningInsideService && manager.kind === "schtasks"
-        ? manager.handoff
-        : undefined;
-    if (installed && start && handoff === undefined) {
-      yield* runSteps(manager.stop);
+    const handoff = inside && kind === "schtasks" ? target.manager.handoff : undefined;
+    const dropIns = (owner: BootServiceTarget) => `${owner.unitPath}.d`;
+    let copiedDropIns = false;
+    /** Back to the service that ran before this install. */
+    const restorePrevious = Effect.gen(function* () {
+      if (installed === undefined) return;
+      if (installed.target !== target) {
+        const undo = handoff === undefined ? target.manager.deactivate : target.manager.retire;
+        yield* runSteps(undo.map((step) => ({ ...step, optional: true })));
+        yield* fs.remove(target.unitPath, { force: true });
+        if (copiedDropIns) yield* fs.remove(dropIns(target), { recursive: true, force: true });
+        yield* runSteps(target.manager.finalize.map((step) => ({ ...step, optional: true })));
+      }
+      yield* runSteps(installed.target.manager.restart);
+    }).pipe(Effect.ignore);
+    /** Runs only once the replacement does, so a failure here leaves a running service to retry from. */
+    const removeMigrated = Effect.fn("cloud.boot_service.remove_migrated")(function* (
+      old: BootServiceTarget,
+    ) {
+      yield* runSteps(old.manager.retire);
+      yield* withSelectionLock(old.unitPath, fs.remove(old.unitPath, { force: true }));
+      // An earlier migration that stopped here had already copied them.
+      if (copiedDropIns || installed?.leftover === old)
+        yield* fs.remove(dropIns(old), { recursive: true, force: true });
+      yield* runSteps(old.manager.finalize);
+    });
+    if (installed !== undefined && start && handoff === undefined) {
+      yield* stopAll(installed).pipe(
+        Effect.onError(() => runSteps(installed.target.manager.restart).pipe(Effect.ignore)),
+      );
     }
 
     // State first, then unit. The launcher acquires only one at a time, and a
@@ -1431,9 +1622,10 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     const installedPlan = yield* withSelectionLock(
       statePath,
       withSelectionLock(
-        unitPath,
+        target.unitPath,
         Effect.gen(function* () {
-          const currentlyInstalled = yield* fs.exists(unitPath);
+          const previous = yield* locateInstalled(current);
+          const currentlyInstalled = previous !== undefined;
           const previousStateText = yield* fs.readFileString(statePath).pipe(Effect.option);
           if (Option.isSome(previousStateText)) {
             const installedVersion = serviceStateActiveVersion(previousStateText.value);
@@ -1468,11 +1660,16 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
             }
           }
           yield* fs
-            .makeDirectory(path.dirname(unitPath), { recursive: true })
+            .makeDirectory(path.dirname(target.unitPath), { recursive: true })
             .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
           // Files can match the new version even when activation fails; keep that install retryable.
           yield* fs.writeFileString(restartPendingPath, `${input.cliVersion}\n`, { mode: 0o600 });
-          const plan = planForUnit(currentlyInstalled ? yield* readUnit() : "");
+          const plan = planForUnit(
+            target,
+            previous === undefined
+              ? undefined
+              : (previous.unit ?? (yield* readUnit(previous.target))),
+          );
           yield* writeDurably(
             statePath,
             // oxlint-disable-next-line effecttsgo/global-json-in-effect -- fixed launcher-owned document.
@@ -1494,12 +1691,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               return yield* new BootServiceUpdatePendingError();
             }
           }
-          const unit = manager.render(plan);
+          const unit = target.manager.render(plan);
           yield* writeDurably(
-            unitPath,
-            manager.kind === "schtasks" ? encodeServiceTask(unit) : unit,
+            target.unitPath,
+            kind === "schtasks" ? encodeServiceTask(unit) : unit,
           );
-          if (!start && manager.kind === "schtasks") yield* refreshWindowsTask(unit);
+          if (!start && kind === "schtasks") yield* refreshWindowsTask(target, unit);
           return plan;
         }),
       ),
@@ -1507,9 +1704,24 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       Effect.tap(
         Effect.gen(function* () {
           if (handoff !== undefined) {
-            yield* handOffRestart(handoff);
+            yield* migrating === undefined
+              ? handOffRestart(handoff)
+              : runSteps([
+                  ...handoff.prepare,
+                  ...(migrating.manager.release ?? []),
+                  ...handoff.restart,
+                ]);
           } else if (start) {
-            yield* runSteps(manager.activate);
+            if (
+              migrating !== undefined &&
+              kind === "systemd" &&
+              (yield* fs.exists(dropIns(migrating))) &&
+              !(yield* fs.exists(dropIns(target)))
+            ) {
+              copiedDropIns = true;
+              yield* fs.copy(dropIns(migrating), dropIns(target));
+            }
+            yield* runSteps(target.manager.activate);
             yield* withSelectionLock(
               statePath,
               Effect.gen(function* () {
@@ -1526,26 +1738,31 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       Effect.mapError((cause) =>
         cause._tag === "PlatformError" ? new BootServiceInstallError({ cause }) : cause,
       ),
-      Effect.tapError(() =>
-        installed && start && handoff === undefined
-          ? runSteps(manager.restart).pipe(Effect.ignore)
+      Effect.onError(() =>
+        start && (handoff === undefined || installed?.target !== target)
+          ? restorePrevious
           : Effect.void,
       ),
     );
+    if (migrating !== undefined) {
+      yield* removeMigrated(migrating).pipe(
+        Effect.mapError((cause) =>
+          cause._tag === "PlatformError" ? new BootServiceInstallError({ cause }) : cause,
+        ),
+      );
+    }
     return handoff !== undefined ? { ...installedPlan, handedOff: true } : installedPlan;
   });
 
   const restart: BootService["Service"]["restart"] = Effect.gen(function* () {
-    const manager = yield* requireManager;
-    const unit = yield* readUnit().pipe(Effect.option);
-    if (Option.isNone(unit)) return "skipped" as const;
-    const installedBaseDir = bootServiceBaseDirOf(unit.value);
-    if (installedBaseDir === undefined || !(yield* isThisHome(installedBaseDir))) {
+    const installed = yield* locateInstalled(yield* requireTargets);
+    if (installed === undefined || !(yield* servesThisHome(installed.unit))) {
       return "skipped" as const;
     }
+    const { manager } = installed.target;
     // Writes no state, and the launcher lets an update transition in flight
     // finish before the queued stop tears it down.
-    if (runningInsideService && manager.handoff !== undefined) {
+    if (isCallerInside(installed) && manager.handoff !== undefined) {
       yield* handOffRestart(manager.handoff);
       return "queued" as const;
     }
@@ -1565,14 +1782,13 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   const withStopped = Effect.fn("cloud.boot_service.with_stopped")(function* <A, E, R>(
     operation: Effect.Effect<A, E, R>,
   ): Effect.fn.Return<A, E | BootServiceError, R> {
-    if (detectedManager === undefined) return yield* operation;
-    const manager = detectedManager;
-    const unit = yield* readUnit().pipe(Effect.option);
-    if (Option.isNone(unit)) return yield* operation;
-    const installedBaseDir = bootServiceBaseDirOf(unit.value);
-    if (installedBaseDir === undefined || !(yield* isThisHome(installedBaseDir))) {
+    if (targets === undefined) return yield* operation;
+    const installed = yield* locateInstalled(targets).pipe(Effect.orElseSucceed(() => undefined));
+    if (installed === undefined || !(yield* servesThisHome(installed.unit))) {
       return yield* operation;
     }
+    const { unit } = installed;
+    const { manager, identity } = installed.target;
     // `is-active` misses crash-looping systemd units; launchd can be loaded without a pid.
     // Always stop; restore only if previously active, enabled, or loaded,
     // so disabled crash loops stay stopped.
@@ -1581,8 +1797,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         ? yield* Effect.map(
             Effect.all(
               [
-                probe("systemctl", ["--user", "is-enabled", BOOT_SERVICE_UNIT_FILE]),
-                probe("systemctl", ["--user", "is-active", BOOT_SERVICE_UNIT_FILE]),
+                probe("systemctl", ["--user", "is-enabled", identity.systemdUnit]),
+                probe("systemctl", ["--user", "is-active", identity.systemdUnit]),
               ],
               { concurrency: "unbounded" },
             ),
@@ -1591,11 +1807,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         : manager.kind === "schtasks"
           ? // A task disabled while its launcher runs was left that way by an interrupted stop.
             yield* Effect.map(
-              readSchtasksProblems(unit),
+              readSchtasksProblems(identity, unit),
               (problems) =>
                 !problems.includes("service-disabled") || !problems.includes("service-stopped"),
             )
-          : yield* launchdJobLoaded;
+          : yield* launchdJobLoaded(identity);
     return yield* Effect.acquireUseRelease(
       // Require every stop before repair when restoring, so the server releases the database.
       // Otherwise stops are best-effort; launchd rejects bootout of an unloaded job.
@@ -1614,31 +1830,37 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   });
 
   const uninstall: BootService["Service"]["uninstall"] = Effect.gen(function* () {
-    const manager = yield* requireManager;
-    if (
-      !(yield* fs
-        .exists(unitPath)
-        .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause }))))
-    )
-      return false;
-    yield* runSteps(manager.deactivate);
-    yield* fs
-      .remove(unitPath)
-      .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
-    yield* runSteps(manager.finalize);
+    const installed = yield* locateInstalled(yield* requireTargets);
+    if (installed === undefined) return false;
+    const { target, leftover } = installed;
+    if (leftover !== undefined) {
+      for (const { manager } of [target, leftover]) yield* runSteps(manager.release ?? []);
+    }
+    for (const { manager, unitPath } of leftover === undefined ? [target] : [target, leftover]) {
+      yield* runSteps(manager.deactivate);
+      yield* fs.remove(unitPath);
+      yield* runSteps(manager.finalize);
+    }
     return true;
-  }).pipe(Effect.withSpan("cloud.boot_service.uninstall"));
+  }).pipe(
+    Effect.mapError((cause) =>
+      cause._tag === "PlatformError" ? new BootServiceInstallError({ cause }) : cause,
+    ),
+    Effect.withSpan("cloud.boot_service.uninstall"),
+  );
 
   const status: BootService["Service"]["status"] = Effect.gen(function* () {
-    const manager = detectedManager;
-    if (manager === undefined) {
-      return { supported: false, installed: false, current: false, unitPath, logPath };
+    if (targets === undefined) {
+      return { supported: false, installed: false, current: false, unitPath: "", logPath };
     }
-    if (!(yield* fs.exists(unitPath))) {
+    const installed = yield* locateInstalled(targets);
+    if (installed === undefined) {
+      const { unitPath } = targets.own;
       return { supported: true, installed: false, current: false, unitPath, logPath };
     }
+    const { manager, identity, unitPath } = installed.target;
     const [unit, runtimeEntryExists, runtimeSentinel, stateText] = yield* Effect.all([
-      readUnit(),
+      readUnit(installed.target),
       fs.exists(runtimePaths.entryPath),
       fs.readFileString(runtimePaths.sentinelPath).pipe(Effect.option),
       fs.readFileString(statePath).pipe(Effect.option),
@@ -1660,11 +1882,15 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         : contents;
     const problems: BootServiceProblem[] =
       manager.kind === "systemd"
-        ? [...(yield* readSystemdProblems(true))]
+        ? [...(yield* readSystemdProblems(identity))]
         : manager.kind === "schtasks"
-          ? [...(yield* readSchtasksProblems(Option.some(unit)))]
-          : [...(yield* readLaunchdProblems())];
+          ? [...(yield* readSchtasksProblems(identity, unit))]
+          : [...(yield* readLaunchdProblems(identity))];
     if (yield* fs.exists(restartPendingPath)) problems.push("restart-pending");
+    if (installed.leftover !== undefined || installed.target === targets.legacy) {
+      problems.push("old-service-name");
+    }
+    const unitPlan = planForUnit(installed.target, unit);
     return {
       supported: true,
       installed: true,
@@ -1674,8 +1900,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       problems,
       current:
         problems.length === 0 &&
-        !(manager.kind === "systemd" && systemdUnsafeValue(planForUnit(unit))) &&
-        normalizeUnit(thisHomeUnit) === normalizeUnit(manager.render(planForUnit(unit))) &&
+        !(manager.kind === "systemd" && systemdUnsafeValue(unitPlan)) &&
+        normalizeUnit(thisHomeUnit) === normalizeUnit(manager.render(unitPlan)) &&
         runtimeEntryExists &&
         Option.isSome(runtimeSentinel) &&
         runtimeSentinel.value.trim() === input.cliVersion &&

@@ -364,6 +364,8 @@ WSL 지원을 포함하려면 Linux CLI 압축 파일을 패키징 명령의 `--
 
 독립 CLI를 사용했다면 새 CLI 압축 파일을 새 폴더에 풀어 실행 경로를 교체하세요. 백그라운드 서비스를 사용했다면 먼저 기존 서비스를 종료하고, 해당 Liverary 홈의 과거 `runtime/versions/1.0.0` 캐시를 제거하세요. 설치 스크립트와 서비스 설치 명령은 같은 번호의 구 캐시를 재사용할 수 있습니다. Linux/macOS의 기존 서비스는 새 CLI에서 `liverary service install --allow-downgrade`로 다시 등록하세요. `up`만 실행하면 더 높은 번호인 이전 1.2.x 서비스가 유지될 수 있습니다. 이전 버전의 `userdata`와 현재 `data`는 보존하세요. Windows 앱이 제공하는 `liverary` 명령은 새 앱의 내장 CLI를 사용합니다.
 
+2.3.1까지의 백그라운드 서비스는 T3 Code와 같은 이름으로 등록되어 있습니다. 이후 버전에서 `liverary update`로 서비스를 다시 시작하거나 `liverary service install`을 실행하면 Liverary 전용 이름으로 옮겨집니다. T3 Code의 서비스는 건드리지 않습니다. 옮긴 뒤 2.3.1 이하로 되돌리려면 먼저 `liverary service uninstall`을 실행하고, 버전을 바꾼 다음 `liverary service install`로 다시 등록하세요.
+
 일반 수정·검증·원격 push에서는 패키지 버전과 릴리스 요청을 바꾸지 않습니다. 미배포 소스는 Git 커밋으로 구분하고, 배포를 결정했을 때 마지막 공개본 이후의 변경을 묶어 한 번만 버전을 올립니다. 앱과 CLI는 같은 정식 `X.Y.Z`를 사용합니다.
 
 | 변경 묶음                                     | 올릴 번호 | 예시              |

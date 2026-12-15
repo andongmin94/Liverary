@@ -28,6 +28,46 @@ export const SERVICE_LAUNCHER_LOCK_FILE = "service-launcher.lock";
     server instead of starting its own. Released while the launcher idles. */
 export const SERVICE_SERVING_LOCK_FILE = "service-serving.lock";
 
+/** What one product registers its per-user background service as, on each platform. */
+export interface ServiceIdentity {
+  readonly systemdUnit: string;
+  readonly launchdLabel: string;
+  readonly plist: string;
+  readonly taskDirectory: string;
+  readonly taskFile: string;
+  readonly taskPrefix: string;
+}
+
+const serviceIdentity = (name: string, launchdLabel: string): ServiceIdentity => ({
+  systemdUnit: `${name}.service`,
+  launchdLabel,
+  plist: `${launchdLabel}.plist`,
+  taskDirectory: name,
+  taskFile: `${name}-task.xml`,
+  taskPrefix: name,
+});
+
+// The `.service` suffix keeps the label distinct from the desktop app's bundle id, so launchd
+// and TCC records never collide.
+export const SERVICE_IDENTITY = serviceIdentity(
+  "liverary",
+  "io.github.andongmin94.liverary.service",
+);
+/** Liverary through {@link LAST_LEGACY_IDENTITY_VERSION} used these names, and T3 Code still does. */
+export const LEGACY_SERVICE_IDENTITY = serviceIdentity("t3code", "com.t3tools.t3code.service");
+/** The last release that only knows the legacy names. */
+export const LAST_LEGACY_IDENTITY_VERSION = "2.3.1";
+
+/** The identity a unit, plist or task file name belongs to. */
+export const serviceIdentityOf = (unitName: string): ServiceIdentity =>
+  [
+    LEGACY_SERVICE_IDENTITY.systemdUnit,
+    LEGACY_SERVICE_IDENTITY.plist,
+    LEGACY_SERVICE_IDENTITY.taskFile,
+  ].includes(unitName)
+    ? LEGACY_SERVICE_IDENTITY
+    : SERVICE_IDENTITY;
+
 const unquoteSystemdValue = (raw: string) =>
   (raw.startsWith('"') && raw.endsWith('"')
     ? raw.slice(1, -1).replaceAll('\\"', '"').replaceAll("\\\\", "\\")
@@ -109,6 +149,22 @@ export function serviceUnitProgramOf(contents: string): string | undefined {
   if (plist !== undefined) return unescapeXmlText(plist);
   const task = /<Arguments>--headless "([^"]*)"/.exec(contents)?.[1];
   return task === undefined ? undefined : unquoteWindowsArgument(task);
+}
+
+/**
+ * Whether a unit under the legacy names is Liverary's rather than T3 Code's. Anything unproven
+ * counts as T3 Code's. Runtimes from before the rename are called `t3`, as T3 Code's are, so those
+ * also need the description or the home only Liverary wrote.
+ */
+export function isLiveraryServiceUnit(contents: string): boolean {
+  const executable = /[\\/]runtime[\\/]versions[\\/][^\\/]+[\\/](liverary|t3)(?:\.exe)?$/i
+    .exec(serviceUnitProgramOf(contents) ?? "")?.[1]
+    ?.toLowerCase();
+  if (executable !== "t3") return executable === "liverary";
+  return (
+    /^Description=Liverary server$|<Description>Liverary server<\/Description>/m.test(contents) ||
+    /(?:^|[\\/])\.t3-custom[\\/]?$/.test(serviceUnitBaseDirOf(contents) ?? "")
+  );
 }
 
 export interface PendingServiceUpdate {
@@ -200,7 +256,10 @@ function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
   return undefined;
 }
 
+/** Orders exact versions. A version that is not X.Y.Z sorts below every one that is. */
 export function compareExactServiceVersions(left: string, right: string): number {
+  const exact = [left, right].map(isExactServiceVersion);
+  if (!exact[0] || !exact[1]) return Number(exact[0]) - Number(exact[1]);
   const a = left.split(".").map(BigInt);
   const b = right.split(".").map(BigInt);
   for (let index = 0; index < 3; index += 1) {

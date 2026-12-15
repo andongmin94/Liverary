@@ -12,6 +12,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { renderBootServicePlist, renderBootServiceUnit } from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
 import {
+  LEGACY_SERVICE_IDENTITY,
+  SERVICE_IDENTITY,
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_LAUNCHER_PROTOCOL,
   type SupportedLauncherProtocol,
@@ -25,6 +27,8 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   readonly platform: "darwin" | "linux";
   readonly outputs: Readonly<Record<string, { readonly code: number; readonly stdout?: string }>>;
   readonly unitServesOtherHome?: boolean;
+  /** Registers the unit under the names Liverary used to share with T3 Code. */
+  readonly legacyNamesOf?: "Liverary" | "T3 Code";
   readonly restartPending?: boolean;
   readonly pendingUpdateProtocol?: SupportedLauncherProtocol;
   readonly activeVersion?: string;
@@ -78,20 +82,27 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   const plan = {
     program: input.npmRuntime
       ? ["/usr/bin/node", path.join(serviceHome, "runtime", "service-launcher.mjs")]
-      : [],
+      : [
+          // systemd units cannot name a Windows path, which this also runs on.
+          `/home/theo/runtime/versions/${activeVersion}/${input.legacyNamesOf === "T3 Code" ? "t3" : "liverary"}`,
+        ],
     baseDir: serviceHome,
     logPath: "",
     unitPath: "",
   };
+  const identity = input.legacyNamesOf === undefined ? SERVICE_IDENTITY : LEGACY_SERVICE_IDENTITY;
   const [unitPath, unit] =
     input.platform === "darwin"
       ? [
-          path.join(root, "Library", "LaunchAgents", "com.t3tools.t3code.service.plist"),
-          renderBootServicePlist(plan, { homeDir: root, environmentPath: "" }),
+          path.join(root, "Library", "LaunchAgents", identity.plist),
+          renderBootServicePlist(plan, { homeDir: root, environmentPath: "", identity }),
         ]
       : [
-          path.join(root, ".config", "systemd", "user", "t3code.service"),
-          renderBootServiceUnit(plan),
+          path.join(root, ".config", "systemd", "user", identity.systemdUnit),
+          renderBootServiceUnit(plan, identity).replace(
+            "Liverary server",
+            `${input.legacyNamesOf ?? "Liverary"} server`,
+          ),
         ];
   yield* fs.makeDirectory(path.dirname(unitPath), { recursive: true });
   yield* fs.writeFileString(unitPath, unit);
@@ -286,7 +297,7 @@ describe("server ownership", () => {
               "launchctl print": { code: 113 },
               "launchctl print-disabled": {
                 code: 0,
-                stdout: '"com.t3tools.t3code.service" => false',
+                stdout: '"io.github.andongmin94.liverary.service" => false',
               },
             },
           },
@@ -309,6 +320,11 @@ describe("server ownership", () => {
             platform: "darwin",
             outputs: { "launchctl print": { code: 0 } },
             environment: { [SERVICE_LAUNCHER_CONTEXT_ENV]: "{}" },
+          },
+          {
+            platform: "linux",
+            outputs: { "systemctl is-active": { code: 0, stdout: "active\n" } },
+            legacyNamesOf: "Liverary",
           },
         ] as const) {
           const { result, liveraryHome } = yield* startBesideBootService(fixture);
@@ -359,6 +375,13 @@ describe("server ownership", () => {
         };
         for (const fixture of [
           { platform: "darwin", outputs, unitServesOtherHome: true },
+          // Its refusal would tell the user to uninstall T3 Code's service.
+          { platform: "darwin", outputs, legacyNamesOf: "T3 Code" },
+          {
+            platform: "linux",
+            outputs: { "systemctl is-active": { code: 0, stdout: "active\n" } },
+            legacyNamesOf: "T3 Code",
+          },
           {
             platform: "darwin",
             outputs,
@@ -372,7 +395,7 @@ describe("server ownership", () => {
               "launchctl print": { code: 113 },
               "launchctl print-disabled": {
                 code: 0,
-                stdout: '"com.t3tools.t3code.service" => disabled',
+                stdout: '"io.github.andongmin94.liverary.service" => disabled',
               },
             },
           },

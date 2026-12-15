@@ -7,7 +7,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProcessRunner from "../processRunner.ts";
-import { BOOT_SERVICE_UNIT_FILE } from "./bootService.ts";
+import { LEGACY_SERVICE_IDENTITY, SERVICE_IDENTITY } from "./serviceProtocol.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 
 const PROTECT_DROP_IN = "90-t3code-protect.conf";
@@ -37,6 +37,8 @@ export interface ProtectionPlan {
    */
   readonly managerDefaults: DropIn;
   readonly user: ReadonlyArray<DropIn>;
+  /** Set for undo when T3 Code's service relies on the shared settings, which then stay. */
+  readonly keepShared?: boolean;
   /** System units whose running main process takes its configured OOM score at once. */
   readonly oomUnits: ReadonlyArray<string>;
 }
@@ -61,6 +63,7 @@ const dropIn = (
 export function protectionPlan(input: {
   readonly uid: number;
   readonly userUnitDir: string;
+  readonly serviceUnit?: string;
   readonly remoteAccessUnits: ReadonlyArray<string>;
   readonly systemUnitDir?: string;
 }): ProtectionPlan {
@@ -90,7 +93,7 @@ export function protectionPlan(input: {
     user: [
       user("app.slice", "Slice", ["MemoryLow=1536M"]),
       user("init.scope", "Scope", ["MemoryLow=256M"]),
-      user(BOOT_SERVICE_UNIT_FILE, "Service", [PROTECTED_OOM_SCORE]),
+      user(input.serviceUnit ?? SERVICE_IDENTITY.systemdUnit, "Service", [PROTECTED_OOM_SCORE]),
     ],
     oomUnits: [manager, ...remote],
   };
@@ -283,16 +286,32 @@ export const removeProtection = Effect.fn("ServiceProtection.remove")(function* 
 ) {
   yield* removeDropIns(plan.user);
   yield* reloadUserManager;
+  if (plan.keepShared === true) return;
   if (plan.system.length > 0) yield* runPrivileged(renderPrivilegedScript(plan, "undo"));
   yield* removeDropIns([plan.managerDefaults]);
   yield* reloadUserManager;
 });
 
-/** The plan narrowed to drop-ins that exist, for undo. */
+/**
+ * The plan narrowed to drop-ins that exist, for undo. T3 Code writes the same files outside its
+ * own unit, so while its unit is protected only the drop-in on Liverary's unit is Liverary's alone.
+ */
 export const installedProtection = Effect.fn("ServiceProtection.installed")(function* (
   plan: ProtectionPlan,
+  userUnitDir: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const serviceDropIn = plan.user.find(({ unit }) => unit.endsWith(".service"));
+  const t3CodeDropIn = `${userUnitDir}/${LEGACY_SERVICE_IDENTITY.systemdUnit}.d/${PROTECT_DROP_IN}`;
+  if (
+    serviceDropIn !== undefined &&
+    serviceDropIn.path !== t3CodeDropIn &&
+    (yield* fs.exists(t3CodeDropIn).pipe(Effect.orElseSucceed(() => false)))
+  ) {
+    return (yield* fs.exists(serviceDropIn.path).pipe(Effect.orElseSucceed(() => false)))
+      ? { ...plan, system: [], user: [serviceDropIn], keepShared: true }
+      : undefined;
+  }
   const exists = (dropIn: DropIn) => fs.exists(dropIn.path).pipe(Effect.orElseSucceed(() => false));
   const system = yield* Effect.filter(plan.system, exists);
   const user = yield* Effect.filter(plan.user, exists);
@@ -326,13 +345,13 @@ export interface ServiceProtectionState {
 }
 
 /** Reads what the kernel applies to the running service, whoever configured it. */
-export const readProtection = Effect.fn("ServiceProtection.read")(function* (userUnitDir: string) {
+export const readProtection = Effect.fn("ServiceProtection.read")(function* (unitPath: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const shown = yield* run("read the service's cgroup", "systemctl", [
     "--user",
     "show",
-    BOOT_SERVICE_UNIT_FILE,
+    path.basename(unitPath),
     "--property=ControlGroup,MainPID",
   ]).pipe(Effect.option);
   if (Option.isNone(shown)) return undefined;
@@ -361,7 +380,7 @@ export const readProtection = Effect.fn("ServiceProtection.read")(function* (use
     unprotected,
     oomScoreAdj: score === "" ? undefined : Number(score),
     setByProtect: yield* fs
-      .exists(path.join(userUnitDir, `${BOOT_SERVICE_UNIT_FILE}.d`, PROTECT_DROP_IN))
+      .exists(path.join(`${unitPath}.d`, PROTECT_DROP_IN))
       .pipe(Effect.orElseSucceed(() => false)),
   } satisfies ServiceProtectionState;
 });

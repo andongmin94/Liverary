@@ -91,6 +91,60 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.la
         assert.include(output, input.output);
       }),
     );
+    it.effect.each([{ homeName: ".t3" }, { homeName: "shared" }])(
+      "keeps T3 Code's versions and commands in a $homeName home",
+      ({ homeName }) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const home = yield* fs.makeTempDirectoryScoped({
+            prefix: "liverary-uninstall-cli-test-",
+          });
+          const baseDir = path.join(home, homeName);
+          const t3Code = path.join(baseDir, "runtime/versions/0.0.50/t3");
+          const liverary = path.join(baseDir, "runtime/versions/2.3.1/liverary");
+          const binDir = path.join(home, ".local/bin");
+          const t3Launcher = path.join(binDir, "t3");
+          const liveraryLauncher = path.join(binDir, "liverary");
+          for (const [file, contents] of [
+            [t3Code, ""],
+            [liverary, ""],
+            [t3Launcher, posixLauncherScript(t3Code)],
+            [liveraryLauncher, posixLauncherScript(liverary)],
+          ] as const) {
+            yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+            yield* fs.writeFileString(file, contents, { mode: 0o755 });
+          }
+          vi.spyOn(BootService, "layer").mockReturnValue(
+            Layer.mock(BootService.BootService, {
+              status: Effect.succeed({
+                supported: true,
+                installed: false,
+                current: false,
+                unitPath: path.join(home, "liverary.service"),
+                logPath: path.join(home, "boot-service.log"),
+              }),
+            }),
+          );
+
+          yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
+            "--base-dir",
+            baseDir,
+            "--yes",
+          ]).pipe(
+            Effect.provideService(HostProcess.Platform, "linux"),
+            Effect.provideService(HostProcess.Environment, { PATH: "" }),
+            Effect.provideService(HostProcess.HomeDirectory, home),
+            Effect.provideService(HostProcess.IsExecutable, false),
+            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+          );
+
+          assert.isTrue(yield* fs.exists(t3Code));
+          assert.isTrue(yield* fs.exists(t3Launcher));
+          assert.isFalse(yield* fs.exists(path.dirname(liverary)));
+          assert.isFalse(yield* fs.exists(liveraryLauncher));
+        }),
+    );
     it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
       "removes a pre-recording install's command when run from another version",
       () =>

@@ -14,7 +14,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { boundServiceLog, SERVICE_LOG_CHECK_INTERVAL_MS } from "../serviceLauncher.ts";
-import { bootServiceUnitPath } from "./bootService.ts";
+import { bootServiceUnitPaths } from "./bootService.ts";
 import {
   generatedWindowsShimTarget,
   isVersionExecutable,
@@ -353,7 +353,7 @@ export const capLegacyLauncherLog = Effect.fn(
   if (!unitName) return;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const defaultUnitPath = yield* bootServiceUnitPath();
+  const [defaultUnitPath] = yield* bootServiceUnitPaths();
   if (defaultUnitPath === undefined) return;
   const unitPath = path.join(path.dirname(defaultUnitPath), path.basename(unitName));
   const contents = yield* fs.readFileString(unitPath).pipe(Effect.option);

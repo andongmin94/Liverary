@@ -24,9 +24,12 @@ import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
   decodeServiceUnit,
   disabledServiceTask,
+  encodeServiceTask,
+  LEGACY_SERVICE_IDENTITY,
   parseServiceState,
   serviceTaskIsDisabled,
   SERVICE_ENV_FILE,
+  SERVICE_IDENTITY,
   SERVICE_LAUNCHER_PROTOCOL,
   SERVICE_RESTART_PENDING_FILE,
   serviceStateHasPendingUpdate,
@@ -156,6 +159,8 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     launcher?: { readonly close: () => void };
     /** Task Scheduler's own copy of the task. */
     task?: { xml: string; enabled: boolean };
+    /** Task Scheduler's copy of a task under the legacy name. */
+    legacyTask?: { xml: string; enabled: boolean };
   } = {
     failCommand: undefined,
     linger: "yes",
@@ -175,34 +180,37 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       if (command === control.interruptCommand) return yield* Effect.interrupt;
       invocations.push(input);
       timeouts.set(command, input.timeout);
-      if (command === "systemctl --user reset-failed t3code.service") control.startLimitHit = false;
+      if (command === "systemctl --user reset-failed liverary.service")
+        control.startLimitHit = false;
       const refusedStart = control.startLimitHit && command.startsWith("systemctl --user restart ");
       // `--no-block` only queues the job, so systemd reports success even when it refuses it.
       const failed =
         command === control.failCommand ||
-        (refusedStart && command === "systemctl --user restart t3code.service");
+        (refusedStart && command === "systemctl --user restart liverary.service");
       if (!failed && command.startsWith("loginctl enable-linger --no-ask-password ")) {
         control.linger = "yes";
         control.managerReachable ||= control.lingerStartsManager;
       }
       if (
         !failed &&
-        (command === "systemctl --user enable t3code.service" ||
+        (command === "systemctl --user enable liverary.service" ||
           command.startsWith("launchctl enable "))
       ) {
         control.enabled = true;
       }
+      const slot =
+        input.args.includes("/TN") && input.args.includes("t3code-PC-theo") ? "legacyTask" : "task";
       const taskMissing =
-        input.command === SCHTASKS && input.args[0] !== "/Create" && control.task === undefined;
+        input.command === SCHTASKS && input.args[0] !== "/Create" && control[slot] === undefined;
       if (input.command === SCHTASKS && !failed) {
         if (input.args[0] === "/Create") {
           const xml = decodeServiceUnit(yield* fs.readFile(input.args[2] ?? ""));
-          control.task = { xml, enabled: !serviceTaskIsDisabled(xml) };
+          control[slot] = { xml, enabled: !serviceTaskIsDisabled(xml) };
         }
-        if (control.task !== undefined && input.args[0] === "/Change") {
-          control.task.enabled = input.args.includes("/ENABLE");
+        if (control[slot] !== undefined && input.args[0] === "/Change") {
+          control[slot].enabled = input.args.includes("/ENABLE");
         }
-        if (input.args[0] === "/Delete") delete control.task;
+        if (input.args[0] === "/Delete") delete control[slot];
         if (input.args[0] === "/End") control.launcher?.close();
       }
       if (
@@ -215,18 +223,18 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       }
       // The manager loads units only from its own unit directory.
       const unitOutsideManager =
-        command === "systemctl --user enable t3code.service" &&
-        !(yield* fs.exists(path.join(managerUnitDir, "t3code.service")));
+        command === "systemctl --user enable liverary.service" &&
+        !(yield* fs.exists(path.join(managerUnitDir, "liverary.service")));
       // A timed-out stop may still stop the service.
       if (
-        command === "systemctl --user stop t3code.service" ||
+        command === "systemctl --user stop liverary.service" ||
         command.startsWith("launchctl bootout --wait ")
       ) {
         control.active = false;
       }
       if (
         control.stateAfterStop !== undefined &&
-        (command === "systemctl --user stop t3code.service" ||
+        (command === "systemctl --user stop liverary.service" ||
           command.startsWith("launchctl bootout --wait "))
       ) {
         yield* fs.writeFileString(statePath, control.stateAfterStop);
@@ -247,13 +255,13 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
             : input.args[0] === "--version"
               ? `t3 v${/versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3"}\n`
               : input.command === SCHTASKS && input.args.includes("/XML")
-                ? control.task?.enabled === false
-                  ? disabledServiceTask(control.task.xml)
-                  : (control.task?.xml ?? "")
+                ? control[slot]?.enabled === false
+                  ? disabledServiceTask(control[slot].xml)
+                  : (control[slot]?.xml ?? "")
                 : input.command === "loginctl" && input.args[0] === "show-user"
                   ? `${control.linger ?? ""}\n`
                   : input.command === "launchctl" && input.args[0] === "print-disabled"
-                    ? `disabled services = {\n\t"${BootService.BOOT_SERVICE_LAUNCHD_LABEL}" => ${control.enabled ? "enabled" : "disabled"}\n}\n`
+                    ? `disabled services = {\n\t"${SERVICE_IDENTITY.launchdLabel}" => ${control.enabled ? "enabled" : "disabled"}\n}\n`
                     : input.args[1] === "is-enabled"
                       ? control.enabled
                         ? "enabled\n"
@@ -290,7 +298,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     environmentPath: string | undefined = installerPath,
     cliVersion = "1.2.3",
     serviceBaseDir = baseDir,
-    insideService = false,
+    insideService: boolean | string = false,
     hostExecPath = "/usr/bin/t3",
     underSudo = false,
     serviceInstallBinDir: string | null | undefined = installBinDir,
@@ -339,7 +347,11 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                 ...(insideService
                   ? {
                       T3_BOOT_SERVICE_UNIT:
-                        platform === "win32" ? "t3code-task.xml" : "t3code.service",
+                        typeof insideService === "string"
+                          ? insideService
+                          : platform === "win32"
+                            ? "liverary-task.xml"
+                            : "liverary.service",
                     }
                   : {}),
                 ...(underSudo ? { SUDO_USER: "julius" } : {}),
@@ -539,7 +551,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
           : path.join(home, ".config"),
         "systemd",
         "user",
-        "t3code.service",
+        "liverary.service",
       );
       expect(yield* service.status).toMatchObject({ installed: false, unitPath });
       const plan = yield* service.install();
@@ -586,7 +598,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(yield* fs.exists(unitPath)).toBe(false);
       expect((yield* discoveredService.status).installed).toBe(false);
       // systemd can take 90s to stop, exceeding the runner's 60s default.
-      expect(timeouts.get("systemctl --user disable --now t3code.service")).toEqual(
+      expect(timeouts.get("systemctl --user disable --now liverary.service")).toEqual(
         Duration.seconds(120),
       );
     }),
@@ -667,12 +679,12 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         ).toEqual(
           platform === "linux"
             ? [
-                "systemctl --user stop t3code.service",
-                "systemctl --user reset-failed t3code.service",
-                "systemctl --user restart t3code.service",
+                "systemctl --user stop liverary.service",
+                "systemctl --user reset-failed liverary.service",
+                "systemctl --user restart liverary.service",
               ]
             : [
-                "launchctl bootout --wait gui/501/com.t3tools.t3code.service",
+                "launchctl bootout --wait gui/501/io.github.andongmin94.liverary.service",
                 `launchctl bootstrap gui/501 ${plan.unitPath}`,
               ],
         );
@@ -745,7 +757,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(failure).toBe("repair failed");
       expect(control.active).toBe(true);
 
-      control.failCommand = "systemctl --user stop t3code.service";
+      control.failCommand = "systemctl --user stop liverary.service";
       let ran = false;
       const stopFailure = yield* service
         .withStopped(
@@ -766,12 +778,12 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       commands.length = 0;
       yield* service.withStopped(Effect.sync(() => commands.push("repair")));
       expect(commands).toEqual([
-        "systemctl --user is-enabled t3code.service",
-        "systemctl --user is-active t3code.service",
-        "systemctl --user stop t3code.service",
+        "systemctl --user is-enabled liverary.service",
+        "systemctl --user is-active liverary.service",
+        "systemctl --user stop liverary.service",
         "repair",
-        "systemctl --user reset-failed t3code.service",
-        "systemctl --user restart t3code.service",
+        "systemctl --user reset-failed liverary.service",
+        "systemctl --user restart liverary.service",
       ]);
       expect(control.active).toBe(true);
       control.enabled = false;
@@ -781,8 +793,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       control.enabled = false;
       commands.length = 0;
       yield* service.withStopped(Effect.sync(() => commands.push("repair")));
-      expect(commands).toContain("systemctl --user stop t3code.service");
-      expect(commands).not.toContain("systemctl --user restart t3code.service");
+      expect(commands).toContain("systemctl --user stop liverary.service");
+      expect(commands).not.toContain("systemctl --user restart liverary.service");
       expect(control.active).toBe(false);
       control.enabled = true;
       control.active = true;
@@ -824,7 +836,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         } else {
           expect(yield* current.restart).toBe("restarted");
         }
-        expect(commands).toContain("systemctl --user stop t3code.service");
+        expect(commands).toContain("systemctl --user stop liverary.service");
       }),
   );
 
@@ -886,7 +898,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
 
       expect(yield* fs.readFileString(statePath)).toBe(state);
       expect(yield* fs.readFileString(plan.unitPath)).toBe(unit);
-      expect(commands).not.toContain("systemctl --user stop t3code.service");
+      expect(commands).not.toContain("systemctl --user stop liverary.service");
       expect(result).toMatchObject({ handedOff: true, logPath: plan.logPath });
       const handoffs = invocations.filter(({ command }) => command === "systemd-run");
       expect(handoffs).toHaveLength(1);
@@ -912,7 +924,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(yield* fs.readFileString(statePath)).toBe(state);
       expect(yield* fs.readFileString(plan.unitPath)).toBe(unit);
       expect(control.active).toBe(true);
-      expect(commands).not.toContain("systemctl --user stop t3code.service");
+      expect(commands).not.toContain("systemctl --user stop liverary.service");
     }),
   );
 
@@ -934,7 +946,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         expect(commands).toEqual(["systemctl --user daemon-reload"]);
         expect(control.active).toBe(true);
 
-        const queueCommand = "systemctl --user restart --no-block t3code.service";
+        const queueCommand = "systemctl --user restart --no-block liverary.service";
         control.failCommand = queueCommand;
         expect((yield* inside.restart.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
 
@@ -950,9 +962,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         expect(commands).toEqual([
           "systemctl --user daemon-reload",
           `/bin/sh -c ${RESTORE_OOMD_WATCH_SCRIPT}`,
-          "systemctl --user enable t3code.service",
-          "systemctl --user reset-failed t3code.service",
-          "systemctl --user restart --no-block t3code.service",
+          "systemctl --user enable liverary.service",
+          "systemctl --user reset-failed liverary.service",
+          "systemctl --user restart --no-block liverary.service",
         ]);
         expect(outcome).toBe("queued");
         expect(yield* fs.readFileString(statePath)).toBe(state);
@@ -987,9 +999,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
             (command) => command.startsWith("systemctl ") && !command.includes("show-environment"),
           ),
         ).toEqual([
-          "systemctl --user stop t3code.service",
-          "systemctl --user reset-failed t3code.service",
-          "systemctl --user restart t3code.service",
+          "systemctl --user stop liverary.service",
+          "systemctl --user reset-failed liverary.service",
+          "systemctl --user restart liverary.service",
         ]);
       }
     }),
@@ -1004,7 +1016,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
 
       expect(
         plan.unitPath.endsWith(
-          path.join("Library", "LaunchAgents", "com.t3tools.t3code.service.plist"),
+          path.join("Library", "LaunchAgents", "io.github.andongmin94.liverary.service.plist"),
         ),
       ).toBe(true);
       expect(yield* fs.readFileString(plan.unitPath)).toContain(
@@ -1033,9 +1045,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect((yield* service.status).installed).toBe(false);
       expect(commands.some((command) => command.startsWith("systemctl "))).toBe(false);
       // launchd can take 90s to bootout; the runner's 60s default could let bootstrap race it.
-      expect(timeouts.get("launchctl bootout --wait gui/501/com.t3tools.t3code.service")).toEqual(
-        Duration.seconds(120),
-      );
+      expect(
+        timeouts.get("launchctl bootout --wait gui/501/io.github.andongmin94.liverary.service"),
+      ).toEqual(Duration.seconds(120));
     }),
   );
 
@@ -1047,7 +1059,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const task = decodeServiceUnit(yield* fs.readFile(plan.unitPath));
 
       expect(plan.unitPath).toBe(
-        path.join(path.dirname(plan.baseDir), "AppData", "Local", "t3code", "t3code-task.xml"),
+        path.join(path.dirname(plan.baseDir), "AppData", "Local", "liverary", "liverary-task.xml"),
       );
       expect(BootService.bootServiceProgramOf(task)).toBe(runtime.entryPath);
       expect(BootService.bootServiceBaseDirOf(task)).toBe(plan.baseDir);
@@ -1060,8 +1072,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         activeVersion: "1.2.3",
       });
       expect(commands.filter((command) => command.startsWith(`${SCHTASKS} `))).toEqual([
-        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN t3code-PC-theo /F`,
-        `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN liverary-PC-theo /F`,
+        `${SCHTASKS} /Run /TN liverary-PC-theo`,
       ]);
       // No launcher holds the lock here.
       expect(yield* service.status).toMatchObject({
@@ -1071,7 +1083,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       });
 
       // A task that Task Scheduler refuses to delete stays installed, so a retry finds it.
-      control.failCommand = `${SCHTASKS} /Delete /TN t3code-PC-theo /F`;
+      control.failCommand = `${SCHTASKS} /Delete /TN liverary-PC-theo /F`;
       expect((yield* service.uninstall.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
       expect((yield* service.status).installed).toBe(true);
       control.failCommand = undefined;
@@ -1079,9 +1091,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       commands.length = 0;
       expect(yield* service.uninstall).toBe(true);
       expect(commands).toEqual([
-        `${SCHTASKS} /Change /TN t3code-PC-theo /DISABLE`,
-        `${SCHTASKS} /End /TN t3code-PC-theo`,
-        `${SCHTASKS} /Delete /TN t3code-PC-theo /F`,
+        `${SCHTASKS} /Change /TN liverary-PC-theo /DISABLE`,
+        `${SCHTASKS} /End /TN liverary-PC-theo`,
+        `${SCHTASKS} /Delete /TN liverary-PC-theo /F`,
       ]);
       expect(control.task).toBeUndefined();
       expect((yield* service.status).installed).toBe(false);
@@ -1121,11 +1133,11 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       commands.length = 0;
       yield* service.withStopped(Effect.sync(() => commands.push("repair")));
       expect(commands.filter((command) => !command.includes("/Query"))).toEqual([
-        `${SCHTASKS} /Change /TN t3code-PC-theo /DISABLE`,
-        `${SCHTASKS} /End /TN t3code-PC-theo`,
+        `${SCHTASKS} /Change /TN liverary-PC-theo /DISABLE`,
+        `${SCHTASKS} /End /TN liverary-PC-theo`,
         "repair",
-        `${SCHTASKS} /Change /TN t3code-PC-theo /ENABLE`,
-        `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        `${SCHTASKS} /Change /TN liverary-PC-theo /ENABLE`,
+        `${SCHTASKS} /Run /TN liverary-PC-theo`,
       ]);
     }),
   );
@@ -1137,9 +1149,9 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const plan = yield* service.install();
       const inside = yield* makeService(undefined, "1.2.4", undefined, true);
       const handoff = [
-        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN t3code-PC-theo /F`,
-        `${SCHTASKS} /End /TN t3code-PC-theo`,
-        `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN liverary-PC-theo /F`,
+        `${SCHTASKS} /End /TN liverary-PC-theo`,
+        `${SCHTASKS} /Run /TN liverary-PC-theo`,
       ];
       commands.length = 0;
 
@@ -1156,6 +1168,267 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
 
       control.failCommand = handoff[0];
       expect((yield* inside.restart.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
+    }),
+  );
+
+  const legacyUnitPath = {
+    linux: ".config/systemd/user/t3code.service",
+    darwin: "Library/LaunchAgents/com.t3tools.t3code.service.plist",
+    win32: "AppData/Local/t3code/t3code-task.xml",
+  };
+  const ownName = /liverary\.service|liverary-PC-theo/;
+  const legacyName = /t3code\.service|t3code-PC-theo/;
+
+  /** Puts a running service under the names Liverary used to share with T3 Code. */
+  const registerLegacyService = Effect.fn("test.register_legacy_service")(function* (
+    platform: keyof typeof legacyUnitPath,
+    harness: Effect.Success<ReturnType<typeof makeHarness>>,
+    program: string,
+    baseDir: string,
+    product = "Liverary",
+  ) {
+    const { fs, home, control } = harness;
+    const unitPath = `${home}/${legacyUnitPath[platform]}`;
+    const plan = {
+      program: [program, "__service-launcher"],
+      baseDir,
+      logPath: `${baseDir}/data/logs/boot-service.log`,
+      unitPath,
+    };
+    const identity = LEGACY_SERVICE_IDENTITY;
+    const unit = (
+      platform === "linux"
+        ? BootService.renderBootServiceUnit(plan, identity)
+        : platform === "darwin"
+          ? BootService.renderBootServicePlist(plan, {
+              homeDir: home,
+              environmentPath: "/usr/bin",
+              identity,
+            })
+          : BootService.renderBootServiceTask(plan, { ...windowsTaskOptions, identity })
+    ).replace("Liverary server", `${product} server`);
+    yield* fs.makeDirectory(unitPath.slice(0, unitPath.lastIndexOf("/")), { recursive: true });
+    yield* fs.writeFile(
+      unitPath,
+      platform === "win32" ? encodeServiceTask(unit) : new TextEncoder().encode(unit),
+    );
+    if (platform === "win32") control.legacyTask = { xml: unit, enabled: true };
+    return { unitPath, unit };
+  });
+
+  it.effect.each(["linux", "darwin", "win32"] as const)(
+    "leaves T3 Code's own service alone on %s",
+    (platform) =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness(platform);
+        const { service, makeService, fs, home, commands } = harness;
+        const exe = platform === "win32" ? "t3.exe" : "t3";
+        const t3Home = `${home}/.t3`;
+        const { unitPath, unit } = yield* registerLegacyService(
+          platform,
+          harness,
+          `${t3Home}/runtime/versions/0.0.50/${exe}`,
+          t3Home,
+          "T3 Code",
+        );
+        // Started from a T3 Code agent shell, whose service sets the same variable.
+        const inside = yield* makeService(
+          undefined,
+          "1.2.3",
+          undefined,
+          platform === "win32" ? "t3code-task.xml" : "t3code.service",
+        );
+
+        for (const candidate of [service, yield* makeService(undefined, "1.2.3", t3Home)]) {
+          expect((yield* candidate.status).installed).toBe(false);
+          expect(yield* candidate.uninstall).toBe(false);
+          expect(yield* candidate.restart).toBe("skipped");
+          yield* candidate.withStopped(Effect.void);
+        }
+        const plan = yield* inside.install();
+        expect(plan.handedOff).toBeUndefined();
+        expect(plan.unitPath).toMatch(/liverary/);
+        expect(yield* service.status).toMatchObject({ installed: true, unitPath: plan.unitPath });
+        expect((yield* service.status).problems).not.toContain("old-service-name");
+        expect(yield* service.uninstall).toBe(true);
+
+        expect(decodeServiceUnit(yield* fs.readFile(unitPath))).toBe(unit);
+        expect(commands.filter((command) => legacyName.test(command))).toEqual([]);
+      }),
+  );
+
+  it.effect.each(["linux", "darwin", "win32"] as const)(
+    "moves an older Liverary service to its own name on %s, keeping it if that fails",
+    (platform) =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness(platform);
+        const { service, fs, baseDir, commands, control, runtime } = harness;
+        const { unitPath: oldPath } = yield* registerLegacyService(
+          platform,
+          harness,
+          runtime.entryPath,
+          baseDir,
+          // Windows tasks still carried this description through 2.1.1.
+          platform === "win32" ? "T3 Code" : "Liverary",
+        );
+        if (platform === "linux") {
+          yield* fs.makeDirectory(`${oldPath}.d`);
+          yield* fs.writeFileString(`${oldPath}.d/override.conf`, "[Service]\nNice=5\n");
+        }
+        expect(yield* service.status).toMatchObject({
+          installed: true,
+          current: false,
+          unitPath: expect.stringContaining("t3code"),
+        });
+        expect((yield* service.status).problems).toContain("old-service-name");
+
+        const start = {
+          linux: "systemctl --user restart liverary.service",
+          darwin: "launchctl bootstrap gui/501 ",
+          win32: `${SCHTASKS} /Run /TN liverary-PC-theo`,
+        }[platform];
+        const restartOld = {
+          linux: "systemctl --user restart t3code.service",
+          darwin: `launchctl bootstrap gui/501 ${oldPath}`,
+          win32: `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        }[platform];
+        const newPath = oldPath
+          .replace("com.t3tools.t3code", "io.github.andongmin94.liverary")
+          .replaceAll("t3code", "liverary");
+        control.failCommand = platform === "darwin" ? `${start}${newPath}` : start;
+        commands.length = 0;
+        expect((yield* service.install().pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
+        expect(yield* fs.exists(newPath)).toBe(false);
+        expect(yield* fs.exists(`${newPath}.d`)).toBe(false);
+        expect(yield* fs.exists(oldPath)).toBe(true);
+        expect(commands.at(-1)).toBe(restartOld);
+        if (platform === "win32") {
+          expect(control.task).toBeUndefined();
+          expect(control.legacyTask?.enabled).toBe(true);
+        }
+
+        control.failCommand = undefined;
+        commands.length = 0;
+        const plan = yield* service.install();
+        expect(plan.unitPath.replaceAll("\\", "/")).toBe(newPath.replaceAll("\\", "/"));
+        expect(yield* fs.exists(oldPath)).toBe(false);
+        expect(control.legacyTask).toBeUndefined();
+        // The old service is down before the new one starts, and gone only after it did.
+        const changes = commands.filter(
+          (command) => ownName.test(command) || legacyName.test(command),
+        );
+        const started = changes.findIndex((command) => command.startsWith(start));
+        expect(changes.slice(0, started).some((command) => legacyName.test(command))).toBe(true);
+        expect(changes.slice(started + 1).every((command) => legacyName.test(command))).toBe(true);
+        expect(changes.slice(started + 1)).not.toEqual([]);
+        if (platform === "linux") {
+          expect(yield* fs.readFileString(`${newPath}.d/override.conf`)).toContain("Nice=5");
+          expect(yield* fs.exists(`${oldPath}.d`)).toBe(false);
+        }
+        const status = yield* service.status;
+        expect(status.problems).not.toContain("old-service-name");
+        expect(status.unitPath.replaceAll("\\", "/")).toBe(newPath.replaceAll("\\", "/"));
+      }),
+  );
+
+  it.effect("retries removing the old service once the new one runs", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      const { service, fs, baseDir, commands, control, runtime } = harness;
+      const { unitPath: oldPath } = yield* registerLegacyService(
+        "linux",
+        harness,
+        runtime.entryPath,
+        baseDir,
+      );
+      control.failCommand = "systemctl --user disable --now t3code.service";
+      commands.length = 0;
+      expect((yield* service.install().pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
+      expect(commands.at(-1)).toBe(control.failCommand);
+      expect(yield* service.status).toMatchObject({
+        unitPath: expect.stringContaining("liverary.service"),
+        problems: ["old-service-name"],
+      });
+
+      control.failCommand = undefined;
+      yield* service.install();
+      expect(yield* fs.exists(oldPath)).toBe(false);
+      expect(yield* service.status).toMatchObject({ current: true, problems: [] });
+
+      yield* registerLegacyService("linux", harness, runtime.entryPath, baseDir);
+      expect(yield* service.uninstall).toBe(true);
+      expect(yield* fs.exists(oldPath)).toBe(false);
+      expect((yield* service.status).installed).toBe(false);
+    }),
+  );
+
+  it.effect("keeps an older Liverary service's name while nothing may restart it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      const { makeService, fs, baseDir, commands, runtime } = harness;
+      const { unitPath } = yield* registerLegacyService(
+        "linux",
+        harness,
+        runtime.entryPath,
+        baseDir,
+      );
+      const newer = yield* makeService(undefined, "1.2.4");
+      commands.length = 0;
+
+      expect((yield* newer.install({ start: false })).unitPath).toBe(unitPath);
+
+      expect(commands.filter((command) => legacyName.test(command))).toEqual([]);
+      const unit = yield* fs.readFileString(unitPath);
+      expect(BootService.bootServiceProgramOf(unit)).toContain("/1.2.4/");
+      expect(unit).toContain("T3_BOOT_SERVICE_UNIT=t3code.service");
+      expect(yield* newer.restart).toBe("restarted");
+      expect(commands).toContain("systemctl --user restart t3code.service");
+    }),
+  );
+
+  it.effect("moves an older Windows service to its own name from inside it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness("win32");
+      const { makeService, fs, baseDir, commands, control, runtime } = harness;
+      const { unitPath: oldPath } = yield* registerLegacyService(
+        "win32",
+        harness,
+        runtime.entryPath,
+        baseDir,
+      );
+      const inside = yield* makeService(undefined, "1.2.4", undefined, "t3code-task.xml");
+      const register = /\/Create .* \/TN liverary-PC-theo/;
+      const taskCommands = () =>
+        commands
+          .filter((command) => command.startsWith(`${SCHTASKS} `))
+          .map((command) =>
+            register.test(command) ? "register" : command.slice(SCHTASKS.length + 1),
+          );
+      const handoff = [
+        "register",
+        "/Change /TN t3code-PC-theo /DISABLE",
+        "/End /TN t3code-PC-theo",
+        "/End /TN liverary-PC-theo",
+        "/Run /TN liverary-PC-theo",
+      ];
+
+      control.failCommand = `${SCHTASKS} /Run /TN liverary-PC-theo`;
+      commands.length = 0;
+      yield* inside.install().pipe(Effect.flip);
+      expect(taskCommands()).toEqual([
+        ...handoff,
+        "/Delete /TN liverary-PC-theo /F",
+        "/Change /TN t3code-PC-theo /ENABLE",
+        "/Run /TN t3code-PC-theo",
+      ]);
+      expect(yield* fs.exists(oldPath)).toBe(true);
+
+      control.failCommand = undefined;
+      commands.length = 0;
+      expect(yield* inside.install()).toMatchObject({ handedOff: true });
+      expect(taskCommands()).toEqual([...handoff, "/Delete /TN t3code-PC-theo /F"]);
+      expect(control.legacyTask).toBeUndefined();
+      expect(yield* fs.exists(oldPath)).toBe(false);
     }),
   );
 
@@ -1308,7 +1581,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     Effect.gen(function* () {
       const { service, control } = yield* makeHarness("darwin");
       yield* service.install();
-      control.failCommand = "launchctl bootout --wait gui/501/com.t3tools.t3code.service";
+      control.failCommand =
+        "launchctl bootout --wait gui/501/io.github.andongmin94.liverary.service";
 
       yield* service.install();
       expect((yield* service.status).current).toBe(true);

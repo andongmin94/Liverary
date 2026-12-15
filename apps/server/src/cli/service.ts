@@ -223,8 +223,10 @@ function formatServiceStatus(
     ].join("\n");
   }
   const installedVersion = status.installedVersion ?? cliVersion;
+  const systemdUnit = /[^\\/]+\.service$/.exec(status.unitPath)?.[0];
   const problems = (status.problems ?? []).map(
-    (problem) => `  [${problem}] ${BootService.formatBootServiceProblem(problem, commands)}`,
+    (problem) =>
+      `  [${problem}] ${BootService.formatBootServiceProblem(problem, commands, systemdUnit)}`,
   );
   if (
     !status.current &&
@@ -385,11 +387,10 @@ const serviceStatusCommand = Command.make("status", projectLocationFlags).pipe(
       flags,
       Effect.gen(function* () {
         const service = yield* BootService.BootService;
-        const path = yield* Path.Path;
         const status = yield* service.status;
         const protection =
           status.installed && (yield* HostProcess.Platform) === "linux"
-            ? yield* ServiceProtection.readProtection(path.dirname(status.unitPath)).pipe(
+            ? yield* ServiceProtection.readProtection(status.unitPath).pipe(
                 Effect.provide(ProcessRunner.layer),
               )
             : undefined;
@@ -446,15 +447,19 @@ const serviceProtectCommand = Command.make("protect", {
           if (uid === undefined || remote === undefined || unitPath === "") {
             return yield* Console.log(unsupported);
           }
-          const userUnitDir = (yield* Path.Path).dirname(unitPath);
+          const path = yield* Path.Path;
+          const userUnitDir = path.dirname(unitPath);
+          const serviceUnit = path.basename(unitPath);
 
           if (flags.undo) {
             const installed = yield* ServiceProtection.installedProtection(
               ServiceProtection.protectionPlan({
                 uid,
                 userUnitDir,
+                serviceUnit,
                 remoteAccessUnits: ServiceProtection.REMOTE_ACCESS_UNITS,
               }),
+              userUnitDir,
             );
             if (installed === undefined) {
               return yield* Console.log("Liverary service protection is not set up.");
@@ -462,10 +467,17 @@ const serviceProtectCommand = Command.make("protect", {
             yield* Console.log(
               [
                 "Removes:",
-                ...[...installed.system, ...installed.user, installed.managerDefaults].map(
+                ...[
+                  ...installed.system,
+                  ...installed.user,
+                  ...(installed.keepShared === true ? [] : [installed.managerDefaults]),
+                ].map(
                   ({ path, shared }) =>
                     `  ${path}${shared === true ? " (kept while another user is protected)" : ""}`,
                 ),
+                ...(installed.keepShared === true
+                  ? ["Keeps the shared memory settings, which T3 Code's service also uses."]
+                  : []),
               ].join("\n"),
             );
             if (!(yield* confirm(flags.yes, "Remove Liverary service protection?"))) return;
@@ -493,6 +505,7 @@ const serviceProtectCommand = Command.make("protect", {
           const plan = ServiceProtection.protectionPlan({
             uid,
             userUnitDir,
+            serviceUnit,
             remoteAccessUnits: protectRemote ? remote : [],
           });
           yield* Console.log(

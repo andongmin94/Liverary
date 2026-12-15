@@ -31,6 +31,7 @@ import {
   serviceLauncherIsRunning,
   serviceLauncherIsServing,
   serviceLauncherLockPath,
+  serviceUnitFromEnvironment,
   writeServiceState,
 } from "./serviceLauncher.ts";
 import {
@@ -109,6 +110,10 @@ it("orders exact stable versions numerically", () => {
   assert.equal(compareExactServiceVersions("1.2.4", "1.2.3"), 1);
   assert.equal(compareExactServiceVersions("1.9.0", "1.10.0"), -1);
   assert.equal(compareExactServiceVersions("2.0.0", "1.10.0"), 1);
+  // An installed version can be anything a state file holds; unparseable ones sort lowest.
+  assert.equal(compareExactServiceVersions("3-beta", "0.0.1"), -1);
+  assert.equal(compareExactServiceVersions("0.0.1", "3-beta"), 1);
+  assert.equal(compareExactServiceVersions("3-beta", "latest"), 0);
 });
 
 const unitPlan = (root: string, version: string, command = "liverary") => ({
@@ -118,7 +123,7 @@ const unitPlan = (root: string, version: string, command = "liverary") => ({
   ],
   baseDir: root,
   logPath: `${root}/logs/boot-service.log`,
-  unitPath: `${root}/unit/t3code.service`,
+  unitPath: `${root}/unit/liverary.service`,
 });
 
 const writeFakeRuntime = (
@@ -440,12 +445,25 @@ setInterval(() => {}, 1_000);
       }),
   );
 
+  // A remote update leaves a service that has not moved yet under its old name.
+  it.effect.each(["liverary", "t3code"])("finds its task file under the name %s", (name) =>
+    Effect.gen(function* () {
+      const unit = yield* Effect.promise(() =>
+        serviceUnitFromEnvironment({
+          T3_BOOT_SERVICE_UNIT: `${name}-task.xml`,
+          LOCALAPPDATA: "C:\\Users\\theo\\AppData\\Local",
+        }),
+      );
+      assert.equal(unit?.path, `C:\\Users\\theo\\AppData\\Local\\${name}\\${name}-task.xml`);
+    }),
+  );
+
   it.effect("registers its task again without enabling one the CLI disabled", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-service-launcher-task-" });
-      const unitPath = path.join(root, "t3code-task.xml");
+      const unitPath = path.join(root, "liverary-task.xml");
       const unit = renderBootServiceTask(unitPlan(root, "1.1.0"), {
         userId: "PC\\theo",
         homeDir: "C:\\Users\\theo",
@@ -459,12 +477,12 @@ setInterval(() => {}, 1_000);
         return { stdout: task };
       };
 
-      yield* Effect.promise(() => registerServiceTask(unitPath, "t3code-PC-theo", schtasks));
+      yield* Effect.promise(() => registerServiceTask(unitPath, "liverary-PC-theo", schtasks));
       assert.equal(task, disabledServiceTask(unit));
-      assert.deepEqual(yield* fs.readDirectory(root), ["t3code-task.xml"]);
+      assert.deepEqual(yield* fs.readDirectory(root), ["liverary-task.xml"]);
 
       task = unit.replace("1.1.0", "1.0.0");
-      yield* Effect.promise(() => registerServiceTask(unitPath, "t3code-PC-theo", schtasks));
+      yield* Effect.promise(() => registerServiceTask(unitPath, "liverary-PC-theo", schtasks));
       assert.equal(task, unit);
     }),
   );
@@ -483,7 +501,7 @@ setInterval(() => {}, 1_000);
             });
             const home = path.join(root, "home");
             const managerUnitDir = path.join(home, ".config", "systemd", "user");
-            const unitPath = path.join(managerUnitDir, "t3code.service");
+            const unitPath = path.join(managerUnitDir, "liverary.service");
             const render = (version: string) =>
               renderBootServiceUnit({ ...unitPlan(root, version), unitPath });
             yield* fs.makeDirectory(managerUnitDir, { recursive: true });
@@ -527,7 +545,7 @@ setInterval(() => {}, 1_000);
             vi.stubEnv("HOME", home);
             // environment.d changes what services inherit, not where the manager reads units.
             vi.stubEnv("XDG_CONFIG_HOME", path.join(home, "service-config"));
-            vi.stubEnv("T3_BOOT_SERVICE_UNIT", "t3code.service");
+            vi.stubEnv("T3_BOOT_SERVICE_UNIT", "liverary.service");
 
             yield* Effect.promise(() =>
               expect(runLauncher(root)).rejects.toThrow("Active child exited unexpectedly (0)."),

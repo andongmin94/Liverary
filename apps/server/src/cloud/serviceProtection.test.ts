@@ -204,6 +204,20 @@ it.effect("lowers no score before the manager default is in place, and undoes in
     expect(applied.sudoOptions).toMatchObject({ detached: false, stdin: "inherit" });
     expect(present()).toEqual({ managerDefaults: true, user: plan.user.length });
 
+    // T3 Code protects its own service through the same shared drop-ins.
+    const userUnitDir = NodePath.join(home, ".config", "systemd", "user");
+    const t3CodeDropIn = NodePath.join(userUnitDir, "t3code.service.d", "90-t3code-protect.conf");
+    NodeFS.mkdirSync(NodePath.dirname(t3CodeDropIn), { recursive: true });
+    NodeFS.writeFileSync(t3CodeDropIn, "[Service]\nOOMScoreAdjust=-900\n");
+    const beside = yield* ServiceProtection.installedProtection(plan, userUnitDir);
+    const left = yield* withSudo(ServiceProtection.removeProtection(beside!), 0);
+    expect(left.exit._tag).toBe("Success");
+    expect(left.atSudo).toBeUndefined();
+    expect(present()).toEqual({ managerDefaults: true, user: plan.user.length - 1 });
+    expect(NodeFS.existsSync(t3CodeDropIn)).toBe(true);
+    expect(yield* ServiceProtection.installedProtection(plan, userUnitDir)).toBeUndefined();
+    NodeFS.rmSync(t3CodeDropIn);
+
     const removed = yield* withSudo(ServiceProtection.removeProtection(plan), 0);
     expect(removed.atSudo).toEqual({ managerDefaults: true, user: 0 });
     expect(present()).toEqual({ managerDefaults: false, user: 0 });

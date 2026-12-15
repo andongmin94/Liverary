@@ -13,18 +13,17 @@ import * as Option from "effect/Option";
 import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 
-import {
-  BOOT_SERVICE_LAUNCHD_LABEL,
-  BOOT_SERVICE_PLIST_FILE,
-  BOOT_SERVICE_UNIT_FILE,
-  bootServiceBaseDirOf,
-} from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
 import {
+  LEGACY_SERVICE_IDENTITY,
+  SERVICE_IDENTITY,
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STATE_FILE,
   compareExactServiceVersions,
+  isLiveraryServiceUnit,
+  serviceUnitBaseDirOf,
+  type ServiceIdentity,
   serviceStateActiveVersion,
   serviceStateHasPendingUpdate,
 } from "./cloud/serviceProtocol.ts";
@@ -113,8 +112,15 @@ const legacyOwnerIsLive = Effect.fn("legacyOwnerIsLive")(function* (
 });
 
 // Unreadable configuration or an unavailable manager allows startup.
-const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
-  function* (stateDir: string) {
+const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(function* (stateDir: string) {
+  return (
+    (yield* identifiedServiceForStateDir(stateDir, SERVICE_IDENTITY)) ??
+    (yield* identifiedServiceForStateDir(stateDir, LEGACY_SERVICE_IDENTITY))
+  );
+});
+
+const identifiedServiceForStateDir = Effect.fn("identifiedServiceForStateDir")(
+  function* (stateDir: string, identity: ServiceIdentity) {
     const env = yield* HostProcess.Environment;
     if (
       (yield* ServiceLauncherHostProcess).connected &&
@@ -131,9 +137,12 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
     const runner = yield* ProcessRunner.ProcessRunner;
     const unitPath =
       platform === "darwin"
-        ? NodePath.join(homeDir, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE)
-        : NodePath.join(homeDir, ".config", "systemd", "user", BOOT_SERVICE_UNIT_FILE);
-    const baseDir = bootServiceBaseDirOf(yield* fs.readFileString(unitPath));
+        ? NodePath.join(homeDir, "Library", "LaunchAgents", identity.plist)
+        : NodePath.join(homeDir, ".config", "systemd", "user", identity.systemdUnit);
+    const unit = yield* fs.readFileString(unitPath);
+    // T3 Code registers its own service under the legacy names.
+    if (identity === LEGACY_SERVICE_IDENTITY && !isLiveraryServiceUnit(unit)) return undefined;
+    const baseDir = serviceUnitBaseDirOf(unit);
     if (baseDir === undefined) return undefined;
     const serviceDir = NodePath.join(
       baseDir,
@@ -167,25 +176,25 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
     let loaded: boolean;
     if (platform === "darwin") {
       loaded =
-        (yield* run("launchctl", ["print", `gui/${uid}/${BOOT_SERVICE_LAUNCHD_LABEL}`])).code === 0;
+        (yield* run("launchctl", ["print", `gui/${uid}/${identity.launchdLabel}`])).code === 0;
       if (!loaded) {
         const disabled = yield* run("launchctl", ["print-disabled", `gui/${uid}`]);
         // Older macOS versions print `true` instead of `disabled`.
         if (
           disabled.code !== 0 ||
-          disabled.stdout.includes(`"${BOOT_SERVICE_LAUNCHD_LABEL}" => disabled`) ||
-          disabled.stdout.includes(`"${BOOT_SERVICE_LAUNCHD_LABEL}" => true`)
+          disabled.stdout.includes(`"${identity.launchdLabel}" => disabled`) ||
+          disabled.stdout.includes(`"${identity.launchdLabel}" => true`)
         )
           return undefined;
       }
     } else {
-      const active = yield* run("systemctl", ["--user", "is-active", BOOT_SERVICE_UNIT_FILE]);
+      const active = yield* run("systemctl", ["--user", "is-active", identity.systemdUnit]);
       // A restarting unit is activating. A stopping launcher can still be finishing its backup.
       loaded =
         active.code === 0 ||
         (active.code === 3 && ["activating", "deactivating"].includes(active.stdout.trim()));
       if (!loaded) {
-        const enabled = yield* run("systemctl", ["--user", "is-enabled", BOOT_SERVICE_UNIT_FILE]);
+        const enabled = yield* run("systemctl", ["--user", "is-enabled", identity.systemdUnit]);
         if (enabled.code !== 0 || enabled.stdout.trim() !== "enabled") return undefined;
       }
     }
