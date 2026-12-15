@@ -1,7 +1,7 @@
 import { type ServerLifecycleWelcomePayload } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppSidebarLayout } from "./AppSidebarLayout";
 import { CommandPalette } from "./CommandPalette";
 import {
@@ -27,6 +27,7 @@ import { ChatGptWelcomeCoordinator } from "./settings/ChatGptWelcomeCoordinator"
 import { ThemeEditorHost } from "./settings/ThemeEditorHost";
 import { isElectron } from "../env";
 import { useClientSettings } from "../hooks/useSettings";
+import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import {
   deriveLogicalProjectKeyFromSettings,
   derivePhysicalProjectKeyFromPath,
@@ -46,11 +47,11 @@ export function WorkspaceShell({
   readonly isWelcome: boolean;
   readonly returningFromWelcome: boolean;
 }) {
+  const [localEnvironmentDisabled] = useState(isLocalEnvironmentDisabled);
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the
   // first-run gate and the event router, whose first navigation would leave the page.
   const appHosts = (
     <>
-      <DesktopAppActivationCoordinator />
       <DesktopWebLinkCoordinator />
       {isElectron ? <RunningThreadKeepAlive /> : null}
       <SshPasswordPromptDialog />
@@ -80,6 +81,11 @@ export function WorkspaceShell({
   return (
     <>
       <ChatGptWelcomeCoordinator />
+      {/* Outside the Welcome/app branch: leaving Welcome remounts that subtree, which would drop
+          an activation in flight, such as the one that opens a project from Welcome. */}
+      {primaryEnvironmentAuthenticated || localEnvironmentDisabled ? (
+        <DesktopAppActivationCoordinator />
+      ) : null}
       {isWelcome ? (
         <>
           {appHosts}

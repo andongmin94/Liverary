@@ -160,8 +160,7 @@ if ((Test-Path -LiteralPath $marker) -and ((Get-Content -LiteralPath $marker -Ra
   if (-not $staging.StartsWith($temporaryRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { Fail "invalid installation staging directory" }
   New-Item -ItemType Directory -Path $staging | Out-Null
   try {
-    $shimPath = (Resolve-Path -LiteralPath $shim).Path
-if ($interactive) { [Console]::Error.Write("`r$esc[2K") }
+    if ($interactive) { [Console]::Error.Write("`r$esc[2K") }
     [Console]::Error.WriteLine("  ${muted}Installing$reset Liverary $bold$version$reset`n")
     Step "Downloading..."
     $checksumsPath = Join-Path $staging "SHA256SUMS"

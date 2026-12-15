@@ -372,6 +372,80 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
 describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
   "install.ps1 liverary command",
   () => {
+    it("downloads and installs a version that is not unpacked yet", async () => {
+      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-ps1-"));
+      const arch = NodeOS.machine() === "arm64" ? "arm64" : "x64";
+      const stem = `liverary-1.2.3-win32-${arch}`;
+      const system = NodePath.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+      await NodeFSP.mkdir(NodePath.join(root, stem));
+      // Any program that accepts --version stands in for the CLI.
+      await NodeFSP.copyFile(
+        NodePath.join(system, "curl.exe"),
+        NodePath.join(root, stem, "liverary.exe"),
+      );
+      const zip = NodePath.join(root, `${stem}.zip`);
+      NodeChildProcess.execFileSync(NodePath.join(system, "tar.exe"), [
+        "-a",
+        "-cf",
+        zip,
+        "-C",
+        root,
+        stem,
+      ]);
+      const archive = await NodeFSP.readFile(zip);
+      const checksum = NodeCrypto.createHash("sha256").update(archive).digest("hex");
+      const server = NodeHttp.createServer((request, response) => {
+        if (request.url === "/v1.2.3/SHA256SUMS") response.end(`${checksum}  ${stem}.zip\n`);
+        else if (request.url === `/v1.2.3/${stem}.zip`) response.end(archive);
+        else response.writeHead(404).end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      try {
+        const address = server.address();
+        if (address === null || typeof address === "string") throw new Error("no server port");
+        const home = NodePath.join(root, "home");
+        const binDir = NodePath.join(root, "bin");
+        const child = NodeChildProcess.spawn(
+          "powershell.exe",
+          [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            NodePath.resolve(import.meta.dirname, "install.ps1"),
+          ],
+          {
+            stdio: ["ignore", "pipe", "pipe"],
+            env: {
+              ...process.env,
+              LIVERARY_VERSION: "1.2.3",
+              T3CODE_HOME: home,
+              LIVERARY_INSTALL_BIN_DIR: binDir,
+              LIVERARY_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
+            },
+          },
+        );
+        let output = "";
+        child.stdout.on("data", (chunk) => (output += chunk));
+        child.stderr.on("data", (chunk) => (output += chunk));
+        const code = await new Promise((resolve, reject) => {
+          child.once("error", reject);
+          child.once("close", resolve);
+        });
+        expect(code, output).toBe(0);
+        const target = NodePath.join(home, "runtime", "versions", "1.2.3");
+        expect(await NodeFSP.readFile(NodePath.join(target, ".install-complete"), "utf8")).toBe(
+          "1.2.3",
+        );
+        expect(await NodeFSP.readFile(NodePath.join(binDir, "liverary.cmd"), "utf8")).toContain(
+          NodePath.join(target, "liverary.exe"),
+        );
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        await NodeFSP.rm(root, { recursive: true, force: true });
+      }
+    });
+
     it("replaces only its own liverary.cmd, also in non-ASCII and bracketed paths", async () => {
       const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-ps1-"));
       try {

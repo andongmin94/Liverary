@@ -155,7 +155,7 @@ const handleFatalStartupError = Effect.fn("desktop.startup.handleFatalStartupErr
   if (!wasQuitting) {
     yield* electronDialog.showErrorBox(
       m(msg("Liverary could not start")),
-      `Stage: ${stage}\n${message}${detail}`,
+      `${m(msg`Stage: ${{ stage }}`)}\n${message}${detail}`,
     );
   }
   yield* shutdown.request;

@@ -583,6 +583,10 @@ if ! liverary_runtime_ready; then
     LIVERARY_CANONICAL_RELEASE=0
     LIVERARY_ARCHIVE="t3-$LIVERARY_ARCHIVE_VERSION-$LIVERARY_PLATFORM_KEY.tar.gz"
     LIVERARY_EXPECTED="$(grep " \\*\\{0,1\\}$LIVERARY_ARCHIVE$" "$LIVERARY_STAGING/SHA256SUMS" | cut -d' ' -f1)"
+    # Not every platform above is published; a mirror may add one.
+    if [ -z "$LIVERARY_EXPECTED" ]; then
+      printf 'Remote host %s has no Liverary release archive.\\n' "$(uname -s) $(uname -m)" >&2; exit 1
+    fi
     if [ -z "$LIVERARY_CONFIGURED_HOME" ]; then
       LIVERARY_SERVER_HOME="$HOME/.t3-custom"
       LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"

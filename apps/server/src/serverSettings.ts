@@ -721,6 +721,7 @@ function decodeSettingsFile(
           usageHistoryRetentionDays: "unlimited",
           enablePreviewTunnel: false,
           enableAgentBrowserAccess: false,
+          enableAgentComputerAccess: false,
           defaultRuntimeMode: "approval-required",
           sidebarAutoSettleAfterDays: null,
           sidebarAutoSettleOnMerge: false,

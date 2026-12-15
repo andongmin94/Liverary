@@ -69,7 +69,7 @@ async function type(selector: string, value: string) {
 async function prepareCodexInstance() {
   await using stack = new AsyncDisposableStack();
   const screen = stack.use(await render(dialog()));
-  await click("직접 구성");
+  await click("다음");
   await type("#add-provider-label", "Work");
   await click("다음");
   stack.move();
@@ -95,7 +95,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
     await expect
       .element(page.getByRole("button", { name: "ChatGPT로 연결" }))
       .not.toBeInTheDocument();
-    await click("직접 구성");
+    await click("다음");
     await click("다음");
     await click("인스턴스 추가");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({

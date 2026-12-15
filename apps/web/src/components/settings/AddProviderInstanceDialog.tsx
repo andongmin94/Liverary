@@ -322,6 +322,11 @@ export function AddProviderInstanceDialog({
               onValueChange={selectDriver}
               aria-labelledby="add-instance-driver-label"
             />
+            {driverOptions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                <T>Your organization's provider policy allows no providers.</T>
+              </p>
+            ) : null}
           </div>
 
           <SettingsGroup variant="plain" className={cn(wizardStep !== identityStep && "hidden")}>
@@ -433,7 +438,7 @@ export function AddProviderInstanceDialog({
           <Button
             variant={wizardStep === 0 ? "ghost-muted" : "outline"}
             size="sm"
-            disabled={isSaving || driverOptions.length === 0}
+            disabled={isSaving}
             onClick={() => {
               if (wizardStep === 0) {
                 onOpenChange(false);
@@ -450,7 +455,7 @@ export function AddProviderInstanceDialog({
               disabled={isSaving || driverOptions.length === 0}
               onClick={() => navigateToStep(wizardStep + 1)}
             >
-              {wizardStep === 0 && driver === "codex" ? gt`Configure manually` : gt`Next`}
+              {gt`Next`}
             </Button>
           ) : (
             <Button

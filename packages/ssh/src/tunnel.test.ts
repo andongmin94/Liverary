@@ -325,6 +325,40 @@ describe("ssh tunnel scripts", () => {
     },
   );
 
+  it("names an unpublished platform instead of downloading or touching the legacy home", () => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-ssh-runner-"));
+    try {
+      const bin = NodePath.join(root, "bin");
+      NodeFS.mkdirSync(bin);
+      NodeFS.mkdirSync(NodePath.join(root, "home"));
+      NodeFS.writeFileSync(
+        NodePath.join(bin, "uname"),
+        `#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo aarch64 ;; esac\n`,
+        { mode: 0o755 },
+      );
+      NodeFS.writeFileSync(
+        NodePath.join(bin, "curl"),
+        `#!/bin/sh
+for argument; do output="$argument"; done
+case "$*" in
+  *SHA256SUMS*) printf '%064d  liverary-1.2.3-linux-x64.tar.gz\\n' 0 > "$output" ;;
+  *) echo 'archive download' >&2; exit 22 ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const runner = NodePath.join(root, "run-liverary.sh");
+      NodeFS.writeFileSync(runner, SshTunnel.buildRemoteLiveraryRunnerScript(ARCHIVE));
+      const result = runArchive(root, runner, "--version");
+      assert.notEqual(result.status, 0);
+      assert.notInclude(result.stderr, "archive download");
+      assert.include(result.stderr, "Linux aarch64 has no Liverary release archive.");
+      assert.isFalse(NodeFS.existsSync(NodePath.join(root, "home", ".t3-custom")));
+    } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     { installed: ARCHIVE.archiveVersion, status: 0, reuses: true },
     { installed: "9.9.9", status: 0, reuses: false },

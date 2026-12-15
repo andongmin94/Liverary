@@ -11,6 +11,7 @@ import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import type { ChatComposerHandle, ComposerHandleRef } from "../../composerHandleContext";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { m } from "../../i18n/messages";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useRightPanelStore } from "../../rightPanelStore";
 import {
   isSameSidebarThreadRef,
@@ -43,6 +44,7 @@ function useWorkspaceFileDrops({
   composerDraftTarget,
   draftId,
 }: ChatAttachmentInput) {
+  const view = useOwnerWindow();
   const routeThreadKey = scopedThreadKey(routeThreadRef);
   const [isWorkspaceFileDragActive, setIsWorkspaceFileDragActive] = useState(false);
   const workspaceFileDragRouteKey = `${routeThreadKey}:${draftId ?? ""}`;
@@ -56,9 +58,9 @@ function useWorkspaceFileDrops({
   useEffect(() => {
     if (!isWorkspaceFileDragActive) return;
     const clearWorkspaceFileDrag = () => setIsWorkspaceFileDragActive(false);
-    window.addEventListener("dragend", clearWorkspaceFileDrag);
-    return () => window.removeEventListener("dragend", clearWorkspaceFileDrag);
-  }, [isWorkspaceFileDragActive]);
+    view.addEventListener("dragend", clearWorkspaceFileDrag);
+    return () => view.removeEventListener("dragend", clearWorkspaceFileDrag);
+  }, [isWorkspaceFileDragActive, view]);
 
   const pendingSidebarFileDrops = useSidebarPendingFileDropStore((state) => state.pending);
   const consumePendingFileDrop = useSidebarPendingFileDropStore(
