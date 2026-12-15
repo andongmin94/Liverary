@@ -15,13 +15,13 @@ const notOnPath = (launcherPath: string | null): DesktopCliCommandState => ({
 
 describe("resolveTriageCommand", () => {
   it("uses the desktop launcher even when t3 is on PATH", async () => {
-    const onPath = { ...notOnPath("/home/me/.t3/bin/t3"), onPath: true };
+    const onPath = { ...notOnPath("/home/me/.liverary/bin/liverary"), onPath: true };
     await expect(resolveTriageCommand(desktopWith(async () => onPath))).resolves.toBe(
-      "/home/me/.t3/bin/t3 triage",
+      "/home/me/.liverary/bin/liverary triage",
     );
     await expect(
-      resolveTriageCommand(desktopWith(async () => notOnPath("/home/me/.t3/bin/t3"))),
-    ).resolves.toBe("/home/me/.t3/bin/t3 triage");
+      resolveTriageCommand(desktopWith(async () => notOnPath("/home/me/.liverary/bin/liverary"))),
+    ).resolves.toBe("/home/me/.liverary/bin/liverary triage");
   });
 
   it("offers no command without a usable desktop launcher", async () => {

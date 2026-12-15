@@ -36,7 +36,7 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-owner-boot-service-" });
-  const liveraryHome = path.join(root, ".t3");
+  const liveraryHome = path.join(root, ".liverary");
   const serviceHome = input.unitServesOtherHome ? path.join(root, "other") : liveraryHome;
   for (const home of [liveraryHome, serviceHome]) {
     yield* fs.makeDirectory(path.join(home, "data"), { recursive: true });

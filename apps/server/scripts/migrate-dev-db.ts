@@ -375,9 +375,10 @@ export class MigrateDevDbResumableWorkError extends Schema.TaggedError<
   }
 }
 
-const sharedStateDirectories = (path: Path.Path, userHome: string, upstreamHome: string) => [
-  path.join(upstreamHome, "userdata"),
-  ...[".t3-custom", ".liverary"].flatMap((home) =>
+// Every live install this fork or upstream may have written, including the shared home itself.
+const sharedStateDirectories = (path: Path.Path, userHome: string, sharedHome: string) => [
+  ...["userdata", "data"].map((name) => path.join(sharedHome, name)),
+  ...[".t3", ".t3-custom", ".liverary"].flatMap((home) =>
     ["userdata", "data"].map((name) => path.join(userHome, home, name)),
   ),
 ];
@@ -412,7 +413,7 @@ export const dropResumableFamilies = Effect.fn("dropResumableDevDbFamilies")(fun
       Effect.orElseSucceed(() => Option.none<string>()),
     );
   const userHome = yield* HostProcess.HomeDirectory;
-  const sharedHome = path.resolve(options.sharedHome ?? path.join(userHome, ".t3"));
+  const sharedHome = path.resolve(options.sharedHome ?? path.join(userHome, ".liverary"));
   const liveDatabases = sharedStateDirectories(path, userHome, sharedHome).map((dir) =>
     path.join(dir, "statev2.sqlite"),
   );
@@ -643,9 +644,17 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function* (
   const path = yield* Path.Path;
 
   const userHome = yield* HostProcess.HomeDirectory;
-  const sharedHome = path.resolve(options.sharedHome ?? path.join(userHome, ".t3"));
+  const sharedHome = path.resolve(options.sharedHome ?? path.join(userHome, ".liverary"));
+  // `userdata` is the live folder's name before the app moves it to `data`.
+  const sharedDataDir = path.join(sharedHome, "data");
   const sourcePath = path.resolve(
-    input.source ?? path.join(sharedHome, "userdata", "statev2.sqlite"),
+    input.source ??
+      path.join(
+        (yield* fs.exists(sharedDataDir).pipe(Effect.orElseSucceed(() => false)))
+          ? sharedDataDir
+          : path.join(sharedHome, "userdata"),
+        "statev2.sqlite",
+      ),
   );
 
   const baseDir =
@@ -812,7 +821,9 @@ export const migrateDevDbCommand = Command.make(
     ),
     source: Flag.String("source").pipe(
       Flag.optional,
-      Flag.withDescription("Source database. Defaults to ~/.t3/userdata/statev2.sqlite."),
+      Flag.withDescription(
+        "Source database. Defaults to ~/.liverary/data/statev2.sqlite, or ~/.liverary/userdata before the app moves it.",
+      ),
     ),
     dropResumable: Flag.String("drop-resumable").pipe(
       Flag.optional,
@@ -850,7 +861,7 @@ export const migrateDevDbCommand = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Rebuild the worktree dev database from a pruned snapshot of the real ~/.t3 data, then run migrations.",
+    "Rebuild the worktree dev database from a pruned snapshot of the real ~/.liverary data, then run migrations.",
   ),
 );
 
