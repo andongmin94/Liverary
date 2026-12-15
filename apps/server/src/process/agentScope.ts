@@ -22,18 +22,23 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
 import { windowsKillJob } from "./windowsJob.ts";
 
-const AGENT_SLICE = "app-t3code-agents.slice";
+const AGENT_SLICE = "app-liverary-agents.slice";
 // Owns every agent slice and competes with the server's unit or scope under app.slice.
-const AGENTS_PARENT_SLICE = "app-t3code.slice";
+const AGENTS_PARENT_SLICE = "app-liverary.slice";
 // Low weights yield CPU and disk to the server under contention, where the user manager
 // has those controllers: current systemd delegates cpu, rarely io. TasksMax keeps agents
 // below logind's 33% per-user task limit, leaving forks for the server.
 const AGENTS_PARENT_PROPERTIES = ["CPUWeight=10", "IOWeight=10", "TasksMax=25%"];
 
-export function ownedAgentSlice(stateDir: string): string {
-  const hash = NodeCrypto.createHash("sha256").update(stateDir).digest("hex").slice(0, 12);
-  return `app-t3code-agents-${hash}.slice`;
-}
+const stateDirHash = (stateDir: string) =>
+  NodeCrypto.createHash("sha256").update(stateDir).digest("hex").slice(0, 12);
+
+export const ownedAgentSlice = (stateDir: string) =>
+  `app-liverary-agents-${stateDirHash(stateDir)}.slice`;
+
+/** Used through 2.3.1. T3 Code names its slices the same way, so only this home's hash is ours. */
+export const legacyOwnedAgentSlice = (stateDir: string) =>
+  `app-t3code-agents-${stateDirHash(stateDir)}.slice`;
 
 const GiB = 1024 ** 3;
 
@@ -102,7 +107,7 @@ const CLEAR_FAILED_ATTEMPTS = 120;
 const MAX_TRACKED_THREADS = 500;
 
 const unitName = (name: string, suffix: string) =>
-  `t3code-${name}-${NodeCrypto.randomUUID().slice(0, 8)}.${suffix}`;
+  `liverary-${name}-${NodeCrypto.randomUUID().slice(0, 8)}.${suffix}`;
 
 // A job is created only once the agent runs, so a unit that is never held costs nothing.
 function makeWindows(): AgentScopeShape {
@@ -171,12 +176,13 @@ export const make = Effect.gen(function* () {
   // session never work in the same worktree.
   const stopLeftoverAgents = Effect.fn("agentScope.stopLeftoverAgents")(function* (
     systemctl: string,
+    slice: string,
   ) {
     if (hasOtherLiveOwner) return;
     const shown = yield* run(systemctl, [
       "--user",
       "show",
-      ownedSlice,
+      slice,
       "--property=ActiveState,ControlGroup",
     ]);
     if (shown._tag === "None") return;
@@ -185,13 +191,13 @@ export const make = Effect.gen(function* () {
     const controlGroup = values.get("ControlGroup") ?? "";
     const events = controlGroup ? yield* readCgroupFile(controlGroup, "cgroup.events") : "";
     if (parseCgroupCounter(events, "populated") === 0) return;
-    yield* Effect.logWarning("Stopping agents left by a previous server", { slice: ownedSlice });
+    yield* Effect.logWarning("Stopping agents left by a previous server", { slice });
     const stopped = yield* runner
-      .run({ command: systemctl, args: ["--user", "stop", ownedSlice], timeout: "30 seconds" })
+      .run({ command: systemctl, args: ["--user", "stop", slice], timeout: "30 seconds" })
       .pipe(Effect.option);
     if (stopped._tag === "None" || stopped.value.code !== 0) {
       yield* Effect.logWarning("Could not stop agents left by a previous server", {
-        slice: ownedSlice,
+        slice,
         stderr: stopped._tag === "Some" ? stopped.value.stderr.trim() : undefined,
       });
     }
@@ -210,7 +216,8 @@ export const make = Effect.gen(function* () {
         yield* Effect.logInfo("Agent scopes are off: systemd-run or systemctl not found");
         return undefined;
       }
-      yield* stopLeftoverAgents(systemctl);
+      yield* stopLeftoverAgents(systemctl, ownedSlice);
+      yield* stopLeftoverAgents(systemctl, legacyOwnedAgentSlice(stateDir));
       const probe = (options: ReadonlyArray<string>) =>
         run(systemdRun, [
           "--user",
@@ -404,7 +411,7 @@ export const make = Effect.gen(function* () {
   );
 
   const stop = Effect.fn("AgentScope.stop")(function* (unit: string) {
-    if (!unit.startsWith("t3code-") || !unit.endsWith(".scope")) return;
+    if (!unit.startsWith("liverary-") || !unit.endsWith(".scope")) return;
     const scope = yield* systemd;
     if (scope === undefined) return;
     const state = yield* readScope(scope.systemctl, unit);
@@ -498,7 +505,7 @@ export const make = Effect.gen(function* () {
     return {
       slice: sliceControlGroup,
       scopes: entries.flatMap((unit) => {
-        const agent = /^t3code-(.+)-[0-9a-f]{8}\.scope$/.exec(unit)?.[1];
+        const agent = /^liverary-(.+)-[0-9a-f]{8}\.scope$/.exec(unit)?.[1];
         return agent === undefined
           ? []
           : [{ path: path.join(ownedControlGroup, unit), threadId: threadByUnit.get(unit), agent }];

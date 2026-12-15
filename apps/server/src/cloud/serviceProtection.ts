@@ -10,7 +10,9 @@ import * as ProcessRunner from "../processRunner.ts";
 import { LEGACY_SERVICE_IDENTITY, SERVICE_IDENTITY } from "./serviceProtocol.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 
-const PROTECT_DROP_IN = "90-t3code-protect.conf";
+const PROTECT_DROP_IN = "90-liverary-protect.conf";
+/** Used through 2.3.1, and by T3 Code. */
+export const LEGACY_PROTECT_DROP_IN = "90-t3code-protect.conf";
 const SYSTEM_UNIT_DIR = "/etc/systemd/system";
 export const REMOTE_ACCESS_UNITS = ["tailscaled.service", "ssh.service", "sshd.service"];
 
@@ -28,6 +30,7 @@ export interface DropIn {
 }
 
 export interface ProtectionPlan {
+  readonly dropInName: string;
   readonly systemUnitDir: string;
   /** Written through sudo. */
   readonly system: ReadonlyArray<DropIn>;
@@ -44,6 +47,7 @@ export interface ProtectionPlan {
 }
 
 const dropIn = (
+  dropInName: string,
   directory: string,
   unit: string,
   section: string,
@@ -51,7 +55,7 @@ const dropIn = (
   shared = false,
 ): DropIn => ({
   unit,
-  path: `${directory}/${unit}.d/${PROTECT_DROP_IN}`,
+  path: `${directory}/${unit}.d/${dropInName}`,
   contents: [`[${section}]`, ...properties, ""].join("\n"),
   ...(shared ? { shared } : {}),
 });
@@ -66,17 +70,20 @@ export function protectionPlan(input: {
   readonly serviceUnit?: string;
   readonly remoteAccessUnits: ReadonlyArray<string>;
   readonly systemUnitDir?: string;
+  readonly dropInName?: string;
 }): ProtectionPlan {
+  const dropInName = input.dropInName ?? PROTECT_DROP_IN;
   const manager = `user@${input.uid}.service`;
   const remote = input.remoteAccessUnits;
   const systemUnitDir = input.systemUnitDir ?? SYSTEM_UNIT_DIR;
   const system = (unit: string, section: string, properties: ReadonlyArray<string>) =>
-    dropIn(systemUnitDir, unit, section, properties);
+    dropIn(dropInName, systemUnitDir, unit, section, properties);
   const shared = (unit: string, section: string, properties: ReadonlyArray<string>) =>
-    dropIn(systemUnitDir, unit, section, properties, true);
+    dropIn(dropInName, systemUnitDir, unit, section, properties, true);
   const user = (unit: string, section: string, properties: ReadonlyArray<string>) =>
-    dropIn(input.userUnitDir, unit, section, properties);
+    dropIn(dropInName, input.userUnitDir, unit, section, properties);
   return {
+    dropInName,
     systemUnitDir,
     system: [
       shared("user.slice", "Slice", [USER_CHAIN_LOW]),
@@ -87,7 +94,7 @@ export function protectionPlan(input: {
     ],
     managerDefaults: {
       unit: "user.conf",
-      path: `${input.userUnitDir.replace(/\/user$/, "")}/user.conf.d/${PROTECT_DROP_IN}`,
+      path: `${input.userUnitDir.replace(/\/user$/, "")}/user.conf.d/${dropInName}`,
       contents: "[Manager]\nDefaultOOMScoreAdjust=200\n",
     },
     user: [
@@ -116,14 +123,14 @@ export function renderPrivilegedScript(plan: ProtectionPlan, mode: "apply" | "un
     for (const { path, contents } of plan.system) {
       lines.push(
         `mkdir -p ${quoteShell(directoryOf(path))}`,
-        `cat >${quoteShell(path)} <<'T3CODE_PROTECT'`,
+        `cat >${quoteShell(path)} <<'LIVERARY_PROTECT'`,
         contents.trimEnd(),
-        "T3CODE_PROTECT",
+        "LIVERARY_PROTECT",
       );
     }
   } else {
     remove(plan.system.filter((dropIn) => dropIn.shared !== true));
-    const otherUsers = `${quoteShell(plan.systemUnitDir)}/user@*.service.d/${PROTECT_DROP_IN}`;
+    const otherUsers = `${quoteShell(plan.systemUnitDir)}/user@*.service.d/${plan.dropInName}`;
     lines.push(`set -- ${otherUsers}`, 'if [ ! -e "$1" ]; then');
     remove(
       plan.system.filter((dropIn) => dropIn.shared === true),
@@ -293,8 +300,8 @@ export const removeProtection = Effect.fn("ServiceProtection.remove")(function* 
 });
 
 /**
- * The plan narrowed to drop-ins that exist, for undo. T3 Code writes the same files outside its
- * own unit, so while its unit is protected only the drop-in on Liverary's unit is Liverary's alone.
+ * The plan narrowed to drop-ins that exist, for undo. T3 Code writes the old-named files too, so
+ * while its unit is protected only the drop-in on Liverary's unit is Liverary's alone.
  */
 export const installedProtection = Effect.fn("ServiceProtection.installed")(function* (
   plan: ProtectionPlan,
@@ -302,8 +309,9 @@ export const installedProtection = Effect.fn("ServiceProtection.installed")(func
 ) {
   const fs = yield* FileSystem.FileSystem;
   const serviceDropIn = plan.user.find(({ unit }) => unit.endsWith(".service"));
-  const t3CodeDropIn = `${userUnitDir}/${LEGACY_SERVICE_IDENTITY.systemdUnit}.d/${PROTECT_DROP_IN}`;
+  const t3CodeDropIn = `${userUnitDir}/${LEGACY_SERVICE_IDENTITY.systemdUnit}.d/${LEGACY_PROTECT_DROP_IN}`;
   if (
+    plan.dropInName === LEGACY_PROTECT_DROP_IN &&
     serviceDropIn !== undefined &&
     serviceDropIn.path !== t3CodeDropIn &&
     (yield* fs.exists(t3CodeDropIn).pipe(Effect.orElseSucceed(() => false)))
@@ -373,14 +381,15 @@ export const readProtection = Effect.fn("ServiceProtection.read")(function* (uni
     const min = yield* read(path.join(directory, "memory.min"));
     if (!grants(low) && !grants(min)) unprotected = controlGroup[depth - 1];
   }
+  const dropIns = yield* Effect.filter([PROTECT_DROP_IN, LEGACY_PROTECT_DROP_IN], (name) =>
+    fs.exists(path.join(`${unitPath}.d`, name)).pipe(Effect.orElseSucceed(() => false)),
+  );
   const pid = Number(values.get("MainPID") ?? 0);
   const score = pid > 0 ? yield* read(`/proc/${pid}/oom_score_adj`) : "";
   return {
     memoryControllerAvailable: memoryController,
     unprotected,
     oomScoreAdj: score === "" ? undefined : Number(score),
-    setByProtect: yield* fs
-      .exists(path.join(`${unitPath}.d`, PROTECT_DROP_IN))
-      .pipe(Effect.orElseSucceed(() => false)),
+    setByProtect: dropIns.length > 0,
   } satisfies ServiceProtectionState;
 });

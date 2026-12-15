@@ -291,6 +291,9 @@ const PRODUCT_OUTPUTS = [
   /\bt3(?:code)?-(?:resource-monitor|apple-speech|browser-secret|(?:hyprland|kde)-snap-shot)\b/i,
   /\b(?:DESKTOP_SCHEME|schemes?)["']?\s*[:=]\s*\[?\s*["'`]t3(?:code)?["'`]/i,
   /["'`]com\.t3tools\.t3code(?:\.dev)?["'`]/i,
+  // Names registered with the operating system, which an installed T3 Code also uses.
+  /\bapp-t3code\b|\b90-t3code-protect\b|\bt3tools[./](?:T3Code[./])?KdeCapture\b|\bX-T3Code-Capture-Helper\b/,
+  /\bhomedir\(\),\s*["']\.t3["'],\s*["']device["']|\$HOME\/\.t3\/device\b/,
   /\b(?:TERM_PROGRAM|user-agent|userAgent|DISPLAY)["']?\s*[:=]\s*["'`]t3(?: ?code)?(?:["'`/]|$)/i,
   /\b[Tt]3[Cc]ode(?:CommitHash|WebAuthn)\b/,
   INTERNAL_PRODUCT_MARKER,

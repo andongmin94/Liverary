@@ -17,8 +17,11 @@ import { startNativeCaptureFeedback } from "./NativeCaptureFeedback.ts";
 export { isKdeCaptureSession } from "./linuxCaptureSession.ts";
 
 export const KDE_CAPTURE_EXECUTABLE = "liverary-kde-snap-shot";
-const DESKTOP_FILE = "com.t3tools.T3Code.KdeCapture.desktop";
-const MARKER = "X-T3Code-Capture-Helper=true";
+const DESKTOP_FILE = "io.github.andongmin94.liverary.KdeCapture.desktop";
+const MARKER = "X-Liverary-Capture-Helper=true";
+// Used through 2.3.1. T3 Code registers its own helper under the same desktop file name.
+const LEGACY_DESKTOP_FILE = "com.t3tools.T3Code.KdeCapture.desktop";
+const LEGACY_EXECUTABLE = "t3-kde-snap-shot";
 const decodeCapabilities = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ feedbackAvailable: Schema.optional(Schema.Boolean) })),
 );
@@ -26,11 +29,15 @@ export type KdeCapturePaths = { readonly bundle: string; readonly dataHome: stri
 
 function kdeCapturePaths(paths: KdeCapturePaths) {
   return {
-    // KService authorizes the installed executable at this existing path.
-    executable: NodePath.join(paths.dataHome, "liverary", "kde-capture", "t3-kde-snap-shot"),
+    executable: NodePath.join(paths.dataHome, "liverary", "kde-capture", KDE_CAPTURE_EXECUTABLE),
     desktop: NodePath.join(paths.dataHome, "applications", DESKTOP_FILE),
+    legacyExecutable: NodePath.join(paths.dataHome, "liverary", "kde-capture", LEGACY_EXECUTABLE),
+    legacyDesktop: NodePath.join(paths.dataHome, "applications", LEGACY_DESKTOP_FILE),
   };
 }
+
+const kdeCaptureExec = (executable: string) =>
+  `Exec=${escapeDesktopEntryExecArgument(executable)} check`;
 
 function kdeCaptureDesktopEntry(executable: string): string {
   return [
@@ -38,7 +45,7 @@ function kdeCaptureDesktopEntry(executable: string): string {
     "Type=Application",
     "Name=Liverary SnapShots",
     "NoDisplay=true",
-    `Exec=${escapeDesktopEntryExecArgument(executable)} check`,
+    kdeCaptureExec(executable),
     // KService reads this custom property as a KConfig list, not an XDG ';' list.
     "X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2",
     MARKER,
@@ -114,6 +121,15 @@ async function regularFile(path: string): Promise<Buffer | undefined> {
   return NodeFSP.readFile(path);
 }
 
+/** Only the entry that runs Liverary's helper; T3 Code's entry has the same name and marker. */
+async function removeLegacyRegistration(paths: KdeCapturePaths) {
+  const { legacyDesktop, legacyExecutable } = kdeCapturePaths(paths);
+  const entry = await NodeFSP.readFile(legacyDesktop, "utf8").catch(() => "");
+  if (entry.split("\n").includes(kdeCaptureExec(legacyExecutable)))
+    await NodeFSP.rm(legacyDesktop, { force: true });
+  await NodeFSP.rm(legacyExecutable, { force: true });
+}
+
 export class KdeCaptureSetup {
   private readonly paths: KdeCapturePaths;
   constructor(paths: KdeCapturePaths) {
@@ -122,9 +138,11 @@ export class KdeCaptureSetup {
 
   async state(): Promise<DesktopCaptureHelperState> {
     try {
-      const { executable, desktop } = kdeCapturePaths(this.paths);
-      const [installed, entry] = await Promise.all([regularFile(executable), regularFile(desktop)]);
-      if (!installed || !entry)
+      const { executable, desktop, legacyExecutable } = kdeCapturePaths(this.paths);
+      const [installed, entry, legacy] = await Promise.all(
+        [executable, desktop, legacyExecutable].map(regularFile),
+      );
+      if ((!installed || !entry) && !legacy)
         return {
           status: "not-installed",
           message: m(
@@ -139,7 +157,7 @@ export class KdeCaptureSetup {
             msg("The capture helper is missing from this build. Update or reinstall Liverary."),
           ),
         };
-      if (!installed.equals(bundle) || entry.toString() !== kdeCaptureDesktopEntry(executable))
+      if (!installed?.equals(bundle) || entry?.toString() !== kdeCaptureDesktopEntry(executable))
         return {
           status: "update-required",
           message: m(msg("Update the bundled capture helper to continue.")),
@@ -205,6 +223,7 @@ export class KdeCaptureSetup {
         await NodeFSP.rm(staging, { recursive: true, force: true });
       }
     }
+    await removeLegacyRegistration(this.paths);
     // KService must see the new desktop entry before KWin checks the executable.
     await run("kbuildsycoca6", ["--noincremental"]);
     // AppImage search paths and locale affect KService caches; refresh in Plasma's session environment.

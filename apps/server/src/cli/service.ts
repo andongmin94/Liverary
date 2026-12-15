@@ -452,36 +452,43 @@ const serviceProtectCommand = Command.make("protect", {
           const serviceUnit = path.basename(unitPath);
 
           if (flags.undo) {
-            const installed = yield* ServiceProtection.installedProtection(
-              ServiceProtection.protectionPlan({
-                uid,
-                userUnitDir,
-                serviceUnit,
-                remoteAccessUnits: ServiceProtection.REMOTE_ACCESS_UNITS,
-              }),
-              userUnitDir,
-            );
-            if (installed === undefined) {
+            const installed = (yield* Effect.forEach(
+              [undefined, ServiceProtection.LEGACY_PROTECT_DROP_IN],
+              (dropInName) =>
+                ServiceProtection.installedProtection(
+                  ServiceProtection.protectionPlan({
+                    uid,
+                    userUnitDir,
+                    serviceUnit,
+                    remoteAccessUnits: ServiceProtection.REMOTE_ACCESS_UNITS,
+                    ...(dropInName === undefined ? {} : { dropInName }),
+                  }),
+                  userUnitDir,
+                ),
+            )).filter((plan) => plan !== undefined);
+            if (installed.length === 0) {
               return yield* Console.log("Liverary service protection is not set up.");
             }
             yield* Console.log(
               [
                 "Removes:",
-                ...[
-                  ...installed.system,
-                  ...installed.user,
-                  ...(installed.keepShared === true ? [] : [installed.managerDefaults]),
-                ].map(
-                  ({ path, shared }) =>
-                    `  ${path}${shared === true ? " (kept while another user is protected)" : ""}`,
-                ),
-                ...(installed.keepShared === true
+                ...installed
+                  .flatMap((plan) => [
+                    ...plan.system,
+                    ...plan.user,
+                    ...(plan.keepShared === true ? [] : [plan.managerDefaults]),
+                  ])
+                  .map(
+                    ({ path, shared }) =>
+                      `  ${path}${shared === true ? " (kept while another user is protected)" : ""}`,
+                  ),
+                ...(installed.some((plan) => plan.keepShared === true)
                   ? ["Keeps the shared memory settings, which T3 Code's service also uses."]
                   : []),
               ].join("\n"),
             );
             if (!(yield* confirm(flags.yes, "Remove Liverary service protection?"))) return;
-            yield* ServiceProtection.removeProtection(installed);
+            yield* Effect.forEach(installed, ServiceProtection.removeProtection, { discard: true });
             return yield* Console.log(
               "Removed Liverary service protection. The server's OOM score returns to normal after `liverary service restart`.",
             );

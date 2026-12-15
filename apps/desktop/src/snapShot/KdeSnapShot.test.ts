@@ -80,7 +80,7 @@ it("does not mistake installed files for KDE authorization, or fall back to a pi
 
 it("detects a bundled update, updates explicitly, and removes only capture's registration", async () => {
   await setup.perform("install-kde-helper");
-  const executable = NodePath.join(paths.dataHome, "liverary/kde-capture/t3-kde-snap-shot");
+  const executable = NodePath.join(paths.dataHome, "liverary/kde-capture/liverary-kde-snap-shot");
   expect(await NodeFSP.readFile(executable, "utf8")).toBe("bundled executable");
   const unrelated = NodePath.join(paths.dataHome, "applications", "another-app.desktop");
   await NodeFSP.writeFile(unrelated, "keep me");
@@ -91,6 +91,34 @@ it("detects a bundled update, updates explicitly, and removes only capture's reg
   await setup.perform("remove-kde-helper");
   expect((await setup.state()).status).toBe("not-installed");
   expect(await NodeFSP.readFile(unrelated, "utf8")).toBe("keep me");
+});
+
+it("moves an old registration to Liverary's name and leaves T3 Code's alone", async () => {
+  const applications = NodePath.join(paths.dataHome, "applications");
+  const legacyDesktop = NodePath.join(applications, "com.t3tools.T3Code.KdeCapture.desktop");
+  const legacyExecutable = NodePath.join(paths.dataHome, "liverary/kde-capture/t3-kde-snap-shot");
+  const register = async (executable: string) => {
+    await NodeFSP.mkdir(applications, { recursive: true });
+    await NodeFSP.writeFile(
+      legacyDesktop,
+      `[Desktop Entry]\nExec="${executable.replaceAll("\\", "\\\\\\\\")}" check\nX-T3Code-Capture-Helper=true\n`,
+    );
+  };
+  await NodeFSP.mkdir(NodePath.dirname(legacyExecutable), { recursive: true });
+  await NodeFSP.writeFile(legacyExecutable, "old helper");
+  await register(legacyExecutable);
+  expect((await setup.state()).status).toBe("update-required");
+  await setup.perform("install-kde-helper");
+  expect((await setup.state()).status).toBe("ready");
+  expect(await NodeFSP.readdir(applications)).toEqual([
+    "io.github.andongmin94.liverary.KdeCapture.desktop",
+  ]);
+  await expect(NodeFSP.stat(legacyExecutable)).rejects.toMatchObject({ code: "ENOENT" });
+
+  await register("/home/user/.local/share/t3code/kde-capture/t3-kde-snap-shot");
+  await setup.perform("install-kde-helper");
+  await setup.perform("remove-kde-helper");
+  expect(await NodeFSP.readdir(applications)).toEqual([NodePath.basename(legacyDesktop)]);
 });
 
 it("captures with verified identity, cleans private files, and activates only the owning Liverary PID/title", async () => {

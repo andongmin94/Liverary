@@ -36,7 +36,9 @@ const path = require('node:path');
 const os = require('node:os');
 const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
-const root = path.join(os.homedir(), '.t3', 'device');
+// A home not migrated yet keeps its name: creating ~/.liverary here would block the migration.
+const homeNamed = name => path.join(os.homedir(), name);
+const root = path.join(homeNamed(!fs.existsSync(homeNamed('.liverary')) && fs.existsSync(homeNamed('.t3-custom')) ? '.t3-custom' : '.liverary'), 'device');
 const state = path.join(root, 'hosts', owner);
 const run = (command, args, options = {}) => spawnSync(command, args, { encoding: 'utf8', timeout: 30000, ...options });
 const read = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
@@ -170,27 +172,36 @@ async function install(name, version, entry) {
   const hubFile = path.join(state, 'hub.json');
   const daemonFile = path.join(state, 'daemon.json');
   const agentFile = path.join(state, 'agent.json');
-  const stopAgent = () => {
-    const entry = read(agentFile)?.entryPath || path.join(root, 'tools', 'agent-device@' + agentVersion, 'node_modules', 'agent-device', 'bin', 'agent-device.mjs');
+  const stopAgent = (state, root) => {
+    const entry = read(path.join(state, 'agent.json'))?.entryPath || path.join(root, 'tools', 'agent-device@' + agentVersion, 'node_modules', 'agent-device', 'bin', 'agent-device.mjs');
     if (fs.existsSync(entry)) return run(process.execPath, [entry, 'daemon', 'stop', '--state-dir', state]).status === 0;
     // A running daemon outlives its deleted CLI, so without one only a recorded pid that is gone counts as stopped.
-    const pid = read(daemonFile)?.pid;
+    const pid = read(path.join(state, 'daemon.json'))?.pid;
     return Number.isSafeInteger(pid) && pid > 0 && !maintenanceAlive(pid);
   };
+  // Through 2.3.1 helpers ran from T3 Code's ~/.t3. This owner's state there is ours; the tools may be T3 Code's.
+  const legacyRoot = path.join(homeNamed('.t3'), 'device');
+  const legacyState = path.join(legacyRoot, 'hosts', owner);
+  if (fs.existsSync(legacyState)) {
+    stopHub(read(path.join(legacyState, 'hub.json')));
+    fs.rmSync(path.join(legacyState, 'hub.json'), { force: true });
+    if (!read(path.join(legacyState, 'daemon.json')) || stopAgent(legacyState, legacyRoot)) fs.rmSync(legacyState, { recursive: true, force: true });
+    else if (mode !== 'stop' && mode !== 'stop-agent') throw Error('Could not stop the agent-device daemon in ' + legacyState);
+  }
   if (mode === 'stop' || mode === 'stop-agent') {
     const hub = read(hubFile);
     if (mode === 'stop' && hub && hub.owner === owner) {
       stopHub(hub);
       fs.rmSync(hubFile, { force: true });
     }
-    stopAgent();
+    stopAgent(state, root);
     return;
   }
   // A start without agent tools means the server holds no claims, so a daemon still here is
   // orphaned. Agent access was turned off while the tunnel was down, or a server crashed.
   // Close skips the release when start returns no endpoint, so the claims must end here.
   if (mode === 'start' && read(daemonFile)) {
-    if (!stopAgent()) throw Error('Could not stop the agent-device daemon in ' + state);
+    if (!stopAgent(state, root)) throw Error('Could not stop the agent-device daemon in ' + state);
     fs.rmSync(daemonFile, { force: true });
   }
   if (!ios && !android) throw Error(platforms.map(p => p.reason).join(' '));

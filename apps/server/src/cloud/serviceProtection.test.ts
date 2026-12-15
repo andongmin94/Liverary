@@ -37,7 +37,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("renderPrivileg
         "[Service]\nMemoryLow=2G\nOOMScoreAdjust=-900\n",
       );
       expect(theo.managerDefaults.path).toBe(
-        "/home/theo/.config/systemd/user.conf.d/90-t3code-protect.conf",
+        "/home/theo/.config/systemd/user.conf.d/90-liverary-protect.conf",
       );
       expect(theo.oomUnits).toEqual(["user@1000.service", "tailscaled.service", "ssh.service"]);
 
@@ -78,7 +78,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("renderPrivileg
         expect(result.status).toBe(0);
       };
       const exists = (unit: string) =>
-        NodeFS.existsSync(NodePath.join(systemUnitDir, `${unit}.d`, "90-t3code-protect.conf"));
+        NodeFS.existsSync(NodePath.join(systemUnitDir, `${unit}.d`, "90-liverary-protect.conf"));
 
       runScript(theo, "apply");
       runScript(plan(1001, []), "apply");
@@ -204,23 +204,38 @@ it.effect("lowers no score before the manager default is in place, and undoes in
     expect(applied.sudoOptions).toMatchObject({ detached: false, stdin: "inherit" });
     expect(present()).toEqual({ managerDefaults: true, user: plan.user.length });
 
-    // T3 Code protects its own service through the same shared drop-ins.
-    const userUnitDir = NodePath.join(home, ".config", "systemd", "user");
-    const t3CodeDropIn = NodePath.join(userUnitDir, "t3code.service.d", "90-t3code-protect.conf");
-    NodeFS.mkdirSync(NodePath.dirname(t3CodeDropIn), { recursive: true });
-    NodeFS.writeFileSync(t3CodeDropIn, "[Service]\nOOMScoreAdjust=-900\n");
-    const beside = yield* ServiceProtection.installedProtection(plan, userUnitDir);
-    const left = yield* withSudo(ServiceProtection.removeProtection(beside!), 0);
-    expect(left.exit._tag).toBe("Success");
-    expect(left.atSudo).toBeUndefined();
-    expect(present()).toEqual({ managerDefaults: true, user: plan.user.length - 1 });
-    expect(NodeFS.existsSync(t3CodeDropIn)).toBe(true);
-    expect(yield* ServiceProtection.installedProtection(plan, userUnitDir)).toBeUndefined();
-    NodeFS.rmSync(t3CodeDropIn);
-
     const removed = yield* withSudo(ServiceProtection.removeProtection(plan), 0);
     expect(removed.atSudo).toEqual({ managerDefaults: true, user: 0 });
     expect(present()).toEqual({ managerDefaults: false, user: 0 });
+
+    // Through 2.3.1 Liverary wrote T3 Code's file names, so T3 Code's protection may rely on them.
+    const userUnitDir = NodePath.join(home, ".config", "systemd", "user");
+    const legacy = ServiceProtection.protectionPlan({
+      uid: 1000,
+      userUnitDir,
+      remoteAccessUnits: [],
+      systemUnitDir: NodePath.join(home, "system"),
+      dropInName: ServiceProtection.LEGACY_PROTECT_DROP_IN,
+    });
+    yield* withSudo(ServiceProtection.applyProtection(legacy), 0);
+    yield* withSudo(ServiceProtection.applyProtection(plan), 0);
+    const legacyFiles = () =>
+      [legacy.managerDefaults, ...legacy.user].filter(({ path }) => NodeFS.existsSync(path)).length;
+    const t3CodeDropIn = NodePath.join(userUnitDir, "t3code.service.d", "90-t3code-protect.conf");
+    NodeFS.mkdirSync(NodePath.dirname(t3CodeDropIn), { recursive: true });
+    NodeFS.writeFileSync(t3CodeDropIn, "[Service]\nOOMScoreAdjust=-900\n");
+    const own = yield* ServiceProtection.installedProtection(plan, userUnitDir);
+    yield* withSudo(ServiceProtection.removeProtection(own!), 0);
+    expect(present()).toEqual({ managerDefaults: false, user: 0 });
+    expect(legacyFiles()).toBe(legacy.user.length + 1);
+
+    const beside = yield* ServiceProtection.installedProtection(legacy, userUnitDir);
+    const left = yield* withSudo(ServiceProtection.removeProtection(beside!), 0);
+    expect(left.exit._tag).toBe("Success");
+    expect(left.atSudo).toBeUndefined();
+    expect(legacyFiles()).toBe(legacy.user.length);
+    expect(NodeFS.existsSync(t3CodeDropIn)).toBe(true);
+    expect(yield* ServiceProtection.installedProtection(legacy, userUnitDir)).toBeUndefined();
   }).pipe(
     Effect.ensuring(Effect.sync(() => NodeFS.rmSync(home, { recursive: true, force: true }))),
     Effect.provideService(ProcessRunner.ProcessRunner, runner("")),

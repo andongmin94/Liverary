@@ -132,10 +132,10 @@ it.effect("starts the hub requiring a session token and reports the one it print
           encoding: "utf8",
         });
       try {
-        const state = NodePath.join(home, ".t3/device/hosts/owner");
+        const state = NodePath.join(home, ".liverary/device/hosts/owner");
         const install = NodePath.join(
           home,
-          ".t3/device/tools",
+          ".liverary/device/tools",
           `expo-device-hub@${DEVICE_HUB_VERSION}`,
         );
         const entry = NodePath.join(install, "node_modules/expo-device-hub/dist/server/cli.mjs");
@@ -162,9 +162,16 @@ http.createServer((_request, response) => response.end("ok")).listen(Number(args
           { mode: 0o600 },
         );
 
+        // Through 2.3.1 this owner's state lived beside T3 Code's in ~/.t3.
+        const legacy = NodePath.join(home, ".t3/device/hosts");
+        for (const name of ["owner", "t3-code-owner"]) {
+          await NodeFSP.mkdir(NodePath.join(legacy, name), { recursive: true });
+        }
+
         const started = run("start");
         expect(started.stderr).toBe("");
         expect(JSON.parse(started.stdout).hubToken).toBe("printed-token");
+        expect(await NodeFSP.readdir(legacy)).toEqual(["t3-code-owner"]);
         expect(
           JSON.parse(await NodeFSP.readFile(NodePath.join(state, "hub.json"), "utf8")).token,
         ).toBe("printed-token");
@@ -172,6 +179,12 @@ http.createServer((_request, response) => response.end("ok")).listen(Number(args
         expect(await NodeFSP.readFile(NodePath.join(state, "hub.log"), "utf8")).toContain(
           `state-dir=${state}\n`,
         );
+
+        // Creating ~/.liverary would stop an older home from being migrated to it.
+        run("stop");
+        await NodeFSP.rename(NodePath.join(home, ".liverary"), NodePath.join(home, ".t3-custom"));
+        expect(run("start").stderr).toBe("");
+        expect(await NodeFSP.readdir(home)).not.toContain(".liverary");
       } finally {
         run("stop");
         await NodeFSP.rm(home, { recursive: true, force: true });

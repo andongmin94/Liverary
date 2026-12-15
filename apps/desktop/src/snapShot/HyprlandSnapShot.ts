@@ -17,9 +17,11 @@ export { isHyprlandCaptureSession } from "./linuxCaptureSession.ts";
 export const HYPRLAND_CAPTURE_EXECUTABLE = "liverary-hyprland-snap-shot";
 export type HyprlandCapturePaths = { readonly bundle: string; readonly dataHome: string };
 export function hyprlandCaptureExecutable(paths: HyprlandCapturePaths) {
-  // Existing installs and removals share this path across bundled helper updates.
-  return NodePath.join(paths.dataHome, "liverary", "hyprland-capture", "t3-hyprland-snap-shot");
+  return NodePath.join(paths.dataHome, "liverary", "hyprland-capture", HYPRLAND_CAPTURE_EXECUTABLE);
 }
+/** Used through 2.3.1. */
+const legacyCaptureExecutable = (paths: HyprlandCapturePaths) =>
+  NodePath.join(paths.dataHome, "liverary", "hyprland-capture", "t3-hyprland-snap-shot");
 
 function hyprlandCaptureBinding(appId: string, lua: boolean): string {
   if (!/^[A-Za-z0-9_.-]+$/.test(appId)) throw new Error(m(msg("Invalid capture application ID.")));
@@ -91,7 +93,8 @@ export class HyprlandCaptureSetup {
   async state(): Promise<DesktopCaptureHelperState> {
     try {
       const installed = await regularFile(hyprlandCaptureExecutable(this.paths));
-      if (!installed)
+      const legacy = await regularFile(legacyCaptureExecutable(this.paths));
+      if (!installed && !legacy)
         return {
           status: "not-installed",
           message: m(msg("Install the bundled helper to capture the window you're using.")),
@@ -105,7 +108,7 @@ export class HyprlandCaptureSetup {
             ),
           ),
         );
-      if (!installed.equals(bundle))
+      if (!installed?.equals(bundle))
         return {
           status: "update-required",
           message: m(msg("Update the bundled capture helper to continue.")),
@@ -141,6 +144,7 @@ export class HyprlandCaptureSetup {
     await regularFile(executable);
     if (action === "remove-hyprland-helper") {
       await NodeFSP.rm(executable, { force: true });
+      await NodeFSP.rm(legacyCaptureExecutable(this.paths), { force: true });
       return;
     }
     const bundle = await regularFile(this.paths.bundle);
@@ -151,6 +155,7 @@ export class HyprlandCaptureSetup {
       const staged = NodePath.join(staging, HYPRLAND_CAPTURE_EXECUTABLE);
       await NodeFSP.writeFile(staged, bundle, { mode: 0o755, flag: "wx" });
       await NodeFSP.rename(staged, executable);
+      await NodeFSP.rm(legacyCaptureExecutable(this.paths), { force: true });
     } finally {
       await NodeFSP.rm(staging, { recursive: true, force: true });
     }

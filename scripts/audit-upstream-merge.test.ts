@@ -259,6 +259,10 @@ it.each([
 
 it("blocks newly added fork-owned names and leaves upstream or compatibility references for review", () => {
   const required = [
+    ["apps/desktop/src/snapShot/KdeSnapShot.ts", 'const marker = "X-T3Code-Capture-Helper=true";'],
+    ["apps/server/src/process/agentScope.ts", 'const SLICE = "app-t3code-agents.slice";'],
+    ["apps/server/src/cloud/serviceProtection.ts", 'const DROP_IN = "90-t3code-protect.conf";'],
+    ["apps/server/src/device/script.ts", "path.join(os.homedir(), '.t3', 'device')"],
     ["apps/desktop/scripts/dev-electron.mjs", "log(`T3 Code (Dev) exited`);"],
     ["apps/server/src/peer/handoff/HandoffGit.ts", 'const MOVED_BRANCH_PREFIX = "t3code/moved/";'],
     ["apps/server/src/mcp/tools.ts", '.annotate(Tool.Title, "Force stop a T3 thread")'],
@@ -512,7 +516,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["apps/web/src/sidebar.ts", 'name: "t3code:sidebar:v1"'],
     ["apps/desktop/src/preview/BrowserSession.ts", 'const key = "persist:t3code-preview-";'],
     ["apps/server/src/cloud/service.ts", 'const service = "t3code.service"'],
-    ["apps/desktop/src/snapShot/KdeSnapShot.ts", 'const marker = "X-T3Code-Capture-Helper=true";'],
     ["apps/server/src/provider/locks.ts", 'path.join(os.tmpdir(), "t3code-provider-updates")'],
     ["apps/server/src/mcp/server.ts", 'name: "t3-code"'],
     ["apps/desktop/src/app/DesktopCliShim.ts", 'const LEGACY_MARKER = "Written by T3 Custom";'],

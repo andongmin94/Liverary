@@ -71,7 +71,7 @@ it("installs offline at a stable executable path and probes only capabilities", 
   await setup.perform("install-hyprland-helper");
   const executable = NodePath.join(
     paths.dataHome,
-    "liverary/hyprland-capture/t3-hyprland-snap-shot",
+    "liverary/hyprland-capture/liverary-hyprland-snap-shot",
   );
   expect(await NodeFSP.readFile(executable, "utf8")).toBe("bundled executable");
   if (HostProcess.Platform.defaultValue() !== "win32") {
@@ -93,10 +93,14 @@ it("updates explicitly and removes only its helper", async () => {
   expect(await NodeFSP.readFile(unrelated, "utf8")).toBe("keep");
 });
 it("updates a helper left stale by an app update before capturing", async () => {
-  await setup.perform("install-hyprland-helper");
+  // Through 2.3.1 the helper was installed under T3 Code's name.
+  const legacy = NodePath.join(paths.dataHome, "liverary/hyprland-capture/t3-hyprland-snap-shot");
+  await NodeFSP.mkdir(NodePath.dirname(legacy), { recursive: true });
+  await NodeFSP.writeFile(legacy, "bundled executable");
   await NodeFSP.writeFile(paths.bundle, "update");
   const result = await captureHyprlandWindow(paths);
   expect(result.png).toEqual(png);
+  await expect(NodeFSP.stat(legacy)).rejects.toMatchObject({ code: "ENOENT" });
   expect(await NodeFSP.readFile(hyprlandCaptureExecutable(paths), "utf8")).toBe("update");
   result.feedback?.close();
 });
