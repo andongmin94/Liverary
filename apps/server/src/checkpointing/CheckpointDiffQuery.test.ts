@@ -178,6 +178,33 @@ it.effect.each([false, true])(
           },
         ],
       );
+      // Checkpoints captured through 2.3.1, the thread's baseline among them, are under refs/t3.
+      const recorded = makeProjectionAfterStoppedRun(stoppedRunCheckpoint);
+      yield* Effect.gen(function* () {
+        const recordedQuery = yield* CheckpointDiffQuery.CheckpointDiffQuery;
+        yield* recordedQuery.getFullThreadDiff({ threadId, toTurnCount: 3 });
+      }).pipe(
+        Effect.provide(
+          layerFor({
+            projection: Effect.succeed({
+              ...recorded,
+              checkpoints: recorded.checkpoints.map((entry) => ({
+                ...entry,
+                ref: CheckpointRef.make(entry.ref.replace("refs/liverary", "refs/t3")),
+              })),
+            }),
+            diffCheckpoints,
+          }),
+          { local: true },
+        ),
+      );
+      assert.equal(
+        diffCheckpoints.mock.calls.at(-1)![0].fromCheckpointRef,
+        (yield* checkpointRefForScopeOrdinal({
+          scopeId: firstScopeId,
+          ordinalWithinScope: 0,
+        })).replace("refs/liverary", "refs/t3"),
+      );
       const stoppedTurn = query.getTurnDiff({ threadId, fromTurnCount: 1, toTurnCount: 2 });
       if (stoppedRunCheckpoint) {
         // The stopped run's own checkpoint makes it a turn with a diff.

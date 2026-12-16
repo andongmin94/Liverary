@@ -12,7 +12,7 @@ import {
   isFilePreviewScrollRestored,
   readFilePreviewScroll,
   type HtmlRenderShortcut,
-  htmlRenderShortcutsMessage,
+  htmlRenderShortcutsMessages,
   HTML_RENDER_CONTAIN_SCROLL_FRAGMENT,
   htmlRenderThemeFragment,
   htmlRenderThemeMessage,
@@ -361,10 +361,9 @@ export function HtmlRenderDocument(props: {
   }
   const shortcuts = [...shortcutsByKey.values()];
   const postShortcuts = () => {
-    frameRef.current?.contentWindow?.postMessage(
-      htmlRenderShortcutsMessage(shortcuts, blocked),
-      "*",
-    );
+    for (const message of htmlRenderShortcutsMessages(shortcuts, blocked)) {
+      frameRef.current?.contentWindow?.postMessage(message, "*");
+    }
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts allowed and blocked shortcuts to the sandboxed iframe's window
   useEffect(postShortcuts, [blocked, shortcuts]);

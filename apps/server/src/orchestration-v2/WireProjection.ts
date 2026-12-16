@@ -19,7 +19,7 @@ import {
   dedupeSubagentBodies,
   dedupeTurnItemBodies,
 } from "@t3tools/shared/orchestrationV2DedupedBodies";
-import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
+import { MCP_APP_OUTPUT_KEY, mcpAppFromOutput } from "@t3tools/shared/mcpApp";
 import {
   commandIndicatesFailure,
   compactDynamicToolOutput,
@@ -572,8 +572,7 @@ function boundToolOutput(output: unknown): unknown {
   if (typeof output !== "object" || output === null || !("result" in output)) {
     return boundToolResult(output);
   }
-  const app =
-    MCP_APP_OUTPUT_KEY in output ? readMcpAppReference(output[MCP_APP_OUTPUT_KEY]) : undefined;
+  const app = mcpAppFromOutput(output);
   if (app === undefined) return boundToolResult(output);
   // The app receives this result, so its image data stays unless it is too large to send.
   const fits = boundDynamicValue(output.result) === output.result;

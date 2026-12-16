@@ -283,6 +283,12 @@ const SIZE_CHANGED_METHOD = "ui/notifications/size-changed";
 const SHORTCUTS_METHOD = "liverary/notifications/shortcuts";
 const KEY_DOWN_METHOD = "liverary/notifications/keydown";
 const OPEN_IMAGE_METHOD = "liverary/notifications/open-image";
+// Pages published through 2.3.1 keep the bridge they were stored with, which uses these names.
+const RECORDED_SHORTCUTS_METHOD = "t3/notifications/shortcuts";
+const RECORDED_KEY_DOWN_METHOD = "t3/notifications/keydown";
+const RECORDED_OPEN_IMAGE_METHOD = "t3/notifications/open-image";
+const RECORDED_THEME_FRAGMENT_KEY = "t3-theme";
+const RECORDED_CONTAIN_SCROLL_FRAGMENT_KEY = "t3-contain-scroll";
 
 export const HTML_RENDER_FULLSCREEN_PARAM = "liverary-fullscreen";
 
@@ -375,7 +381,8 @@ export function readHtmlRenderImageRequest(
 ): { readonly images: ReadonlyArray<HtmlRenderImage>; readonly index: number } | undefined {
   if (typeof data !== "object" || data === null) return undefined;
   const { jsonrpc, method, params } = data as Record<string, unknown>;
-  if (jsonrpc !== "2.0" || method !== OPEN_IMAGE_METHOD) return undefined;
+  if (jsonrpc !== "2.0") return undefined;
+  if (method !== OPEN_IMAGE_METHOD && method !== RECORDED_OPEN_IMAGE_METHOD) return undefined;
   if (typeof params !== "object" || params === null) return undefined;
   const { src, name, images, index } = params as Record<string, unknown>;
   const clicked = readHtmlRenderImage(src, name);
@@ -412,7 +419,8 @@ export function readHtmlRenderKeyDown(data: unknown):
   | undefined {
   if (typeof data !== "object" || data === null) return undefined;
   const { jsonrpc, method, params } = data as Record<string, unknown>;
-  if (jsonrpc !== "2.0" || method !== KEY_DOWN_METHOD) return undefined;
+  if (jsonrpc !== "2.0") return undefined;
+  if (method !== KEY_DOWN_METHOD && method !== RECORDED_KEY_DOWN_METHOD) return undefined;
   if (typeof params !== "object" || params === null) return undefined;
   const { key, code, metaKey, ctrlKey, shiftKey, altKey, repeat } = params as Record<
     string,
@@ -438,11 +446,14 @@ export interface HtmlRenderShortcut {
   readonly altKey: boolean;
 }
 
-export function htmlRenderShortcutsMessage(
+/** One message per bridge name; a page reads only the one it was published with. */
+export function htmlRenderShortcutsMessages(
   shortcuts: ReadonlyArray<HtmlRenderShortcut>,
   blocked: ReadonlyArray<HtmlRenderShortcut>,
 ) {
-  return { jsonrpc: "2.0", method: SHORTCUTS_METHOD, params: { shortcuts, blocked } } as const;
+  return [SHORTCUTS_METHOD, RECORDED_SHORTCUTS_METHOD].map(
+    (method) => ({ jsonrpc: "2.0", method, params: { shortcuts, blocked } }) as const,
+  );
 }
 
 export function htmlRenderResult(id: string | number) {
@@ -452,13 +463,14 @@ export function htmlRenderResult(id: string | number) {
 const THEME_FRAGMENT_KEY = "liverary-theme";
 
 export function htmlRenderThemeFragment(theme: HtmlRenderTheme): string {
-  return `#${THEME_FRAGMENT_KEY}=${encodeURIComponent(JSON.stringify(theme))}`;
+  const value = encodeURIComponent(JSON.stringify(theme));
+  return `#${THEME_FRAGMENT_KEY}=${value}&${RECORDED_THEME_FRAGMENT_KEY}=${value}`;
 }
 
 const CONTAIN_SCROLL_FRAGMENT_KEY = "liverary-contain-scroll";
 
 /** Appended after the theme fragment for a frame whose page must not scroll the host. */
-export const HTML_RENDER_CONTAIN_SCROLL_FRAGMENT = `&${CONTAIN_SCROLL_FRAGMENT_KEY}`;
+export const HTML_RENDER_CONTAIN_SCROLL_FRAGMENT = `&${CONTAIN_SCROLL_FRAGMENT_KEY}&${RECORDED_CONTAIN_SCROLL_FRAGMENT_KEY}`;
 
 export function htmlRenderThemeMessage(theme: HtmlRenderTheme) {
   return {

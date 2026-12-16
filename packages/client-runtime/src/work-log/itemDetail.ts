@@ -5,7 +5,7 @@ import type {
 } from "@t3tools/contracts";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
-import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+import { MCP_APP_OUTPUT_KEY, RECORDED_MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import {
   collectToolFilePaths,
@@ -343,7 +343,11 @@ function dynamicToolOutputText(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "dynamic_tool" }>,
 ): string | null {
   const output = item.output;
-  if (!isRecord(output) || !(MCP_APP_OUTPUT_KEY in output) || !("result" in output)) {
+  if (
+    !isRecord(output) ||
+    !(MCP_APP_OUTPUT_KEY in output || RECORDED_MCP_APP_OUTPUT_KEY in output) ||
+    !("result" in output)
+  ) {
     return formatToolValue(output, viewedImagePreviewPath(item.viewedImagePath) !== undefined);
   }
   const result = output.result;

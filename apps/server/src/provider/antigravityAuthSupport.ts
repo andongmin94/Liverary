@@ -403,7 +403,10 @@ const copyAntigravityUserConfigFiles = Effect.fn("copyAntigravityUserConfigFiles
     const manifestPath = path.join(input.profileDirectory, ".liverary-rule-copies.json");
     const readOptional = (file: string) =>
       fs.readFileString(file).pipe(Effect.orElseSucceed((): string | undefined => undefined));
-    const manifestText = yield* readOptional(manifestPath);
+    // Profiles prepared through 2.3.1 recorded their copies under the old name.
+    const manifestText =
+      (yield* readOptional(manifestPath)) ??
+      (yield* readOptional(path.join(input.profileDirectory, ".t3-rule-copies.json")));
     const copies: Record<string, string> = {
       ...Option.getOrElse(decodeRuleCopies(manifestText), () => ({})),
     };

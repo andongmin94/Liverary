@@ -666,7 +666,7 @@ export const recordPinnedRuntimeLauncher = Effect.fn("cloud.pinned_runtime.recor
   },
 );
 
-/** Accept the canonical executable and the legacy name within one version directory. */
+/** Accept only the canonical executable within one version directory. */
 export function isVersionExecutable(
   path: Path.Path,
   versionsDir: string,

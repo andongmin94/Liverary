@@ -72,7 +72,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+import { MCP_APP_OUTPUT_KEY, RECORDED_MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
 
@@ -2301,6 +2301,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         AND item.type = 'dynamic_tool'
         AND (item.payload_json LIKE '%htmlRender%'
           OR item.payload_json LIKE ${`%${MCP_APP_OUTPUT_KEY}%`}
+          OR item.payload_json LIKE ${`%${RECORDED_MCP_APP_OUTPUT_KEY}%`}
           OR item.payload_json LIKE '%preview_recording_stop%')
         AND ${runOrdinalBetween("item.run_id", from, through)}
     `,

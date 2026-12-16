@@ -1,9 +1,17 @@
-import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@t3tools/contracts";
+import type {
+  ProviderOptionChoice,
+  ProviderOptionDescriptor,
+  ProviderOptionSelection,
+} from "@t3tools/contracts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 import type { AcpSessionModeState } from "./runtimeModel.ts";
 
 export const ACP_SESSION_MODE_OPTION_ID = "_liverary/session-mode";
+
+// Selections saved through 2.3.1 use these IDs.
+const RECORDED_SESSION_MODE_OPTION_ID = "_t3/session-mode";
+const RECORDED_EMPTY_OPTION_VALUE = "_t3/empty";
 
 /** Encodes a valid empty ACP choice as a non-empty T3 ID; map back before applying. */
 export const ACP_EMPTY_OPTION_VALUE = "_liverary/empty";
@@ -21,6 +29,23 @@ const boundedOpaqueValue = (value: string, maximumLength: number): string | unde
 
 // Longer than MAX_TEXT_LENGTH, so no advertised value is ever offered under this ID.
 export const ACP_LITERAL_EMPTY_OPTION_VALUE = `${ACP_EMPTY_OPTION_VALUE}/`.padEnd(257, "_");
+const RECORDED_LITERAL_EMPTY_OPTION_VALUE = `${RECORDED_EMPTY_OPTION_VALUE}/`.padEnd(257, "_");
+
+/** A saved selection under the IDs this version offers. */
+export function currentAcpSelection(selection: ProviderOptionSelection): ProviderOptionSelection {
+  return {
+    ...selection,
+    id:
+      selection.id === RECORDED_SESSION_MODE_OPTION_ID ? ACP_SESSION_MODE_OPTION_ID : selection.id,
+    value:
+      selection.value === RECORDED_EMPTY_OPTION_VALUE
+        ? ACP_EMPTY_OPTION_VALUE
+        : selection.value === RECORDED_LITERAL_EMPTY_OPTION_VALUE
+          ? ACP_LITERAL_EMPTY_OPTION_VALUE
+          : selection.value,
+  };
+}
+
 /** The T3 choice ID for an ACP select value, or undefined when T3 cannot offer it. */
 export const acpChoiceId = (value: string): string | undefined =>
   value === ""

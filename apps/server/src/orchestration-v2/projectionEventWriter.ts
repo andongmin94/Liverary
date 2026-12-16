@@ -6,7 +6,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts";
-import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+import { MCP_APP_OUTPUT_KEY, RECORDED_MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import {
   RECORDED_RUN_FIELDS,
   attributePendingBackgroundTasks,
@@ -88,7 +88,10 @@ export const writeThreadTouches = Effect.fnUntraced(function* (
 // tasks, messages sent to the user), so its work group never defers. Mirrors the LIKE backfill
 // in migration 098, where a tool name counts anywhere after the first toolName. Searching from
 // that first one once avoids rescanning the payload for every nested toolName.
-const INLINE_WORK_OUTPUT = new RegExp(`htmlRender|${MCP_APP_OUTPUT_KEY}|"viewedImagePath"`, "i");
+const INLINE_WORK_OUTPUT = new RegExp(
+  `htmlRender|${MCP_APP_OUTPUT_KEY}|${RECORDED_MCP_APP_OUTPUT_KEY}|"viewedImagePath"`,
+  "i",
+);
 const TOOL_NAME_PREFIX = /"toolName":"/i;
 const INLINE_TOOL_NAME = /(?:delegate.task|send.to.user)"/is;
 

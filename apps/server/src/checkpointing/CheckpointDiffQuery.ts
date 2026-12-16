@@ -1,6 +1,6 @@
 import {
   CHECKPOINT_DIFF_TRUNCATED_MARKER,
-  type CheckpointRef,
+  CheckpointRef,
   OrchestrationGetTurnDiffResult,
   type OrchestrationGetFullThreadDiffInput,
   type OrchestrationGetFullThreadDiffResult,
@@ -17,7 +17,12 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import { CHECKPOINT_DIFF_MAX_OUTPUT_BYTES } from "../vcs/VcsDriver.ts";
+import {
+  CHECKPOINT_DIFF_MAX_OUTPUT_BYTES,
+  CHECKPOINT_REFS_PREFIX,
+  RECORDED_CHECKPOINT_REFS_PREFIX,
+  RECORDED_CHECKPOINT_REFS_ROOT,
+} from "../vcs/VcsDriver.ts";
 import {
   checkpointRefForScopeOrdinal,
   nestedScopePaths,
@@ -114,6 +119,19 @@ function repositoryDiffRange(
   const from = ready[0];
   const to = ready.findLast((checkpoint) => checkpoint.runId !== null);
   return from === undefined || to === undefined || from === to ? undefined : { from, to };
+}
+
+/** A baseline is captured with its scope's first checkpoint, so it is under the same ref root. */
+function baselineRef(
+  ref: CheckpointRef,
+  checkpoints: ReadonlyArray<ContextCheckpoint>,
+): CheckpointRef {
+  const first = checkpoints.toSorted(
+    (left, right) => left.ordinalWithinScope - right.ordinalWithinScope,
+  )[0];
+  return first?.ref.startsWith(`${RECORDED_CHECKPOINT_REFS_ROOT}/`) === true
+    ? CheckpointRef.make(ref.replace(CHECKPOINT_REFS_PREFIX, RECORDED_CHECKPOINT_REFS_PREFIX))
+    : ref;
 }
 
 /** @public */
@@ -410,10 +428,13 @@ export const make = Effect.gen(function* () {
         input.fromTurnCount === 0
           ? firstScope === undefined
             ? undefined
-            : yield* checkpointRefForScopeOrdinal({
-                scopeId: firstScope.id,
-                ordinalWithinScope: 0,
-              }).pipe(Effect.provideService(Digest.Digest, digest))
+            : baselineRef(
+                yield* checkpointRefForScopeOrdinal({
+                  scopeId: firstScope.id,
+                  ordinalWithinScope: 0,
+                }).pipe(Effect.provideService(Digest.Digest, digest)),
+                projection.checkpoints.filter((checkpoint) => checkpoint.scopeId === firstScope.id),
+              )
           : (
               parentCheckpoint ??
               readyCheckpoints.find(

@@ -505,8 +505,8 @@ if [ -n "$LIVERARY_SYSTEM_EXECUTABLE" ] && LIVERARY_SYSTEM_VERSION="$("$LIVERARY
 fi
 # Self-contained release archive: no Node, npm, or compiler on the remote.
 # Unpacked into the pinned-runtime layout so \`liverary service install\` reuses it.
-LIVERARY_RELEASE_BASE_URL=@@LIVERARY_RELEASE_BASE_URL@@
-LIVERARY_RELEASE_BASE_URL_SHOWN=@@LIVERARY_RELEASE_BASE_URL_SHOWN@@
+LIVERARY_ARCHIVE_BASE_URL=@@LIVERARY_ARCHIVE_BASE_URL@@
+LIVERARY_ARCHIVE_BASE_URL_SHOWN=@@LIVERARY_ARCHIVE_BASE_URL_SHOWN@@
 LIVERARY_SERVER_HOME="\${LIVERARY_HOME:-$HOME/.liverary}"
 LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
 liverary_runtime_ready() {
@@ -563,17 +563,17 @@ if ! liverary_runtime_ready; then
     elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
     else printf 'Remote host needs curl or wget to download %s.\\n' "$LIVERARY_ARCHIVE" >&2; exit 1
     fi || {
-      printf 'Could not download Liverary %s from %s. If this host cannot reach it, install the Liverary CLI %s on it from https://github.com/andongmin94/Liverary/releases (LIVERARY_RELEASE_BASE_URL selects a mirror).\\n' "$LIVERARY_ARCHIVE_VERSION" "$LIVERARY_RELEASE_BASE_URL_SHOWN" "$LIVERARY_ARCHIVE_VERSION" >&2
+      printf 'Could not download Liverary %s from %s. If this host cannot reach it, install the Liverary CLI %s on it from https://github.com/andongmin94/Liverary/releases (LIVERARY_RELEASE_BASE_URL selects a mirror).\\n' "$LIVERARY_ARCHIVE_VERSION" "$LIVERARY_ARCHIVE_BASE_URL_SHOWN" "$LIVERARY_ARCHIVE_VERSION" >&2
       exit 1
     }
   }
-  liverary_fetch "$LIVERARY_RELEASE_BASE_URL/v$LIVERARY_ARCHIVE_VERSION/SHA256SUMS" "$LIVERARY_STAGING/SHA256SUMS" @@LIVERARY_ARCHIVE_CHECKSUMS_SECONDS@@
+  liverary_fetch "$LIVERARY_ARCHIVE_BASE_URL/v$LIVERARY_ARCHIVE_VERSION/SHA256SUMS" "$LIVERARY_STAGING/SHA256SUMS" @@LIVERARY_ARCHIVE_CHECKSUMS_SECONDS@@
   LIVERARY_EXPECTED="$(grep " \\*\\{0,1\\}$LIVERARY_ARCHIVE$" "$LIVERARY_STAGING/SHA256SUMS" | cut -d' ' -f1)"
   # Not every platform above is published; a mirror may add one.
   if [ -z "$LIVERARY_EXPECTED" ]; then
     printf 'Remote host %s has no Liverary release archive.\\n' "$(uname -s) $(uname -m)" >&2; exit 1
   fi
-  liverary_fetch "$LIVERARY_RELEASE_BASE_URL/v$LIVERARY_ARCHIVE_VERSION/$LIVERARY_ARCHIVE" "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" @@LIVERARY_ARCHIVE_DOWNLOAD_SECONDS@@
+  liverary_fetch "$LIVERARY_ARCHIVE_BASE_URL/v$LIVERARY_ARCHIVE_VERSION/$LIVERARY_ARCHIVE" "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" @@LIVERARY_ARCHIVE_DOWNLOAD_SECONDS@@
   if command -v sha256sum >/dev/null 2>&1; then
     LIVERARY_ACTUAL="$(sha256sum < "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" | cut -d' ' -f1)"
   else
@@ -1292,10 +1292,10 @@ export function buildRemoteLiveraryRunnerScript(input?: RemoteLiveraryRunnerOpti
     applyScriptPlaceholders(REMOTE_RUNNER_SCRIPT, {
       LIVERARY_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
       LIVERARY_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
-      LIVERARY_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
+      LIVERARY_ARCHIVE_BASE_URL: shellSingleQuote(releaseBaseUrl),
       // The download error reaches the desktop's error and trace, so it names the mirror
       // without its credentials.
-      LIVERARY_RELEASE_BASE_URL_SHOWN: shellSingleQuote(redactConfiguredUrl(releaseBaseUrl)),
+      LIVERARY_ARCHIVE_BASE_URL_SHOWN: shellSingleQuote(redactConfiguredUrl(releaseBaseUrl)),
       LIVERARY_ARCHIVE_LOCK_WAIT_SECONDS: String(REMOTE_ARCHIVE_LOCK_WAIT_SECONDS),
       LIVERARY_ARCHIVE_DOWNLOAD_SECONDS: String(REMOTE_ARCHIVE_DOWNLOAD_SECONDS),
       LIVERARY_ARCHIVE_CHECKSUMS_SECONDS: String(REMOTE_ARCHIVE_CHECKSUMS_SECONDS),

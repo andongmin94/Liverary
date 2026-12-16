@@ -12,8 +12,9 @@ import { CheckpointRef } from "@t3tools/contracts";
 import * as VcsProcess from "./VcsProcess.ts";
 
 export const CHECKPOINT_REFS_PREFIX = "refs/liverary/orchestration-v2/checkpoints";
-/** Holds checkpoints captured through 2.3.1; only cleanup still needs it. */
+/** Holds checkpoints captured through 2.3.1, for diffs of those turns and for cleanup. */
 export const RECORDED_CHECKPOINT_REFS_ROOT = "refs/t3";
+export const RECORDED_CHECKPOINT_REFS_PREFIX = `${RECORDED_CHECKPOINT_REFS_ROOT}/orchestration-v2/checkpoints`;
 
 export interface VcsCaptureCheckpointInput {
   readonly cwd: string;

@@ -142,8 +142,7 @@ export const resolveMirrorVersion = Effect.fn("cli.update.resolve_mirror")(funct
 });
 
 /**
- * Record the canonical launcher before switching it so pruning keeps its runtime. Retire an
- * owned legacy alias only after the canonical command is installed.
+ * Record the canonical launcher before switching it so pruning keeps its runtime.
  */
 export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function* (input: {
   readonly launchedAs: string | undefined;

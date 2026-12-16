@@ -106,6 +106,12 @@ describe("readHtmlRenderImageRequest", () => {
     expect(
       readHtmlRenderImageRequest(image({ src: "data:image/png;base64,AA", name: " Chart " })),
     ).toEqual({ images: [{ src: "data:image/png;base64,AA", name: "Chart" }], index: 0 });
+    expect(
+      readHtmlRenderImageRequest({
+        ...image({ src: "https://example.com/a.png" }),
+        method: "t3/notifications/open-image",
+      })?.images,
+    ).toHaveLength(1);
     expect(readHtmlRenderImageRequest(image({ src: "https://example.com/a.png" }))).toEqual({
       images: [{ src: "https://example.com/a.png", name: "Image" }],
       index: 0,

@@ -541,6 +541,11 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       expect(yield* fs.readFileString(profileGemini)).toBe("global gemini rule");
       expect(yield* fs.readFileString(profileSkillsJson)).toBe('{"entries":[]}');
 
+      // A profile prepared through 2.3.1 has its record under the old name.
+      yield* fs.rename(
+        path.join(profileDirectory, ".liverary-rule-copies.json"),
+        path.join(profileDirectory, ".t3-rule-copies.json"),
+      );
       yield* fs.writeFileString(path.join(userGemini, "AGENTS.md"), "edited agents rule");
       yield* fs.remove(path.join(userGemini, "GEMINI.md"));
       yield* fs.writeFileString(userSkillsJson, '{"entries":[{"path":"/skills"}]}');

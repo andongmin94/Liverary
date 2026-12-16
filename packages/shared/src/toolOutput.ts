@@ -12,7 +12,7 @@ import {
 import {
   claudeMcpToolName,
   MCP_APP_OUTPUT_KEY,
-  readMcpAppReference,
+  mcpAppFromOutput,
   type McpAppReference,
 } from "./mcpApp.ts";
 import { resolveLiveraryMcpToolId } from "./liveraryMcpToolPresentation.ts";
@@ -194,7 +194,7 @@ export function compactDynamicToolOutput(
     }
     const htmlRender = readHtmlRenderReference(data.htmlRender);
     if (htmlRender !== undefined) output.htmlRender = htmlRender;
-    const mcpApp = readMcpAppReference(data[MCP_APP_OUTPUT_KEY]);
+    const mcpApp = mcpAppFromOutput(data);
     if (mcpApp !== undefined) output[MCP_APP_OUTPUT_KEY] = mcpApp;
     const thread = Predicate.isObject(data.thread) ? data.thread : undefined;
     const nestedThreadId = boundedId(thread?.threadId);

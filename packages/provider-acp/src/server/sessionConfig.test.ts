@@ -1,6 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { ACP_SESSION_MODE_OPTION_ID, acpProviderOptionDescriptors } from "./sessionConfig.ts";
+import {
+  ACP_SESSION_MODE_OPTION_ID,
+  acpProviderOptionDescriptors,
+  currentAcpSelection,
+} from "./sessionConfig.ts";
+
+it("reads a session mode picked before the option was renamed", () => {
+  expect(currentAcpSelection({ id: "_t3/session-mode", value: "yolo" })).toEqual({
+    id: ACP_SESSION_MODE_OPTION_ID,
+    value: "yolo",
+  });
+});
 
 describe("acpProviderOptionDescriptors", () => {
   it("maps non-model select options and excludes model and collaboration categories", () => {

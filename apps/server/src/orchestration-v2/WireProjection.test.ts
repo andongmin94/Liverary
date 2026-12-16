@@ -243,6 +243,11 @@ describe("orchestration V2 wire projection", () => {
       output: smallApp,
     });
 
+    const recordedApp = { t3McpApp: liveraryMcpApp, result: smallApp.result };
+    expect(projectTurnItemForDetail({ ...appItem, output: recordedApp })).toMatchObject({
+      output: smallApp,
+    });
+
     const forged = projectTurnItemForDetail({
       ...appItem,
       output: {

@@ -5,6 +5,8 @@ export const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 export const MCP_APP_EXTENSION_ID = "io.modelcontextprotocol/ui";
 export const MCP_APP_RESOURCE_SCHEME = "ui://";
 export const MCP_APP_OUTPUT_KEY = "liveraryMcpApp";
+/** The key in tool output recorded through 2.3.1. */
+export const RECORDED_MCP_APP_OUTPUT_KEY = "t3McpApp";
 /** Frame URL query parameter carrying the host's color scheme before `ui/initialize`. */
 export const MCP_APP_COLOR_SCHEME_PARAM = "liverary-color-scheme";
 
@@ -313,4 +315,11 @@ export function clampMcpAppHeight(height: number): number {
 export function mcpAppFileName(reference: McpAppReference): string {
   const name = reference.tool.replace(/[^\w.-]+/g, "-").slice(0, 80) || "app";
   return `${name}.html`;
+}
+
+/** The app reference in stored tool output, under its current or recorded key. */
+export function mcpAppFromOutput(output: object): McpAppReference | undefined {
+  const { [MCP_APP_OUTPUT_KEY]: current, [RECORDED_MCP_APP_OUTPUT_KEY]: recorded } =
+    output as Record<string, unknown>;
+  return readMcpAppReference(current) ?? readMcpAppReference(recorded);
 }

@@ -326,7 +326,7 @@ const RUNTIME_NAMES = [
 ];
 /** Files that read the old names from existing installs, conversations and repositories. */
 const RUNTIME_NAME_READERS =
-  /^(?:apps\/server\/src\/(?:cloud\/serviceProtocol|provider\/Drivers\/ClaudeHome|persistence\/Migrations\/(?:081|098)_\w+|scheduledTasks\/webhookTemplate|storageCleanup|vcs\/VcsDriver)|packages\/shared\/src\/(?:assistantCitations|composerContextReferences|liveraryMcpToolPresentation|markdownHast|threadLinks))(?:\.test)?\.ts$|^scripts\/audit-upstream-merge(?:\.test)?\.ts$/;
+  /^(?:apps\/server\/src\/(?:cloud\/service(?:Protocol|Protection)|provider\/antigravityAuthSupport|provider\/Drivers\/ClaudeHome|persistence\/Migrations\/(?:081|098)_\w+|scheduledTasks\/webhookTemplate|storageCleanup|vcs\/VcsDriver)|packages\/shared\/src\/(?:assistantCitations|composerContextReferences|liveraryMcpToolPresentation|htmlRender|markdownHast|mcpApp|threadLinks)|packages\/provider-acp\/src\/server\/sessionConfig)(?:\.test)?\.ts$|^scripts\/audit-upstream-merge(?:\.test)?\.ts$/;
 
 function requiresBrandingFix({ path, text }: AddedLine): boolean {
   if (!RUNTIME_NAME_READERS.test(path) && RUNTIME_NAMES.some((pattern) => pattern.test(text)))

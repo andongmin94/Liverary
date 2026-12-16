@@ -13,6 +13,15 @@ const numberedQuestion = {
   ],
 };
 
+it("shows a reference from an answer stored before the context tag was renamed", () => {
+  expect(
+    getQuestionAnswerText(
+      'Use [File: a.ts; ref=f1]\n\n<t3_context version="1">\n<context kind="file" id="f1">x</context>\n</t3_context>',
+      numberedQuestion,
+    ),
+  ).toBe("Use [File: a.ts]");
+});
+
 describe("answers to questions whose option values differ from their labels", () => {
   it("shows the picked option labels, not the submitted values", () => {
     expect(getQuestionAnswerText("1", numberedQuestion)).toBe("Add focused tests");

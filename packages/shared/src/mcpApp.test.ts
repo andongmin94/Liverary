@@ -159,6 +159,8 @@ describe("mcpAppFromToolItem", () => {
     const stored = { liveraryMcpApp: app, result: { content: [] } };
     const toolName = "weather.get_weather";
     expect(mcpAppFromToolItem({ toolName, output: stored })).toEqual(app);
+    const recorded = { t3McpApp: app, result: { content: [] } };
+    expect(mcpAppFromToolItem({ toolName, output: recorded })).toEqual(app);
     expect(mcpAppFromToolItem({ toolName, output: compactDynamicToolOutput(stored) })).toEqual(app);
   });
 
