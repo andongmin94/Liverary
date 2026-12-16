@@ -19,7 +19,6 @@ release-mock/
 /.liverary/*
 !/.liverary/vcs.json
 .t3
-.t3-custom-dev/
 .liverary-dev/
 .idea/
 apps/web/.playwright

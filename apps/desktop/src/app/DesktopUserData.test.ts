@@ -3,7 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodePathLayer from "@effect/platform-node/NodePath";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as ElectronApp from "../electron/ElectronApp.ts";
@@ -30,7 +29,7 @@ it.effect.each(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-custom-profile-" });
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-profile-" });
       const source = path.join(directory, sourceName);
       const state = '{"os_crypt":{"encrypted_key":"original-key"}}';
       yield* fs.makeDirectory(source, { recursive: true });
@@ -46,7 +45,7 @@ it.effect.each(
       assert.equal(destination, path.join(directory, "liverary"));
       assert.isFalse(yield* fs.exists(path.join(destination, "Local State")));
       assert.equal(yield* fs.readFileString(path.join(source, "Local State")), state);
-      const legacy = path.join(directory, isDevelopment ? "t3-custom-dev" : "t3-custom");
+      const legacy = path.join(directory, "liverary-dev");
       const ownState = Uint8Array.from([0, 128, 255, 17]);
       yield* fs.makeDirectory(legacy);
       yield* fs.writeFile(path.join(legacy, "Local State"), ownState);
@@ -66,7 +65,7 @@ it.effect.each([false, true])(
       const path = yield* Path.Path;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-profile-conflict-" });
       const input = { appDataDirectory: directory, isDevelopment, platform: "win32" as const };
-      const legacy = path.join(directory, isDevelopment ? "liverary-dev" : "t3-custom");
+      const legacy = path.join(directory, "liverary-dev");
       const canonical = yield* resolveUserDataPath(input);
       yield* fs.makeDirectory(legacy);
       yield* fs.makeDirectory(canonical);
@@ -206,22 +205,12 @@ describe("prepareUserDataProfile", () => {
       assert.equal(NodePath.dirname(directory), NodePath.resolve(NodeOS.tmpdir()));
       const canonical = NodePath.posix.join(directory, "liverary");
       const legacy =
-        profileState === "fresh"
-          ? null
-          : NodePath.posix.join(directory, isDevelopment ? "liverary-dev" : "t3-custom");
+        profileState === "fresh" ? null : NodePath.posix.join(directory, "liverary-dev");
       const bytes = Uint8Array.from([0, 128, 255, 3]);
       try {
         if (legacy) {
           NodeFS.mkdirSync(legacy);
           NodeFS.writeFileSync(NodePath.posix.join(legacy, "Local State"), bytes);
-          if (profileState === "migrated") {
-            const alias = NodePath.posix.join(directory, "t3-custom-dev");
-            NodeFS.symlinkSync(
-              legacy,
-              alias,
-              HostProcess.Platform.defaultValue() === "win32" ? "junction" : "dir",
-            );
-          }
         }
         // oxlint-disable-next-line t3code/no-manual-effect-runtime-in-tests -- The assertion IS that the layer builds synchronously; it.effect would mask a regression to async.
         Effect.runSync(
@@ -241,12 +230,6 @@ describe("prepareUserDataProfile", () => {
           `setPath:userData:${canonical}`,
           "requestSingleInstanceLock",
         ]);
-        if (profileState === "migrated") {
-          assert.equal(
-            NodeFS.realpathSync(NodePath.posix.join(directory, "t3-custom-dev")),
-            NodeFS.realpathSync(canonical),
-          );
-        }
         if (legacy) {
           assert.equal(NodeFS.realpathSync(legacy), NodeFS.realpathSync(canonical));
           assert.deepEqual(

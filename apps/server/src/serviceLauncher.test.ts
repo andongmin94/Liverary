@@ -953,14 +953,7 @@ process.exit(0);
       const activatedPath = path.join(root, "activated");
       yield* fs.makeDirectory(path.dirname(databasePath), { recursive: true });
       yield* fs.writeFileString(databasePath, "before trial");
-      const unit = yield* fakeServiceUnit(
-        fs,
-        path,
-        root,
-        "1.0.0",
-        render,
-        legacyInstall ? "t3" : "liverary",
-      );
+      const unit = yield* fakeServiceUnit(fs, path, root, "1.0.0", render);
       if (missingUnit) yield* fs.remove(unit.path);
       const childSource = `
 import assert from "node:assert/strict";
@@ -1000,7 +993,6 @@ if (context.update?.status === "pending") {
           path,
           path.join(root, "runtime", "versions", version),
           childSource,
-          legacyInstall && version === "1.0.0" ? "t3" : "liverary",
         );
       }
       // The old CLI installs the new runtime but writes state with its own protocol.

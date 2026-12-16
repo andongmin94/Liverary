@@ -201,19 +201,10 @@ export function serviceUnitProgramOf(contents: string): string | undefined {
   return task === undefined ? undefined : unquoteWindowsArgument(task);
 }
 
-/**
- * Whether a unit under the legacy names is Liverary's rather than T3 Code's. Anything unproven
- * counts as T3 Code's. Runtimes from before the rename are called `t3`, as T3 Code's are, so those
- * also need the description or the home only Liverary wrote.
- */
+/** Whether a unit under the legacy names runs Liverary's executable rather than T3 Code's. */
 export function isLiveraryServiceUnit(contents: string): boolean {
-  const executable = /[\\/]runtime[\\/]versions[\\/][^\\/]+[\\/](liverary|t3)(?:\.exe)?$/i
-    .exec(serviceUnitProgramOf(contents) ?? "")?.[1]
-    ?.toLowerCase();
-  if (executable !== "t3") return executable === "liverary";
-  return (
-    /^Description=Liverary server$|<Description>Liverary server<\/Description>/m.test(contents) ||
-    /(?:^|[\\/])\.t3-custom[\\/]?$/.test(serviceUnitBaseDirOf(contents) ?? "")
+  return /[\\/]runtime[\\/]versions[\\/][^\\/]+[\\/]liverary(?:\.exe)?$/i.test(
+    serviceUnitProgramOf(contents) ?? "",
   );
 }
 

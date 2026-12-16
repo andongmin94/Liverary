@@ -33,7 +33,7 @@ import {
 import { SERVICE_LAUNCHER_CONTEXT_ENV, SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 
 const version = "1.2.3";
-const archiveName = `t3-${version}-linux-x64.tar.gz`;
+const archiveName = `liverary-${version}-linux-x64.tar.gz`;
 const archiveBytes = new TextEncoder().encode("not really a tarball");
 const archiveHex = (bytes: Uint8Array) =>
   Effect.promise(() => crypto.subtle.digest("SHA-256", bytes)).pipe(
@@ -50,12 +50,7 @@ const releaseHttpClient = (checksums: string, requests: string[] = []) =>
     const body = new URL(request.url).pathname.endsWith("/SHA256SUMS") ? checksums : archiveBytes;
     return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)));
   });
-const extractingRunner = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  commands: string[] = [],
-  executable = "t3",
-) =>
+const extractingRunner = (fs: FileSystem.FileSystem, path: Path.Path, commands: string[] = []) =>
   ProcessRunner.ProcessRunner.of({
     run: (input) =>
       Effect.gen(function* () {
@@ -66,7 +61,7 @@ const extractingRunner = (
           return yield* Effect.die(`unexpected command ${input.command}`);
         }
         yield* fs
-          .writeFileString(path.join(stagingDir, executable), "#!/bin/sh\n")
+          .writeFileString(path.join(stagingDir, "liverary"), "#!/bin/sh\n")
           .pipe(Effect.orDie);
         return {
           stdout: "",
@@ -82,43 +77,41 @@ const extractingRunner = (
   });
 
 it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
-  it.effect.each(["liverary", "t3"])(
-    "installs the verified %s release archive as the runtime executable",
-    (executable) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-pinned-archive-" });
-        const requests: string[] = [];
-        const commands: string[] = [];
-        const requestedArchive = `${executable}-${version}-linux-x64.tar.gz`;
-        const checksums = `${yield* archiveHex(archiveBytes)}  ${requestedArchive}\n`;
-        const paths = yield* ensurePinnedRuntimeInstalled({
-          baseDir,
-          version,
-          fs,
-          path,
-          platform: "linux",
-          arch: "x64",
-          httpClient: releaseHttpClient(checksums, requests),
-          releaseBaseUrl: "https://releases.example/download",
-          runner: extractingRunner(fs, path, commands, executable),
-          validate: (staging) =>
-            fs.exists(staging.entryPath).pipe(
-              Effect.flatMap((exists) => (exists ? Effect.void : Effect.die("missing runtime"))),
-              Effect.orDie,
-            ),
-        });
-        assert.equal(paths.entryPath, path.join(paths.versionDir, "liverary"));
-        assert.deepEqual(pinnedRuntimeCommand(paths), { command: paths.entryPath, args: [] });
-        assert.deepEqual(requests, [
-          `https://releases.example/download/v${version}/SHA256SUMS`,
-          `https://releases.example/download/v${version}/${requestedArchive}`,
-        ]);
-        assert.deepEqual(commands, ["tar"]);
-        assert.equal(yield* fs.readFileString(paths.sentinelPath), `${version}\n`);
-        assert.isFalse(yield* fs.exists(path.join(paths.versionDir, "liverary-runtime-archive")));
-      }),
+  it.effect("installs the verified release archive as the runtime executable", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-pinned-archive-" });
+      const requests: string[] = [];
+      const commands: string[] = [];
+      const requestedArchive = `liverary-${version}-linux-x64.tar.gz`;
+      const checksums = `${yield* archiveHex(archiveBytes)}  ${requestedArchive}\n`;
+      const paths = yield* ensurePinnedRuntimeInstalled({
+        baseDir,
+        version,
+        fs,
+        path,
+        platform: "linux",
+        arch: "x64",
+        httpClient: releaseHttpClient(checksums, requests),
+        releaseBaseUrl: "https://releases.example/download",
+        runner: extractingRunner(fs, path, commands),
+        validate: (staging) =>
+          fs.exists(staging.entryPath).pipe(
+            Effect.flatMap((exists) => (exists ? Effect.void : Effect.die("missing runtime"))),
+            Effect.orDie,
+          ),
+      });
+      assert.equal(paths.entryPath, path.join(paths.versionDir, "liverary"));
+      assert.deepEqual(pinnedRuntimeCommand(paths), { command: paths.entryPath, args: [] });
+      assert.deepEqual(requests, [
+        `https://releases.example/download/v${version}/SHA256SUMS`,
+        `https://releases.example/download/v${version}/${requestedArchive}`,
+      ]);
+      assert.deepEqual(commands, ["tar"]);
+      assert.equal(yield* fs.readFileString(paths.sentinelPath), `${version}\n`);
+      assert.isFalse(yield* fs.exists(path.join(paths.versionDir, "liverary-runtime-archive")));
+    }),
   );
 
   it.effect.each([
@@ -532,8 +525,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       });
       const cached = pinnedRuntimePaths(path, baseDir, version, "linux");
       yield* fs.makeDirectory(path.dirname(cached.entryPath), { recursive: true });
-      const legacyEntry = path.join(cached.versionDir, "t3");
-      yield* fs.writeFileString(legacyEntry, "#!/bin/sh\n");
+      yield* fs.writeFileString(cached.entryPath, "#!/bin/sh\n");
       yield* fs.writeFileString(cached.sentinelPath, `${version}\n`);
       const install = (checksums: string, requests: string[]) =>
         ensurePinnedRuntimeInstalled({
@@ -558,7 +550,6 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       );
       const requests: string[] = [];
       assert.equal((yield* install(yield* validChecksums, requests)).entryPath, cached.entryPath);
-      assert.isTrue(yield* fs.exists(legacyEntry));
       assert.isTrue(yield* fs.exists(cached.entryPath));
       // Listed, so the cached runtime is used without downloading it again.
       assert.deepEqual(requests, [
@@ -570,7 +561,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
 
 it("isVersionExecutable accepts only versioned CLI names, never another drive or program", () => {
   const win32 = NodePath.win32 as unknown as Path.Path;
-  assert.isTrue(isVersionExecutable(win32, "C:\\t3\\versions", "C:\\t3\\versions\\1.0.0\\t3.exe"));
+  assert.isFalse(isVersionExecutable(win32, "C:\\t3\\versions", "C:\\t3\\versions\\1.0.0\\t3.exe"));
   assert.isTrue(
     isVersionExecutable(
       win32,
@@ -620,7 +611,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
     ) {
       const directory = path.join(versionsDir, version);
       yield* fs.makeDirectory(directory, { recursive: true });
-      yield* fs.writeFileString(path.join(directory, "t3"), "");
+      yield* fs.writeFileString(path.join(directory, "liverary"), "");
       if (completed === "never") return;
       const sentinel = path.join(directory, ".install-complete");
       yield* fs.writeFileString(sentinel, `${version}\n`);
@@ -659,12 +650,18 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       yield* fs.makeDirectory(binDir);
       yield* fs.makeDirectory(customBinDir);
       // Chained: the launcher reaches its runtime through a second link.
-      yield* fs.symlink(path.join(versionsDir, "1.2.0", "t3"), path.join(baseDir, "alias-t3"));
-      yield* fs.symlink(path.join(baseDir, "alias-t3"), path.join(binDir, "t3"));
-      yield* fs.symlink(path.join(versionsDir, "1.2.5", "t3"), path.join(customBinDir, "t3"));
+      yield* fs.symlink(
+        path.join(versionsDir, "1.2.0", "liverary"),
+        path.join(baseDir, "alias-t3"),
+      );
+      yield* fs.symlink(path.join(baseDir, "alias-t3"), path.join(binDir, "liverary"));
+      yield* fs.symlink(
+        path.join(versionsDir, "1.2.5", "liverary"),
+        path.join(customBinDir, "liverary"),
+      );
       yield* fs.writeFileString(
         path.join(baseDir, "runtime", "launchers"),
-        `${path.join(customBinDir, "t3")}\n`,
+        `${path.join(customBinDir, "liverary")}\n`,
       );
       yield* fs.writeFileString(
         path.join(baseDir, "runtime", "service-state.json"),
@@ -678,11 +675,11 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       const removed = yield* prunePinnedRuntimes({
         baseDir,
         keep: ["2.0.0"],
-        references: [`ExecStart=${path.join(versionsDir, "1.3.5", "t3")} __service-launcher`],
+        references: [`ExecStart=${path.join(versionsDir, "1.3.5", "liverary")} __service-launcher`],
       }).pipe(
         Effect.provideService(
           ProcessRunner.ProcessRunner,
-          lsofRunner(`p42\nftxt\nn${path.join(versionsDir, "1.3.0", "t3")}\n`),
+          lsofRunner(`p42\nftxt\nn${path.join(versionsDir, "1.3.0", "liverary")}\n`),
         ),
         Effect.provideService(HostProcess.Platform, "darwin"),
         Effect.provideService(HostProcess.Environment, { LIVERARY_INSTALL_BIN_DIR: binDir }),
@@ -695,7 +692,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       // The launcher found on PATH is remembered for a service that cannot see it.
       assert.equal(
         yield* fs.readFileString(path.join(baseDir, "runtime", "launchers")),
-        `${path.join(customBinDir, "t3")}\n\n${path.join(binDir, "t3")}\n`,
+        `${path.join(customBinDir, "liverary")}\n\n${path.join(binDir, "liverary")}\n`,
       );
       assert.deepEqual((yield* fs.readDirectory(versionsDir)).toSorted(), [
         ".staging-abc",
@@ -720,11 +717,11 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       const path = yield* Path.Path;
       const { baseDir: root } = yield* setup(["1.0.0", "1.1.0"]);
       const baseDir = path.join(root, ".liverary");
-      const legacyHome = path.join(root, ".t3-custom");
+      const legacyHome = path.join(root, "linked-home");
       yield* fs.makeDirectory(baseDir);
       yield* fs.rename(path.join(root, "runtime"), path.join(baseDir, "runtime"));
       yield* Effect.promise(() => NodeFSP.symlink(baseDir, legacyHome, "junction"));
-      const oldExe = path.join(legacyHome, "runtime/versions/1.0.0/t3.exe");
+      const oldExe = path.join(legacyHome, "runtime/versions/1.0.0/liverary.exe");
       yield* fs.writeFileString(oldExe, "");
       const shim = path.join(root, "liverary.cmd");
       yield* fs.writeFileString(shim, `@echo off\r\n"${oldExe}" %*`);
@@ -750,10 +747,10 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const { baseDir, versionsDir } = yield* setup(["1.0.0", "1.1.0"]);
-      const shim = path.join(baseDir, "t3.cmd");
+      const shim = path.join(baseDir, "liverary.cmd");
       yield* fs.writeFileString(
         shim,
-        `@echo off\r\n"${path.join(versionsDir, "1.0.0", "t3.exe").toUpperCase()}" %*`,
+        `@echo off\r\n"${path.join(versionsDir, "1.0.0", "liverary.exe").toUpperCase()}" %*`,
       );
       yield* fs.writeFileString(path.join(baseDir, "runtime", "launchers"), `${shim}\n`);
 
@@ -798,11 +795,11 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const { baseDir, versionsDir } = yield* setup(["1.0.0", "1.1.0"]);
-        const entry = path.join(versionsDir, "1.0.0", "t3");
+        const entry = path.join(versionsDir, "1.0.0", "liverary");
         // Multicall coreutils (Ubuntu's uutils) refuse to run renamed, so copy Node instead.
         yield* fs.copyFile(process.execPath, entry);
         yield* fs.chmod(entry, 0o755);
-        const link = path.join(baseDir, "t3");
+        const link = path.join(baseDir, "liverary");
         yield* fs.symlink(entry, link);
         // Its argv names only the link, as with `t3 serve` run from PATH. Removing the link after
         // spawning leaves the process's executable as the only reference.

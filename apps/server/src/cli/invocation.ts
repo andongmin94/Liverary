@@ -14,7 +14,7 @@ import {
   resolveLauncherPath,
 } from "../cloud/pinnedRuntime.ts";
 
-const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/(?:liverary|t3)$/;
+const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/liverary$/;
 
 export type CliRunner = "npx" | "pnpm dlx" | "bunx";
 
@@ -156,29 +156,20 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
     : platform !== "win32" && (yield* HostProcess.IsExecutable)
       ? ((yield* real(entry)) ?? entry)
       : null;
-  const legacyPackage = /\/node_modules\/t3\/(?:dist\/bin\.mjs|bin\/t3\.mjs)$/.test(
-    entry.replaceAll("\\", "/"),
-  );
-  for (const name of ["liverary", "t3"]) {
-    const owner = name === "t3" && own === null && legacyPackage ? yield* real(entry) : own;
-    if (name === "t3" && owner === null) continue;
-    // A newly installed launcher must take priority over any previously cached alias.
-    const [onPath] = yield* resolveCommandPaths(name, { until: () => true });
-    if (onPath !== undefined && (owner === null || owner === (yield* real(onPath)))) {
-      const path = yield* Path.Path;
-      const searchPath = (yield* HostProcess.Environment).PATH ?? "";
-      // With an empty or relative PATH entry, a plain command name depends on the directory it runs from.
-      const cwdDependent =
-        platform !== "win32" &&
-        searchPath.length > 0 &&
-        searchPath.split(":").some((pathEntry) => !path.isAbsolute(pathEntry));
-      const outsideSystemPath =
-        systemPathOnly && !ROOT_PATH_DIRECTORIES.includes(path.dirname(onPath));
-      if (!cwdDependent && !outsideSystemPath)
-        return { command: withArgs(`${name} ${subcommand}`), launcher: false };
-      const quoted = hostShellWord(platform, path.resolve(onPath));
-      return { command: withArgs(`${quoted} ${subcommand}`), launcher: false };
-    }
+  const [onPath] = yield* resolveCommandPaths("liverary", { until: () => true });
+  if (onPath !== undefined && (own === null || own === (yield* real(onPath)))) {
+    const path = yield* Path.Path;
+    const searchPath = (yield* HostProcess.Environment).PATH ?? "";
+    // With an empty or relative PATH entry, a plain command name depends on the directory it runs from.
+    const cwdDependent =
+      platform !== "win32" &&
+      searchPath.length > 0 &&
+      searchPath.split(":").some((pathEntry) => !path.isAbsolute(pathEntry));
+    const outsideSystemPath =
+      systemPathOnly && !ROOT_PATH_DIRECTORIES.includes(path.dirname(onPath));
+    if (!cwdDependent && !outsideSystemPath) return { command: withArgs(command), launcher: false };
+    const quoted = hostShellWord(platform, path.resolve(onPath));
+    return { command: withArgs(`${quoted} ${subcommand}`), launcher: false };
   }
   const launcher = yield* resolveInstallLauncher;
   if (Option.isNone(launcher)) return { command: withArgs(command), launcher: false };

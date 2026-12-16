@@ -17,8 +17,7 @@ set -eu
 
 repo="andongmin94/Liverary"
 base_url="${LIVERARY_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
-configured_home="${LIVERARY_HOME:-}"
-liverary_home="${configured_home:-$HOME/.liverary}"
+liverary_home="${LIVERARY_HOME:-$HOME/.liverary}"
 case "$liverary_home" in
   /*) ;;
   *)
@@ -193,9 +192,6 @@ target_dir="${versions_dir}/${version}"
 
 if [ -f "${target_dir}/.install-complete" ] && [ "$(cat "${target_dir}/.install-complete")" = "$version" ]; then
   step "Version ${version} is already downloaded."
-  if [ -z "$configured_home" ] && [ -x "${target_dir}/liverary" ]; then
-    "${target_dir}/liverary" __migrate-home "$HOME/.t3-custom" "$liverary_home"
-  fi
 else
   staging="$(mktemp -d "${TMPDIR:-/tmp}/liverary-install-XXXXXX")"
   download_pid=
@@ -213,14 +209,7 @@ else
   elif [ "$fetch_status" -ne 0 ]; then
     fail "could not download the release checksums"
   fi
-  canonical_release=true
   expected="$(grep " \*\{0,1\}${archive}\$" "${staging}/SHA256SUMS" | cut -d' ' -f1)"
-  if [ -z "$expected" ]; then
-    canonical_release=false
-    stem="t3-${version}-${platform}-${arch}"
-    archive="${stem}.tar.gz"
-    expected="$(grep " \*\{0,1\}${archive}\$" "${staging}/SHA256SUMS" | cut -d' ' -f1)"
-  fi
   [ -n "$expected" ] || fail "Liverary ${version} has no release archive for ${platform}-${arch}"
   download "${base_url}/v${version}/${archive}" "${staging}/${archive}" || fail "could not download ${archive}"
 
@@ -231,17 +220,7 @@ else
   step "Extracting Liverary..."
   tar -xzf "${staging}/${archive}" -C "$staging" --strip-components=1
   rm -f "${staging}/${archive}" "${staging}/SHA256SUMS"
-  if "$canonical_release"; then
-    "${staging}/liverary" --version >/dev/null || fail "the downloaded executable does not run"
-    if [ -z "$configured_home" ]; then
-      "${staging}/liverary" __migrate-home "$HOME/.t3-custom" "$liverary_home"
-    fi
-  else
-    "${staging}/t3" --version >/dev/null || fail "the downloaded executable does not run"
-    if [ -z "$configured_home" ]; then liverary_home="$HOME/.t3-custom"; fi
-  fi
-  versions_dir="${liverary_home}/runtime/versions"
-  target_dir="${versions_dir}/${version}"
+  "${staging}/liverary" --version >/dev/null || fail "the downloaded executable does not run"
   mkdir -p "$versions_dir"
   printf '%s\n' "$version" > "${staging}/.install-complete"
   rm -rf "$target_dir"
@@ -252,7 +231,6 @@ else
 fi
 
 entry="${target_dir}/liverary"
-if [ ! -x "$entry" ]; then entry="${target_dir}/t3"; fi
 step "Setting up the liverary command..."
 mkdir -p "$bin_dir"
 # Keep the launcher identical to the one written by liverary update and liverary install.
@@ -282,7 +260,7 @@ script_target() {
 # Exactly <versions>/<version>/liverary ($1 under $2), never another program inside a version.
 version_liverary() {
   case "$1" in "$2"/*) ;; *) return 1 ;; esac
-  case "${1#"$2"/}" in */*/*) return 1 ;; */liverary | */t3) return 0 ;; *) return 1 ;; esac
+  case "${1#"$2"/}" in */*/*) return 1 ;; */liverary) return 0 ;; *) return 1 ;; esac
 }
 slot_empty=true
 if [ -e "${bin_dir}/liverary" ] || [ -L "${bin_dir}/liverary" ]; then
@@ -328,21 +306,6 @@ else
 fi
 rm -f "$launcher_tmp"
 trap - EXIT
-legacy_launcher="${bin_dir}/t3"
-if [ -L "$legacy_launcher" ]; then
-  legacy_target="$(readlink "$legacy_launcher" 2>/dev/null || true)"
-else
-  legacy_target="$(script_target "$legacy_launcher")"
-fi
-case "$legacy_target" in
-  "" | */./* | */../* | */. | */..) ;;
-  *)
-    if version_liverary "$legacy_target" "$versions_dir" ||
-      version_liverary "$legacy_target" "$HOME/.t3-custom/runtime/versions"; then
-      rm -- "$legacy_launcher"
-    fi
-    ;;
-esac
 # Pruning keeps what this launcher points at; a background service cannot see bin_dir otherwise.
 launcher="$(CDPATH='' cd -P -- "$bin_dir" && pwd)/liverary"
 launchers="${liverary_home}/runtime/launchers"

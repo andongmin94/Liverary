@@ -372,27 +372,24 @@ describe("upstream release status", () => {
 });
 
 describe("native subscription-agent launch", () => {
-  it.effect.each(["Liverary", "t3-custom"])(
-    "preserves the selected instance/model/options and project approval policy for the %s source checkout",
-    (repository) => {
-      const h = harness();
-      h.state.remote = `git@github.com:andongmin94/${repository}.git`;
-      h.state.pushRemote = `https://github.com/andongmin94/${repository}.git`;
-      return Effect.gen(function* () {
-        const service = yield* UpstreamUpdates.UpstreamUpdateService;
-        expect((yield* service.check()).status).toBe("available");
-        yield* service.launch(launchInput);
-        expect(h.launches[0]).toMatchObject({
-          runtimeMode: "approval-required",
-          workspaceStrategy: { type: "root" },
-        });
-        expect(h.launches[0]?.modelSelection).toEqual(modelSelection);
-        expect(h.launches[0]?.initialMessage?.text).toContain(upstreamSha);
-        expect(h.launches[0]?.initialMessage?.text).toContain(".github/upstream-maintenance.md");
-        expect(h.launches[0]?.initialMessage?.text).toContain("--check-integration");
-      }).pipe(Effect.provide(h.layer));
-    },
-  );
+  it.effect("preserves the selected instance/model/options and project approval policy", () => {
+    const h = harness();
+    h.state.remote = "git@github.com:andongmin94/Liverary.git";
+    h.state.pushRemote = "https://github.com/andongmin94/Liverary.git";
+    return Effect.gen(function* () {
+      const service = yield* UpstreamUpdates.UpstreamUpdateService;
+      expect((yield* service.check()).status).toBe("available");
+      yield* service.launch(launchInput);
+      expect(h.launches[0]).toMatchObject({
+        runtimeMode: "approval-required",
+        workspaceStrategy: { type: "root" },
+      });
+      expect(h.launches[0]?.modelSelection).toEqual(modelSelection);
+      expect(h.launches[0]?.initialMessage?.text).toContain(upstreamSha);
+      expect(h.launches[0]?.initialMessage?.text).toContain(".github/upstream-maintenance.md");
+      expect(h.launches[0]?.initialMessage?.text).toContain("--check-integration");
+    }).pipe(Effect.provide(h.layer));
+  });
 
   it.effect("allows a detached source worktree", () => {
     const h = harness();

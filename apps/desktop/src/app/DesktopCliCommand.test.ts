@@ -330,12 +330,6 @@ it.layer(NodeServices.layer)("DesktopCliCommand (Windows)", (it) => {
       );
       expect(launcher).toBe(path.join(home, ".liverary", "bin", "liverary.cmd"));
       const launcherDir = path.dirname(launcher);
-      const legacy = path.join(launcherDir, "t3.cmd");
-      expect(yield* fs.exists(legacy)).toBe(false);
-      yield* fs.writeFileString(
-        legacy,
-        "@echo off\r\nrem Written by T3 Custom: runs the desktop app's bundled t3 CLI.\r\n",
-      );
       const previousDirectory = path.join(home, "old-profile", "bin");
       registry.path = `${userPath};${previousDirectory}`;
       yield* fs.writeFileString(
@@ -345,13 +339,6 @@ it.layer(NodeServices.layer)("DesktopCliCommand (Windows)", (it) => {
       yield* command.install;
       expect(registry.path).toBe(`${userPath};${launcherDir}`);
       expect(yield* fs.readFileString(launcher)).toContain("Written by Liverary:");
-      expect(yield* fs.exists(legacy)).toBe(false);
-      yield* fs.writeFileString(
-        legacy,
-        "@echo off\r\nrem Written by Liverary: runs the desktop app's bundled Liverary CLI.\r\n",
-      );
-      yield* command.install;
-      expect(yield* fs.exists(legacy)).toBe(false);
       yield* command.uninstall;
       expect(registry.path).toBe(userPath);
 

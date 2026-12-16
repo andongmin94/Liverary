@@ -15,7 +15,6 @@ import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } fr
 import {
   CLI_RELEASE_CHECKSUMS_FILE,
   cliArchiveFileName,
-  legacyCliArchiveFileName,
   cliArchivePlatformKey,
   cliArchiveTarCommand,
   cliReleaseAssetUrl,
@@ -396,7 +395,7 @@ const publishedArchive = Effect.fn("cloud.pinned_runtime.published_archive")(fun
   input: PinnedRuntimeInstallInput,
   platformKey: CliArchivePlatformKey,
 ) {
-  const canonicalFileName = cliArchiveFileName(input.version, platformKey);
+  const fileName = cliArchiveFileName(input.version, platformKey);
   const checksums = parseChecksums(
     new TextDecoder().decode(
       yield* fetchReleaseAsset(
@@ -407,37 +406,16 @@ const publishedArchive = Effect.fn("cloud.pinned_runtime.published_archive")(fun
       ),
     ),
   );
-  const fileName = checksums.has(canonicalFileName)
-    ? canonicalFileName
-    : legacyCliArchiveFileName(input.version, platformKey);
   const expected = checksums.get(fileName);
   if (expected === undefined) {
     return yield* new PinnedRuntimeInstallError({
-      step: `finding ${canonicalFileName} in the Liverary CLI release checksums`,
+      step: `finding ${fileName} in the Liverary CLI release checksums`,
     });
   }
   return { fileName, expected };
 });
 
 const isPinnedRuntimeInstallError = Schema.is(PinnedRuntimeInstallError);
-
-const prepareRuntimeEntry = Effect.fn("cloud.pinned_runtime.prepare_entry")(
-  function* (
-    input: Pick<PinnedRuntimeInstallInput, "fs" | "path" | "platform">,
-    entryPath: string,
-  ) {
-    if (yield* input.fs.exists(entryPath)) return;
-    const legacy = input.path.join(
-      input.path.dirname(entryPath),
-      input.platform === "win32" ? "t3.exe" : "t3",
-    );
-    if (yield* input.fs.exists(legacy)) yield* input.fs.copyFile(legacy, entryPath);
-  },
-  Effect.mapError(
-    (cause) =>
-      new PinnedRuntimeInstallError({ step: "preparing the Liverary CLI runtime entry", cause }),
-  ),
-);
 
 /** Whether an install failed because the release source does not publish the version for this machine. */
 export const isUnpublishedRelease = (error: unknown): error is PinnedRuntimeInstallError =>
@@ -460,9 +438,6 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
       (cause) => new PinnedRuntimeInstallError({ step: "checking the pinned runtime", cause }),
     ),
   );
-  if (Option.isSome(sentinel) && sentinel.value.trim() === input.version) {
-    yield* prepareRuntimeEntry(input, paths.entryPath);
-  }
   const entryExists = yield* fs
     .exists(paths.entryPath)
     .pipe(
@@ -533,7 +508,6 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
 
   return yield* Effect.gen(function* () {
     yield* installFromArchive(input, stagingDir, archive);
-    yield* prepareRuntimeEntry(input, stagingPaths.entryPath);
 
     input.onProgress?.({ stage: "validate" });
     yield* input.validate(stagingPaths);
@@ -700,9 +674,7 @@ export function isVersionExecutable(
 ): boolean {
   const relative = path.relative(versionsDir, path.resolve(candidate));
   // On another Windows drive, relative() returns the absolute path, like `D:\liverary.exe`.
-  return (
-    !path.isAbsolute(relative) && /^(?!\.\.)[^\\/]+[\\/](?:liverary|t3)(?:\.exe)?$/i.test(relative)
-  );
+  return !path.isAbsolute(relative) && /^(?!\.\.)[^\\/]+[\\/]liverary(?:\.exe)?$/i.test(relative);
 }
 
 /** The executable a `liverary.cmd` shim written by the install script or `liverary update` runs. */
@@ -736,7 +708,7 @@ export const readPosixLauncherTarget = Effect.fn("cloud.pinned_runtime.read_posi
 );
 
 /**
- * The `t3` launchers that may have started this executable on macOS or Linux: the legacy symlink
+ * The `liverary` launchers that may have started this executable on macOS or Linux: the legacy symlink
  * into this home's runtime/versions it was run through, if any, then, since a script execs the
  * executable and argv0 names it, every unedited {@link posixLauncherScript} that runs it, PATH first.
  */
@@ -778,17 +750,13 @@ export const findPosixLaunchers = Effect.fn("cloud.pinned_runtime.find_posix_lau
       environment["LIVERARY_INSTALL_BIN_DIR"] ||
       path.join(yield* HostProcess.HomeDirectory, ".local", "bin");
     const searchPath = environment["PATH"] ?? "";
-    // The canonical `liverary` launcher first, then the legacy `t3` alias it replaces.
     const candidates = [
       // PATH first, resolved like the shell does: it decides which command the user runs. An
       // empty entry of a nonempty PATH is the working directory; an empty PATH searches nothing.
-      ...["liverary", "t3"].flatMap((name) =>
-        (searchPath.length === 0 ? [] : searchPath.split(":")).map((directory) =>
-          path.resolve(cwd, directory || ".", name),
-        ),
+      ...(searchPath.length === 0 ? [] : searchPath.split(":")).map((directory) =>
+        path.resolve(cwd, directory || ".", "liverary"),
       ),
       path.join(binDir, "liverary"),
-      path.join(binDir, "t3"),
       ...recorded.split(/\r?\n/),
     ].filter((candidate) => path.isAbsolute(candidate));
     for (const candidate of candidates) {
@@ -841,7 +809,7 @@ const shellLauncherTargets = Effect.fn("cloud.pinned_runtime.shell_launcher_targ
   const platform = yield* HostProcess.Platform;
   const environment = yield* HostProcess.Environment;
   const home = yield* HostProcess.HomeDirectory;
-  const launcherNames = platform === "win32" ? ["liverary.cmd", "t3.cmd"] : ["liverary", "t3"];
+  const launcherName = platform === "win32" ? "liverary.cmd" : "liverary";
   const launchersFile = path.join(baseDir, PINNED_RUNTIME_DIR, PINNED_RUNTIME_LAUNCHERS_FILE);
   const recorded = (yield* fs.readFileString(launchersFile).pipe(Effect.orElseSucceed(() => "")))
     .split(/\r?\n/)
@@ -851,7 +819,7 @@ const shellLauncherTargets = Effect.fn("cloud.pinned_runtime.shell_launcher_targ
     ...(environment["PATH"] ?? environment["Path"] ?? "").split(platform === "win32" ? ";" : ":"),
   ]
     .filter((directory) => path.isAbsolute(directory))
-    .flatMap((directory) => launcherNames.map((name) => path.join(directory, name)));
+    .map((directory) => path.join(directory, launcherName));
   const versionsDir = pinnedRuntimeVersionsDir(path, baseDir);
   const realVersionsDir = yield* fs
     .realPath(versionsDir)

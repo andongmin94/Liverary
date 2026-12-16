@@ -60,19 +60,6 @@ function migrateDesktopDirectory(
 
 function migrateDesktopHome(environment: DesktopEnvironment.DesktopEnvironment["Service"]): void {
   const base = NodePath.resolve(environment.baseDir);
-  if (base === NodePath.join(environment.homeDirectory, ".liverary")) {
-    migrateDesktopDirectory(
-      environment.backendEntryPath,
-      NodePath.join(environment.homeDirectory, ".t3-custom"),
-      base,
-    );
-  } else if (base === NodePath.join(environment.rootDir, ".liverary-dev")) {
-    migrateDesktopDirectory(
-      environment.backendEntryPath,
-      NodePath.join(environment.rootDir, ".t3-custom-dev"),
-      base,
-    );
-  }
   if (NodePath.basename(environment.stateDir) === "data") {
     migrateDesktopDirectory(
       environment.backendEntryPath,

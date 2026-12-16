@@ -169,143 +169,74 @@ it.layer(NodeServices.layer)("liverary update under a managed policy", (it) => {
 });
 
 it.layer(NodeServices.layer)("liverary update launcher", (it) => {
-  it.effect.each(
-    (
-      [
-        { platform: "linux", binEnv: "LIVERARY_INSTALL_BIN_DIR" },
-        { platform: "win32", binEnv: "LIVERARY_INSTALL_BIN_DIR" },
-        { platform: "win32", binEnv: "LIVERARY_INSTALL_BIN_DIR" },
-      ] as const
-    ).flatMap(({ platform, binEnv }) =>
-      [false, true].map((legacyOnly) => ({ platform, binEnv, legacyOnly })),
-    ),
-  )(
-    "retires owned legacy launchers on $platform using $binEnv (legacy only: $legacyOnly)",
-    ({ platform, binEnv, legacyOnly }) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-" });
-        const oldExe = path.join(
-          root,
-          "runtime/versions/1.0.0",
-          platform === "win32" ? "t3.exe" : "t3",
-        );
-        const newExe = path.join(
-          root,
-          "runtime/versions/2.0.0",
-          platform === "win32" ? "liverary.exe" : "liverary",
-        );
-        const launcher = path.join(root, "bin", platform === "win32" ? "liverary.cmd" : "liverary");
-        const legacy = path.join(root, "bin", platform === "win32" ? "t3.cmd" : "t3");
-        for (const file of [oldExe, newExe]) {
-          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-          yield* fs.writeFileString(file, "");
-        }
-        yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
-        for (const target of legacyOnly ? [legacy] : [launcher, legacy]) {
-          if (platform === "win32")
-            yield* fs.writeFileString(target, `@echo off\r\n"${oldExe}" %*`);
-          else yield* fs.symlink(oldExe, target);
-        }
+  it.effect.each(["linux", "win32"] as const)("repoints owned launchers on %s", (platform) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-" });
+      const oldExe = path.join(
+        root,
+        "runtime/versions/1.0.0",
+        platform === "win32" ? "liverary.exe" : "liverary",
+      );
+      const newExe = path.join(
+        root,
+        "runtime/versions/2.0.0",
+        platform === "win32" ? "liverary.exe" : "liverary",
+      );
+      const launcher = path.join(root, "bin", platform === "win32" ? "liverary.cmd" : "liverary");
+      for (const file of [oldExe, newExe]) {
+        yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, "");
+      }
+      yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
+      if (platform === "win32") yield* fs.writeFileString(launcher, `@echo off\r\n"${oldExe}" %*`);
+      else yield* fs.symlink(oldExe, launcher);
 
-        if (legacyOnly) {
-          yield* fs.writeFileString(launcher, "another program");
-          const conflict = yield* repointLauncher({
-            launchedAs: platform === "win32" ? yield* fs.realPath(oldExe) : legacy,
-            baseDir: root,
-            targetEntryPath: newExe,
-          }).pipe(
-            Effect.provideService(HostProcess.Environment, {
-              [binEnv]: path.join(root, "bin"),
-              PATH: "",
-            }),
-            Effect.exit,
-          );
-          assert.isTrue(Exit.isFailure(conflict));
-          assert.equal(yield* fs.readFileString(launcher), "another program");
-          assert.isTrue(yield* fs.exists(legacy));
-          yield* fs.remove(launcher);
-        }
+      const wrapperDir = path.join(root, "wrapper");
+      const prefixWrapper = `@echo off\r\nset CUSTOM=1\r\n"${oldExe}" %*`;
+      if (platform === "win32") {
+        yield* fs.makeDirectory(wrapperDir);
+        yield* fs.writeFileString(path.join(wrapperDir, "liverary.cmd"), prefixWrapper);
+      }
+      const repointed = yield* repointLauncher({
+        launchedAs: platform === "win32" ? yield* fs.realPath(oldExe) : launcher,
+        baseDir: root,
+        targetEntryPath: newExe,
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, {
+          LIVERARY_INSTALL_BIN_DIR: platform === "win32" ? wrapperDir : path.join(root, "bin"),
+          PATH: platform === "win32" ? path.join(root, "bin") : "",
+        }),
+      );
 
-        const wrapperDir = path.join(root, "wrapper");
-        const prefixWrapper = `@echo off\r\nset CUSTOM=1\r\n"${oldExe}" %*`;
-        if (platform === "win32") {
-          yield* fs.makeDirectory(wrapperDir);
-          yield* fs.writeFileString(path.join(wrapperDir, "liverary.cmd"), prefixWrapper);
-        }
-        const repointed = yield* repointLauncher({
-          launchedAs:
-            platform === "win32" ? yield* fs.realPath(oldExe) : legacyOnly ? legacy : launcher,
-          baseDir: root,
-          targetEntryPath: newExe,
-        }).pipe(
-          Effect.provideService(HostProcess.Environment, {
-            [binEnv]: platform === "win32" ? wrapperDir : path.join(root, "bin"),
-            PATH: platform === "win32" ? path.join(root, "bin") : "",
-          }),
+      assert.deepStrictEqual(Option.getOrUndefined(repointed), launcher);
+      if (platform === "win32") assert.include(yield* fs.readFileString(launcher), `"${newExe}"`);
+      else assert.equal(yield* fs.readFileString(launcher), posixLauncherScript(newExe));
+      // Replaced, not written through.
+      assert.equal(yield* fs.readFileString(oldExe), "");
+      if (platform === "win32") {
+        assert.equal(
+          yield* fs.readFileString(path.join(wrapperDir, "liverary.cmd")),
+          prefixWrapper,
         );
-
-        assert.deepStrictEqual(Option.getOrUndefined(repointed), launcher);
-        if (platform === "win32") assert.include(yield* fs.readFileString(launcher), `"${newExe}"`);
-        else assert.equal(yield* fs.readFileString(launcher), posixLauncherScript(newExe));
-        // Replaced, not written through.
-        assert.equal(yield* fs.readFileString(oldExe), "");
-        assert.isFalse(yield* fs.exists(legacy));
-        if (platform === "win32") {
-          assert.equal(
-            yield* fs.readFileString(path.join(wrapperDir, "liverary.cmd")),
-            prefixWrapper,
-          );
-        }
-        const foreign = path.join(root, "another-install", "t3");
-        if (platform === "win32") yield* fs.writeFileString(legacy, `@echo off\r\n"${foreign}" %*`);
-        else yield* fs.symlink(foreign, legacy);
-        yield* repointLauncher({
-          // A script launcher execs the runtime, so argv0 names the executable.
-          launchedAs: newExe,
-          baseDir: root,
-          targetEntryPath: oldExe,
-        }).pipe(
-          Effect.provideService(HostProcess.Environment, {
-            [binEnv]: path.join(root, "bin"),
-            PATH: "",
-          }),
-        );
-        if (platform === "win32") assert.include(yield* fs.readFileString(legacy), `"${foreign}"`);
-        else assert.equal(yield* fs.readLink(legacy), foreign);
-
-        if (platform === "win32") {
-          const wrapper = `@echo off\r\nset CUSTOM=1\r\n"${oldExe}" %*`;
-          yield* fs.writeFileString(legacy, wrapper);
-          yield* repointLauncher({
-            launchedAs: oldExe,
-            baseDir: root,
-            targetEntryPath: newExe,
-          }).pipe(
-            Effect.provideService(HostProcess.Environment, {
-              [binEnv]: path.join(root, "bin"),
-              PATH: "",
-            }),
-          );
-          assert.equal(yield* fs.readFileString(legacy), wrapper);
-        }
-      }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, platform)),
+      }
+    }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, platform)),
   );
 
   it.effect.each(["linux", "win32"] as const)(
-    "repoints a launcher through the migrated home alias on %s",
+    "repoints a launcher through a linked home on %s",
     (platform) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-home-" });
-        const legacyHome = path.join(root, ".t3-custom");
+        const legacyHome = path.join(root, "linked-home");
         const baseDir = path.join(root, ".liverary");
         const oldExe = path.join(
           legacyHome,
           "runtime/versions/1.0.0",
-          platform === "win32" ? "t3.exe" : "t3",
+          platform === "win32" ? "liverary.exe" : "liverary",
         );
         const newExe = path.join(
           baseDir,
@@ -502,12 +433,12 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
   it.effect.each([
     { name: "no launcher records", recorded: undefined },
     { name: "an empty launcher record", recorded: "" },
-    { name: "whole launcher records", recorded: "/opt/t3\n" },
-    { name: "Windows launcher records", recorded: "C:\\t3.cmd\r\n" },
+    { name: "whole launcher records", recorded: "/opt/liverary\n" },
+    { name: "Windows launcher records", recorded: "C:\\liverary.cmd\r\n" },
     // An interrupted append cut this record short.
-    { name: "an unterminated launcher record", recorded: "/opt/t" },
+    { name: "an unterminated launcher record", recorded: "/opt/liv" },
     // Another process's append is cut short after liverary update reads the records.
-    { name: "a record cut short after the read", recorded: "/opt/t3\n", cut: "/opt/t" },
+    { name: "a record cut short after the read", recorded: "/opt/liverary\n", cut: "/opt/liv" },
   ])("keeps the runtime a repointed launcher off PATH points at with $name", ({ recorded, cut }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -517,7 +448,7 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
       for (const version of ["1.0.0", "2.0.0"]) {
         const directory = path.join(root, "runtime/versions", version);
         yield* fs.makeDirectory(directory, { recursive: true });
-        yield* fs.writeFileString(path.join(directory, "t3"), "");
+        yield* fs.writeFileString(path.join(directory, "liverary"), "");
         yield* fs.writeFileString(path.join(directory, ".install-complete"), `${version}\n`);
         yield* fs.utimes(path.join(directory, ".install-complete"), 0, 0);
       }
@@ -526,13 +457,13 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
       }
       // A launcher in the Liverary home itself, which neither PATH nor the default bin dir reaches.
       const launcher = path.join(root, "liverary");
-      yield* fs.symlink(path.join(root, "runtime/versions/1.0.0/t3"), launcher);
+      yield* fs.symlink(path.join(root, "runtime/versions/1.0.0/liverary"), launcher);
 
       const launchersFile = path.join(root, "runtime/launchers");
       yield* repointLauncher({
         launchedAs: launcher,
         baseDir: root,
-        targetEntryPath: path.join(root, "runtime/versions/2.0.0/t3"),
+        targetEntryPath: path.join(root, "runtime/versions/2.0.0/liverary"),
       }).pipe(
         Effect.provideService(FileSystem.FileSystem, {
           ...fs,
@@ -559,7 +490,7 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
       assert.deepStrictEqual(removed, ["1.0.0"]);
       assert.equal(
         yield* readPosixLauncherTarget(launcher),
-        path.join(root, "runtime/versions/2.0.0/t3"),
+        path.join(root, "runtime/versions/2.0.0/liverary"),
       );
     }).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );
@@ -569,12 +500,12 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-" });
-      const newExe = path.join(root, "runtime/versions/2.0.0/t3");
-      const copy = path.join(root, "copy/t3");
-      const foreign = path.join(root, "foreign/t3");
-      const elsewhere = path.join(root, "elsewhere/t3");
-      const otherHome = path.join(root, "other/runtime/versions/1.0.0/t3");
-      const otherLauncher = path.join(root, "other/bin/t3");
+      const newExe = path.join(root, "runtime/versions/2.0.0/liverary");
+      const copy = path.join(root, "copy/liverary");
+      const foreign = path.join(root, "foreign/liverary");
+      const elsewhere = path.join(root, "elsewhere/liverary");
+      const otherHome = path.join(root, "other/runtime/versions/1.0.0/liverary");
+      const otherLauncher = path.join(root, "other/bin/liverary");
       for (const file of [newExe, copy, elsewhere, otherHome]) {
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
         yield* fs.writeFileString(file, "");
@@ -603,24 +534,24 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
       const path = yield* Path.Path;
       const delimiter = (yield* HostProcess.Platform) === "win32" ? ";" : ":";
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-" });
-      const launcher = path.join(root, "bin/t3");
+      const launcher = path.join(root, "bin/liverary");
       yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
       yield* fs.writeFileString(launcher, "", { mode: 0o755 });
 
       const bare = yield* resolveLauncherPath.pipe(
-        Effect.provideService(HostProcess.InvokedAs, "t3"),
+        Effect.provideService(HostProcess.InvokedAs, "liverary"),
         Effect.provideService(HostProcess.Environment, {
           PATH: [path.join(root, "missing"), path.join(root, "bin")].join(delimiter),
         }),
         Effect.provideService(HostProcess.WorkingDirectory, root),
       );
       const relative = yield* resolveLauncherPath.pipe(
-        Effect.provideService(HostProcess.InvokedAs, "./bin/t3"),
+        Effect.provideService(HostProcess.InvokedAs, "./bin/liverary"),
         Effect.provideService(HostProcess.Environment, { PATH: "" }),
         Effect.provideService(HostProcess.WorkingDirectory, root),
       );
       const absent = yield* resolveLauncherPath.pipe(
-        Effect.provideService(HostProcess.InvokedAs, "t3"),
+        Effect.provideService(HostProcess.InvokedAs, "liverary"),
         Effect.provideService(HostProcess.Environment, { PATH: path.join(root, "missing") }),
         Effect.provideService(HostProcess.WorkingDirectory, root),
       );
@@ -660,7 +591,7 @@ it.layer(NodeServices.layer)("liverary update with a background service", (it) =
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-" });
         const baseDir = path.join(root, ".liverary");
-        const installedBaseDir = homeKind === "alias" ? path.join(root, ".t3-custom") : baseDir;
+        const installedBaseDir = homeKind === "alias" ? path.join(root, "linked-home") : baseDir;
         const version = packageJson.version;
         const runtime = pinnedRuntimePaths(path, baseDir, version, "linux");
         yield* fs.makeDirectory(runtime.versionDir, { recursive: true });
@@ -669,7 +600,7 @@ it.layer(NodeServices.layer)("liverary update with a background service", (it) =
         if (homeKind === "alias") yield* fs.symlink(baseDir, installedBaseDir);
         const unitPath = path.join(baseDir, "liverary.service");
         const logPath = path.join(baseDir, "boot-service.log");
-        // An earlier `t3 update` pointed the service at this version without restarting it.
+        // An earlier `liverary update` pointed the service at this version without restarting it.
         const service = Layer.mock(BootService.BootService, {
           status: Effect.succeed<BootService.BootServiceStatus>({
             supported: true,

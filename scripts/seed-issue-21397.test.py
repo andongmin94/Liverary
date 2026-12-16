@@ -141,7 +141,7 @@ class SeederTest(unittest.TestCase):
             'source home': self.source_home.parent,
             'live home': self.fake_home / '.liverary',
             'inside Liverary data': self.fake_home / '.liverary/data/fixture',
-            'inside legacy Liverary home': self.fake_home / '.t3-custom/userdata/fixture',
+            'inside old Liverary data': self.fake_home / '.liverary/userdata/fixture',
             'inside live home': self.fake_home / '.liverary/fixture',
             'through symlink into live home': live_link / 'fixture',
         }

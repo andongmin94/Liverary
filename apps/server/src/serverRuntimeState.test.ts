@@ -198,9 +198,9 @@ describe("server ownership", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-owner-" });
-      const legacy = path.join(root, ".t3-custom");
-      const canonical = path.join(root, ".liverary");
-      const statePath = path.join(legacy, "userdata", "server-runtime.json");
+      const legacy = path.join(root, "userdata");
+      const canonical = path.join(root, "data");
+      const statePath = path.join(legacy, "server-runtime.json");
       const state = yield* makeState;
       yield* Effect.scoped(
         Effect.gen(function* () {
@@ -216,31 +216,15 @@ describe("server ownership", () => {
           const migration = yield* migrateServerHome(legacy, canonical).pipe(Effect.flip);
           assert.equal(migration._tag, "ServerHomeMigrationError");
           assert.include(migration.message, "stop its server");
-          const stateMigration = yield* migrateServerHome(
-            path.dirname(statePath),
-            path.join(legacy, "data"),
-          ).pipe(Effect.flip);
-          assert.equal(stateMigration._tag, "ServerHomeMigrationError");
-          assert.isFalse(yield* fs.exists(path.join(legacy, "data")));
           assert.isFalse(yield* fs.exists(canonical));
           assert.equal(yield* fs.readFileString(statePath), before);
         }),
       );
       assert.isFalse(yield* fs.exists(statePath));
       yield* Effect.scoped(ServerOwnership.acquireServerOwnership(statePath));
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          yield* ServerOwnership.acquireServerOwnership(
-            path.join(legacy, "dev", "server-runtime.json"),
-          );
-          const migration = yield* migrateServerHome(legacy, canonical).pipe(Effect.flip);
-          assert.equal(migration._tag, "ServerHomeMigrationError");
-          assert.isFalse(yield* fs.exists(canonical));
-        }),
-      );
       yield* migrateServerHome(legacy, canonical);
       assert.equal(yield* fs.realPath(legacy), yield* fs.realPath(canonical));
-      assert.isTrue(yield* fs.exists(path.join(canonical, "userdata", "server-owner.sqlite")));
+      assert.isTrue(yield* fs.exists(path.join(canonical, "server-owner.sqlite")));
     }).pipe(Effect.provide(layerOwnership)),
   );
 

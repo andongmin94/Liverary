@@ -57,7 +57,7 @@ if source.is_symlink() or not source.is_file():
     raise SystemExit(f'Expected a migrated statev2.sqlite regular file at {source}')
 # Resolve the parent, not the home itself, so a symlink at the home path is refused below.
 home = args.home.absolute().parent.resolve() / args.home.name
-for profile in ('.liverary', '.t3-custom', '.t3'):
+for profile in ('.liverary', '.t3'):
     live = (pathlib.Path.home() / profile).resolve()
     if not args.home.name or home == live or live in home.parents:
         raise SystemExit(f'Refusing fixture home {home}: pick a new directory outside {live}')

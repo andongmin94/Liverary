@@ -291,16 +291,7 @@ export const buildWslRuntimeInstallScript = (
     "set -eu",
     runtimeParentAssignment(liveraryHome),
     `runtime_root="$runtime_parent/${safeRuntimeId}"`,
-    ...(liveraryHome === null
-      ? [
-          `if [ ! -d "$runtime_root" ] && [ -f "$HOME/.t3-custom/wsl-runtime/${safeRuntimeId}/${WSL_RUNTIME_READY_MARKER}" ]; then`,
-          '  runtime_parent="$HOME/.t3-custom/wsl-runtime"',
-          `  runtime_root="$runtime_parent/${safeRuntimeId}"`,
-          "fi",
-        ]
-      : []),
     `ready_marker="$runtime_root/${WSL_RUNTIME_READY_MARKER}"`,
-    'if [ -x "$runtime_root/t3" ] && [ -f "$ready_marker" ] && [ ! -e "$runtime_root/liverary" ]; then cp "$runtime_root/t3" "$runtime_root/liverary"; fi',
     "runtime_entry_runs() {",
     '  [ -x "$1/liverary" ] && "$1/liverary" --version >/dev/null',
     "}",
@@ -324,7 +315,6 @@ export const buildWslRuntimeInstallScript = (
       `  printf 'runtimeRoot:%s\\n' "$runtime_root"`,
       "  exit 0",
       "fi",
-      // Stage outside the data home: the install that follows migrates the legacy home into it.
       'archive_stage=$(mktemp -d "${TMPDIR:-/tmp}/liverary-wsl-archive-XXXXXX")',
       `printf 'archiveStage:%s\\n' "$archive_stage"`,
     ].join("\n");
@@ -346,20 +336,7 @@ export const buildWslRuntimeInstallScript = (
     "  fi",
     '  runtime_tmp=$(mktemp -d "${TMPDIR:-/tmp}/liverary-wsl-runtime-XXXXXX")',
     `  tar -xzf ${shellQuote(linuxArchivePath)} -C "$runtime_tmp" --strip-components=1`,
-    ...(liveraryHome === null
-      ? [
-          '  if [ -x "$runtime_tmp/liverary" ]; then',
-          '    "$runtime_tmp/liverary" __migrate-home "$HOME/.t3-custom" "$HOME/.liverary"',
-          '    runtime_parent="$HOME/.liverary/wsl-runtime"',
-          "  else",
-          '    runtime_parent="$HOME/.t3-custom/wsl-runtime"',
-          "  fi",
-          `  runtime_root="$runtime_parent/${safeRuntimeId}"`,
-          `  ready_marker="$runtime_root/${WSL_RUNTIME_READY_MARKER}"`,
-        ]
-      : []),
     "fi",
-    'if [ -x "$runtime_root/t3" ] && [ -f "$ready_marker" ] && [ ! -e "$runtime_root/liverary" ]; then cp "$runtime_root/t3" "$runtime_root/liverary"; fi',
     'mkdir -p "$runtime_parent"',
     `runtime_lock="$runtime_parent/.${safeRuntimeId}.install.lock"`,
     "trap 'exit 1' HUP INT TERM",
@@ -393,7 +370,6 @@ export const buildWslRuntimeInstallScript = (
     "    fi",
     "  fi",
     "fi",
-    'if [ ! -e "$runtime_tmp/liverary" ] && [ -x "$runtime_tmp/t3" ]; then cp "$runtime_tmp/t3" "$runtime_tmp/liverary"; fi',
     'if ! runtime_entry_runs "$runtime_tmp"; then',
     "  printf 'WSL runtime archive does not contain a working Liverary executable\\n' >&2",
     "  exit 1",
@@ -427,9 +403,6 @@ export const buildWslRuntimePruneScript = (
   return [
     "set -eu",
     runtimeParentAssignment(liveraryHome),
-    ...(liveraryHome === null
-      ? ['[ -d "$runtime_parent" ] || runtime_parent="$HOME/.t3-custom/wsl-runtime"']
-      : []),
     `current_runtime="$runtime_parent/${safeRuntimeId}"`,
     '[ -d "$runtime_parent" ] || exit 0',
     // Serialize pruning so backends cannot select and delete different previous caches.

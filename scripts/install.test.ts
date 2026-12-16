@@ -27,9 +27,13 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
       try {
         await NodeFSP.mkdir(target, { recursive: true });
         await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), `${version}\n`);
-        await NodeFSP.writeFile(NodePath.join(target, "t3"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
-          mode: 0o755,
-        });
+        await NodeFSP.writeFile(
+          NodePath.join(target, "liverary"),
+          "#!/bin/sh\necho 'liverary v1.2.3'\n",
+          {
+            mode: 0o755,
+          },
+        );
         const install = () =>
           NodeChildProcess.spawnSync("sh", [NodePath.resolve(import.meta.dirname, "install.sh")], {
             cwd: root,
@@ -55,17 +59,14 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
         expect(status, stdout + stderr).toBe(0);
         expect(stderr).toContain(`Installed Liverary ${version}`);
         expect(await NodeFSP.readFile(launcher, "utf8")).toBe(
-          launcherScript(NodePath.join(target, "t3")),
+          launcherScript(NodePath.join(target, "liverary")),
         );
-        await expect(NodeFSP.lstat(NodePath.join(root, "bin/t3"))).rejects.toMatchObject({
-          code: "ENOENT",
-        });
         expect(
           NodeChildProcess.execFileSync(launcher, ["--version"], {
             cwd: NodeOS.tmpdir(),
             encoding: "utf8",
           }).trim(),
-        ).toBe("t3 v1.2.3");
+        ).toBe("liverary v1.2.3");
       } finally {
         await NodeFSP.rm(temporaryRoot, { recursive: true, force: true });
       }
@@ -453,7 +454,6 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
         const home = NodePath.join(root, "José", ".liverary");
         const binDir = NodePath.join(root, "bin[liverary]");
         const shim = NodePath.join(binDir, "liverary.cmd");
-        const legacyShim = NodePath.join(binDir, "t3.cmd");
         await NodeFSP.mkdir(binDir, { recursive: true });
 
         const desktopShim = '@echo off\r\n"C:\\Program Files\\Liverary\\Liverary.exe" "x" %*\r\n';
@@ -478,21 +478,16 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
 
         const older = NodePath.join(home, "runtime", "versions", "1.0.0", "liverary.exe");
         await NodeFSP.writeFile(shim, `@echo off\r\n"${older}" %*`, "utf8");
-        await NodeFSP.writeFile(legacyShim, `@echo off\r\n"${older}" %*`, "utf8");
         const upgrade = await installOver({ script: "install.ps1", home, binDir });
         expect(upgrade.code, upgrade.output).toBe(0);
         expect(await NodeFSP.readFile(shim, "utf8")).toContain(
           NodePath.join(upgrade.target, "liverary.exe"),
         );
-        await expect(NodeFSP.lstat(legacyShim)).rejects.toMatchObject({ code: "ENOENT" });
 
         const again = await installOver({ script: "install.ps1", home, binDir });
         expect(again.code, again.output).toBe(0);
-        await expect(NodeFSP.lstat(legacyShim)).rejects.toMatchObject({ code: "ENOENT" });
 
         // Another liverary first on PATH still runs, so the installer names this one in full.
-        const foreignLegacyShim = `@echo off\r\n"${NodePath.join(home, "runtime", "versions")}\\..\\other\\t3.exe" %*`;
-        await NodeFSP.writeFile(legacyShim, foreignLegacyShim, "utf8");
         const otherBin = NodePath.join(root, "other");
         await NodeFSP.mkdir(otherBin);
         await NodeFSP.writeFile(NodePath.join(otherBin, "liverary.cmd"), "@echo off\r\n");
@@ -509,7 +504,6 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
         expect(shadowed.output).toContain(
           `Another liverary at ${NodePath.join(otherBin, "liverary.cmd")} runs first`,
         );
-        expect(await NodeFSP.readFile(legacyShim, "utf8")).toBe(foreignLegacyShim);
 
         // Its own folder on PATH with a trailing separator is already on PATH.
         const slashed = await installOver({
@@ -539,24 +533,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
 describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer checksum", () => {
   it.each([
     ...["home\\data", "home\ndata"].flatMap((homeName) =>
-      [true, false].flatMap((validChecksum) =>
-        [true, false].map((canonical) => ({
-          homeName,
-          validChecksum,
-          canonical,
-          defaultHome: false,
-        })),
-      ),
+      [true, false].map((validChecksum) => ({ homeName, validChecksum, defaultHome: false })),
     ),
-    ...[true, false].map((canonical) => ({
-      homeName: canonical ? ".liverary" : ".t3-custom",
-      validChecksum: true,
-      canonical,
-      defaultHome: true,
-    })),
+    { homeName: ".liverary", validChecksum: true, defaultHome: true },
   ])(
-    "verifies home $homeName (checksum: $validChecksum, canonical: $canonical, default: $defaultHome)",
-    async ({ homeName, validChecksum, canonical, defaultHome }) => {
+    "verifies home $homeName (checksum: $validChecksum, default: $defaultHome)",
+    async ({ homeName, validChecksum, defaultHome }) => {
       const availableTools = ["sha256sum", "shasum"].filter(
         (tool) =>
           NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", tool]).status === 0,
@@ -566,7 +548,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chec
         const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-checksum-"));
         const home = NodePath.join(root, homeName);
         const version = "1.2.3";
-        const stem = `${canonical ? "liverary" : "t3"}-${version}-linux-${HostProcess.Architecture.defaultValue()}`;
+        const stem = `liverary-${version}-linux-${HostProcess.Architecture.defaultValue()}`;
         const archiveName = `${stem}.tar.gz`;
         const server = NodeHttp.createServer();
         try {
@@ -599,17 +581,13 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chec
           }
           await NodeFSP.mkdir(NodePath.join(root, stem));
           const executable = `#!/bin/sh
-if [ "\${1:-}" = __migrate-home ]; then
-  [ ! -e "$3" ] || exit 43
-  mv "$2" "$3"
-  exit 0
-fi
 echo 'liverary v1.2.3'
 `;
-          const entry = canonical ? "liverary" : "t3";
-          await NodeFSP.writeFile(NodePath.join(root, stem, entry), executable, { mode: 0o755 });
+          await NodeFSP.writeFile(NodePath.join(root, stem, "liverary"), executable, {
+            mode: 0o755,
+          });
           if (defaultHome) {
-            const oldData = NodePath.join(root, ".t3-custom/userdata");
+            const oldData = NodePath.join(root, ".liverary/userdata");
             await NodeFSP.mkdir(oldData, { recursive: true });
             await NodeFSP.writeFile(NodePath.join(oldData, "existing"), "saved");
           }
@@ -667,9 +645,6 @@ echo 'liverary v1.2.3'
                 encoding: "utf8",
               }).trim(),
             ).toBe("liverary v1.2.3");
-            await expect(NodeFSP.lstat(NodePath.join(root, "bin/t3"))).rejects.toMatchObject({
-              code: "ENOENT",
-            });
             if (defaultHome) {
               expect(await NodeFSP.readFile(NodePath.join(home, "userdata/existing"), "utf8")).toBe(
                 "saved",

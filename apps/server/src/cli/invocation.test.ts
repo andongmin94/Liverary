@@ -30,11 +30,11 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
   const searchDirectory = (path: Path.Path, directory: string) =>
     path.join(path.sep, path.relative(path.parse(directory).root, directory));
 
-  const pathWithT3 = Effect.gen(function* () {
+  const pathWithOther = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const bin = yield* fs.makeTempDirectoryScoped();
-    yield* fs.writeFileString(path.join(bin, "t3"), "#!/bin/sh\n", { mode: 0o755 });
+    yield* fs.writeFileString(path.join(bin, "liverary"), "#!/bin/sh\n", { mode: 0o755 });
     return searchDirectory(path, bin);
   });
 
@@ -51,7 +51,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
         yield* rootCommand({
           node: "/home/theo/.local/node/bin/node",
           entry: "/home/theo/.local/lib/node_modules/t3/dist/bin.mjs",
-          path: yield* pathWithT3,
+          path: yield* pathWithOther,
         }),
       ).toBe('sudo env "PATH=$PATH" liverary browser setup');
     }),
@@ -64,7 +64,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
         yield* rootCommand({
           node: "/home/theo/.local/node/bin/node",
           entry: "/home/theo/.local/lib/node_modules/t3/dist/bin.mjs",
-          path: yield* pathWithT3,
+          path: yield* pathWithOther,
           args,
         }),
       ).toBe(`sudo env "PATH=$PATH" liverary browser setup --base-dir '/srv/liverary home'`);
@@ -95,16 +95,14 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
 
       expect(yield* rootCommand(desktop)).toBe(`sudo '${shim}' browser setup`);
 
-      // An unrelated `t3` on PATH, such as an older npm global, is another install's CLI.
-      expect(yield* rootCommand({ ...desktop, path: yield* pathWithT3 })).toBe(
+      // An unrelated `liverary` on PATH is another install's CLI.
+      expect(yield* rootCommand({ ...desktop, path: yield* pathWithOther })).toBe(
         `sudo '${shim}' browser setup`,
       );
 
-      // An old alias is usable only if it leads to this install.
+      // A command on PATH is usable only if it leads to this install.
       const linked = yield* fs.makeTempDirectoryScoped();
-      yield* fs.symlink(shim, path.join(linked, "t3"));
       const onPath = { ...desktop, path: searchDirectory(path, linked) };
-      expect(yield* rootCommand(onPath)).toBe('sudo env "PATH=$PATH" t3 browser setup');
       yield* fs.symlink(shim, path.join(linked, "liverary"));
       expect(yield* rootCommand(onPath)).toBe('sudo env "PATH=$PATH" liverary browser setup');
 
@@ -122,7 +120,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
           node: "/opt/liverary/liverary",
           entry: "/opt/liverary/liverary",
           executable: true,
-          path: yield* pathWithT3,
+          path: yield* pathWithOther,
         }),
       ).toBe("sudo /opt/liverary/liverary browser setup");
 

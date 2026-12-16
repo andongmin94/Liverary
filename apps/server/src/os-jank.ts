@@ -310,12 +310,6 @@ export const resolveBaseDir = Effect.fn(function* (
   if (!raw || raw.trim().length === 0) {
     const home = yield* HostProcess.HomeDirectory;
     baseDir = join(home, ".liverary");
-    const legacy = join(home, ".t3-custom");
-    if (stateVariant === "existing") {
-      const fs = yield* FileSystem.FileSystem;
-      return !(yield* fs.exists(baseDir)) && (yield* fs.exists(legacy)) ? legacy : baseDir;
-    }
-    yield* migrateImplicitServerHome(legacy, baseDir);
   } else {
     baseDir = resolve(yield* expandHomePath(raw.trim()));
   }

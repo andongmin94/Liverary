@@ -47,13 +47,6 @@ export function cliArchiveFileName(version: string, platformKey: CliArchivePlatf
   return cliArchiveNames(version, platformKey).fileName;
 }
 
-export function legacyCliArchiveFileName(
-  version: string,
-  platformKey: CliArchivePlatformKey,
-): string {
-  return `t3-${version}-${platformKey}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
-}
-
 const CLI_RELEASE_DEFAULT_BASE_URL = `${LIVERARY_RELEASES_URL}/download`;
 
 export function cliReleaseDownloadBaseUrl(

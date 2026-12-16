@@ -9,7 +9,6 @@ import { migrateDirectoryWithLegacyAlias } from "@t3tools/shared/liveraryMigrati
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
@@ -46,13 +45,12 @@ export class ServerHomeMigrationArgumentsError extends Schema.TaggedError<Server
   {},
 ) {
   override get message(): string {
-    return "__migrate-home only accepts a legacy Liverary home or its userdata to data rename.";
+    return "__migrate-home only accepts a Liverary userdata to data rename.";
   }
 }
 
 export const migrateServerHome = Effect.fn("migrateServerHome")(
   function* (legacyDirectory: string, canonicalDirectory: string) {
-    const fs = yield* FileSystem.FileSystem;
     const platform = yield* HostProcess.Platform;
     const needsOwnershipCheck = yield* Effect.try({
       try: () => {
@@ -67,20 +65,7 @@ export const migrateServerHome = Effect.fn("migrateServerHome")(
     if (needsOwnershipCheck) {
       // Windows cannot rename the home while SQLite's ownership handles remain open.
       yield* Effect.scoped(
-        Effect.gen(function* () {
-          const directories = isStateDirectoryMigration(legacyDirectory, canonicalDirectory)
-            ? [legacyDirectory]
-            : ["data", "userdata", "dev"].map((variant) => NodePath.join(legacyDirectory, variant));
-          const seen = new Set<string>();
-          for (const stateDirectory of directories) {
-            if (yield* fs.exists(stateDirectory)) {
-              const real = yield* fs.realPath(stateDirectory);
-              if (seen.has(real)) continue;
-              seen.add(real);
-              yield* acquireServerOwnership(NodePath.join(stateDirectory, "server-runtime.json"));
-            }
-          }
-        }),
+        acquireServerOwnership(NodePath.join(legacyDirectory, "server-runtime.json")),
       );
     }
     yield* Effect.try({
@@ -112,21 +97,13 @@ export const migrateImplicitServerHome = Effect.fn("migrateImplicitServerHome")(
 export async function runMigrateHomeCli(args: ReadonlyArray<string>): Promise<void> {
   const program = Effect.gen(function* () {
     const [legacyDirectory, canonicalDirectory] = args;
-    const home = yield* HostProcess.HomeDirectory;
     const legacy = legacyDirectory === undefined ? "" : NodePath.resolve(legacyDirectory);
     const canonical = canonicalDirectory === undefined ? "" : NodePath.resolve(canonicalDirectory);
-    const defaultHome =
-      legacy === NodePath.join(home, ".t3-custom") &&
-      canonical === NodePath.join(home, ".liverary");
-    const workspaceDevelopment =
-      NodePath.basename(legacy) === ".t3-custom-dev" &&
-      NodePath.basename(canonical) === ".liverary-dev" &&
-      NodePath.dirname(legacy) === NodePath.dirname(canonical);
     if (
       args.length !== 2 ||
       !NodePath.isAbsolute(legacyDirectory ?? "") ||
       !NodePath.isAbsolute(canonicalDirectory ?? "") ||
-      (!defaultHome && !workspaceDevelopment && !isStateDirectoryMigration(legacy, canonical))
+      !isStateDirectoryMigration(legacy, canonical)
     ) {
       return yield* new ServerHomeMigrationArgumentsError({});
     }

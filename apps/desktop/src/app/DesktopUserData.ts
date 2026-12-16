@@ -44,9 +44,7 @@ const findLegacyProfile = Effect.fn("desktop.userData.findLegacyProfile")(functi
   canonical: string,
 ) {
   const path = yield* Path.Path;
-  const candidates = ["liverary-dev", "t3-custom", "t3-custom-dev"].map((name) =>
-    path.join(input.appDataDirectory, name),
-  );
+  const candidates = ["liverary-dev"].map((name) => path.join(input.appDataDirectory, name));
   return yield* Effect.try({
     try: () => {
       const directories: string[] = [];

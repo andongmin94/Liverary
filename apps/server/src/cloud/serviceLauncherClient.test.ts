@@ -86,8 +86,8 @@ it.effect.each([
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-trial-" });
       const baseDir = path.join(root, ".liverary");
       const exe = (version: string) => path.join(baseDir, "runtime/versions", version, "liverary");
-      const installed = path.join(root, ".local/bin/t3");
-      const recordedLauncher = path.join(root, "custom/bin/t3");
+      const installed = path.join(root, ".local/bin/liverary");
+      const recordedLauncher = path.join(root, "custom/bin/liverary");
       for (const version of ["1.0.0", "1.1.0"]) {
         const file = exe(version);
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -253,7 +253,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
         const exe = (version: string) =>
           path.join(baseDir, "runtime/versions", version, "liverary");
         const installed = path.join(root, "custom/bin/liverary");
-        const onPath = path.join(root, "bin/t3");
+        const onPath = path.join(root, "bin/liverary");
         for (const file of [exe("1.0.0"), exe("1.5.0"), exe("2.0.0")]) {
           yield* fs.makeDirectory(path.dirname(file), { recursive: true });
           yield* fs.writeFileString(file, "");
@@ -313,8 +313,8 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
       const baseDir = path.join(root, ".liverary");
-      const installed = path.join(root, ".local/bin/t3");
-      const onPath = path.join(root, "bin/t3");
+      const installed = path.join(root, ".local/bin/liverary");
+      const onPath = path.join(root, "bin/liverary");
       const foreign = path.join(root, "other-home/runtime/versions/1.0.0/liverary");
       const target = path.join(baseDir, "runtime/versions/2.0.0/liverary");
       for (const file of [installed, foreign, target]) {

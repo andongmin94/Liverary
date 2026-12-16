@@ -182,7 +182,7 @@ vi.mock(import("~/state/entities"), async (original) => ({
       environmentId: entry.environmentId,
       id: projectId,
       title: "Liverary source",
-      workspaceRoot: "/repos/t3-custom",
+      workspaceRoot: "/repos/liverary",
       archivedAt: null,
     }))) as never,
 }));

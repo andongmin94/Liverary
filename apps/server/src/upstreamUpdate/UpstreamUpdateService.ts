@@ -364,14 +364,12 @@ const make = Effect.gen(function* () {
       urls.some(
         (value) =>
           !value ||
-          value.split(/\r?\n/).some(
-            (url) =>
-              ![
-                `github.com/${FORK}`,
-                // GitHub redirects existing source checkouts after the repository rename.
-                "github.com/andongmin94/t3-custom",
-              ].includes(sourceControlDefinitions.repositoryKeyFromRemote(url) ?? ""),
-          ),
+          value
+            .split(/\r?\n/)
+            .some(
+              (url) =>
+                sourceControlDefinitions.repositoryKeyFromRemote(url) !== `github.com/${FORK}`,
+            ),
       )
     )
       return yield* new UpstreamUpdateError({ reason: "source-repository-mismatch" });

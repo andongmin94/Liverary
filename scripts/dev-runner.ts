@@ -186,19 +186,6 @@ export class DevRunnerProcessExitError extends Schema.TaggedError<
   }
 }
 
-export class DevRunnerHomeMigrationError extends Schema.TaggedError<
-  DevRunnerHomeMigrationError,
-  { readonly brand: unique symbol }
->()("DevRunnerHomeMigrationError", {
-  directory: Schema.String,
-  exitCode: Schema.optionalKey(Schema.Number),
-  cause: Schema.optionalKey(Schema.Defect()),
-}) {
-  override get message(): string {
-    return `Could not migrate Liverary data to ${this.directory}. Close the old desktop app and server, then retry.`;
-  }
-}
-
 export class DevRunnerHostNotProxiableError extends Schema.TaggedError<
   DevRunnerHostNotProxiableError,
   { readonly brand: unique symbol }
@@ -846,55 +833,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   }
 
   const path = yield* Path.Path;
-  const home = yield* HostProcess.HomeDirectory;
-  const workingDirectory = yield* HostProcess.WorkingDirectory;
   const canonicalHome = path.resolve(baseDir);
-  const legacyHome =
-    canonicalHome === path.join(home, ".liverary")
-      ? path.join(home, ".t3-custom")
-      : canonicalHome === path.join(workingDirectory, ".liverary-dev")
-        ? path.join(workingDirectory, ".t3-custom-dev")
-        : undefined;
-  const fileSystem = yield* FileSystem.FileSystem;
-  if (
-    legacyHome !== undefined &&
-    (yield* fileSystem.exists(legacyHome)) &&
-    !(
-      (yield* fileSystem.exists(canonicalHome)) &&
-      (yield* fileSystem.realPath(legacyHome)) === (yield* fileSystem.realPath(canonicalHome))
-    )
-  ) {
-    const repositoryRoot = path.dirname(import.meta.dirname);
-    const migrationExit = yield* ChildProcess.make(
-      yield* HostProcess.ExecutablePath,
-      [
-        path.join(repositoryRoot, "apps/server/src/bin.ts"),
-        "__migrate-home",
-        legacyHome,
-        canonicalHome,
-      ],
-      {
-        cwd: repositoryRoot,
-        stdin: "ignore",
-        stdout: "inherit",
-        stderr: "inherit",
-        env,
-        extendEnv: false,
-      },
-    ).pipe(
-      Effect.flatMap((child) => child.exitCode),
-      Effect.scoped,
-      Effect.mapError(
-        (cause) => new DevRunnerHomeMigrationError({ directory: canonicalHome, cause }),
-      ),
-    );
-    if (migrationExit !== 0) {
-      return yield* new DevRunnerHomeMigrationError({
-        directory: canonicalHome,
-        exitCode: migrationExit,
-      });
-    }
-  }
 
   // One runner per base directory, so `dev:web` (no server) skips it. The lock stays beside
   // `data` so the server can still move a legacy `userdata` directory into place.

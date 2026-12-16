@@ -507,19 +507,10 @@ fi
 # Unpacked into the pinned-runtime layout so \`liverary service install\` reuses it.
 LIVERARY_RELEASE_BASE_URL=@@LIVERARY_RELEASE_BASE_URL@@
 LIVERARY_RELEASE_BASE_URL_SHOWN=@@LIVERARY_RELEASE_BASE_URL_SHOWN@@
-LIVERARY_CONFIGURED_HOME="\${LIVERARY_HOME:-}"
-LIVERARY_SERVER_HOME="\${LIVERARY_CONFIGURED_HOME:-$HOME/.liverary}"
+LIVERARY_SERVER_HOME="\${LIVERARY_HOME:-$HOME/.liverary}"
 LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
-if [ -z "$LIVERARY_CONFIGURED_HOME" ] && [ ! -d "$LIVERARY_RUNTIME_DIR" ] && [ -f "$HOME/.t3-custom/runtime/versions/$LIVERARY_ARCHIVE_VERSION/.install-complete" ]; then
-  LIVERARY_SERVER_HOME="$HOME/.t3-custom"
-  LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
-fi
-liverary_runtime_entry() {
-  if [ -x "$LIVERARY_RUNTIME_DIR/liverary" ]; then printf '%s' "$LIVERARY_RUNTIME_DIR/liverary"
-  else printf '%s' "$LIVERARY_RUNTIME_DIR/t3"; fi
-}
 liverary_runtime_ready() {
-  [ -x "$(liverary_runtime_entry)" ] && [ "$(cat "$LIVERARY_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$LIVERARY_ARCHIVE_VERSION" ]
+  [ -x "$LIVERARY_RUNTIME_DIR/liverary" ] && [ "$(cat "$LIVERARY_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$LIVERARY_ARCHIVE_VERSION" ]
 }
 if ! liverary_runtime_ready; then
   mkdir -p "$HOME/.cache/liverary/runtime-locks"
@@ -578,19 +569,9 @@ if ! liverary_runtime_ready; then
   }
   liverary_fetch "$LIVERARY_RELEASE_BASE_URL/v$LIVERARY_ARCHIVE_VERSION/SHA256SUMS" "$LIVERARY_STAGING/SHA256SUMS" @@LIVERARY_ARCHIVE_CHECKSUMS_SECONDS@@
   LIVERARY_EXPECTED="$(grep " \\*\\{0,1\\}$LIVERARY_ARCHIVE$" "$LIVERARY_STAGING/SHA256SUMS" | cut -d' ' -f1)"
-  LIVERARY_CANONICAL_RELEASE=1
+  # Not every platform above is published; a mirror may add one.
   if [ -z "$LIVERARY_EXPECTED" ]; then
-    LIVERARY_CANONICAL_RELEASE=0
-    LIVERARY_ARCHIVE="t3-$LIVERARY_ARCHIVE_VERSION-$LIVERARY_PLATFORM_KEY.tar.gz"
-    LIVERARY_EXPECTED="$(grep " \\*\\{0,1\\}$LIVERARY_ARCHIVE$" "$LIVERARY_STAGING/SHA256SUMS" | cut -d' ' -f1)"
-    # Not every platform above is published; a mirror may add one.
-    if [ -z "$LIVERARY_EXPECTED" ]; then
-      printf 'Remote host %s has no Liverary release archive.\\n' "$(uname -s) $(uname -m)" >&2; exit 1
-    fi
-    if [ -z "$LIVERARY_CONFIGURED_HOME" ]; then
-      LIVERARY_SERVER_HOME="$HOME/.t3-custom"
-      LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
-    fi
+    printf 'Remote host %s has no Liverary release archive.\\n' "$(uname -s) $(uname -m)" >&2; exit 1
   fi
   liverary_fetch "$LIVERARY_RELEASE_BASE_URL/v$LIVERARY_ARCHIVE_VERSION/$LIVERARY_ARCHIVE" "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" @@LIVERARY_ARCHIVE_DOWNLOAD_SECONDS@@
   if command -v sha256sum >/dev/null 2>&1; then
@@ -611,14 +592,8 @@ if ! liverary_runtime_ready; then
   rm -f "$LIVERARY_STAGING/$LIVERARY_ARCHIVE" "$LIVERARY_STAGING/SHA256SUMS"
   # Prove the binary runs here (libc, arch) before marking it ready, or every
   # later launch would exec a broken install instead of retrying.
-  if [ ! -x "$LIVERARY_STAGING/liverary" ] && [ -x "$LIVERARY_STAGING/t3" ]; then cp "$LIVERARY_STAGING/t3" "$LIVERARY_STAGING/liverary"; fi
   if ! "$LIVERARY_STAGING/liverary" --version >/dev/null 2>&1; then
     printf 'The Liverary %s executable does not run on this host.\\n' "$LIVERARY_ARCHIVE_VERSION" >&2; exit 1
-  fi
-  if [ "$LIVERARY_CANONICAL_RELEASE" = 1 ] && [ -z "$LIVERARY_CONFIGURED_HOME" ]; then
-    LIVERARY_SERVER_HOME="$HOME/.liverary"
-    LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
-    "$LIVERARY_STAGING/liverary" __migrate-home "$HOME/.t3-custom" "$LIVERARY_SERVER_HOME"
   fi
   mkdir -p "$LIVERARY_SERVER_HOME/runtime/versions"
   rm -rf "$LIVERARY_RUNTIME_DIR"
@@ -630,7 +605,7 @@ if [ -n "\${LIVERARY_LOCK:-}" ]; then
   trap - EXIT
 fi
 if [ "\${1:-}" = __liverary-runtime-home ]; then printf '%s\\n' "$LIVERARY_SERVER_HOME"; exit 0; fi
-exec "$(liverary_runtime_entry)" "$@"
+exec "$LIVERARY_RUNTIME_DIR/liverary" "$@"
 `;
 
 // Aliases for the same server home must share launch records and their lock.

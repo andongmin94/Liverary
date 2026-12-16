@@ -16,8 +16,7 @@ $ErrorActionPreference = "Stop"
 
 $repo = "andongmin94/Liverary"
 $baseUrl = if ($env:LIVERARY_RELEASE_BASE_URL) { $env:LIVERARY_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
-$configuredHome = $env:LIVERARY_HOME
-$liveraryHome = [IO.Path]::GetFullPath($(if ($configuredHome) { $configuredHome } else { Join-Path $HOME ".liverary" }))
+$liveraryHome = [IO.Path]::GetFullPath($(if ($env:LIVERARY_HOME) { $env:LIVERARY_HOME } else { Join-Path $HOME ".liverary" }))
 $binDir = if ($env:LIVERARY_INSTALL_BIN_DIR) { $env:LIVERARY_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
 # Absolute, so PATH never gets a folder that changes with the working directory.
 $binDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($binDir)
@@ -148,11 +147,6 @@ $marker = Join-Path $targetDir ".install-complete"
 
 if ((Test-Path -LiteralPath $marker) -and ((Get-Content -LiteralPath $marker -Raw).Trim() -eq $version)) {
   Step "Version $version is already downloaded."
-  $cached = Join-Path $targetDir "liverary.exe"
-  if (-not $configuredHome -and (Test-Path -LiteralPath $cached)) {
-    & $cached __migrate-home (Join-Path $HOME '.t3-custom') $liveraryHome
-    if ($LASTEXITCODE -ne 0) { Fail "could not migrate the existing Liverary home" }
-  }
 } else {
   $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar)
   $staging = [IO.Path]::GetFullPath((Join-Path $temporaryRoot ("liverary-install-" + [IO.Path]::GetRandomFileName())))
@@ -172,15 +166,8 @@ if ((Test-Path -LiteralPath $marker) -and ((Get-Content -LiteralPath $marker -Ra
       }
       throw
     }
-    $canonicalRelease = $true
     $checksums = Get-Content -LiteralPath $checksumsPath
     $expected = $checksums | Where-Object { $_ -match "\s\*?$([regex]::Escape($archive))$" } | Select-Object -First 1
-    if (-not $expected) {
-      $canonicalRelease = $false
-      $stem = "t3-$version-win32-$arch"
-      $archive = "$stem.zip"
-      $expected = $checksums | Where-Object { $_ -match "\s\*?$([regex]::Escape($archive))$" } | Select-Object -First 1
-    }
     if (-not $expected) { Fail "$archive is not listed in SHA256SUMS" }
     $archivePath = Join-Path $staging $archive
     Fetch "$baseUrl/v$version/$archive" $archivePath -progress
@@ -203,16 +190,9 @@ if ((Test-Path -LiteralPath $marker) -and ((Get-Content -LiteralPath $marker -Ra
     Get-ChildItem -LiteralPath $extracted | ForEach-Object { Move-Item -LiteralPath $_.FullName -Destination $staging }
     Remove-Item -LiteralPath $extracted, $archivePath, $checksumsPath -Recurse -Force
 
-    $entryName = if ($canonicalRelease) { 'liverary.exe' } else { 't3.exe' }
-    $downloaded = Join-Path $staging $entryName
+    $downloaded = Join-Path $staging 'liverary.exe'
     & $downloaded --version | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "the downloaded executable does not run" }
-    if (-not $configuredHome) {
-      if ($canonicalRelease) {
-        & $downloaded __migrate-home (Join-Path $HOME '.t3-custom') $liveraryHome
-        if ($LASTEXITCODE -ne 0) { Fail "could not migrate the existing Liverary home" }
-      } else { $liveraryHome = Join-Path $HOME '.t3-custom' }
-    }
     $versionsDir = [IO.Path]::GetFullPath((Join-Path $liveraryHome "runtime\versions"))
     $targetDir = [IO.Path]::GetFullPath((Join-Path $versionsDir $version))
     if (-not $targetDir.StartsWith($versionsDir + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { Fail "invalid runtime version directory" }
@@ -229,34 +209,25 @@ if ((Test-Path -LiteralPath $marker) -and ((Get-Content -LiteralPath $marker -Ra
 Step "Setting up the liverary command..."
 New-Item -ItemType Directory -Force -Path $binDir | Out-Null
 $entry = Join-Path $targetDir 'liverary.exe'
-if (-not (Test-Path -LiteralPath $entry)) { $entry = Join-Path $targetDir 't3.exe' }
 $shim = Join-Path $binDir 'liverary.cmd'
 # Replace only a shim that runs a version in this home; never the desktop app's or another liverary.
 if (Test-Path -LiteralPath $shim) {
   $existingTarget = ""
   # The shim is UTF-8 without a BOM; Windows PowerShell 5.1 reads files as ANSI by default.
-  # Only a shim exactly as written here counts; a user's wrapper that also runs t3.exe does not.
+  # Only a shim exactly as written here counts; a user's wrapper that also runs liverary.exe does not.
   $existing = [System.IO.File]::ReadAllText($shim, [System.Text.Encoding]::UTF8)
   if ($existing -match '^@echo off\r?\n"([^"]+)" %\*\s*$') { $existingTarget = $Matches[1] }
   # Full paths, so a target like versions\..\other cannot pass as ours.
   $ownedPrefix = [System.IO.Path]::GetFullPath($versionsDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
   if ($existingTarget) { $existingTarget = [System.IO.Path]::GetFullPath($existingTarget) }
-  # Exactly <version>\t3.exe, never another program inside a version.
+  # Exactly <version>\liverary.exe, never another program inside a version.
   $owned = $existingTarget.StartsWith($ownedPrefix, [System.StringComparison]::OrdinalIgnoreCase) -and
-    ($existingTarget.Substring($ownedPrefix.Length) -match '^[^\\/]+\\(?:liverary|t3)\.exe$')
+    ($existingTarget.Substring($ownedPrefix.Length) -match '^[^\\/]+\\liverary\.exe$')
   if (-not $owned) {
     Fail "another liverary is already at $shim. Remove it and run this again, or run $(Join-Path $targetDir 'liverary.exe') directly."
   }
 }
 [IO.File]::WriteAllText($shim, "@echo off`r`n`"$entry`" %*", (New-Object System.Text.UTF8Encoding $false))
-$legacyShim = Join-Path $binDir 't3.cmd'
-if (Test-Path -LiteralPath $legacyShim) {
-  $homes = @($liveraryHome, (Join-Path $HOME '.t3-custom')) | ForEach-Object { [regex]::Escape((Join-Path $_ 'runtime\versions')) }
-  $pattern = '(?s)^@echo off\r?\n"(?:' + ($homes -join '|') + ')\\(?!\.{1,2}\\)[^\\/"\r\n]+\\(?:liverary|t3)\.exe" %\*\s*$'
-  if ([IO.File]::ReadAllText($legacyShim, [Text.Encoding]::UTF8) -match $pattern) {
-    Remove-Item -LiteralPath $legacyShim
-  }
-}
 $launchers = Join-Path $liveraryHome "runtime\launchers"
 $shimPath = (Resolve-Path -LiteralPath $shim).Path
 if (-not ((Test-Path -LiteralPath $launchers) -and ((Get-Content -LiteralPath $launchers) -contains $shimPath))) {

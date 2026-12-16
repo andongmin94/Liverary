@@ -89,7 +89,6 @@ export const make = Effect.gen(function* () {
   const path = environment.path;
   const windows = environment.platform === "win32";
   const launcher = DesktopCliShim.launcherPath(environment);
-  const legacyLauncher = DesktopCliShim.launcherPath(environment, "t3");
   const binDirectory = path.dirname(launcher);
   const ownedPathMarker = path.join(environment.stateDir, "cli-command-path-entry");
   // Written before PATH changes, so a retry can claim an entry whose record failed.
@@ -301,23 +300,10 @@ export const make = Effect.gen(function* () {
       }),
     ),
   );
-  const removeLegacyLinks = Effect.gen(function* () {
-    if (windows) return;
-    for (const directory of knownLocations(environment.homeDirectory, environment.platform)) {
-      const link = path.join(directory, "t3");
-      const target = yield* fs.readLink(link).pipe(Effect.option);
-      if (Option.getOrUndefined(target) === legacyLauncher) {
-        yield* fs.remove(link, { force: true });
-      }
-    }
-  });
 
   const install: DesktopCliCommand["Service"]["install"] = Effect.gen(function* () {
     if (!environment.isPackaged)
       return yield* fail(m(msg("The liverary command needs an installed app.")));
-    yield* removeLegacyLinks.pipe(
-      Effect.mapError(() => fail(m(msg`Could not remove ${{ path: String(legacyLauncher) }}.`))),
-    );
     yield* ensureLauncher;
     if (windows) {
       // PATH would split the folder at the `;`, leaving two wrong entries behind.
@@ -470,13 +456,11 @@ export const make = Effect.gen(function* () {
       return yield* state;
     }
     for (const directory of knownLocations(environment.homeDirectory, environment.platform)) {
-      for (const command of ["liverary", "t3"]) {
-        const link = path.join(directory, command);
-        if (yield* isOurLink(link)) {
-          yield* fs
-            .remove(link)
-            .pipe(Effect.mapError(() => fail(m(msg`Could not remove ${{ path: String(link) }}.`))));
-        }
+      const link = path.join(directory, "liverary");
+      if (yield* isOurLink(link)) {
+        yield* fs
+          .remove(link)
+          .pipe(Effect.mapError(() => fail(m(msg`Could not remove ${{ path: String(link) }}.`))));
       }
     }
     return yield* state;
@@ -516,7 +500,6 @@ export const make = Effect.gen(function* () {
   const installOnFirstLaunch: DesktopCliCommand["Service"]["installOnFirstLaunch"] = Effect.gen(
     function* () {
       if (!environment.isPackaged) return;
-      yield* removeLegacyLinks;
       if (yield* exists(firstLaunchMarker)) return;
       // Mark first so a failed or removed install is never retried behind the user's back.
       yield* fs.writeFileString(firstLaunchMarker, "");

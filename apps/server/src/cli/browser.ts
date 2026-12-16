@@ -53,10 +53,7 @@ const setupBaseDir = Effect.fn("browserSetup.baseDir")(function* (explicit: Opti
   const home = entry.trim().split(":")[5];
   const path = yield* Path.Path;
   if (!home) return yield* resolveBaseDir(undefined);
-  const fs = yield* FileSystem.FileSystem;
-  const canonical = path.join(home, ".liverary");
-  const legacy = path.join(home, ".t3-custom");
-  return !(yield* fs.exists(canonical)) && (yield* fs.exists(legacy)) ? legacy : canonical;
+  return path.join(home, ".liverary");
 });
 
 const aptOffers = Effect.fn("browserSetup.aptOffers")(function* (name: string) {

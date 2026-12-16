@@ -30,23 +30,15 @@ effectIt.effect("uses the Liverary home without adopting upstream or explicit di
     assert.equal(yield* resolveBaseDir(upstream), upstream);
     assert.isFalse(yield* fs.exists(path.join(root, ".liverary")));
 
-    const legacy = path.join(root, ".t3-custom");
-    yield* fs.makeDirectory(path.join(legacy, "userdata"), { recursive: true });
-    yield* fs.writeFileString(path.join(legacy, "userdata", "environment-id"), "existing-id");
-    assert.equal(yield* resolveBaseDir(legacy), legacy);
-    assert.equal(
-      yield* fs.readFileString(path.join(legacy, "data", "environment-id")),
-      "existing-id",
-    );
-    assert.isFalse(yield* fs.exists(path.join(root, ".liverary")));
+    yield* fs.makeDirectory(path.join(resolved, "userdata"), { recursive: true });
+    yield* fs.writeFileString(path.join(resolved, "userdata", "environment-id"), "existing-id");
     yield* resolveBaseDir(undefined).pipe(Effect.provideService(HostProcess.HomeDirectory, root));
-    assert.equal(yield* fs.realPath(legacy), yield* fs.realPath(resolved));
     assert.equal(
       yield* fs.readFileString(path.join(resolved, "data", "environment-id")),
       "existing-id",
     );
     assert.equal(
-      yield* fs.realPath(path.join(legacy, "userdata")),
+      yield* fs.realPath(path.join(resolved, "userdata")),
       yield* fs.realPath(path.join(resolved, "data")),
     );
     assert.equal(yield* resolveBaseDir(resolved), resolved);

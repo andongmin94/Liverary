@@ -114,17 +114,16 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     fixtures.length = 0;
   });
 
-  const createFixture = (serverEntry = SERVER_ENTRY_SOURCE, canonical = true) => {
-    const stem = `${canonical ? "liverary" : "t3"}-0.0.0-linux-x64`;
-    const entry = canonical ? "liverary" : "t3";
+  const createFixture = (serverEntry = SERVER_ENTRY_SOURCE) => {
+    const stem = "liverary-0.0.0-linux-x64";
     const result = runShell(
       [
         "set -eu",
         "work=$(mktemp -d)",
         `stage="$work/stage/${stem}"`,
         'mkdir -p "$stage/node_modules/node-pty/build/Release" "$work/home"',
-        `printf '%s' ${sh(serverEntry)} > "$stage/${entry}"`,
-        `chmod +x "$stage/${entry}"`,
+        `printf '%s' ${sh(serverEntry)} > "$stage/liverary"`,
+        `chmod +x "$stage/liverary"`,
         `printf '%s' 'pty-native-payload' > "$stage/node_modules/node-pty/build/Release/pty.node"`,
         `tar -czf "$work/wsl-runtime.tar.gz" -C "$work/stage" ${stem}`,
         `printf 'work:%s\\n' "$work"`,
@@ -138,7 +137,7 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
     const archivePath = `${work}/wsl-runtime.tar.gz`;
     const archiveSha = readField(result.stdout, "archiveSha");
     const runtimeId = `sha256-${archiveSha}`;
-    const runtimeParent = `${work}/home/${canonical ? ".liverary" : ".t3-custom"}/wsl-runtime`;
+    const runtimeParent = `${work}/home/.liverary/wsl-runtime`;
     // WSL does not inherit HOME; embed the fixture's override in the script.
     const installScript = (
       archive = archivePath,
@@ -183,39 +182,36 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
       ].join("\n"),
     );
 
-  it.each([true, false])(
-    "discovers provider Node and preserves data (canonical: %s)",
-    (canonical) => {
-      const fixture = createFixture(undefined, canonical);
-      const existingData = runShell(
-        `set -eu\nmkdir -p ${sh(`${fixture.work}/home/.t3-custom/userdata`)}\nprintf saved > ${sh(`${fixture.work}/home/.t3-custom/userdata/existing`)}`,
-      );
-      expect(existingData.status, existingData.stderr).toBe(0);
-      expect(fixture.install().status).toBe(0);
-      const data = runShell(`cat ${sh(`${fixture.runtimeParent}/../userdata/existing`)}`);
-      expect(data.stdout).toBe("saved");
-      const nodeBin = `${fixture.work}/home/.nvm/versions/node/v24.15.0/bin`;
-      const setup = runShell(
-        [
-          "set -eu",
-          `mkdir -p ${sh(nodeBin)}`,
-          `printf '%s' ${sh('#!/bin/sh\nprintf "linux-node-provider\\n"\n')} > ${sh(`${nodeBin}/node`)}`,
-          `chmod +x ${sh(`${nodeBin}/node`)}`,
-        ].join("\n"),
-      );
-      expect(setup.status, setup.stderr).toBe(0);
+  it("discovers provider Node and preserves data", () => {
+    const fixture = createFixture();
+    const existingData = runShell(
+      `set -eu\nmkdir -p ${sh(`${fixture.work}/home/.liverary/userdata`)}\nprintf saved > ${sh(`${fixture.work}/home/.liverary/userdata/existing`)}`,
+    );
+    expect(existingData.status, existingData.stderr).toBe(0);
+    expect(fixture.install().status).toBe(0);
+    const data = runShell(`cat ${sh(`${fixture.runtimeParent}/../userdata/existing`)}`);
+    expect(data.stdout).toBe("saved");
+    const nodeBin = `${fixture.work}/home/.nvm/versions/node/v24.15.0/bin`;
+    const setup = runShell(
+      [
+        "set -eu",
+        `mkdir -p ${sh(nodeBin)}`,
+        `printf '%s' ${sh('#!/bin/sh\nprintf "linux-node-provider\\n"\n')} > ${sh(`${nodeBin}/node`)}`,
+        `chmod +x ${sh(`${nodeBin}/node`)}`,
+      ].join("\n"),
+    );
+    expect(setup.status, setup.stderr).toBe(0);
 
-      const probe = probeFixture(fixture);
+    const probe = probeFixture(fixture);
 
-      expect(probe.status, probe.stderr).toBe(0);
-      const { resolvedPath, liveraryHome } = parseWslLoginEnvironment(probe.stdout);
-      expect(liveraryHome).toBe(`${fixture.work}/home/custom data`);
-      expect(resolvedPath?.split(":")).toContain(nodeBin);
-      const provider = runShell(`export PATH=${sh(resolvedPath ?? "")}\nnode provider.js`);
-      expect(provider.status, provider.stderr).toBe(0);
-      expect(provider.stdout).toBe("linux-node-provider\n");
-    },
-  );
+    expect(probe.status, probe.stderr).toBe(0);
+    const { resolvedPath, liveraryHome } = parseWslLoginEnvironment(probe.stdout);
+    expect(liveraryHome).toBe(`${fixture.work}/home/custom data`);
+    expect(resolvedPath?.split(":")).toContain(nodeBin);
+    const provider = runShell(`export PATH=${sh(resolvedPath ?? "")}\nnode provider.js`);
+    expect(provider.status, provider.stderr).toBe(0);
+    expect(provider.stdout).toBe("linux-node-provider\n");
+  });
 
   it("reuses a warm cache without touching the archive", () => {
     const fixture = createFixture();
@@ -261,7 +257,7 @@ describe.skipIf(posixShellRunner === null)("WSL runtime install script (executed
         "set -eu",
         "work=$(mktemp -d)",
         'home="$work/home"',
-        'runtime_parent="$home/.t3-custom/wsl-runtime"',
+        'runtime_parent="$home/.liverary/wsl-runtime"',
         'mkdir -p "$runtime_parent"',
         'make_ready() { mkdir -p "$runtime_parent/$1"; printf ready > "$runtime_parent/$1/.liverary-wsl-runtime-ready"; }',
         "make_ready sha256-current",

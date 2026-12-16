@@ -26,7 +26,7 @@ const createFixtureDatabase = Effect.fn("createSqliteStateFixtureDatabase")(func
 });
 
 it.layer(NodeServices.layer)("liverary-sqlite-state", (it) => {
-  it.effect.each([".t3", ".t3-custom", ".liverary"])(
+  it.effect.each([".t3", ".liverary"])(
     "backs up isolated state before writes and refuses the shared home: %s",
     (homeName) =>
       Effect.gen(function* () {

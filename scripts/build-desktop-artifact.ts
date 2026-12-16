@@ -3189,20 +3189,16 @@ export const validateWindowsPackagedPayload = Effect.fn(
       );
     }
     const members = parseWslRuntimeArchiveMembers(listing.stdout);
-    const canonicalStem = wslRuntimeArchiveStem(input.appVersion, input.targetArch);
+    const stem = wslRuntimeArchiveStem(input.appVersion, input.targetArch);
     const topLevel = new Set(members.map((member) => member.split("/")[0]));
-    const stem = [canonicalStem, `t3-${input.appVersion}-linux-${input.targetArch}`].find(
-      (candidate) => topLevel.size === 1 && topLevel.has(candidate),
-    );
-    if (!stem) {
+    if (topLevel.size !== 1 || !topLevel.has(stem)) {
       return yield* invalidWslRuntime(
         new Error(
-          `WSL runtime archive must contain a single top-level directory ${canonicalStem}, found ${[...topLevel].join(", ") || "nothing"}`,
+          `WSL runtime archive must contain a single top-level directory ${stem}, found ${[...topLevel].join(", ") || "nothing"}`,
         ),
       );
     }
-    const entry = stem === canonicalStem ? "liverary" : "t3";
-    const requiredMembers = [`${stem}/${entry}`, `${stem}/client`, `${stem}/node_modules`];
+    const requiredMembers = [`${stem}/liverary`, `${stem}/client`, `${stem}/node_modules`];
     const missingMembers = requiredMembers.filter((member) => !members.includes(member));
     const ptyCandidates = [
       `${stem}/node_modules/node-pty/build/Release/pty.node`,

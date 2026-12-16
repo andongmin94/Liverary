@@ -36,9 +36,7 @@ const path = require('node:path');
 const os = require('node:os');
 const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
-// A home not migrated yet keeps its name: creating ~/.liverary here would block the migration.
-const homeNamed = name => path.join(os.homedir(), name);
-const root = path.join(homeNamed(!fs.existsSync(homeNamed('.liverary')) && fs.existsSync(homeNamed('.t3-custom')) ? '.t3-custom' : '.liverary'), 'device');
+const root = path.join(os.homedir(), '.liverary', 'device');
 const state = path.join(root, 'hosts', owner);
 const run = (command, args, options = {}) => spawnSync(command, args, { encoding: 'utf8', timeout: 30000, ...options });
 const read = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };

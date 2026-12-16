@@ -61,20 +61,6 @@ export class CliUpdateError extends Schema.TaggedError<CliUpdateError>()("CliUpd
   }
 }
 
-export const launcherAliasPaths = (path: Path.Path, launcher: string): ReadonlyArray<string> => {
-  const match = /^(?:liverary|t3)(\.cmd)?$/.exec(path.basename(launcher));
-  return match
-    ? [
-        ...new Set([
-          launcher,
-          ...["liverary", "t3"].map((name) =>
-            path.join(path.dirname(launcher), `${name}${match[1] ?? ""}`),
-          ),
-        ]),
-      ]
-    : [launcher];
-};
-
 const ReleaseIndex = Schema.Array(
   Schema.Struct({
     tag_name: Schema.String,
@@ -233,20 +219,6 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
           }),
       ),
     );
-    for (const legacy of launcherAliasPaths(path, origin)) {
-      if (!/^t3(?:\.cmd)?$/.test(path.basename(legacy))) continue;
-      const legacyTarget = yield* targetOf(legacy);
-      if (legacyTarget === undefined || !(yield* ownsTarget(legacyTarget))) continue;
-      yield* fs.remove(legacy).pipe(
-        Effect.mapError(
-          (cause) =>
-            new CliUpdateError({
-              cause,
-              reason: `Could not remove the old Liverary CLI alias at ${legacy}.`,
-            }),
-        ),
-      );
-    }
     repointed.add(launcher);
   }
   return Option.fromNullishOr(repointed.values().next().value);
@@ -267,15 +239,13 @@ const findWindowsShims = Effect.fn("cli.update.find_windows_shims")(function* (
     ...(installBinDir ? [installBinDir] : []),
     ...(environment["PATH"] ?? environment["Path"] ?? "").split(";"),
   ].filter((entry) => entry.trim().length > 0);
-  const shimPaths = candidates.flatMap((directory) =>
-    ["liverary.cmd", "t3.cmd"].map((name) => path.join(directory, name)),
-  );
+  const shimPaths = candidates.map((directory) => path.join(directory, "liverary.cmd"));
   if (versionsDir !== undefined) {
     const recorded = yield* fs
       .readFileString(path.join(path.dirname(versionsDir), "launchers"))
       .pipe(Effect.orElseSucceed(() => ""));
     for (const shimPath of recorded.split(/\r?\n/)) {
-      if (path.isAbsolute(shimPath) && /^(?:liverary|t3)\.cmd$/i.test(path.basename(shimPath))) {
+      if (path.isAbsolute(shimPath) && /^liverary\.cmd$/i.test(path.basename(shimPath))) {
         shimPaths.push(shimPath);
       }
     }

@@ -534,7 +534,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["apps/server/src/cloud/bootService.ts", 'const label = "com.t3tools.t3code.service";'],
     ["apps/server/src/cloud/service.ts", 'const service = "t3code.service"'],
     ["apps/server/src/provider/locks.ts", 'path.join(os.tmpdir(), "t3code-provider-updates")'],
-    ["apps/desktop/src/app/DesktopCliShim.ts", 'const LEGACY_MARKER = "Written by T3 Custom";'],
     ["apps/web/src/components/Tools.tsx", 'gt("Connect to T3 Chat")'],
     ["apps/server/src/git/Files.test.ts", 'expect(path).toContain("t3code-pr-body-")'],
     ["apps/server/src/cli/pair.test.ts", 'const dir = yield* makeTempDir("liverary-pair-");'],

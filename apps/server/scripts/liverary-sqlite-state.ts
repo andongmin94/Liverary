@@ -187,7 +187,7 @@ export const runSqliteState = Effect.fn("runSqliteState")(function* (
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const sharedHomes =
     options.sharedHome === undefined
-      ? [".t3", ".t3-custom", ".liverary"].map((directory) => path.join(homeDirectory, directory))
+      ? [".t3", ".liverary"].map((directory) => path.join(homeDirectory, directory))
       : [path.resolve(options.sharedHome)];
   const databasePath = path.join(baseDir, "data", "statev2.sqlite");
   const source = yield* resolveSqlSource(input.sql, input.file);

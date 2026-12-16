@@ -84,12 +84,8 @@ export const migrateLegacyRendererStorage = Effect.fn(
   const complete = path.join(profile, "renderer-storage-migrated");
   if (yield* fs.exists(complete)) return;
   const appData = path.dirname(profile);
-  // Profile preparation has already verified that either legacy alias points at this profile.
-  if (
-    !(yield* fs.exists(path.join(appData, "liverary-dev"))) &&
-    !(yield* fs.exists(path.join(appData, "t3-custom-dev")))
-  )
-    return;
+  // Profile preparation has already verified that the legacy alias points at this profile.
+  if (!(yield* fs.exists(path.join(appData, "liverary-dev")))) return;
   yield* Effect.tryPromise({
     try: copyLegacyLocalStorage,
     catch: (cause) => new DesktopDataMigrationError({ directory: profile, cause }),

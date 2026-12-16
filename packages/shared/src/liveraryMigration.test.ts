@@ -16,7 +16,7 @@ const fixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const platform = yield* HostProcess.Platform;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-directory-" });
-  const legacy = NodePath.join(root, "t3-custom");
+  const legacy = NodePath.join(root, "liverary-dev");
   const canonical = NodePath.join(root, "liverary");
   return { fs, root, legacy, canonical, platform };
 });

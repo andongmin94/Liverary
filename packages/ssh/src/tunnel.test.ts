@@ -325,7 +325,7 @@ describe("ssh tunnel scripts", () => {
     },
   );
 
-  it("names an unpublished platform instead of downloading or touching the legacy home", () => {
+  it("names an unpublished platform instead of downloading", () => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-ssh-runner-"));
     try {
       const bin = NodePath.join(root, "bin");
@@ -353,7 +353,6 @@ esac
       assert.notEqual(result.status, 0);
       assert.notInclude(result.stderr, "archive download");
       assert.include(result.stderr, "Linux aarch64 has no Liverary release archive.");
-      assert.isFalse(NodeFS.existsSync(NodePath.join(root, "home", ".t3-custom")));
     } finally {
       NodeFS.rmSync(root, { recursive: true, force: true });
     }

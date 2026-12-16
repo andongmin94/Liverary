@@ -378,7 +378,7 @@ export class MigrateDevDbResumableWorkError extends Schema.TaggedError<
 // Every live install this fork or upstream may have written, including the shared home itself.
 const sharedStateDirectories = (path: Path.Path, userHome: string, sharedHome: string) => [
   ...["userdata", "data"].map((name) => path.join(sharedHome, name)),
-  ...[".t3", ".t3-custom", ".liverary"].flatMap((home) =>
+  ...[".t3", ".liverary"].flatMap((home) =>
     ["userdata", "data"].map((name) => path.join(userHome, home, name)),
   ),
 ];

@@ -179,12 +179,6 @@ http.createServer((_request, response) => response.end("ok")).listen(Number(args
         expect(await NodeFSP.readFile(NodePath.join(state, "hub.log"), "utf8")).toContain(
           `state-dir=${state}\n`,
         );
-
-        // Creating ~/.liverary would stop an older home from being migrated to it.
-        run("stop");
-        await NodeFSP.rename(NodePath.join(home, ".liverary"), NodePath.join(home, ".t3-custom"));
-        expect(run("start").stderr).toBe("");
-        expect(await NodeFSP.readdir(home)).not.toContain(".liverary");
       } finally {
         run("stop");
         await NodeFSP.rm(home, { recursive: true, force: true });

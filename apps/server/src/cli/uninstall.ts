@@ -25,7 +25,7 @@ import { projectLocationFlags } from "./config.ts";
 import * as CliService from "./service.ts";
 import { awaitDetachedSpawn } from "../process/windowsVerbatimSpawn.ts";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
-import { findWindowsShim, launcherAliasPaths } from "./update.ts";
+import { findWindowsShim } from "./update.ts";
 
 export class CliUninstallError extends Schema.TaggedError<CliUninstallError>()(
   "CliUninstallError",
@@ -51,8 +51,7 @@ export interface UninstallPlan {
 
 /**
  * The version directories holding only Liverary's executable when T3 Code also installed into this
- * home, undefined when the runtime directory is all Liverary's. Both products use the same layout,
- * and Liverary releases before the rename left `t3` executables in its own two homes.
+ * home, undefined when the runtime directory is all Liverary's. Both products use the same layout.
  */
 const ownVersionsBesideT3Code = Effect.fn("cli.uninstall.own_versions_beside_t3_code")(function* (
   baseDir: string,
@@ -62,7 +61,7 @@ const ownVersionsBesideT3Code = Effect.fn("cli.uninstall.own_versions_beside_t3_
   const path = yield* Path.Path;
   const suffix = (yield* HostProcess.Platform) === "win32" ? ".exe" : "";
   const home = path.basename(baseDir).toLowerCase();
-  if (home === ".liverary" || home === ".t3-custom") return undefined;
+  if (home === ".liverary") return undefined;
   const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
   const own: Array<string> = [];
   let t3Code = home === ".t3";
@@ -181,12 +180,7 @@ const findUnrecordedLaunchers = Effect.fn("cli.uninstall.find_unrecorded_launche
       .split(platform === "win32" ? ";" : ":")
       .filter((directory) => path.isAbsolute(directory)),
   ]
-    .flatMap((directory) =>
-      launcherAliasPaths(
-        path,
-        path.join(directory, platform === "win32" ? "liverary.cmd" : "liverary"),
-      ),
-    )
+    .map((directory) => path.join(directory, platform === "win32" ? "liverary.cmd" : "liverary"))
     // A version's own entry on PATH goes with the runtime directory.
     .filter((candidate) => !launcherOwnsVersionsDir(path, versionsDir, candidate));
   const owned: Array<string> = [];
@@ -244,13 +238,7 @@ const planUninstall = Effect.fn("cli.uninstall.plan")(function* (input: {
   const ownVersions = yield* ownVersionsBesideT3Code(input.baseDir, versionsDir);
   const sharedWithT3Code = ownVersions !== undefined;
   const launchers = new Set([
-    ...(launchedFrom === undefined
-      ? []
-      : yield* Effect.filter(launcherAliasPaths(path, launchedFrom), (candidate) =>
-          findOwnedLauncher({ launchedAs: candidate, versionsDir }).pipe(
-            Effect.map((owned) => owned !== undefined),
-          ),
-        )),
+    ...(launchedFrom === undefined ? [] : [launchedFrom]),
     ...(yield* findRecordedLaunchers(versionsDir)),
     ...(yield* findUnrecordedLaunchers(versionsDir)),
   ]);

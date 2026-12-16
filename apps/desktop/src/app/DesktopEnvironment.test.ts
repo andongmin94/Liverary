@@ -75,11 +75,11 @@ describe("DesktopEnvironment", () => {
         {},
         {
           VITE_DEV_SERVER_URL: "http://localhost:5173",
-          LIVERARY_HOME: "/Users/alice/.t3-custom",
+          LIVERARY_HOME: "/Users/alice/custom-home",
           LIVERARY_DEV_REMOTE_SERVER_ENTRY_PATH: "  /repo/apps/server/dist/bin.mjs  ",
         },
       );
-      assert.equal(explicit.stateDir, "/Users/alice/.t3-custom/data");
+      assert.equal(explicit.stateDir, "/Users/alice/custom-home/data");
       assert.deepStrictEqual(
         explicit.devRemoteLiveraryServerEntryPath,
         Option.some("/repo/apps/server/dist/bin.mjs"),

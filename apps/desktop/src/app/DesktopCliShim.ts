@@ -13,9 +13,7 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 const { logInfo, logWarning } = makeComponentLogger("desktop-cli-shim");
 
 const MARKER = "Written by Liverary: runs the desktop app's bundled Liverary CLI.";
-const LEGACY_MARKER = "Written by T3 Custom: runs the desktop app's bundled t3 CLI.";
-export const isOwnedLauncher = (content: string) =>
-  content.includes(MARKER) || content.includes(LEGACY_MARKER);
+export const isOwnedLauncher = (content: string) => content.includes(MARKER);
 
 const SERVER_ENTRY = "apps/server/dist/bin.mjs";
 
@@ -170,12 +168,11 @@ export const launcherPath = (
     DesktopEnvironment.DesktopEnvironment["Service"],
     "path" | "baseDir" | "platform"
   >,
-  command: "liverary" | "t3" = "liverary",
 ) =>
   environment.path.join(
     environment.baseDir,
     "bin",
-    environment.platform === "win32" ? `${command}.cmd` : command,
+    environment.platform === "win32" ? "liverary.cmd" : "liverary",
   );
 
 export const install = Effect.gen(function* () {
@@ -220,11 +217,6 @@ export const install = Effect.gen(function* () {
         ),
       );
       yield* logInfo("installed Liverary CLI launcher", { shimPath });
-    }
-    const legacyPath = launcherPath(environment, "t3");
-    const legacy = yield* fs.readFileString(legacyPath).pipe(Effect.option);
-    if (Option.isSome(legacy) && isOwnedLauncher(legacy.value)) {
-      yield* fs.remove(legacyPath, { force: true });
     }
     return Option.some(shimPath);
   }).pipe(

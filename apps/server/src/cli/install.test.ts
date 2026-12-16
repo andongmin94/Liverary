@@ -184,15 +184,15 @@ it.layer(NodeServices.layer)("liverary install", (it) => {
       assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
       // A PowerShell command for this window; the saved PATH is left to the user.
       assert.equal(windowsInstalled.pathCommand, `$env:Path += ';${path.join(root, "bin")}'`);
-      // A legacy t3.exe reached through a junction still belongs to this home.
-      const olderExe = path.join(runtimeDir, "versions/0.0.1/t3.exe");
+      // A version reached through a junction still belongs to this home.
+      const olderExe = path.join(runtimeDir, "versions/0.0.1/liverary.exe");
       yield* fs.makeDirectory(path.dirname(olderExe), { recursive: true });
       yield* fs.writeFileString(olderExe, "");
       const junction = path.join(root, "junction");
       yield* fs.symlink(path.join(root, ".liverary"), junction);
       yield* fs.writeFileString(
         shim,
-        `@echo off\r\n"${path.join(junction, "runtime/versions/0.0.1/t3.exe")}" %*`,
+        `@echo off\r\n"${path.join(junction, "runtime/versions/0.0.1/liverary.exe")}" %*`,
       );
       yield* windows(installCli());
       assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
