@@ -2788,6 +2788,7 @@ export const layerWsRpc = (
             ),
           ),
         [WS_METHODS.liveraryCheckUpstreamUpdate]: (_input) => upstreamUpdates.check(),
+        [WS_METHODS.liveraryGetPublishedRelease]: () => upstreamUpdates.getPublishedRelease(),
         [WS_METHODS.liveraryGetUpstreamUpdateThread]: (input) => upstreamUpdates.getThread(input),
         [WS_METHODS.liveraryLaunchUpstreamUpdate]: (input) => upstreamUpdates.launch(input),
         [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
@@ -3370,8 +3371,6 @@ export const layerWsRpc = (
         [WS_METHODS.sourceControlSignInWait]: (input) => sourceControlSignIn.wait(input),
         [WS_METHODS.sourceControlSignInCancel]: (input) => sourceControlSignIn.cancel(input),
         [WS_METHODS.sourceControlAppAccess]: (input) => sourceControlSignIn.access(input),
-        [WS_METHODS.sourceControlStarred]: (input) => sourceControlSignIn.starred(input),
-        [WS_METHODS.sourceControlStar]: (input) => sourceControlSignIn.star(input),
         [WS_METHODS.projectCloneStart]: (input) =>
           projectCloneTracker.start(input, {
             createProject: (project) =>

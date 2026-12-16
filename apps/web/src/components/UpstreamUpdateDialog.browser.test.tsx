@@ -491,6 +491,7 @@ describe("Liverary upstream update", () => {
     );
     await expect.element(page.getByText("T3 Code 정식 릴리스를 확인하는 중…")).toBeVisible();
     await expect.element(page.getByLabelText("소스 프로젝트")).not.toBeInTheDocument();
+    await expect.element(page.getByLabelText("실행 환경")).toBeVisible();
     expect(state.launch).not.toHaveBeenCalled();
 
     await act(() =>

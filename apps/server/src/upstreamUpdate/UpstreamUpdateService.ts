@@ -5,6 +5,7 @@ import {
   isLiveraryUpdateProvider,
   UpstreamUpdateError,
   type ProjectId,
+  type PublishedLiveraryResult,
   type UpstreamUpdateCheckResult,
   type UpstreamUpdateLaunchInput,
   type UpstreamUpdateLaunchResult,
@@ -103,6 +104,8 @@ export class UpstreamUpdateService extends Context.Service<
   UpstreamUpdateService,
   {
     readonly check: () => Effect.Effect<UpstreamUpdateCheckResult, UpstreamUpdateError>;
+    /** One request, so nothing about T3 Code can hide a new Liverary release. */
+    readonly getPublishedRelease: () => Effect.Effect<PublishedLiveraryResult, UpstreamUpdateError>;
     readonly getThread: (
       input: UpstreamUpdateThreadInput,
     ) => Effect.Effect<UpstreamUpdateThreadResult, UpstreamUpdateError>;
@@ -149,11 +152,19 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const readLatestTag = (repository: string) =>
+    getJson(`${repository}/releases/latest`).pipe(
+      Effect.flatMap(decodeRelease),
+      Effect.mapError((error) =>
+        isUpstreamUpdateError(error)
+          ? error
+          : new UpstreamUpdateError({ reason: "invalid-release" }),
+      ),
+    );
+
   const readRelease = Effect.fn("UpstreamUpdateService.readRelease")(
     function* (repository: string) {
-      const release = yield* getJson(`${repository}/releases/latest`).pipe(
-        Effect.flatMap(decodeRelease),
-      );
+      const release = yield* readLatestTag(repository);
       const commit = yield* getJson(`${repository}/commits/${release.tag_name}`).pipe(
         Effect.flatMap(decodeCommit),
       );
@@ -420,6 +431,9 @@ const make = Effect.gen(function* () {
     check: Effect.fn("UpstreamUpdateService.checkCached")(function () {
       return Cache.get(checkCache, undefined);
     }),
+    getPublishedRelease: Effect.fn("UpstreamUpdateService.getPublishedRelease")(() =>
+      readLatestTag(FORK).pipe(Effect.map((release) => ({ tag: release.tag_name }))),
+    ),
     getThread: Effect.fn("UpstreamUpdateService.getThread")(function* (input) {
       yield* getProject(input.projectId);
       const { thread } = yield* findThread(input);

@@ -433,6 +433,7 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import {
+  PublishedLiveraryResult,
   UpstreamUpdateCheckInput,
   UpstreamUpdateCheckResult,
   UpstreamUpdateError,
@@ -461,7 +462,6 @@ import {
   SourceControlRepositoryLookupInput,
   SourceControlAppAccess,
   SourceControlAppAccessInput,
-  SourceControlStarredInput,
   SourceControlSignInError,
   SourceControlSignInInput,
   SourceControlSignInPrompt,
@@ -621,6 +621,7 @@ export const WS_METHODS = {
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   liveraryCheckUpstreamUpdate: "liverary.checkUpstreamUpdate",
+  liveraryGetPublishedRelease: "liverary.getPublishedRelease",
   liveraryGetUpstreamUpdateThread: "liverary.getUpstreamUpdateThread",
   liveraryLaunchUpstreamUpdate: "liverary.launchUpstreamUpdate",
   workflowsSubscribe: "workflows.subscribe",
@@ -700,8 +701,6 @@ export const WS_METHODS = {
   sourceControlSignInWait: "sourceControl.signInWait",
   sourceControlSignInCancel: "sourceControl.signInCancel",
   sourceControlAppAccess: "sourceControl.appAccess",
-  sourceControlStarred: "sourceControl.starred",
-  sourceControlStar: "sourceControl.star",
   projectCloneStart: "projectClone.start",
   projectCloneCancel: "projectClone.cancel",
   projectCloneRetry: "projectClone.retry",
@@ -1522,20 +1521,6 @@ const WsSourceControlAppAccessRpc = Rpc.make(WS_METHODS.sourceControlAppAccess, 
   error: EnvironmentAuthorizationError,
 });
 
-// False when the server's forge account has not starred the repository or the forge cannot say.
-const WsSourceControlStarredRpc = Rpc.make(WS_METHODS.sourceControlStarred, {
-  payload: SourceControlStarredInput,
-  success: Schema.Boolean,
-  error: EnvironmentAuthorizationError,
-});
-
-// Stars the repository as the server's forge account. False when the forge refused or cannot star.
-const WsSourceControlStarRpc = Rpc.make(WS_METHODS.sourceControlStar, {
-  payload: SourceControlStarredInput,
-  success: Schema.Boolean,
-  error: EnvironmentAuthorizationError,
-});
-
 // Returns when the project exists and cloning starts; progress uses the subscription.
 const WsProjectCloneStartRpc = Rpc.make(WS_METHODS.projectCloneStart, {
   payload: ProjectCloneStartInput,
@@ -2341,6 +2326,12 @@ const WsLiveraryCheckUpstreamUpdateRpc = Rpc.make(WS_METHODS.liveraryCheckUpstre
   error: Schema.Union([UpstreamUpdateError, EnvironmentAuthorizationError]),
 });
 
+const WsLiveraryGetPublishedReleaseRpc = Rpc.make(WS_METHODS.liveraryGetPublishedRelease, {
+  payload: UpstreamUpdateCheckInput,
+  success: PublishedLiveraryResult,
+  error: Schema.Union([UpstreamUpdateError, EnvironmentAuthorizationError]),
+});
+
 const WsLiveraryLaunchUpstreamUpdateRpc = Rpc.make(WS_METHODS.liveraryLaunchUpstreamUpdate, {
   payload: UpstreamUpdateLaunchInput,
   success: UpstreamUpdateLaunchResult,
@@ -2567,6 +2558,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
   WsLiveraryCheckUpstreamUpdateRpc,
+  WsLiveraryGetPublishedReleaseRpc,
   WsLiveraryGetUpstreamUpdateThreadRpc,
   WsLiveraryLaunchUpstreamUpdateRpc,
   WsWorkflowsSubscribeRpc,
@@ -2631,8 +2623,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsSourceControlSignInWaitRpc,
   WsSourceControlSignInCancelRpc,
   WsSourceControlAppAccessRpc,
-  WsSourceControlStarredRpc,
-  WsSourceControlStarRpc,
   WsProjectCloneStartRpc,
   WsProjectCloneCancelRpc,
   WsProjectCloneRetryRpc,

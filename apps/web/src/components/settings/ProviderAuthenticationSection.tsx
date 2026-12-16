@@ -27,6 +27,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SettingsRow } from "./settingsLayout";
+import { localizeSignInLabel } from "./settingsCopy";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { readProviderAuthCallbackMode } from "./providerSignInRouting";
@@ -63,6 +64,7 @@ export function ProviderAuthenticationSection({
   const terminalQueue = useRef<ProviderAuthRespondInput[]>([]);
   const terminalSending = useRef(false);
   const auth = query.data;
+  const selectedMethod = auth?.methods?.find((method) => method.id === methodId);
   const interaction = auth?.interaction;
   const active =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
@@ -203,8 +205,7 @@ export function ProviderAuthenticationSection({
             >
               <SelectTrigger size="sm" aria-label={gt`Sign-in method`} className="w-44">
                 <SelectValue>
-                  {auth?.methods?.find((method) => method.id === methodId)?.name ??
-                    gt`Provider default`}
+                  {selectedMethod ? localizeSignInLabel(selectedMethod.name) : gt`Provider default`}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup>
@@ -213,7 +214,7 @@ export function ProviderAuthenticationSection({
                 </SelectItem>
                 {auth?.methods?.map((method) => (
                   <SelectItem key={method.id} value={method.id}>
-                    {method.name}
+                    {localizeSignInLabel(method.name)}
                   </SelectItem>
                 ))}
               </SelectPopup>
@@ -514,7 +515,7 @@ export function ProviderAuthCredentialsForm({
     >
       {fields.map((field) => (
         <label key={field.name} className="grid gap-1">
-          {field.label}
+          {localizeSignInLabel(field.label)}
           <Input
             size="sm"
             type={field.secret ? "password" : "text"}

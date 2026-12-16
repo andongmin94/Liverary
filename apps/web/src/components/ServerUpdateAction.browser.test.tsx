@@ -161,7 +161,6 @@ describe("ServerUpdateAction", () => {
 
   it.each([
     { selfUpdate: null },
-    { selfUpdate: null, installation: { kind: "npm-global", prefix: "/opt/node" } },
     { selfUpdate: "desktop-managed", desktopAppUpdate: false },
   ] as const)("opens Liverary installation guidance for a manual update: %j", async (props) => {
     using _state = setup();

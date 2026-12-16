@@ -319,7 +319,6 @@ function ConnectionsSettingsContent({
           environmentId: environment.environmentId,
           serverLabel: environment.label,
           selfUpdate,
-          installation: environment.serverConfig?.environment.capabilities.serverInstallation,
           desktopAppUpdate,
           targetVersion: mismatch.clientVersion,
         },
@@ -1329,9 +1328,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                           : gt`server`
                       }
                       selfUpdate={resolveServerSelfUpdateCapability(primaryServerConfig)}
-                      installation={
-                        primaryServerConfig?.environment.capabilities.serverInstallation
-                      }
                       desktopAppUpdate={supportsDesktopAppUpdate(primaryServerConfig)}
                       targetVersion={primaryVersionMismatch.clientVersion}
                       label={

@@ -308,6 +308,16 @@ describe("upstream release status", () => {
     }).pipe(Effect.provide(h.layer));
   });
 
+  it.effect("finds the published Liverary while the T3 Code comparison fails", () => {
+    const h = harness();
+    h.state.compareStatus = 500;
+    return Effect.gen(function* () {
+      const service = yield* UpstreamUpdates.UpstreamUpdateService;
+      yield* Effect.flip(service.check());
+      expect(yield* service.getPublishedRelease()).toEqual({ tag: "v1.2.3" });
+    }).pipe(Effect.provide(h.layer));
+  });
+
   it.effect.each(["integrated", "release-request"] as const)(
     "keeps %s work pending until publication",
     (pending) => {

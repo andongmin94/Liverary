@@ -167,7 +167,7 @@ describe("GitHubRest", () => {
           response.end();
           return;
         }
-        response.statusCode = request.url === "/user/starred/acme/web" ? 204 : 200;
+        response.statusCode = 200;
         response.setHeader("content-type", "application/json");
         response.end(
           JSON.stringify(
@@ -350,8 +350,6 @@ describe("GitHubRest", () => {
         });
         expect(reference.number).toBe(7);
         expect(requests.at(-1)?.body).toContain("query PullRequestByNumber");
-        expect(yield* instance.isRepositoryStarred!("github.com", "acme/web")).toBe(true);
-        expect(requests.at(-1)?.path).toBe("/user/starred/acme/web");
         // Close the listener to exercise the missing socket on both Unix and Windows.
         yield* closeServer;
         const error = yield* Effect.flip(

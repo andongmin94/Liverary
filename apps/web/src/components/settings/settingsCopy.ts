@@ -6,7 +6,6 @@ import type { ScheduledTask, SourceControlProviderAuth } from "@t3tools/contract
 // App-owned text arriving from the server. UI labels are translated where they are rendered.
 const settingsMessages = [
   msg("Access token"),
-  msg("API token"),
   msg("Token"),
   msg("API key"),
   msg("Optional"),
@@ -33,16 +32,7 @@ const settingsMessages = [
   msg("Region for Gemini Enterprise or Agent Platform."),
   msg("Custom ACP executable. Leave empty to select automatically."),
   msg("Stored separately on the host."),
-  msg(
-    "For example, liverary or liverary/ produces liverary/add-search. Leave empty for no prefix.",
-  ),
   msg("Executable"),
-  msg("Standalone CLI"),
-  msg("Terminal search path (PATH)"),
-  msg("Show install command"),
-  msg(
-    "Run this command in the environment's terminal. Enter the installed CLI's full path or restart Liverary in that environment to select it from the list.",
-  ),
   msg(
     "The default account uses the Codex CLI home. New additional accounts get a folder in Liverary's server data directory.",
   ),
@@ -60,34 +50,13 @@ const settingsMessages = [
   msg("Failed"),
   msg("Connected"),
   msg("Starting"),
-  msg("Not available"),
-  msg("Status unknown"),
   msg("Error"),
   msg("Warning"),
   msg("Authenticated"),
-  msg("CLI not detected on PATH."),
-  msg("Checking provider status"),
-  msg("Checking…"),
   msg({ context: "settingsCopy.ts" })`Disabled`,
-  msg("Failed to refresh providers"),
   msg("Incompatible"),
-  msg("Installed · Sign-in not checked"),
-  msg("Not authenticated"),
-  msg("Not found"),
   msg("Not installed"),
-  msg("Not installed."),
-  msg("Provider settings are unavailable"),
-  msg("Provider setup failed."),
-  msg("Provider setup failed. Try again."),
-  msg("Provider setup is read-only."),
-  msg("Provider sign-in failed. Try again."),
   msg("Ready"),
-  msg("Setup unavailable"),
-  msg("Signed in."),
-  msg("The provider failed its startup checks."),
-  msg("The provider is installed, but the server could not fully verify it."),
-  msg("This provider instance is no longer available on this device."),
-  msg("This provider is installed but disabled for new sessions in Liverary."),
   msg("Unavailable"),
 
   msg("Best all-around choice for English dictation"),
@@ -128,6 +97,21 @@ export function localizeSettingsText(text: string): string {
   if (speechModelDescription)
     return m(msg`${{ value0: String(speechModelDescription[1]) }} speech-to-text.`);
   return text;
+}
+
+const signInLabels = [
+  msg("Claude subscription"),
+  msg("Single sign-on"),
+  msg("ChatGPT account"),
+  msg("API key"),
+  msg("OpenAI API key"),
+  msg("Code from the Antigravity page"),
+];
+
+/** Sign-in methods and fields that Liverary names itself; a provider's own names stay as sent. */
+export function localizeSignInLabel(text: string): string {
+  const known = signInLabels.find((entry) => mFallback(entry) === text);
+  return known === undefined ? text : m(known);
 }
 
 export function localizeUnsupportedSpeechReason(text: string): string {
@@ -204,6 +188,21 @@ const storageCleanupReasons: Readonly<Record<string, string | Msg>> = {
   "no thread uses this folder, and it isn't a git worktree": msg(
     "no thread uses this folder, and it isn't a git worktree",
   ),
+  "no thread uses this folder": msg("no thread uses this folder"),
+  "thread has no branch": msg("thread has no branch"),
+  "thread has a scheduled task": msg("thread has a scheduled task"),
+  "settle script is queued": msg("settle script is queued"),
+  "folder is a symbolic link": msg("folder is a symbolic link"),
+  "contains a nested Git repository": msg("contains a nested Git repository"),
+  "worktree could not be fully inspected": msg("worktree could not be fully inspected"),
+  "hidden tracked files exceed the inspection limit": msg(
+    "hidden tracked files exceed the inspection limit",
+  ),
+  "work is on the default branch": msg("work is on the default branch"),
+  "parent's pull request was merged": msg("parent's pull request was merged"),
+  "deleted git metadata an earlier cleanup left behind": msg(
+    "deleted git metadata an earlier cleanup left behind",
+  ),
   "no rules apply": msg("no rules apply"),
   "project is unavailable": msg("project is unavailable"),
   "thread is running or has pending work": msg("thread is running or has pending work"),
@@ -260,7 +259,7 @@ export function localizeStorageCleanupReason(reason: string): string {
     return m(storageCleanupReasons[normalized]!);
   const shared = /^shared by (\d+) threads$/.exec(normalized);
   if (shared) return m(msg`Shared by ${{ value0: String(shared[1]) }} threads`);
-  const age = /^(inactive|settled) for (\d+)(?: of (\d+))? days$/.exec(normalized);
+  const age = /^(inactive|settled) for (\d+)(?: of (\d+))? days?$/.exec(normalized);
   if (age) {
     const elapsed = age[3]
       ? m(msg`${{ value1: String(age[2]) }} of ${{ value0: String(age[3]) }} days`)
@@ -274,17 +273,36 @@ export function localizeStorageCleanupReason(reason: string): string {
     return m(
       msg`${{ value0: String(changes[1] ? m(msg("Submodule ")) : "") }}has uncommitted changes (${{ value1: String(changes[2]) }} files)`,
     );
+  const hidden = /^(submodule )?has uncommitted changes hidden from git status \((.+)\)$/.exec(
+    normalized,
+  );
+  if (hidden)
+    return m(
+      msg`${{ value0: String(hidden[1] ? m(msg("Submodule ")) : "") }}has uncommitted changes hidden from git status (${{ file: String(hidden[2]) }})`,
+    );
+  const local = /^has local files \((.+)\)$/.exec(normalized);
+  if (local) return m(msg`Has local files (${{ file: String(local[1]) }})`);
+  const leftover = /^could not read the record of leftover git metadata: (.+)$/s.exec(normalized);
+  if (leftover)
+    return m(
+      msg`Could not read the record of leftover Git metadata: ${{ detail: String(leftover[1]) }}`,
+    );
+  const metadata = /^git metadata at (.+?) could not be deleted: (.+)$/s.exec(normalized);
+  if (metadata)
+    return m(
+      msg`Git metadata at ${{ path: String(metadata[1]) }} could not be deleted: ${{ detail: String(metadata[2]) }}`,
+    );
   const ignored = /^(submodule )?has ignored files \((.+)\)$/.exec(normalized);
   if (ignored)
     return m(
       msg`${{ value0: String(ignored[1] ? m(msg("Submodule ")) : "") }}has ignored files (${{ value1: String(ignored[2]) }})`,
     );
-  const removed = /^removed (\d+) (browser artifacts|rotated logs)$/.exec(normalized);
+  const removed = /^removed (\d+) (browser artifact|rotated log)s?$/.exec(normalized);
   if (removed)
     return m(
       msg`Removed ${{ value1: String(removed[1]) }} ${{
         value0: String(
-          removed[2] === "browser artifacts" ? m(msg("Browser artifacts")) : m(msg("Rotated logs")),
+          removed[2] === "browser artifact" ? m(msg("Browser artifacts")) : m(msg("Rotated logs")),
         ),
       }}`,
     );

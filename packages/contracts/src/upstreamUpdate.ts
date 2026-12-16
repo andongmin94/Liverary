@@ -21,6 +21,10 @@ export const UpstreamUpdateCheckResult = Schema.Struct({
 });
 export type UpstreamUpdateCheckResult = typeof UpstreamUpdateCheckResult.Type;
 
+/** The newest published Liverary, without comparing it with T3 Code. */
+export const PublishedLiveraryResult = Schema.Struct({ tag: TrimmedNonEmptyString });
+export type PublishedLiveraryResult = typeof PublishedLiveraryResult.Type;
+
 export const UpstreamUpdateThreadInput = Schema.Struct({
   projectId: ProjectId,
   upstreamSha: CommitSha,

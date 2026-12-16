@@ -16,5 +16,5 @@ export function useHasNewerPublishedVersion(enabled: boolean): boolean {
       ? serverEnvironment.publishedLiverary({ environmentId, input: {} })
       : null,
   );
-  return enabled && isNewerThanThisApp(release.data?.published.tag);
+  return enabled && isNewerThanThisApp(release.data?.tag);
 }

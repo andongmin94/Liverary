@@ -23,11 +23,17 @@ export function migrateDirectoryWithLegacyAlias(
   const destination = existingPath(canonical);
 
   if (destination && (destination.isSymbolicLink() || !destination.isDirectory())) {
-    throw new Error(`Liverary destination must be a real directory: ${canonical}`);
+    throw new Error(
+      `Liverary destination must be a real directory: ${canonical}. To keep the data on another drive, move the whole Liverary home there and set LIVERARY_HOME to it.`,
+    );
   }
   if (source?.isSymbolicLink()) {
     if (destination && NodeFS.realpathSync(legacy) === NodeFS.realpathSync(canonical)) return;
-    throw new Error(`Liverary will not move an unrelated directory link: ${legacy}`);
+    throw new Error(
+      destination
+        ? `${legacy} links to a folder other than ${canonical}. Liverary uses ${canonical}; remove the link if you no longer need it.`
+        : `${legacy} is a link, so Liverary did not move it. Remove the link and move the folder it points to to ${canonical}. To keep the data on another drive, move the whole Liverary home there and set LIVERARY_HOME to it.`,
+    );
   }
   if (!source) return;
   if (!source.isDirectory()) {

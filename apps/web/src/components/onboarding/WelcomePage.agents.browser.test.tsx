@@ -506,7 +506,7 @@ it("offers the server's other sign-in methods and a terminal, and restarts with 
   await vi.waitFor(() => expect(pageText()).toContain("claude.ai에서 로그인"));
   expect(pageText()).not.toContain("Anthropic Console");
   await click("다른 로그인 방법");
-  button("Single sign-on");
+  button("통합 로그인(SSO)");
   button("터미널 사용");
   await click("Anthropic Console");
   await vi.waitFor(() => expect(state.startProviderAuth).toHaveBeenCalledTimes(2));

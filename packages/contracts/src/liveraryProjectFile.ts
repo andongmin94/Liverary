@@ -11,8 +11,6 @@ export type LiveraryProjectFileName =
   | typeof LIVERARY_PROJECT_FILE_NAME
   | typeof LEGACY_PROJECT_FILE_NAME;
 
-const LIVERARY_PROJECT_FILE_SCHEMA_URL = "https://t3.codes/schema/t3.json";
-
 const LIVERARY_PROJECT_FILE_PATH_MAX_LENGTH = 512;
 const LIVERARY_PROJECT_FILE_COMMAND_MAX_LENGTH = 4096;
 const LIVERARY_PROJECT_FILE_MAX_SCRIPTS = 50;
@@ -83,7 +81,7 @@ export type LiveraryProjectFileScript = typeof LiveraryProjectFileScript.Type;
 export const LiveraryProjectFile = Schema.Struct({
   $schema: Schema.optionalKey(
     Schema.String.annotate({
-      description: `URL of the JSON Schema for this file, typically "${LIVERARY_PROJECT_FILE_SCHEMA_URL}".`,
+      description: "URL of a JSON Schema for editors. Liverary ignores it.",
     }),
   ),
   iconPath: Schema.optionalKey(

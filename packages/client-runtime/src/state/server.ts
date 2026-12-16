@@ -2085,10 +2085,10 @@ export function createServerEnvironmentAtoms<R, E>(
       idleTtlMs: 0,
       staleTimeMs: 0,
     }),
-    /** The same check at an interval, for an app that learns of new releases only this way. */
+    /** Checked at an interval, for an app that learns of new releases only this way. */
     publishedLiverary: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:liverary:published-liverary",
-      tag: WS_METHODS.liveraryCheckUpstreamUpdate,
+      tag: WS_METHODS.liveraryGetPublishedRelease,
       refreshIntervalMs: 6 * 60 * 60_000,
     }),
     upstreamUpdateThread: createEnvironmentRpcQueryAtomFamily(runtime, {

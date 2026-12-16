@@ -317,7 +317,7 @@ function UpstreamUpdateContent({
             </div>
           ) : null}
 
-          {(needsUpdate || query.error) && environments.length > 1 ? (
+          {(query.isPending || needsUpdate || query.error) && environments.length > 1 ? (
             <div className="space-y-2">
               <Label htmlFor="upstream-update-environment">{gt`Execution environment`}</Label>
               <Select

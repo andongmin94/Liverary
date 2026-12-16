@@ -60,7 +60,7 @@ it.effect("never overwrites a distinct destination or adopts an unrelated direct
     NodeFS.symlinkSync(unrelated, link, platform === "win32" ? "junction" : "dir");
     assert.throws(
       () => migrateDirectoryWithLegacyAlias(link, canonical, platform),
-      /unrelated directory link/,
+      /links to a folder other than/,
     );
     assert.equal(yield* fs.realPath(link), yield* fs.realPath(unrelated));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

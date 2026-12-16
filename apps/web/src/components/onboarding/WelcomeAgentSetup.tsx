@@ -47,6 +47,7 @@ import { CommandBlock } from "../CommandBlock";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAuthCredentialsForm } from "../settings/ProviderAuthenticationSection";
 import { getProviderMessageDetail } from "../settings/providerStatus";
+import { localizeSignInLabel } from "../settings/settingsCopy";
 import { readProviderAuthCallbackMode } from "../settings/providerSignInRouting";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
@@ -1399,7 +1400,7 @@ function OtherWaysToSignIn({
             onPickMethod(method.id);
           }}
         >
-          {method.name}
+          {localizeSignInLabel(method.name)}
         </Button>
       ))}
       {terminalAvailable ? (
