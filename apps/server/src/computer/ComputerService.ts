@@ -14,16 +14,22 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
+import * as RcRef from "effect/RcRef";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
-import * as ProcessRunner from "../processRunner.ts";
 
 const WindowBounds = Schema.Struct({
   x: Schema.Number,
@@ -64,9 +70,20 @@ type SavedSnapshot = Pick<
 const SnapshotResponse = Schema.Struct({ snapshot: NativeSnapshot });
 const Envelope = Schema.Struct({ ok: Schema.Boolean, error: Schema.optional(Schema.String) });
 const decodeEnvelope = Schema.decodeUnknownEffect(Envelope);
+/** Snapshots kept at once; an agent whose snapshot was dropped reads the window again. */
+const MAX_SNAPSHOTS = 16;
 const RuntimeJson = Schema.fromJsonString(Schema.Unknown);
 const encodeRuntimeJson = Schema.encodeEffect(RuntimeJson);
 const decodeRuntimeJson = Schema.decodeUnknownEffect(RuntimeJson);
+
+class ComputerHelperStartError extends Schema.TaggedError<ComputerHelperStartError>()(
+  "ComputerHelperStartError",
+  { detail: Schema.String, cause: Schema.Defect() },
+) {
+  override get message() {
+    return `The Windows computer-control helper could not be started: ${this.detail} Nothing was sent.`;
+  }
+}
 
 export class ComputerService extends Context.Service<
   ComputerService,
@@ -98,7 +115,7 @@ export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const runner = yield* ProcessRunner.ProcessRunner;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const platform = yield* HostProcess.Platform;
   const environment = yield* HostProcess.Environment;
   const lock = yield* Semaphore.make(1);
@@ -140,6 +157,72 @@ export const make = Effect.gen(function* () {
     };
   });
 
+  const startHelper = Effect.gen(function* () {
+    const input = yield* Queue.unbounded<Uint8Array>();
+    const child = yield* spawner
+      .spawn(
+        ChildProcess.make(
+          path.join(
+            environment.SystemRoot ?? environment.SYSTEMROOT ?? "C:\\Windows",
+            "System32",
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe",
+          ),
+          [
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            // Explorer marks files it extracts from a downloaded ZIP, and RemoteSigned refuses those.
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            config.computerUseRuntimePath!,
+            "-Serve",
+          ],
+          { stdin: Stream.fromQueue(input), forceKillAfter: "2 seconds" },
+        ),
+      )
+      .pipe(
+        Effect.mapError((cause) => new ComputerHelperStartError({ detail: cause.message, cause })),
+      );
+    let stderr = "";
+    const stderrReader = yield* child.stderr.pipe(
+      Stream.decodeText(),
+      Stream.runForEach((text) =>
+        Effect.sync(() => {
+          stderr = (stderr + text).slice(-2_048);
+        }),
+      ),
+      Effect.ignore,
+      Effect.forkScoped,
+    );
+    const lines = yield* Queue.unbounded<string, Cause.Done>();
+    yield* child.stdout.pipe(
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.runForEach((line) => Queue.offer(lines, line)),
+      Effect.ignore,
+      Effect.andThen(Fiber.await(stderrReader)),
+      Effect.ensuring(Queue.end(lines)),
+      Effect.forkScoped,
+    );
+    // The first line says the helper is ready; no request has been sent before it.
+    yield* Queue.take(lines).pipe(
+      Effect.timeout("30 seconds"),
+      Effect.mapError(
+        (cause) =>
+          new ComputerHelperStartError({
+            detail: stderr.trim() || "It did not become ready.",
+            cause,
+          }),
+      ),
+    );
+    return { input, lines, stderr: () => ({ message: stderr.trim() }) };
+  });
+  // Starting the helper takes longer than most operations, so a run of them shares one.
+  const helpers = yield* RcRef.make({ acquire: startHelper, idleTimeToLive: "1 minute" });
+
   const run = Effect.fn("ComputerService.run")(function* <A>(
     operation: Readonly<Record<string, unknown>> & { readonly tool: string },
     schema: Schema.Codec<A>,
@@ -153,49 +236,37 @@ export const make = Effect.gen(function* () {
     const request = yield* encodeRuntimeJson({ ...operation, requestId: 1 }).pipe(
       Effect.mapError(() => fail("The computer operation could not be encoded.")),
     );
-    const result = yield* runner
-      .run({
-        command: path.join(
-          environment.SystemRoot ?? environment.SYSTEMROOT ?? "C:\\Windows",
-          "System32",
-          "WindowsPowerShell",
-          "v1.0",
-          "powershell.exe",
-        ),
-        args: [
-          "-NoLogo",
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "RemoteSigned",
-          "-File",
-          config.computerUseRuntimePath!,
-          "-Serve",
-        ],
-        stdin: `${request}\n`,
-        timeout: "30 seconds",
-        maxOutputBytes: 4 * 1024 * 1024,
-      })
-      .pipe(
-        Effect.mapError((error) =>
+    const response = yield* Effect.gen(function* () {
+      const helper = yield* RcRef.get(helpers);
+      yield* Queue.offer(helper.input, new TextEncoder().encode(`${request}\n`));
+      const line = yield* Queue.take(helper.lines).pipe(
+        Effect.catchTags({ Done: () => Effect.sync(() => helper.stderr()) }),
+        Effect.timeout("30 seconds"),
+        Effect.mapError(() =>
           fail(
-            `${error.message}. The operation was not retried; input may already have been delivered.`,
+            "The Windows computer-control helper did not answer in time. The operation was not retried; input may already have been delivered.",
           ),
         ),
       );
-    if (result.code !== 0) {
-      return yield* fail(
-        result.stderr.trim() ||
-          "The Windows computer-control helper exited before returning a result. Input may already have been delivered.",
-      );
-    }
-    const lines = result.stdout.trim().split(/\r?\n/);
-    const response = yield* decodeRuntimeJson(lines[1] ?? "").pipe(
-      Effect.mapError(() =>
-        fail(
-          "The Windows computer-control helper returned an invalid response. Input may already have been delivered.",
+      if (typeof line !== "string") {
+        return yield* fail(
+          line.message ||
+            "The Windows computer-control helper exited before returning a result. Input may already have been delivered.",
+        );
+      }
+      const reply = yield* decodeRuntimeJson(line).pipe(
+        Effect.mapError(() =>
+          fail(
+            "The Windows computer-control helper returned an invalid response. Input may already have been delivered.",
+          ),
         ),
-      ),
+      );
+      return reply;
+    }).pipe(
+      // A request that ended without its reply would leave that reply for the next one to read.
+      Effect.onError(() => RcRef.invalidate(helpers)),
+      Effect.scoped,
+      Effect.catchTags({ ComputerHelperStartError: (error) => fail(error.message) }),
     );
     const envelope = yield* decodeEnvelope(response).pipe(
       Effect.mapError(() =>
@@ -221,6 +292,11 @@ export const make = Effect.gen(function* () {
       screenshotHeight,
       screenshotScale,
     } = snapshot;
+    snapshots.delete(threadId);
+    for (const oldest of snapshots.keys()) {
+      if (snapshots.size < MAX_SNAPSHOTS) break;
+      snapshots.delete(oldest);
+    }
     snapshots.set(threadId, {
       snapshotId,
       app,
@@ -320,10 +396,16 @@ export const make = Effect.gen(function* () {
     if (input.action === "launch_app") {
       const launched = yield* run(
         { tool: "launch_app", app: input.app, activate: input.foreground === true },
-        Schema.Struct({ app: ComputerApp, windowId: Schema.optional(Schema.NullOr(Schema.Int)) }),
+        Schema.Struct({
+          app: ComputerApp,
+          windowId: Schema.optional(Schema.NullOr(Schema.Int)),
+          matchesRequest: Schema.Boolean,
+        }),
       );
-      // The launched process can carry another name than the one the person approved.
-      if (isApproved(threadId, input.app)) approve(threadId, launched.app.name);
+      // The launched process can carry another name than the one the person approved. A window that
+      // merely opened around the launch may be another app, which needs its own approval.
+      if (launched.matchesRequest && isApproved(threadId, input.app))
+        approve(threadId, launched.app.name);
       return yield* readState(threadId, {
         app: `pid:${launched.app.pid}`,
         ...(launched.windowId == null ? {} : { windowId: launched.windowId }),

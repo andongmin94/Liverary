@@ -2,13 +2,17 @@ import { describe, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ThreadId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import type * as PlatformError from "effect/PlatformError";
+import * as Queue from "effect/Queue";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
-import * as ProcessRunner from "../processRunner.ts";
 import { make } from "./ComputerService.ts";
 
 const threadA = ThreadId.make("computer-thread-a");
@@ -39,6 +43,7 @@ const fixture = Effect.fn("ComputerService.test.fixture")(function* (
 ) {
   const config = yield* ServerConfig.ServerConfig;
   const requests: Array<Record<string, unknown>> = [];
+  const starts = { count: 0 };
   const responses = [...replies];
   const service = yield* make.pipe(
     Effect.provideService(ServerConfig.ServerConfig, {
@@ -52,27 +57,47 @@ const fixture = Effect.fn("ComputerService.test.fixture")(function* (
       FileSystem.FileSystem,
       FileSystem.makeNoop({ exists: () => Effect.succeed(options.exists ?? true) }),
     ),
-    Effect.provideService(ProcessRunner.ProcessRunner, {
-      run: (input) =>
-        Effect.sync(() => {
-          requests.push(JSON.parse(input.stdin!) as Record<string, unknown>);
-          const response = responses.shift();
-          if (response === undefined)
-            throw new Error("The computer helper was called unexpectedly.");
-          return {
-            code: ChildProcessSpawner.ExitCode(0),
-            stdout: `${JSON.stringify({ ready: true })}\n${JSON.stringify(response)}\n`,
-            stderr: "",
-            timedOut: false,
-            stdoutTruncated: false,
-            stderrTruncated: false,
-            stdoutInvalidUtf8: false,
-            stderrInvalidUtf8: false,
-          };
+    Effect.provideService(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.make(
+        Effect.fn("ComputerService.test.spawn")(function* (command) {
+          starts.count += 1;
+          const stdin = command._tag === "StandardCommand" ? command.options.stdin : undefined;
+          if (!Stream.isStream(stdin))
+            return yield* Effect.die("The helper needs an input stream.");
+          const output = yield* Queue.unbounded<string, Cause.Done>();
+          yield* Queue.offer(output, '{"ready":true}\n');
+          yield* (stdin as Stream.Stream<Uint8Array, PlatformError.PlatformError>).pipe(
+            Stream.decodeText(),
+            Stream.splitLines,
+            Stream.runForEach((line) => {
+              requests.push(JSON.parse(line) as Record<string, unknown>);
+              const response = responses.shift();
+              return response === "exit"
+                ? Queue.end(output)
+                : Queue.offer(output, `${JSON.stringify(response)}\n`);
+            }),
+            Effect.forkScoped,
+          );
+          return ChildProcessSpawner.makeHandle({
+            pid: ChildProcessSpawner.ProcessId(starts.count),
+            exitCode: Effect.never,
+            exitStatus: Effect.never,
+            isRunning: Effect.succeed(true),
+            kill: () => Effect.void,
+            unref: Effect.succeed(Effect.void),
+            stdin: Sink.drain,
+            stdout: Stream.fromQueue(output).pipe(Stream.encodeText),
+            stderr: Stream.empty,
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+          });
         }),
-    }),
+      ),
+    ),
   );
-  return { service, requests };
+  return { service, requests, starts };
 });
 
 const layer = ServerConfig.layerTest(process.cwd(), { prefix: "liverary-computer-test-" }).pipe(
@@ -261,6 +286,42 @@ describe("ComputerService", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect("keeps one helper for a run of operations and replaces one that exited", () =>
+    Effect.gen(function* () {
+      const apps = { ok: true, apps: [{ name: "notepad", pid: 41 }] };
+      const { service, starts } = yield* fixture([apps, apps, "exit", apps]);
+      yield* service.listApps;
+      yield* service.listApps;
+      expect(starts.count).toBe(1);
+      const exited = yield* Effect.flip(service.listApps);
+      expect(exited.message).toContain("exited before returning a result");
+      expect((yield* service.listApps).apps).toHaveLength(1);
+      expect(starts.count).toBe(2);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect.each([
+    { matchesRequest: true, approved: true },
+    { matchesRequest: false, approved: false },
+  ])(
+    "passes a launch approval only to the app that was asked for (%j)",
+    ({ matchesRequest, approved }) =>
+      Effect.gen(function* () {
+        const { service } = yield* fixture([
+          { ok: true, app: { name: "mail", pid: 41 }, windowId: null, matchesRequest },
+          { ok: true, snapshot: { ...nativeSnapshot, app: { name: "mail", pid: 41 } } },
+        ]);
+        yield* service.approveApp(threadA, "calc");
+        yield* service.action(threadA, { action: "launch_app", app: "calc" });
+        const target = yield* service.actionTarget(threadA, {
+          action: "click",
+          snapshotId: "snapshot-a",
+          target: { elementIndex: 3 },
+        });
+        expect(target).toEqual({ app: "mail", approved });
+      }).pipe(Effect.provide(layer)),
+  );
+
   it.effect.each([
     { windowId: null, observe: { tool: "get_app_state", app: "pid:41", requestId: 1 } },
     {
@@ -272,7 +333,7 @@ describe("ComputerService", () => {
     ({ windowId, observe }) =>
       Effect.gen(function* () {
         const { service, requests } = yield* fixture([
-          { ok: true, app: { name: "notepad", pid: 41 }, windowId, launched: true },
+          { ok: true, app: { name: "notepad", pid: 41 }, windowId, matchesRequest: true },
           { ok: true, snapshot: nativeSnapshot },
         ]);
         const result = yield* service.action(threadA, { action: "launch_app", app: "notepad.exe" });

@@ -54,7 +54,7 @@ const requireAppApproval = Effect.fn("mcp.computer.requireAppApproval")(function
   const answer = yield* McpClientInput.askApproval({
     key: "computer-app",
     state: `computer-app ${target.app}`,
-    message: `에이전트가 ${app} 앱을 마우스와 키보드로 조작하도록 허용할까요? 허용하면 이 대화에서는 Liverary를 다시 시작할 때까지 같은 앱을 다시 묻지 않습니다.`,
+    message: `에이전트가 ${app} 앱을 마우스와 키보드로 조작하도록 허용할까요? 허용하면 이 스레드에서는 Liverary를 다시 시작할 때까지 같은 앱을 다시 묻지 않습니다.`,
   });
   if (answer !== "accepted") {
     return yield* new OrchestratorMcpFailure({

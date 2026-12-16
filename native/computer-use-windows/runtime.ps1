@@ -1938,6 +1938,8 @@ function New-OrcaLaunchResult($Process, [IntPtr]$Window, [bool]$Launched, [bool]
         app = New-OrcaAppRecord $Process
         windowId = if ($handle -ne [IntPtr]::Zero) { [int64]$handle } else { $null }
         launched = $Launched
+        # False when only the timing of its window ties this process to the request.
+        matchesRequest = $true
         delivery = $delivery
     }
 }
@@ -2011,6 +2013,7 @@ function Invoke-OrcaLaunchApp($Operation) {
     }
     Assert-OrcaProcessAllowed $launched.process
     $result = New-OrcaLaunchResult $launched.process $launched.window $true $activate
+    $result.matchesRequest = $launched.process.Id -eq $processId -or ($stubName -and $launched.process.ProcessName -ieq $stubName)
     # Why: an app that still took the foreground keeps the keyboard; burying it would hide where typing goes.
     if (-not $activate -and $result.delivery -eq "background" -and $null -ne $result.windowId) {
         [void][OrcaDesktopWin32]::SendWindowToBack([IntPtr]$result.windowId)
