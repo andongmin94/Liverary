@@ -208,9 +208,9 @@ if ((Test-Path -LiteralPath $marker) -and ((Get-Content -LiteralPath $marker -Ra
 }
 
 # cmd.exe decodes a batch file with the console code page and expands `%`, so a path with either goes through a
-# variable read as UTF-8. Same text as windowsShimScript in apps/server/src/cloud/pinnedRuntime.ts.
+# variable read as UTF-8. The trailing spaces keep an update from breaking the running shim. Same text as windowsShimScript in apps/server/src/cloud/pinnedRuntime.ts.
 function ShimText([string] $executable) {
-  if ($executable -notmatch '[%\u0080-\uffff]') { return "@echo off`r`n`"$executable`" %*" }
+  if ($executable -notmatch '[%\u0080-\uffff]') { return "@echo off`r`n`"$executable`" %*" + (' ' * 16) }
   $set = "set `"liverary_exe=$($executable.Replace('%', '%%'))`""
   $lines = @("@echo off", "setlocal EnableExtensions DisableDelayedExpansion")
   if ($executable -match '[\u0080-\uffff]') {
@@ -219,7 +219,7 @@ function ShimText([string] $executable) {
     $lines += $set
     $lines += "chcp %liverary_codepage% >nul"
   } else { $lines += $set }
-  return ($lines + '"%liverary_exe%" %*') -join "`r`n"
+  return (($lines + '"%liverary_exe%" %*') -join "`r`n") + (' ' * 16)
 }
 
 Step "Setting up the liverary command..."
@@ -235,7 +235,7 @@ if (Test-Path -LiteralPath $shim) {
   if ($existing -match '^@echo off\r?\n"([^"]+)" %\*\s*$') { $existingTarget = $Matches[1] }
   elseif ($existing -match '(?m)^set "liverary_exe=([^"\r\n]+)"\r?$') {
     $named = $Matches[1].Replace('%%', '%')
-    if ($existing.TrimEnd() -ceq (ShimText $named)) { $existingTarget = $named }
+    if ($existing.TrimEnd() -ceq (ShimText $named).TrimEnd()) { $existingTarget = $named }
   }
   # Full paths, so a target like versions\..\other cannot pass as ours.
   $ownedPrefix = [System.IO.Path]::GetFullPath($versionsDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar

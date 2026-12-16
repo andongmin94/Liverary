@@ -19,7 +19,7 @@ import {
   type ServiceLauncherChildMessage,
   type ServiceLauncherParentMessage,
 } from "./serviceProtocol.ts";
-import { posixLauncherScript } from "./pinnedRuntime.ts";
+import { posixLauncherScript, windowsShimScript } from "./pinnedRuntime.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 
@@ -303,7 +303,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
         }),
       );
 
-      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${exe("2.0.0")}" %*`);
+      assert.equal(yield* fs.readFileString(shim), windowsShimScript(exe("2.0.0")));
     }).pipe(Effect.provideService(HostProcess.Platform, "win32")),
   );
 

@@ -435,6 +435,31 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       }
     });
 
+    it("keeps a running liverary.cmd's exit code when an update moves it to a longer path", async () => {
+      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-shim-"));
+      try {
+        for (const folder of ["v", "버전"]) {
+          const node = (version: string) => NodePath.join(root, folder, version, "node.exe");
+          await NodeFSP.mkdir(NodePath.dirname(node("2.9.9")), { recursive: true });
+          await NodeFSP.copyFile(process.execPath, node("2.9.9"));
+          const shim = NodePath.join(root, "liverary.cmd");
+          await NodeFSP.writeFile(shim, windowsShimScript(node("2.9.9")));
+          const next = NodePath.join(root, "next.txt");
+          await NodeFSP.writeFile(next, windowsShimScript(node("2.10.9")));
+          const update = NodePath.join(root, "update.mjs");
+          await NodeFSP.writeFile(
+            update,
+            `import fs from "node:fs"; fs.writeFileSync(process.argv[2], fs.readFileSync(process.argv[3]));`,
+          );
+          const ran = NodeChildProcess.spawnSync("cmd.exe", ["/d", "/c", shim, update, shim, next]);
+          expect(ran.stderr.toString("latin1")).toBe("");
+          expect(ran.status).toBe(0);
+        }
+      } finally {
+        await NodeFSP.rm(root, { recursive: true, force: true });
+      }
+    });
+
     it("replaces only its own liverary.cmd, also in non-ASCII and bracketed paths", async () => {
       const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-ps1-"));
       try {

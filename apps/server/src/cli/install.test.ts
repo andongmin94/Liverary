@@ -6,7 +6,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { generatedWindowsShimTarget, posixLauncherScript } from "../cloud/pinnedRuntime.ts";
+import {
+  generatedWindowsShimTarget,
+  posixLauncherScript,
+  windowsShimScript,
+} from "../cloud/pinnedRuntime.ts";
 import { installationHome } from "./installation.testkit.ts";
 import { installCli } from "./install.ts";
 
@@ -181,7 +185,7 @@ it.layer(NodeServices.layer)("liverary install", (it) => {
         `@echo off\r\n"${path.join(runtimeDir, "versions/0.0.1/liverary.exe")}" %*`,
       );
       const windowsInstalled = yield* windows(installCli());
-      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
+      assert.equal(yield* fs.readFileString(shim), windowsShimScript(executable));
       // A PowerShell command for this window; the saved PATH is left to the user.
       assert.equal(windowsInstalled.pathCommand, `$env:Path += ';${path.join(root, "bin")}'`);
       // A version reached through a junction still belongs to this home.
@@ -195,7 +199,7 @@ it.layer(NodeServices.layer)("liverary install", (it) => {
         `@echo off\r\n"${path.join(junction, "runtime/versions/0.0.1/liverary.exe")}" %*`,
       );
       yield* windows(installCli());
-      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
+      assert.equal(yield* fs.readFileString(shim), windowsShimScript(executable));
       for (const name of ["100%", "홍길동"]) {
         const special = path.join(runtimeDir, "versions", name, "liverary.exe");
         yield* windows(

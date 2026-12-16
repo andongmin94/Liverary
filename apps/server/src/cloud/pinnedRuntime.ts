@@ -680,24 +680,27 @@ export function isVersionExecutable(
 
 /**
  * The `liverary.cmd` the install script and `liverary update` write; scripts/install.ps1 writes the same.
- * The executable runs last, so replacing the file during an update leaves cmd.exe nothing to misread.
+ * The executable runs last and spaces follow it: cmd.exe resumes at the old offset after an update replaces
+ * the file, so a slightly longer path leaves it only spaces to run.
  */
 export const windowsShimScript = (executable: string) =>
-  /[%\u0080-\uffff]/.test(executable)
+  (/[%\u0080-\uffff]/.test(executable)
     ? [
         "@echo off",
         "setlocal EnableExtensions DisableDelayedExpansion",
         ...cmdSetPath("liverary_exe", executable),
         '"%liverary_exe%" %*',
       ].join("\r\n")
-    : `@echo off\r\n"${executable}" %*`;
+    : `@echo off\r\n"${executable}" %*`) + " ".repeat(16);
 
 /** The executable a shim runs, only for one exactly as written; never a user's wrapper. */
 export const generatedWindowsShimTarget = (contents: string) => {
   const plain = /^@echo off\r?\n"([^"]+)" %\*\s*$/.exec(contents)?.[1];
   if (plain !== undefined) return plain;
   const named = /^set "liverary_exe=([^"\r\n]+)"\r?$/m.exec(contents)?.[1]?.replaceAll("%%", "%");
-  return named !== undefined && contents.trimEnd() === windowsShimScript(named) ? named : undefined;
+  return named !== undefined && contents.trimEnd() === windowsShimScript(named).trimEnd()
+    ? named
+    : undefined;
 };
 
 /** Like {@link generatedWindowsShimTarget}, but also reads a wrapper that runs an executable by path. */

@@ -257,9 +257,11 @@ const writeLauncher = Effect.fn("AgentDeviceShim.writeLauncher")(function* (inpu
       "@echo off",
       "setlocal EnableExtensions DisableDelayedExpansion",
       ...cmdSetPath("liverary_device_node", node),
+      // Not %~dp0: cmd.exe expands it to the working directory when the name is quoted and found on PATH.
+      ...cmdSetPath("liverary_device_launcher", launcherPath),
       `if not exist "%liverary_device_node%" (echo ${STALE_RUNTIME} 1>&2 & exit /b 1)`,
       'set "ELECTRON_RUN_AS_NODE=1"',
-      '"%liverary_device_node%" "%~dp0agent-device-launcher.mjs" %*',
+      '"%liverary_device_node%" "%liverary_device_launcher%" %*',
       "",
     ].join("\r\n");
     const scriptPath = path.join(input.dir, "agent-device.cmd");

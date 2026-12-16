@@ -25,6 +25,7 @@ import {
   prunePinnedRuntimes,
   readPosixLauncherTarget,
   resolveLauncherPath,
+  windowsShimScript,
 } from "../cloud/pinnedRuntime.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -307,7 +308,7 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
 
       assert.equal(Option.getOrUndefined(repointed), onPath);
       for (const shim of [launcher, onPath]) {
-        assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${targetEntryPath}" %*`);
+        assert.equal(yield* fs.readFileString(shim), windowsShimScript(targetEntryPath));
       }
       assert.equal(yield* fs.readFileString(wrapper), wrapped);
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
@@ -346,7 +347,7 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
         }).pipe(Effect.provideService(HostProcess.Environment, { PATH: path.dirname(shim) }));
 
         assert.equal(Option.getOrUndefined(repointed), shim);
-        assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${targetEntryPath}" %*`);
+        assert.equal(yield* fs.readFileString(shim), windowsShimScript(targetEntryPath));
       }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
   );
 
