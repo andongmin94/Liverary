@@ -31,8 +31,9 @@ it.effect(
                 {
                   instanceId: "claude",
                   enabled: true,
-                  nativeSessions: { watchPaths: ["/claude"] },
+                  nativeSessions: { watchPaths: ["/claude", "/missing"] },
                 },
+                { instanceId: "antigravity", enabled: true },
               ] as never),
               subscribeChanges: PubSub.subscribe(changes),
             }),
@@ -49,7 +50,10 @@ it.effect(
               sync: Effect.suspend(() => Queue.offer(synced, attempts)).pipe(Effect.asVoid),
               syncInstances: (ids) => Queue.offer(polled, [...ids]).pipe(Effect.asVoid),
             }),
-            FileSystem.layerNoop({ watch: () => Stream.never }),
+            FileSystem.layerNoop({
+              exists: (path) => Effect.succeed(path !== "/missing"),
+              watch: (path) => (path === "/missing" ? Stream.empty : Stream.never),
+            }),
           ),
         ),
         Effect.forkScoped,
@@ -64,4 +68,52 @@ it.effect(
       expect(yield* Queue.take(polled)).toEqual(["codex"]);
       expect(attempts).toBe(2);
     }).pipe(Effect.scoped),
+);
+
+it.effect("syncs a change made while the startup sync was still reading", () =>
+  Effect.gen(function* () {
+    const reading = yield* Deferred.make<void>();
+    const changed = yield* Deferred.make<void>();
+    const synced = yield* Queue.unbounded<ReadonlyArray<string>>();
+    yield* NativeSessionSyncWorker.run.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+            listInstances: Effect.succeed([
+              {
+                instanceId: "claude",
+                enabled: true,
+                nativeSessions: { watchPaths: ["/claude"] },
+              },
+            ] as never),
+            subscribeChanges: PubSub.unbounded<void>().pipe(Effect.flatMap(PubSub.subscribe)),
+          }),
+          Layer.mock(NativeSessionSync)({
+            retryFailedLifecycle: Effect.void,
+            sync: Deferred.succeed(reading, undefined).pipe(
+              Effect.andThen(Deferred.await(changed)),
+            ),
+            syncInstances: (ids) => Queue.offer(synced, [...ids]).pipe(Effect.asVoid),
+          }),
+          FileSystem.layerNoop({
+            watch: () =>
+              Stream.fromEffect(
+                Deferred.await(reading).pipe(
+                  Effect.as({ _tag: "Update", path: "projects/a.jsonl" } as const),
+                ),
+              ).pipe(
+                Stream.concat(
+                  Stream.fromEffect(Deferred.succeed(changed, undefined)).pipe(Stream.drain),
+                ),
+                Stream.concat(Stream.never),
+              ),
+          }),
+        ),
+      ),
+      Effect.forkScoped,
+    );
+    yield* Deferred.await(changed);
+    yield* Effect.forkScoped(Effect.forever(TestClock.adjust("1 second")));
+    expect(yield* Queue.take(synced)).toEqual(["claude"]);
+  }).pipe(Effect.scoped),
 );

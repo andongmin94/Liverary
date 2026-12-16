@@ -159,6 +159,7 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
       const pending = new Set(
         nativeIds.filter((id) => entrypoints.get(id)?.modified !== candidates.get(id)),
       );
+      const unreadable = new Set<string>();
       if (pending.size > 0) {
         const projectsDir = path.join(configDir, "projects");
         const directories = yield* fs
@@ -171,14 +172,23 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
           for (const file of files) {
             const nativeId = file.endsWith(".jsonl") ? file.slice(0, -".jsonl".length) : "";
             if (!pending.delete(nativeId)) continue;
-            const value = yield* readEntrypoint(path.join(projectsDir, directory, file)).pipe(
-              Effect.orElseSucceed(() => undefined),
+            const read = yield* Effect.option(
+              readEntrypoint(path.join(projectsDir, directory, file)),
             );
-            entrypoints.set(nativeId, { modified: candidates.get(nativeId)!, value });
+            if (Option.isSome(read)) {
+              entrypoints.set(nativeId, {
+                modified: candidates.get(nativeId)!,
+                value: read.value,
+              });
+            } else if (!entrypoints.has(nativeId)) {
+              unreadable.add(nativeId);
+            }
           }
         }
       }
-      return nativeIds.filter((nativeId) => {
+      const visible = nativeIds.filter((nativeId) => {
+        // A locked transcript is read again next time; until then it may be one of Liverary's.
+        if (unreadable.has(nativeId)) return false;
         const entrypoint = entrypoints.get(nativeId)?.value;
         if (catalog?.complete === false) return entrypoint === "cli";
         return (
@@ -187,6 +197,7 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
           (catalog === null || entrypoint !== "claude-desktop")
         );
       });
+      return { visible, unreadable };
     },
   );
   return {
@@ -218,9 +229,8 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
           cliIds.delete(desktop.cliSessionId);
           for (const alias of desktop.aliases) cliIds.delete(alias);
         }
-        for (const id of yield* withoutLiverarySessions(cliIds, catalog)) {
-          visibleNativeIds.add(id);
-        }
+        const { visible, unreadable } = yield* withoutLiverarySessions(cliIds, catalog);
+        for (const id of visible) visibleNativeIds.add(id);
         const sessions = new Map<string, NativeSessionSummary>(
           history
             .filter((session) => visibleNativeIds.has(session.sessionId))
@@ -284,7 +294,7 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
         return {
           sessions: [...sessions.values(), ...deleted],
           excludedNativeIds: history
-            .filter((session) => !sessions.has(session.sessionId))
+            .filter(({ sessionId }) => !sessions.has(sessionId) && !unreadable.has(sessionId))
             .map((session) => session.sessionId),
           complete: false,
         };

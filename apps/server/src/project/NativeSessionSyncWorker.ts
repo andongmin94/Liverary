@@ -1,5 +1,6 @@
 import type { ProviderInstanceId } from "@t3tools/contracts";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
@@ -29,10 +30,20 @@ export const run = Effect.gen(function* () {
     (watch) => watch.path,
   );
   const watched = new Set(watches.keys());
-  const isWatched = (instance: ProviderInstance) => {
-    const paths = instance.nativeSessions?.watchPaths ?? [];
-    return paths.length > 0 && paths.every((path) => watched.has(path));
-  };
+  const needsPolling = Effect.fn("NativeSessionSyncWorker.needsPolling")(function* (
+    instance: ProviderInstance,
+  ) {
+    if (!instance.enabled || instance.nativeSessions === undefined) return false;
+    const paths = instance.nativeSessions.watchPaths ?? [];
+    if (paths.length === 0) return true;
+    // A folder that does not exist holds no sessions; once it appears it is polled.
+    for (const path of paths) {
+      if (!watched.has(path) && (yield* fs.exists(path).pipe(Effect.orElseSucceed(() => false)))) {
+        return true;
+      }
+    }
+    return false;
+  });
   const pending = { full: false, changed: new Set<ProviderInstanceId>() };
   // A change seen while its thread was running is skipped, so it is checked once more later.
   const recheck = new Set<ProviderInstanceId>();
@@ -50,18 +61,14 @@ export const run = Effect.gen(function* () {
       // Providers without filesystem notifications and newly configured paths are polled.
       Stream.tick("30 seconds").pipe(
         Stream.tap(() =>
-          registry.listInstances.pipe(
-            Effect.map((instances) => {
-              if (++ticks % TICKS_PER_FULL_SYNC === 0) pending.full = true;
-              for (const instance of instances) {
-                if (instance.enabled && !isWatched(instance)) {
-                  pending.changed.add(instance.instanceId);
-                }
-              }
-              for (const instanceId of recheck) pending.changed.add(instanceId);
-              recheck.clear();
-            }),
-          ),
+          Effect.gen(function* () {
+            if (++ticks % TICKS_PER_FULL_SYNC === 0) pending.full = true;
+            for (const instance of yield* registry.listInstances) {
+              if (yield* needsPolling(instance)) pending.changed.add(instance.instanceId);
+            }
+            for (const instanceId of recheck) pending.changed.add(instanceId);
+            recheck.clear();
+          }),
         ),
       ),
       ...Array.from(watches, ([path, watchers]) =>
@@ -82,12 +89,17 @@ export const run = Effect.gen(function* () {
     ],
     { concurrency: "unbounded" },
   );
-  yield* sync.sync.pipe(Effect.ignoreCause({ log: true }));
-  yield* changes.pipe(
+  const started = yield* Deferred.make<void>();
+  const startupSync = sync.sync.pipe(
+    Effect.ignoreCause({ log: true }),
+    Effect.andThen(Deferred.succeed(started, undefined)),
+  );
+  // Watching starts with the first sync, so a change made while it runs is synced after it.
+  const syncChanges = changes.pipe(
     Stream.groupedWithin(1024, "3 seconds"),
     Stream.buffer({ capacity: 1, strategy: "sliding" }),
     Stream.runForEach(() =>
-      Effect.suspend(() => {
+      Effect.andThen(Deferred.await(started), () => {
         const { full, changed } = pending;
         if (!full && changed.size === 0) return Effect.void;
         pending.full = false;
@@ -102,4 +114,5 @@ export const run = Effect.gen(function* () {
       }),
     ),
   );
+  yield* Effect.all([startupSync, syncChanges], { concurrency: "unbounded", discard: true });
 });

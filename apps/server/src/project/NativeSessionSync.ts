@@ -563,12 +563,13 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
                 },
                 updatedAt: at,
               };
+        const currentMessages = new Map(current.messages.map((entry) => [entry.id, entry]));
+        const currentItems = new Map(current.turnItems.map((entry) => [entry.id, entry]));
+        const appended = new Set(result.append);
         const imports = messages.filter(
           (message) =>
-            result.append.includes(message) ||
-            current.messages.some(
-              (entry) => entry.id === messageIdFor(providerThread.id, message.id),
-            ),
+            appended.has(message) ||
+            currentMessages.has(messageIdFor(providerThread.id, message.id)),
         );
         const lastOrdinals = new Map<number, number>();
         for (const item of current.turnItems) {
@@ -576,10 +577,10 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
           lastOrdinals.set(base, Math.max(lastOrdinals.get(base) ?? base, item.ordinal));
         }
         const ordinals = new Map<MessageId, number>();
-        const moved: Array<MessageId> = [];
+        const moved = new Set<MessageId>();
         for (const message of imports) {
           const id = messageIdFor(providerThread.id, message.id);
-          const previous = current.turnItems.find((item) => item.id === TurnItemId.make(id));
+          const previous = currentItems.get(TurnItemId.make(id));
           // Replay-only providers timestamp old history with each catalog refresh.
           const createdAt = DateTime.toEpochMillis(
             previous?.startedAt ?? DateTime.makeUnsafe(message.createdAt),
@@ -597,7 +598,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
               : (lastOrdinals.get(base) ?? base) + 1;
           lastOrdinals.set(base, Math.max(lastOrdinals.get(base) ?? base, ordinal));
           ordinals.set(id, ordinal);
-          if (previous?.ordinal !== ordinal) moved.push(id);
+          if (previous?.ordinal !== ordinal) moved.add(id);
         }
         // Imported turns share the preceding run's range without becoming app-owned runs.
         for (const id of moved)
@@ -616,9 +617,9 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
         );
         for (const message of messages) {
           const id = messageIdFor(providerThread.id, message.id);
-          const previous = current.messages.find((candidate) => candidate.id === id);
-          if (!previous || (previous.text === message.text && !moved.includes(id))) continue;
-          const item = current.turnItems.find((candidate) => candidate.id === TurnItemId.make(id));
+          const previous = currentMessages.get(id);
+          if (!previous || (previous.text === message.text && !moved.has(id))) continue;
+          const item = currentItems.get(TurnItemId.make(id));
           if (!item) continue;
           if (previous.text === message.text) {
             events.push({
