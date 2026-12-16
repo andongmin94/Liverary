@@ -1,5 +1,3 @@
-import { msg } from "gt-i18n";
-import { m } from "../i18n/messages.ts";
 import * as Electron from "electron";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -13,20 +11,10 @@ const legacyScheme = "liverary-dev";
 const storageEntries = Schema.Array(Schema.Tuple([Schema.String, Schema.String]));
 type StorageEntries = typeof storageEntries.Type;
 
+/** Values the current profile already has win, so a difference never keeps the app from starting. */
 export function missingStorageEntries(source: StorageEntries, destination: StorageEntries) {
-  const existing = new Map(destination);
-  return source.filter(([key, value]) => {
-    if (!existing.has(key)) return true;
-    if (existing.get(key) !== value)
-      throw new Error(
-        m(
-          msg(
-            "The development and installed desktop profiles contain different renderer data. Check the drafts and settings in both profiles.",
-          ),
-        ),
-      );
-    return false;
-  });
+  const existing = new Set(destination.map(([key]) => key));
+  return source.filter(([key]) => !existing.has(key));
 }
 
 async function copyLegacyLocalStorage() {

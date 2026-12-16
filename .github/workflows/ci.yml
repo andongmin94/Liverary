@@ -176,6 +176,9 @@ jobs:
         run: node scripts/update-release-package-versions.ts "$RELEASE_VERSION"
       - name: Build desktop application
         if: steps.scope.outputs.build_desktop == 'true'
+        env:
+          # A release reuses this bundle, and release-desktop.yml stamps its CLI to match.
+          LIVERARY_RELEASE_CHANNEL: ${{ inputs.release_version != '' && 'stable' || 'dev' }}
         run: vp run build:desktop
       - name: Verify preload bundle output
         if: steps.scope.outputs.build_desktop == 'true'

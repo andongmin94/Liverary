@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     isElectron: true,
     update: null as DesktopUpdateState | null,
     hasUpdates: false,
+    newerRelease: false,
     rows: [] as ReadonlyArray<UpdateEverythingRow>,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -32,6 +33,9 @@ vi.mock("../../state/desktopUpdate", async (importOriginal) => ({
     mocks.subscribe,
     () => mocks.update,
   ),
+}));
+vi.mock("../../state/publishedRelease", () => ({
+  useHasNewerPublishedVersion: (enabled: boolean) => enabled && mocks.newerRelease,
 }));
 vi.mock("../../env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../env")>()),
@@ -89,16 +93,19 @@ function setup(
   {
     isElectron = true,
     hasUpdates = false,
+    newerRelease = false,
     rows = [],
   }: {
     isElectron?: boolean;
     hasUpdates?: boolean;
+    newerRelease?: boolean;
     rows?: ReadonlyArray<UpdateEverythingRow>;
   } = {},
 ) {
   mocks.isElectron = isElectron;
   mocks.update = update;
   mocks.hasUpdates = hasUpdates;
+  mocks.newerRelease = newerRelease;
   mocks.rows = rows;
 }
 
@@ -134,6 +141,24 @@ describe("SidebarUpdatePill app updates", () => {
 });
 
 describe("SidebarUpdatePill update everything", () => {
+  it("names a newer release the portable app has to download by hand", async () => {
+    const portable: DesktopUpdateState = {
+      ...availableUpdate([]),
+      enabled: false,
+      status: "disabled",
+      manualDownload: true,
+      availableVersion: null,
+    };
+    const openExternal = vi.fn().mockResolvedValue(true);
+    using _bridge = stubGlobal("desktopBridge", { openExternal });
+    setup(portable, { newerRelease: true });
+    await using screen = await render(<SidebarUpdatePill />);
+    await screen
+      .getByRole("button", { name: "현재 앱보다 새로운 Liverary를 다운로드할 수 있습니다." })
+      .click();
+    expect(openExternal).toHaveBeenCalledWith("https://github.com/andongmin94/Liverary/releases");
+  });
+
   it("checks this app too when it has no update on offer", async () => {
     const upToDate: DesktopUpdateState = {
       ...availableUpdate([]),

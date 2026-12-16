@@ -17,9 +17,9 @@ export function InstallLiveraryCommands({
 }) {
   return (
     <div className={cn("space-y-2", className)}>
-      <p className="text-xs text-muted-foreground">macOS, Linux</p>
+      <p className="text-xs text-muted-foreground">Linux (x64)</p>
       <CommandBlock command="curl -fsSL https://raw.githubusercontent.com/andongmin94/Liverary/main/scripts/install.sh | sh" />
-      <p className="text-xs text-muted-foreground">Windows (PowerShell)</p>
+      <p className="text-xs text-muted-foreground">Windows x64 (PowerShell)</p>
       <CommandBlock command="irm https://raw.githubusercontent.com/andongmin94/Liverary/main/scripts/install.ps1 | iex" />
       <p className="text-xs text-muted-foreground">
         <T>Then</T>

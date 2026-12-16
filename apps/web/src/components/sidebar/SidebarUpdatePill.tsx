@@ -14,6 +14,7 @@ import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
+import { useHasNewerPublishedVersion } from "../../state/publishedRelease";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   canCheckForUpdate,
@@ -152,6 +153,7 @@ function SidebarUpdateControl() {
   // The desktop updates this machine, whose policy the primary environment reports.
   const updatesDenial = managedUpdatesDenial(usePrimaryManagedPolicy(), messages);
   const manualDownload = state?.manualDownload === true && updatesDenial === undefined;
+  const hasNewerRelease = useHasNewerPublishedVersion(manualDownload);
   const [isActionPending, setIsActionPending] = useState(false);
   const [providerCheck, setProviderCheck] = useState<"button" | "dialog" | null>(null);
   const isCheckingProviders = providerCheck === "button";
@@ -200,15 +202,19 @@ function SidebarUpdateControl() {
     isChecking: state?.status === "checking" || isCheckingProviders,
     prefersReducedMotion,
   });
-  const { iconStatus, showUpdateDetails, showUpdateIconState } = resolveSidebarUpdatePresentation({
+  const presentation = resolveSidebarUpdatePresentation({
     action,
     showsEverything: runsEverything,
     run,
     isDownloading,
     showCheckIcon,
   });
+  const { showUpdateDetails } = presentation;
+  const offersNewerRelease = hasNewerRelease && !showUpdateDetails && !showCheckIcon;
+  const iconStatus = offersNewerRelease ? "available" : presentation.iconStatus;
+  const showUpdateIconState = offersNewerRelease || presentation.showUpdateIconState;
   const idleTooltip =
-    !showUpdateDetails && !showCheckIcon
+    !showUpdateDetails && !showCheckIcon && !offersNewerRelease
       ? getDesktopUpdateIdleTooltip(state, updatesDenial, messages)
       : null;
   const tooltip = runsEverything
@@ -219,7 +225,9 @@ function SidebarUpdateControl() {
         : gt`Update available`
       : showCheckIcon
         ? gt`Checking for updates…`
-        : (idleTooltip?.title ?? gt`Check for updates`);
+        : offersNewerRelease
+          ? gt`A newer Liverary is available to download.`
+          : (idleTooltip?.title ?? gt`Check for updates`);
   const disabled = showCheckIcon
     ? true
     : runsEverything

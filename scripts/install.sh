@@ -152,19 +152,12 @@ download() {
   rm -f "$2.headers" "$2.errors" "$2.status"
 }
 
-case "$(uname -s)" in
-  Darwin) platform="darwin" ;;
-  Linux) platform="linux" ;;
-  *) fail "unsupported operating system $(uname -s); use the desktop app or run from source" ;;
+system="$(uname -s)"
+machine="$(uname -m)"
+case "${system}-${machine}" in
+  Linux-x86_64 | Linux-amd64) platform="linux"; arch="x64" ;;
+  *) fail "there is no Liverary CLI build for ${system} ${machine}, only for Linux x64 and Windows x64. Run a server from source: https://github.com/${repo}/blob/main/README.md#source" ;;
 esac
-case "$(uname -m)" in
-  arm64 | aarch64) arch="arm64" ;;
-  x86_64 | amd64) arch="x64" ;;
-  *) fail "unsupported architecture $(uname -m)" ;;
-esac
-if [ "${platform}-${arch}" = darwin-x64 ]; then
-  fail "there is no Liverary CLI build for Intel Macs. Run a server from source: https://github.com/${repo}/blob/main/README.md#source"
-fi
 command -v tar >/dev/null 2>&1 || fail "tar is required"
 if command -v sha256sum >/dev/null 2>&1; then
   checksum() { sha256sum < "$1" | cut -d' ' -f1; }

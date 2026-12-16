@@ -88,6 +88,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { isNewerThanThisApp } from "../../state/publishedRelease";
 import { useEnvironmentQuery } from "../../state/query";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
@@ -312,7 +313,9 @@ function AboutVersionSection() {
         ? gt`A newer Liverary is available to download.`
         : action === "install"
           ? gt`The update is downloaded. Installing it restarts the app.`
-          : null;
+          : updateState?.manualDownload && isNewerThanThisApp(latestAppVersion)
+            ? gt`A newer Liverary is available to download.`
+            : null;
   const upstreamUpToDate = upstream.isSuccess && upstream.data?.status === "up-to-date";
   const upstreamStatus = !checkEnvironment
     ? gt`No execution environment is connected to check releases.`

@@ -8,11 +8,16 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
+// The installer refuses every other machine, for which no CLI is published.
+const installsFromScript =
+  HostProcess.Platform.defaultValue() === "linux" &&
+  HostProcess.Architecture.defaultValue() === "x64";
+
 /** The launcher install.sh, `liverary install`, and `liverary update` write; exec by absolute path. */
 const launcherScript = (executable: string) =>
   `#!/bin/sh\nexec '${executable.replaceAll("'", "'\\''")}' "$@"\n`;
 
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home", () => {
+describe.skipIf(!installsFromScript)("installer home", () => {
   it.each(["1.2.3", "1.2.3-rc.1"])(
     "installs stable versions only into a relative home: %s",
     async (version) => {
@@ -74,7 +79,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
   );
 });
 
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer release lookup", () => {
+describe.skipIf(!installsFromScript)("installer release lookup", () => {
   it.each(["1.2.3", "1.2.4-rc.1"])(
     "accepts only stable tags from the latest release: %s",
     async (version) => {
@@ -150,55 +155,52 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer rele
   );
 });
 
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
-  "installer archive download",
-  () => {
-    it("names the archive when it returns 404", async () => {
-      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-archive-"));
-      const arch = HostProcess.Architecture.defaultValue() === "arm64" ? "arm64" : "x64";
-      const archive = `liverary-1.2.3-linux-${arch}.tar.gz`;
-      const server = NodeHttp.createServer((request, response) => {
-        if (request.url === "/v1.2.3/SHA256SUMS")
-          return response.end(`${"0".repeat(64)}  ${archive}\n`);
-        response.writeHead(404).end();
-      });
-      try {
-        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-        const address = server.address();
-        if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
-        const { code, output } = await new Promise<{ code: number | null; output: string }>(
-          (resolve, reject) => {
-            const child = NodeChildProcess.spawn(
-              "sh",
-              [NodePath.resolve(import.meta.dirname, "install.sh")],
-              {
-                env: {
-                  ...process.env,
-                  LIVERARY_VERSION: "1.2.3",
-                  LIVERARY_HOME: NodePath.join(root, "home"),
-                  LIVERARY_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
-                  LIVERARY_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
-                },
-                stdio: ["ignore", "pipe", "pipe"],
-              },
-            );
-            let output = "";
-            child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-            child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-            child.on("error", reject);
-            child.on("close", (code) => resolve({ code, output }));
-          },
-        );
-        expect(code, output).not.toBe(0);
-        expect(output).toMatch(new RegExp(`liverary install: .*${archive.replaceAll(".", "\\.")}`));
-      } finally {
-        server.closeAllConnections();
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-        await NodeFSP.rm(root, { recursive: true, force: true });
-      }
+describe.skipIf(!installsFromScript)("installer archive download", () => {
+  it("names the archive when it returns 404", async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-archive-"));
+    const arch = "x64";
+    const archive = `liverary-1.2.3-linux-${arch}.tar.gz`;
+    const server = NodeHttp.createServer((request, response) => {
+      if (request.url === "/v1.2.3/SHA256SUMS")
+        return response.end(`${"0".repeat(64)}  ${archive}\n`);
+      response.writeHead(404).end();
     });
-  },
-);
+    try {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+      const { code, output } = await new Promise<{ code: number | null; output: string }>(
+        (resolve, reject) => {
+          const child = NodeChildProcess.spawn(
+            "sh",
+            [NodePath.resolve(import.meta.dirname, "install.sh")],
+            {
+              env: {
+                ...process.env,
+                LIVERARY_VERSION: "1.2.3",
+                LIVERARY_HOME: NodePath.join(root, "home"),
+                LIVERARY_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
+                LIVERARY_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
+              },
+              stdio: ["ignore", "pipe", "pipe"],
+            },
+          );
+          let output = "";
+          child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+          child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+          child.on("error", reject);
+          child.on("close", (code) => resolve({ code, output }));
+        },
+      );
+      expect(code, output).not.toBe(0);
+      expect(output).toMatch(new RegExp(`liverary install: .*${archive.replaceAll(".", "\\.")}`));
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  });
+});
 
 /** Runs an installer for a version that is already unpacked, so only the liverary command step runs. */
 async function installOver(input: {
@@ -236,139 +238,136 @@ async function installOver(input: {
   return { code: result.status, output: `${result.stdout}${result.stderr}`, target };
 }
 
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
-  "install.sh liverary command",
-  () => {
-    it("replaces only this home's own launchers and prints a PATH command", async () => {
-      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-link-"));
-      try {
-        const home = NodePath.join(root, "home");
-        const binDir = NodePath.join(root, "bin");
-        const link = NodePath.join(binDir, "liverary");
-        const legacyLink = NodePath.join(binDir, "t3");
-        await NodeFSP.mkdir(binDir, { recursive: true });
+describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
+  it("replaces only this home's own launchers and prints a PATH command", async () => {
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-link-"));
+    try {
+      const home = NodePath.join(root, "home");
+      const binDir = NodePath.join(root, "bin");
+      const link = NodePath.join(binDir, "liverary");
+      const legacyLink = NodePath.join(binDir, "t3");
+      await NodeFSP.mkdir(binDir, { recursive: true });
 
-        await NodeFSP.writeFile(link, "#!/bin/sh\necho mine\n");
-        const foreign = await installOver({ script: "install.sh", home, binDir });
-        expect(foreign.code).not.toBe(0);
-        expect(foreign.output).toContain(`another liverary is already at ${link}`);
-        expect(await NodeFSP.readFile(link, "utf8")).toBe("#!/bin/sh\necho mine\n");
-        // Not even from inside the versions folder, where `.` would resolve into it.
-        const fromVersions = await installOver({
-          script: "install.sh",
-          home,
-          binDir,
-          cwd: foreign.target,
-        });
-        expect(fromVersions.code).not.toBe(0);
-        expect(await NodeFSP.readFile(link, "utf8")).toBe("#!/bin/sh\necho mine\n");
+      await NodeFSP.writeFile(link, "#!/bin/sh\necho mine\n");
+      const foreign = await installOver({ script: "install.sh", home, binDir });
+      expect(foreign.code).not.toBe(0);
+      expect(foreign.output).toContain(`another liverary is already at ${link}`);
+      expect(await NodeFSP.readFile(link, "utf8")).toBe("#!/bin/sh\necho mine\n");
+      // Not even from inside the versions folder, where `.` would resolve into it.
+      const fromVersions = await installOver({
+        script: "install.sh",
+        home,
+        binDir,
+        cwd: foreign.target,
+      });
+      expect(fromVersions.code).not.toBe(0);
+      expect(await NodeFSP.readFile(link, "utf8")).toBe("#!/bin/sh\necho mine\n");
 
-        // A link that only looks like it points into versions (join() would normalize the ..).
-        await NodeFSP.rm(link);
-        await NodeFSP.mkdir(NodePath.join(home, "other"), { recursive: true });
-        await NodeFSP.writeFile(NodePath.join(home, "other/liverary"), "#!/bin/sh\n");
-        await NodeFSP.symlink(`${home}/runtime/versions/../../other/liverary`, link);
-        const climbing = await installOver({ script: "install.sh", home, binDir });
-        expect(climbing.code).not.toBe(0);
-        expect(await NodeFSP.readlink(link)).toBe(`${home}/runtime/versions/../../other/liverary`);
+      // A link that only looks like it points into versions (join() would normalize the ..).
+      await NodeFSP.rm(link);
+      await NodeFSP.mkdir(NodePath.join(home, "other"), { recursive: true });
+      await NodeFSP.writeFile(NodePath.join(home, "other/liverary"), "#!/bin/sh\n");
+      await NodeFSP.symlink(`${home}/runtime/versions/../../other/liverary`, link);
+      const climbing = await installOver({ script: "install.sh", home, binDir });
+      expect(climbing.code).not.toBe(0);
+      expect(await NodeFSP.readlink(link)).toBe(`${home}/runtime/versions/../../other/liverary`);
 
-        // Only `<version>/liverary` counts, not another program inside a version.
-        await NodeFSP.rm(link);
-        await NodeFSP.symlink(NodePath.join(home, "runtime/versions/1.0.0/helper"), link);
-        const sibling = await installOver({ script: "install.sh", home, binDir });
-        expect(sibling.code).not.toBe(0);
-        expect(await NodeFSP.readlink(link)).toBe(
-          NodePath.join(home, "runtime/versions/1.0.0/helper"),
-        );
+      // Only `<version>/liverary` counts, not another program inside a version.
+      await NodeFSP.rm(link);
+      await NodeFSP.symlink(NodePath.join(home, "runtime/versions/1.0.0/helper"), link);
+      const sibling = await installOver({ script: "install.sh", home, binDir });
+      expect(sibling.code).not.toBe(0);
+      expect(await NodeFSP.readlink(link)).toBe(
+        NodePath.join(home, "runtime/versions/1.0.0/helper"),
+      );
 
-        // An upgrade over an older version's link, written through a symlinked T3 home.
-        await NodeFSP.rm(link);
-        await NodeFSP.symlink(NodePath.join(home, "runtime/versions/1.0.0/liverary"), link);
-        await NodeFSP.symlink(home, NodePath.join(root, "alias"));
-        await NodeFSP.symlink(NodePath.join(root, "alias/runtime/versions/1.0.0/t3"), legacyLink);
-        const upgrade = await installOver({
-          script: "install.sh",
-          home: NodePath.join(root, "alias"),
-          binDir,
-          env: { HOME: root, SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" },
-        });
-        expect(upgrade.code, upgrade.output).toBe(0);
-        expect(await NodeFSP.readFile(link, "utf8")).toBe(
-          launcherScript(NodePath.join(root, "alias/runtime/versions/1.2.3/liverary")),
-        );
-        await expect(NodeFSP.lstat(legacyLink)).rejects.toMatchObject({ code: "ENOENT" });
-        expect(upgrade.output).toContain(
-          `printf '\\n%s\\n' 'export PATH="$PATH:$HOME/bin"' >> ~/.zshrc`,
-        );
+      // An upgrade over an older version's link, written through a symlinked T3 home.
+      await NodeFSP.rm(link);
+      await NodeFSP.symlink(NodePath.join(home, "runtime/versions/1.0.0/liverary"), link);
+      await NodeFSP.symlink(home, NodePath.join(root, "alias"));
+      await NodeFSP.symlink(NodePath.join(root, "alias/runtime/versions/1.0.0/t3"), legacyLink);
+      const upgrade = await installOver({
+        script: "install.sh",
+        home: NodePath.join(root, "alias"),
+        binDir,
+        env: { HOME: root, SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" },
+      });
+      expect(upgrade.code, upgrade.output).toBe(0);
+      expect(await NodeFSP.readFile(link, "utf8")).toBe(
+        launcherScript(NodePath.join(root, "alias/runtime/versions/1.2.3/liverary")),
+      );
+      await expect(NodeFSP.lstat(legacyLink)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(upgrade.output).toContain(
+        `printf '\\n%s\\n' 'export PATH="$PATH:$HOME/bin"' >> ~/.zshrc`,
+      );
 
-        // A legacy t3 launcher script into this home's versions is removed like a legacy link.
-        await NodeFSP.writeFile(
-          legacyLink,
-          launcherScript(NodePath.join(home, "runtime/versions/1.0.0/t3")),
-          { mode: 0o755 },
-        );
-        // Containers and CI often have no SHELL; `set -u` must not stop the installer there.
-        const noShell = await installOver({
-          script: "install.sh",
-          home,
-          binDir,
-          env: { HOME: root, SHELL: undefined, PATH: "/usr/bin:/bin" },
-        });
-        expect(noShell.code, noShell.output).toBe(0);
-        expect(noShell.output).toContain(`Add ${binDir} to your PATH`);
-        await expect(NodeFSP.lstat(legacyLink)).rejects.toMatchObject({ code: "ENOENT" });
+      // A legacy t3 launcher script into this home's versions is removed like a legacy link.
+      await NodeFSP.writeFile(
+        legacyLink,
+        launcherScript(NodePath.join(home, "runtime/versions/1.0.0/t3")),
+        { mode: 0o755 },
+      );
+      // Containers and CI often have no SHELL; `set -u` must not stop the installer there.
+      const noShell = await installOver({
+        script: "install.sh",
+        home,
+        binDir,
+        env: { HOME: root, SHELL: undefined, PATH: "/usr/bin:/bin" },
+      });
+      expect(noShell.code, noShell.output).toBe(0);
+      expect(noShell.output).toContain(`Add ${binDir} to your PATH`);
+      await expect(NodeFSP.lstat(legacyLink)).rejects.toMatchObject({ code: "ENOENT" });
 
-        // Its folder on PATH with a trailing slash is still this liverary, not another one.
-        const foreignLegacyTarget = `${home}/runtime/versions/../../other/t3`;
-        await NodeFSP.symlink(foreignLegacyTarget, legacyLink);
-        const slashed = await installOver({
-          script: "install.sh",
-          home,
-          binDir,
-          env: { HOME: root, PATH: `${binDir}/:/usr/bin:/bin` },
-        });
-        expect(slashed.code, slashed.output).toBe(0);
-        expect(slashed.output).toContain("Run liverary to use Liverary here");
-        expect(await NodeFSP.readlink(legacyLink)).toBe(foreignLegacyTarget);
+      // Its folder on PATH with a trailing slash is still this liverary, not another one.
+      const foreignLegacyTarget = `${home}/runtime/versions/../../other/t3`;
+      await NodeFSP.symlink(foreignLegacyTarget, legacyLink);
+      const slashed = await installOver({
+        script: "install.sh",
+        home,
+        binDir,
+        env: { HOME: root, PATH: `${binDir}/:/usr/bin:/bin` },
+      });
+      expect(slashed.code, slashed.output).toBe(0);
+      expect(slashed.output).toContain("Run liverary to use Liverary here");
+      expect(await NodeFSP.readlink(legacyLink)).toBe(foreignLegacyTarget);
 
-        // A relative folder is made absolute, so the PATH command never follows the working directory.
-        const relative = await installOver({
-          script: "install.sh",
-          home,
-          binDir: "bin",
-          cwd: root,
-          env: { HOME: root, SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" },
-        });
-        expect(relative.code, relative.output).toBe(0);
-        expect(relative.output).toContain(`'export PATH="$PATH:$HOME/bin"'`);
+      // A relative folder is made absolute, so the PATH command never follows the working directory.
+      const relative = await installOver({
+        script: "install.sh",
+        home,
+        binDir: "bin",
+        cwd: root,
+        env: { HOME: root, SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" },
+      });
+      expect(relative.code, relative.output).toBe(0);
+      expect(relative.output).toContain(`'export PATH="$PATH:$HOME/bin"'`);
 
-        // A launcher script someone edited is theirs now.
-        const edited = `${launcherScript(NodePath.join(home, "runtime/versions/1.2.3/liverary"))}# mine\n`;
-        await NodeFSP.writeFile(link, edited);
-        const overEdited = await installOver({ script: "install.sh", home, binDir });
-        expect(overEdited.code).not.toBe(0);
-        expect(await NodeFSP.readFile(link, "utf8")).toBe(edited);
+      // A launcher script someone edited is theirs now.
+      const edited = `${launcherScript(NodePath.join(home, "runtime/versions/1.2.3/liverary"))}# mine\n`;
+      await NodeFSP.writeFile(link, edited);
+      const overEdited = await installOver({ script: "install.sh", home, binDir });
+      expect(overEdited.code).not.toBe(0);
+      expect(await NodeFSP.readFile(link, "utf8")).toBe(edited);
 
-        await NodeFSP.rm(link);
-        await NodeFSP.symlink(NodePath.join(home, "bin/liverary"), link);
-        await NodeFSP.rm(legacyLink);
-        await NodeFSP.writeFile(legacyLink, "#!/bin/sh\necho mine\n");
-        const overDesktop = await installOver({
-          script: "install.sh",
-          home: `${home}//`,
-          binDir: `${binDir}/`,
-        });
-        expect(overDesktop.code, overDesktop.output).toBe(0);
-        expect(await NodeFSP.readFile(link, "utf8")).toBe(
-          launcherScript(NodePath.join(home, "runtime/versions/1.2.3/liverary")),
-        );
-        expect(await NodeFSP.readFile(legacyLink, "utf8")).toBe("#!/bin/sh\necho mine\n");
-      } finally {
-        await NodeFSP.rm(root, { recursive: true, force: true });
-      }
-    });
-  },
-);
+      await NodeFSP.rm(link);
+      await NodeFSP.symlink(NodePath.join(home, "bin/liverary"), link);
+      await NodeFSP.rm(legacyLink);
+      await NodeFSP.writeFile(legacyLink, "#!/bin/sh\necho mine\n");
+      const overDesktop = await installOver({
+        script: "install.sh",
+        home: `${home}//`,
+        binDir: `${binDir}/`,
+      });
+      expect(overDesktop.code, overDesktop.output).toBe(0);
+      expect(await NodeFSP.readFile(link, "utf8")).toBe(
+        launcherScript(NodePath.join(home, "runtime/versions/1.2.3/liverary")),
+      );
+      expect(await NodeFSP.readFile(legacyLink, "utf8")).toBe("#!/bin/sh\necho mine\n");
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  });
+});
 
 describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
   "install.ps1 liverary command",
@@ -530,7 +529,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
   },
 );
 
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer checksum", () => {
+describe.skipIf(!installsFromScript)("installer checksum", () => {
   it.each([
     ...["home\\data", "home\ndata"].flatMap((homeName) =>
       [true, false].map((validChecksum) => ({ homeName, validChecksum, defaultHome: false })),

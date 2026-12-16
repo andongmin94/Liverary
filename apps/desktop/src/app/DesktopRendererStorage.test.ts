@@ -14,5 +14,5 @@ it("resumes an interrupted copy without overwriting existing renderer data", () 
     empty,
   ]);
   assert.deepEqual(missingStorageEntries([empty], [empty]), []);
-  assert.throws(() => missingStorageEntries([draft, theme], [["theme", "light"]]));
+  assert.deepEqual(missingStorageEntries([draft, theme], [["theme", "light"]]), [draft]);
 });

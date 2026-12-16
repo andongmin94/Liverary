@@ -303,8 +303,8 @@ jobs:
         shell: bash
         env:
           # The executable bundles the server again, so it needs the same stamp
-          # as release.yml's JS bundle.
-          LIVERARY_RELEASE_CHANNEL: dev
+          # as ci.yml's JS bundle.
+          LIVERARY_RELEASE_CHANNEL: stable
         run: node apps/server/scripts/cli.ts build-exe --verbose ${{ inputs.platform == 'win' && format('--target win-{0}', inputs.arch) || '' }}
 
       - name: Import macOS signing certificate for the CLI archive
