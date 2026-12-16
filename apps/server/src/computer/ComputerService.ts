@@ -84,6 +84,13 @@ export class ComputerService extends Context.Service<
       threadId: ThreadId,
       input: ComputerActionInput,
     ) => Effect.Effect<ComputerStateResult, ComputerError>;
+    /** The app an action would control, or undefined when its snapshot is no longer current. */
+    readonly actionTarget: (
+      threadId: ThreadId,
+      input: ComputerActionInput,
+    ) => Effect.Effect<{ readonly app: string; readonly approved: boolean } | undefined>;
+    /** Keeps the person's approval of one app for this thread until the server restarts. */
+    readonly approveApp: (threadId: ThreadId, app: string) => Effect.Effect<void>;
   }
 >()("t3/computer/ComputerService") {}
 
@@ -96,6 +103,14 @@ export const make = Effect.gen(function* () {
   const environment = yield* HostProcess.Environment;
   const lock = yield* Semaphore.make(1);
   const snapshots = new Map<ThreadId, SavedSnapshot>();
+  const approvedApps = new Map<ThreadId, Set<string>>();
+  const approve = (threadId: ThreadId, app: string) => {
+    const apps = approvedApps.get(threadId) ?? new Set<string>();
+    apps.add(app.toLowerCase());
+    approvedApps.set(threadId, apps);
+  };
+  const isApproved = (threadId: ThreadId, app: string) =>
+    approvedApps.get(threadId)?.has(app.toLowerCase()) === true;
 
   const status = Effect.gen(function* (): Effect.fn.Return<ComputerStatus> {
     if (platform !== "win32") {
@@ -307,6 +322,8 @@ export const make = Effect.gen(function* () {
         { tool: "launch_app", app: input.app, activate: input.foreground === true },
         Schema.Struct({ app: ComputerApp, windowId: Schema.optional(Schema.NullOr(Schema.Int)) }),
       );
+      // The launched process can carry another name than the one the person approved.
+      if (isApproved(threadId, input.app)) approve(threadId, launched.app.name);
       return yield* readState(threadId, {
         app: `pid:${launched.app.pid}`,
         ...(launched.windowId == null ? {} : { windowId: launched.windowId }),
@@ -405,6 +422,20 @@ export const make = Effect.gen(function* () {
     ),
     action: Effect.fn("ComputerService.lockedAction")((threadId, input) =>
       lock.withPermits(1)(action(threadId, input)),
+    ),
+    actionTarget: Effect.fn("ComputerService.actionTarget")((threadId, input) =>
+      Effect.sync(() => {
+        if (input.action === "launch_app") {
+          return { app: input.app, approved: isApproved(threadId, input.app) };
+        }
+        const snapshot = snapshots.get(threadId);
+        return snapshot?.snapshotId === input.snapshotId
+          ? { app: snapshot.app.name, approved: isApproved(threadId, snapshot.app.name) }
+          : undefined;
+      }),
+    ),
+    approveApp: Effect.fn("ComputerService.approveApp")((threadId, app) =>
+      Effect.sync(() => approve(threadId, app)),
     ),
   });
 });

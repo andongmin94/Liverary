@@ -1,7 +1,13 @@
-import { ComputerUnavailableError, OrchestratorMcpFailure } from "@t3tools/contracts";
+import {
+  type ComputerActionInput,
+  ComputerUnavailableError,
+  OrchestratorMcpFailure,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as ComputerService from "../../../computer/ComputerService.ts";
+import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { loadCaller } from "../../threadAccess.ts";
@@ -23,6 +29,40 @@ const access = Effect.gen(function* () {
     ),
   );
   return { threadId: scope.thread.threadId, service: yield* ComputerService.ComputerService };
+});
+
+const REFUSED = {
+  asked: "Waiting for approval.",
+  declined:
+    "The person declined control of this app. Nothing was sent. Do not retry; ask them how to continue.",
+  unconfirmed:
+    "Liverary has no approval from the person to control this app. Nothing was sent. Call again to ask.",
+  unavailable:
+    "This thread asks before acting, and this provider cannot ask the person to approve computer control. Nothing was sent. Ask them to switch the thread to Full access or do this step themselves.",
+} as const;
+
+/** Below Full access a person approves each app before the agent sends it any input. */
+const requireAppApproval = Effect.fn("mcp.computer.requireAppApproval")(function* (
+  service: ComputerService.ComputerService["Service"],
+  threadId: ThreadId,
+  input: ComputerActionInput,
+) {
+  const target = yield* service.actionTarget(threadId, input);
+  if (target === undefined || target.approved) return;
+  // Shown whole on one line, so the name cannot read as part of the question.
+  const app = `"${target.app.replaceAll(/[\s"]+/g, " ")}"`;
+  const answer = yield* McpClientInput.askApproval({
+    key: "computer-app",
+    state: `computer-app ${target.app}`,
+    message: `에이전트가 ${app} 앱을 마우스와 키보드로 조작하도록 허용할까요? 허용하면 이 대화에서는 Liverary를 다시 시작할 때까지 같은 앱을 다시 묻지 않습니다.`,
+  });
+  if (answer !== "accepted") {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: REFUSED[answer],
+    });
+  }
+  yield* service.approveApp(threadId, target.app);
 });
 
 export const layerStandard = McpToolAccess.toLayer(ComputerStandardToolkit, {
@@ -66,6 +106,9 @@ export const layerAction = McpToolAccess.toLayer(ComputerActionToolkit, {
           message:
             "Computer actions are unavailable in plan mode. Read the screen with computer_get_state instead.",
         });
+      }
+      if (caller.limits.runtimeMode !== "full-access") {
+        yield* requireAppApproval(service, threadId, input);
       }
       return yield* service.action(threadId, input);
     }),

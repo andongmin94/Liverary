@@ -53,7 +53,11 @@ const state: ComputerStateResult = {
   screenshot: { mimeType: "image/png", data: "aW1hZ2U=", width: 1000, height: 500 },
   screenshotError: null,
 };
-const layer = (result = state, plan = false) =>
+const layer = (
+  result = state,
+  plan = false,
+  supervised?: { readonly approved: Set<string>; readonly sent: string[] },
+) =>
   McpHttpServer.layerComputerToolkit.pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provideMerge(
@@ -62,7 +66,12 @@ const layer = (result = state, plan = false) =>
             getThreadShell: (id) =>
               Effect.succeed(liveThreadShell(id, { interactionMode: "plan" })),
           })
-        : liveThreadsLayer,
+        : supervised === undefined
+          ? liveThreadsLayer
+          : Layer.mock(ThreadManagement.ThreadManagementService)({
+              getThreadShell: (id) =>
+                Effect.succeed(liveThreadShell(id, { runtimeMode: "approval-required" })),
+            }),
     ),
     Layer.provide(
       Layer.succeed(ComputerService.ComputerService, {
@@ -86,8 +95,15 @@ const layer = (result = state, plan = false) =>
             target: { elementIndex: 3 },
           });
           if (plan) return Effect.die("Plan mode must not send input.");
+          supervised?.sent.push(input.action);
           return Effect.succeed(result);
         },
+        actionTarget: () =>
+          Effect.succeed({
+            app: app.name,
+            approved: supervised?.approved.has(app.name) === true,
+          }),
+        approveApp: (_caller, name) => Effect.sync(() => supervised?.approved.add(name)),
       }),
     ),
   );
@@ -177,6 +193,52 @@ it.effect("allows observing in plan mode but refuses native input", () =>
     Effect.provide(layer(state, true)),
   ),
 );
+
+it.effect("asks the person before controlling an app below full access", () => {
+  const supervised = { approved: new Set<string>(), sent: [] as string[] };
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const asked: string[] = [];
+    const act = (reply?: "accept" | "decline") =>
+      server
+        .callTool({
+          name: "computer_action",
+          arguments: { action: "click", snapshotId: "snapshot-a", target: { elementIndex: 3 } },
+        })
+        .pipe(
+          Effect.provideService(McpSchema.McpServerClient, {
+            ...client,
+            clientCapabilities: new McpSchema.ClientCapabilities(
+              reply === undefined ? {} : { elicitation: {} },
+            ),
+            getClient: Effect.succeed({
+              elicit: (request: { readonly message: string }) =>
+                Effect.sync(() => {
+                  asked.push(request.message);
+                  return { action: reply, content: {} };
+                }),
+            }),
+          } as never),
+        );
+
+    expect((yield* act("decline")).isError).toBe(true);
+    expect(asked).toEqual([expect.stringContaining('"notepad"')]);
+    expect(supervised.sent).toEqual([]);
+    expect((yield* act("accept")).isError).toBe(false);
+    // Approved once, the same app is not asked about again.
+    expect((yield* act("decline")).isError).toBe(false);
+    expect(asked).toHaveLength(2);
+    expect(supervised.sent).toEqual(["click", "click"]);
+
+    // A client that cannot ask a person sends nothing.
+    supervised.approved.clear();
+    expect((yield* act()).isError).toBe(true);
+    expect(supervised.sent).toHaveLength(2);
+  }).pipe(
+    Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+    Effect.provide(layer(state, false, supervised)),
+  );
+});
 
 it.effect("returns a text-only observation when the helper could not capture the window", () =>
   Effect.gen(function* () {

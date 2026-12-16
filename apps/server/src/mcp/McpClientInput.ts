@@ -18,7 +18,7 @@ export class McpClientInput extends Context.Service<
   McpClientInput,
   {
     readonly request: Ref.Ref<McpSchema.InputRequired | undefined>;
-    /** Where a thread's adapter finds what T3 Code asks through the thread's own client. */
+    /** Where a thread's adapter finds what Liverary asks through the thread's own client. */
     readonly sessions?: McpProviderSessions.McpProviderSessions["Service"] | undefined;
   }
 >()("t3/mcp/McpClientInput") {}
