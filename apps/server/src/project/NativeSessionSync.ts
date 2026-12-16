@@ -58,6 +58,8 @@ type Binding = {
   readonly revision: string | null;
   readonly continuationKey: string | null;
   readonly excluded: number;
+  /** The thread ran in Liverary, so it stays listed whatever the provider's catalog says. */
+  readonly continued: number;
 };
 
 function indexBindings(bindings: ReadonlyArray<Binding>) {
@@ -214,7 +216,8 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
       CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.continuation_key END AS continuationKey,
       CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.native_state END AS state,
       CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.native_updated_at END AS updatedAt,
-      CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.native_revision END AS revision
+      CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.native_revision END AS revision,
+      EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.thread_id = p.thread_id) AS continued
     FROM orchestration_v2_projection_provider_threads p
     LEFT JOIN native_session_sync s ON s.provider_thread_id = p.provider_thread_id
     WHERE (
@@ -410,6 +413,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
           revision: null,
           continuationKey: null,
           excluded: 0,
+          continued: 0,
         } satisfies Binding);
   });
 
@@ -771,7 +775,9 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
     yield* appendHistory(binding, messages, summary, continuationKey);
   });
 
-  const sync = Effect.gen(function* () {
+  const sync = Effect.fn("NativeSessionSync.sync")(function* (
+    only: ReadonlySet<ProviderInstanceId> | undefined,
+  ) {
     const allInstances = yield* registry.listInstances;
     const instances = allInstances.filter(
       (instance) => instance.enabled && instance.nativeSessions !== undefined,
@@ -788,6 +794,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
           other.continuationIdentity.continuationKey ===
             instance.continuationIdentity.continuationKey,
       );
+      if (only !== undefined && !peers.some((peer) => only.has(peer.instanceId))) continue;
       let failed = false;
       const reportFailure = Effect.fn("NativeSessionSync.reportFailure")(function* (
         error: unknown,
@@ -881,7 +888,9 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
             )
               continue;
             encountered.add(binding.providerThreadId);
-            yield* setCatalogExcluded(binding, true, identity).pipe(Effect.catch(reportFailure));
+            yield* setCatalogExcluded(binding, binding.continued === 0, identity).pipe(
+              Effect.catch(reportFailure),
+            );
           }
           if (capability.read === undefined) continue;
           for (const binding of bindings) {
@@ -959,7 +968,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
         );
       }
     }
-  }).pipe(gate.withPermits(1));
+  }, gate.withPermits(1));
 
   const lifecycleRoute = Effect.fn("NativeSessionSync.lifecycleRoute")(function* (
     providerThread: OrchestrationV2ProviderThread,
@@ -1118,7 +1127,12 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
               : connected.setArchived?.({ ...address, archived: input.state === "archived" });
           if (operation === undefined) continue;
           yield* Effect.gen(function* () {
-            if (!observed) {
+            // Claude's catalog leaves out sessions Liverary started, and its transcripts expire.
+            const stored =
+              input.state === "deleted" && connected.exists !== undefined
+                ? yield* connected.exists(address)
+                : undefined;
+            if (!observed && stored === undefined) {
               const catalog = yield* connected.list(connected.scope === "global" ? {} : { cwd });
               const summary = catalog.sessions.find(
                 (session) => session.nativeId === address.nativeId && session.state !== "deleted",
@@ -1136,7 +1150,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
                 providerSessionId: providerThread.providerSessionId,
                 threadId: input.threadId,
               });
-            yield* operation;
+            if (stored !== false) yield* operation;
             yield* sql`
               INSERT INTO native_session_sync (provider_thread_id, catalog_id, native_id, native_state, native_updated_at, continuation_key)
               VALUES (${providerThread.id}, NULL, ${address.nativeId}, ${input.state}, '', ${identity})
@@ -1161,7 +1175,10 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
   }, gate.withPermits(1));
 
   return {
-    sync: sync.pipe(Effect.asVoid),
+    sync: sync(undefined).pipe(Effect.asVoid),
+    /** Syncs only the stores these instances use. */
+    syncInstances: (instanceIds: ReadonlySet<ProviderInstanceId>) =>
+      sync(instanceIds).pipe(Effect.asVoid),
     retryFailedLifecycle,
     lifecycle: (input: { readonly threadId: ThreadId; readonly state: NativeSessionState }) =>
       lifecycle(input).pipe(Effect.asVoid),

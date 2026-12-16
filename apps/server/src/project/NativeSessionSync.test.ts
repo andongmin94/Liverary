@@ -873,6 +873,52 @@ it.effect.each(["synced", "legacy"] as const)(
     }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
+it.effect("keeps an import listed once it ran in Liverary, whatever its catalog says", () =>
+  Effect.gen(function* () {
+    const native = catalog([summary("native")]);
+    const provider = instance("claude", "claudeAgent", native.capability);
+    const f = yield* makeHarness([provider]);
+    yield* f.service.sync;
+    const threadId = ThreadId.make("shared:claude:native");
+    native.state.sessions = [];
+    native.state.excludedNativeIds = ["native"];
+    yield* f.service.sync;
+    expect(yield* f.projection.getThreadShell(threadId)).toBeNull();
+
+    const runId = RunId.make("run-in-liverary");
+    yield* f.sink.write({
+      events: [
+        {
+          id: EventId.make("run-in-liverary:created"),
+          type: "run.created",
+          threadId,
+          runId,
+          occurredAt: now,
+          payload: {
+            id: runId,
+            threadId,
+            ordinal: 1,
+            providerInstanceId: provider.instanceId,
+            modelSelection: { instanceId: provider.instanceId, model: "default" },
+            providerThreadId: null,
+            userMessageId: MessageId.make("message-in-liverary"),
+            rootNodeId: null,
+            activeAttemptId: null,
+            status: "completed",
+            requestedAt: now,
+            startedAt: now,
+            completedAt: now,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        },
+      ],
+    });
+    yield* f.service.sync;
+    expect(yield* f.projection.getThreadShell(threadId)).not.toBeNull();
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
 it.effect("keeps the canonical conversation when a rewind alias was imported first", () =>
   Effect.gen(function* () {
     const native = catalog([summary("old", { catalogId: "desktop" }), summary("current")]);
@@ -1394,6 +1440,24 @@ it.effect("keeps native replacement state and history on the original shared thr
       "replacement:deleted",
     ]);
   }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect.each([true, false])(
+  "deletes a session its provider's catalog leaves out (still stored: %s)",
+  (stored) =>
+    Effect.gen(function* () {
+      const native = catalog([]);
+      const provider = instance("claude", "claudeAgent", {
+        ...native.capability,
+        exists: () => Effect.succeed(stored),
+      });
+      const owner = yield* seedOwner([{ instance: provider, nativeId: "native" }]);
+      const harness = yield* makeHarness([provider]);
+      yield* harness.service.sync;
+      yield* harness.updateState(owner.threadId, "deleted");
+      yield* harness.service.lifecycle({ threadId: owner.threadId, state: "deleted" });
+      expect(native.operations).toEqual(stored ? ["native:deleted"] : []);
+    }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 
 it.effect.each(["sync", "archived", "deleted"] as const)(

@@ -78,6 +78,8 @@ export interface ProviderNativeSessions {
   readonly setArchived?: (
     input: NativeSessionAddress & { readonly archived: boolean },
   ) => Effect.Effect<void, NativeSessionError>;
+  /** Whether this store holds the session, for a catalog that leaves sessions out. */
+  readonly exists?: (input: NativeSessionAddress) => Effect.Effect<boolean, NativeSessionError>;
   readonly delete?: (input: NativeSessionAddress) => Effect.Effect<void, NativeSessionError>;
   /** A transcript-only deletion does not remove a separate desktop/cloud catalog entry. */
   readonly deletionScope?: "session" | "transcript";

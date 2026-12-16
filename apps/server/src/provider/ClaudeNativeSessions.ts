@@ -134,7 +134,10 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
   });
   // Commands run by Liverary's Claude agents inherit its entrypoint, so their nested `claude`
   // sessions pass the SDK's interactive filter. Liverary's own sessions are already its threads.
-  const entrypoints = new Map<string, string>();
+  const entrypoints = new Map<
+    string,
+    { readonly modified: number; readonly value: string | undefined }
+  >();
   const readEntrypoint = Effect.fn("ClaudeNativeSessions.readEntrypoint")(function* (file: string) {
     const handle = yield* fs.open(file, { flag: "r" });
     const size = BigInt((yield* handle.stat).size);
@@ -150,8 +153,12 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
     return undefined;
   }, Effect.scoped);
   const withoutLiverarySessions = Effect.fn("ClaudeNativeSessions.withoutLiverarySessions")(
-    function* (nativeIds: ReadonlyArray<string>, catalog: ClaudeDesktopCatalog | null) {
-      const pending = new Set(nativeIds.filter((nativeId) => !entrypoints.has(nativeId)));
+    function* (candidates: ReadonlyMap<string, number>, catalog: ClaudeDesktopCatalog | null) {
+      const nativeIds = [...candidates.keys()];
+      // Another app can continue a session, which changes who its last messages came from.
+      const pending = new Set(
+        nativeIds.filter((id) => entrypoints.get(id)?.modified !== candidates.get(id)),
+      );
       if (pending.size > 0) {
         const projectsDir = path.join(configDir, "projects");
         const directories = yield* fs
@@ -164,15 +171,15 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
           for (const file of files) {
             const nativeId = file.endsWith(".jsonl") ? file.slice(0, -".jsonl".length) : "";
             if (!pending.delete(nativeId)) continue;
-            const entrypoint = yield* readEntrypoint(path.join(projectsDir, directory, file)).pipe(
+            const value = yield* readEntrypoint(path.join(projectsDir, directory, file)).pipe(
               Effect.orElseSucceed(() => undefined),
             );
-            if (entrypoint !== undefined) entrypoints.set(nativeId, entrypoint);
+            entrypoints.set(nativeId, { modified: candidates.get(nativeId)!, value });
           }
         }
       }
       return nativeIds.filter((nativeId) => {
-        const entrypoint = entrypoints.get(nativeId);
+        const entrypoint = entrypoints.get(nativeId)?.value;
         if (catalog?.complete === false) return entrypoint === "cli";
         return (
           entrypoint !== LIVERARY_CLAUDE_ENTRYPOINT &&
@@ -202,16 +209,16 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
                 includeProgrammatic: true,
               }).pipe(Effect.flatMap(decodeSessions));
         const visibleNativeIds = new Set(catalog?.complete ? catalog.sessions.keys() : []);
-        const cliIds = new Set(
+        const cliIds = new Map(
           interactive
-            .map((session) => session.sessionId)
-            .filter((id) => !catalog?.deleted.has(`local_${id}`)),
+            .filter(({ sessionId }) => !catalog?.deleted.has(`local_${sessionId}`))
+            .map((session) => [session.sessionId, session.lastModified]),
         );
         for (const desktop of catalog?.sessions.values() ?? []) {
           cliIds.delete(desktop.cliSessionId);
           for (const alias of desktop.aliases) cliIds.delete(alias);
         }
-        for (const id of yield* withoutLiverarySessions([...cliIds], catalog)) {
+        for (const id of yield* withoutLiverarySessions(cliIds, catalog)) {
           visibleNativeIds.add(id);
         }
         const sessions = new Map<string, NativeSessionSummary>(
@@ -305,9 +312,21 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
       },
       Effect.mapError(fail("read")),
     ),
+    exists: Effect.fn("ClaudeNativeSessions.exists")(
+      function* ({ nativeId }) {
+        const projectsDir = path.join(configDir, "projects");
+        if (!(yield* fs.exists(projectsDir))) return false;
+        for (const directory of yield* fs.readDirectory(projectsDir)) {
+          if (yield* fs.exists(path.join(projectsDir, directory, `${nativeId}.jsonl`))) return true;
+        }
+        return false;
+      },
+      Effect.mapError(fail("exists")),
+    ),
     delete: Effect.fn("ClaudeNativeSessions.delete")(
-      function* ({ nativeId, cwd }) {
-        yield* execute("deleteSession", nativeId, { dir: cwd });
+      function* ({ nativeId }) {
+        // Searched in every project: the thread's worktree may be gone by now.
+        yield* execute("deleteSession", nativeId, {});
       },
       Effect.mapError(fail("delete")),
     ),

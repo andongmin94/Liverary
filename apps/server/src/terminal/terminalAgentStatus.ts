@@ -1,12 +1,12 @@
 import type { TerminalAgentStatus } from "@t3tools/contracts";
 import {
-  appendTerminalOutput,
+  appendTerminalOutputScreen,
   EMPTY_TERMINAL_OUTPUT,
-  type TerminalOutputState,
+  type TerminalOutputScreenState,
 } from "@t3tools/shared/terminalOutput";
 
 export interface TerminalAgentScreen {
-  readonly output: TerminalOutputState;
+  readonly output: TerminalOutputScreenState;
   readonly alternateScreen: boolean;
 }
 
@@ -31,14 +31,14 @@ export function appendTerminalAgentOutput(
   if (lastSwitch) {
     // The shared fold cannot restore alternate buffers or reset state; restart at the transition.
     return {
-      output: appendTerminalOutput(
+      output: appendTerminalOutputScreen(
         EMPTY_TERMINAL_OUTPUT,
         input.slice(lastSwitch.index + lastSwitch[0].length),
       ),
       alternateScreen: lastSwitch[2] === "h",
     };
   }
-  return { ...screen, output: appendTerminalOutput(screen.output, data) };
+  return { ...screen, output: appendTerminalOutputScreen(screen.output, data) };
 }
 
 export function estimateTerminalAgentState(
