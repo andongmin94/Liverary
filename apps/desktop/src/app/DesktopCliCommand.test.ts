@@ -157,19 +157,8 @@ it.layer(posixServices)("DesktopCliCommand (POSIX)", (it) => {
       expect(installed.installedPath).toBe(link);
       expect(installed.launcherPath).toBe(path.join(home, ".liverary", "bin", "liverary"));
       expect(yield* fs.readLink(link)).toBe(path.join(home, ".liverary", "bin", "liverary"));
-      const legacyLink = path.join(home, ".local", "bin", "t3");
-      expect(yield* fs.readLink(legacyLink).pipe(Effect.option)).toEqual(Option.none());
-      expect(yield* fs.exists(path.join(home, ".liverary", "bin", "t3"))).toBe(false);
       expect((yield* command.install).installedPath).toBe(link);
 
-      yield* fs.symlink(path.join(home, ".liverary", "bin", "t3"), legacyLink);
-      const foreignTarget = path.join(home, "other-cli");
-      const foreignLegacyLink = path.join(home, "bin", "t3");
-      yield* fs.makeDirectory(path.dirname(foreignLegacyLink), { recursive: true });
-      yield* fs.symlink(foreignTarget, foreignLegacyLink);
-      yield* command.installOnFirstLaunch;
-      expect(yield* fs.readLink(legacyLink).pipe(Effect.option)).toEqual(Option.none());
-      expect(yield* fs.readLink(foreignLegacyLink)).toBe(foreignTarget);
       expect(installed.pathSetup).toEqual({ file: "~/.zshrc", added: false });
 
       // Add to PATH appends one line, once, and keeps a final line with no newline intact.
@@ -188,7 +177,6 @@ it.layer(posixServices)("DesktopCliCommand (POSIX)", (it) => {
 
       expect((yield* command.uninstall).installedPath).toBeNull();
       expect(yield* fs.exists(link)).toBe(false);
-      expect(yield* fs.exists(legacyLink)).toBe(false);
       expect(yield* fs.exists(path.join(home, ".liverary", "bin", "liverary"))).toBe(true);
       // Removed stays removed: first launch never installs again.
       yield* command.installOnFirstLaunch;

@@ -178,7 +178,7 @@ async function install(name, version, entry) {
     return Number.isSafeInteger(pid) && pid > 0 && !maintenanceAlive(pid);
   };
   // Through 2.3.1 helpers ran from T3 Code's ~/.t3. This owner's state there is ours; the tools may be T3 Code's.
-  const legacyRoot = path.join(homeNamed('.t3'), 'device');
+  const legacyRoot = path.join(os.homedir(), '.t3', 'device');
   const legacyState = path.join(legacyRoot, 'hosts', owner);
   if (fs.existsSync(legacyState)) {
     stopHub(read(path.join(legacyState, 'hub.json')));

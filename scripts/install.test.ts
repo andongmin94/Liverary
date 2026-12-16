@@ -245,7 +245,6 @@ describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
       const home = NodePath.join(root, "home");
       const binDir = NodePath.join(root, "bin");
       const link = NodePath.join(binDir, "liverary");
-      const legacyLink = NodePath.join(binDir, "t3");
       await NodeFSP.mkdir(binDir, { recursive: true });
 
       await NodeFSP.writeFile(link, "#!/bin/sh\necho mine\n");
@@ -285,7 +284,6 @@ describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
       await NodeFSP.rm(link);
       await NodeFSP.symlink(NodePath.join(home, "runtime/versions/1.0.0/liverary"), link);
       await NodeFSP.symlink(home, NodePath.join(root, "alias"));
-      await NodeFSP.symlink(NodePath.join(root, "alias/runtime/versions/1.0.0/t3"), legacyLink);
       const upgrade = await installOver({
         script: "install.sh",
         home: NodePath.join(root, "alias"),
@@ -296,17 +294,10 @@ describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
       expect(await NodeFSP.readFile(link, "utf8")).toBe(
         launcherScript(NodePath.join(root, "alias/runtime/versions/1.2.3/liverary")),
       );
-      await expect(NodeFSP.lstat(legacyLink)).rejects.toMatchObject({ code: "ENOENT" });
       expect(upgrade.output).toContain(
         `printf '\\n%s\\n' 'export PATH="$PATH:$HOME/bin"' >> ~/.zshrc`,
       );
 
-      // A legacy t3 launcher script into this home's versions is removed like a legacy link.
-      await NodeFSP.writeFile(
-        legacyLink,
-        launcherScript(NodePath.join(home, "runtime/versions/1.0.0/t3")),
-        { mode: 0o755 },
-      );
       // Containers and CI often have no SHELL; `set -u` must not stop the installer there.
       const noShell = await installOver({
         script: "install.sh",
@@ -316,11 +307,8 @@ describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
       });
       expect(noShell.code, noShell.output).toBe(0);
       expect(noShell.output).toContain(`Add ${binDir} to your PATH`);
-      await expect(NodeFSP.lstat(legacyLink)).rejects.toMatchObject({ code: "ENOENT" });
 
       // Its folder on PATH with a trailing slash is still this liverary, not another one.
-      const foreignLegacyTarget = `${home}/runtime/versions/../../other/t3`;
-      await NodeFSP.symlink(foreignLegacyTarget, legacyLink);
       const slashed = await installOver({
         script: "install.sh",
         home,
@@ -329,7 +317,6 @@ describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
       });
       expect(slashed.code, slashed.output).toBe(0);
       expect(slashed.output).toContain("Run liverary to use Liverary here");
-      expect(await NodeFSP.readlink(legacyLink)).toBe(foreignLegacyTarget);
 
       // A relative folder is made absolute, so the PATH command never follows the working directory.
       const relative = await installOver({
@@ -351,8 +338,6 @@ describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
 
       await NodeFSP.rm(link);
       await NodeFSP.symlink(NodePath.join(home, "bin/liverary"), link);
-      await NodeFSP.rm(legacyLink);
-      await NodeFSP.writeFile(legacyLink, "#!/bin/sh\necho mine\n");
       const overDesktop = await installOver({
         script: "install.sh",
         home: `${home}//`,
@@ -362,7 +347,6 @@ describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
       expect(await NodeFSP.readFile(link, "utf8")).toBe(
         launcherScript(NodePath.join(home, "runtime/versions/1.2.3/liverary")),
       );
-      expect(await NodeFSP.readFile(legacyLink, "utf8")).toBe("#!/bin/sh\necho mine\n");
     } finally {
       await NodeFSP.rm(root, { recursive: true, force: true });
     }

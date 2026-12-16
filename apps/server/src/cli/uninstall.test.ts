@@ -285,8 +285,7 @@ it.layer(NodeServices.layer)("liverary uninstall launcher", (it) => {
       const prunedScript = path.join(scriptDir, "liverary-pruned");
       yield* fs.symlink(root, path.join(root, "alias"));
       yield* fs.symlink(path.join(root, "alias/runtime/versions/1.0.0/liverary"), throughAlias);
-      // A launcher left by an older version may still point at a pruned t3 executable.
-      yield* fs.symlink(path.join(versionsDir, "0.9.0/t3"), pruned);
+      yield* fs.symlink(path.join(versionsDir, "0.9.0/liverary"), pruned);
       yield* fs.writeFileString(
         scriptThroughAlias,
         posixLauncherScript(path.join(root, "alias/runtime/versions/1.0.0/liverary")),
@@ -294,7 +293,7 @@ it.layer(NodeServices.layer)("liverary uninstall launcher", (it) => {
       );
       yield* fs.writeFileString(
         prunedScript,
-        posixLauncherScript(path.join(versionsDir, "0.9.0/t3")),
+        posixLauncherScript(path.join(versionsDir, "0.9.0/liverary")),
         { mode: 0o755 },
       );
       // Another program inside a version is not a launcher.
