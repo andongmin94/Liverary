@@ -132,7 +132,7 @@ export const otlpResource = (
   serviceVersion: packageJson.version,
   attributes: {
     "service.namespace": "liverary",
-    "service.runtime": "t3-server",
+    "service.runtime": "liverary-server",
     "liverary.server.managed_by": config.mode === "desktop" ? "desktop" : "standalone",
     "service.instance.id": processServiceInstanceId(config.otelEnvironment.resourceAttributes),
     ...releaseResourceAttributes(releaseChannel, config.otelEnvironment.resourceAttributes),

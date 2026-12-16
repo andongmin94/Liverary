@@ -16,11 +16,11 @@
         const DARK_BACKGROUND = "#202027";
         const LIGHT_CHROME = "#f2f4f6";
         const DARK_CHROME = "#000000";
-        const CUSTOM_THEMES_STORAGE_KEY = "t3code:themes:v1";
-        const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
-        const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "t3code:theme-follow-system";
-        const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
-        const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
+        const CUSTOM_THEMES_STORAGE_KEY = "liverary:themes:v1";
+        const ENVIRONMENT_THEMES_STORAGE_KEY = "liverary:environment-themes:v1";
+        const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "liverary:theme-follow-system";
+        const THEME_APPEARANCE_MODE_STORAGE_KEY = "liverary:theme-appearance-mode";
+        const THEME_HALVES_STORAGE_KEY = "liverary:theme-halves:v1";
         const SPLASH_COLORS = {
           light: {
             background: LIGHT_BACKGROUND,
@@ -221,7 +221,7 @@
         };
 
         try {
-          const storedTheme = window.localStorage.getItem("t3code:theme");
+          const storedTheme = window.localStorage.getItem("liverary:theme");
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const LEGACY_THEME_IDS = {
             "t3-chat-dark": "t3-chat",

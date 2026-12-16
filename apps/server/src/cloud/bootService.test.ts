@@ -1223,12 +1223,12 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         const harness = yield* makeHarness(platform);
         const { service, makeService, fs, home, commands } = harness;
         const exe = platform === "win32" ? "t3.exe" : "t3";
-        const t3Home = `${home}/.t3`;
+        const liveraryHome = `${home}/.t3`;
         const { unitPath, unit } = yield* registerLegacyService(
           platform,
           harness,
-          `${t3Home}/runtime/versions/0.0.50/${exe}`,
-          t3Home,
+          `${liveraryHome}/runtime/versions/0.0.50/${exe}`,
+          liveraryHome,
           "T3 Code",
         );
         // Started from a T3 Code agent shell, whose service sets the same variable.
@@ -1239,7 +1239,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
           platform === "win32" ? "t3code-task.xml" : "t3code.service",
         );
 
-        for (const candidate of [service, yield* makeService(undefined, "1.2.3", t3Home)]) {
+        for (const candidate of [service, yield* makeService(undefined, "1.2.3", liveraryHome)]) {
           expect((yield* candidate.status).installed).toBe(false);
           expect(yield* candidate.uninstall).toBe(false);
           expect(yield* candidate.restart).toBe("skipped");

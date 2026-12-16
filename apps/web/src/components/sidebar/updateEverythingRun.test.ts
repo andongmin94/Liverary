@@ -55,7 +55,7 @@ function relaunchWhileRestarting(
   vi.useFakeTimers({ now });
   const store = new Map([
     [
-      "t3code:update-everything-result:v1",
+      "liverary:update-everything-result:v1",
       JSON.stringify({
         savedAt: now,
         localVersion: null,

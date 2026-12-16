@@ -1154,7 +1154,7 @@ describe("VcsStatusBroadcaster", () => {
       remoteInvalidationCalls: 0,
       beforeRemoteStatus: Effect.flatMap(References.TracerSpanAnnotations, (annotations) =>
         Effect.sync(() => {
-          routineReads.push(annotations["t3.trace.routine"] === true);
+          routineReads.push(annotations["liverary.trace.routine"] === true);
         }),
       ),
     };

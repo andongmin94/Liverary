@@ -447,9 +447,25 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["apps/server/src/config.ts", 'serviceName: "t3code-server",'],
     ["apps/server/src/git/GitManager.ts", "`branch.${branch}.t3-merge-base-ref`"],
     ["apps/server/src/mcp/server.ts", 'name: "t3-code"'],
+    ["apps/web/src/store.ts", 'const KEY = "t3code:composer-drafts:v1";'],
+    ["apps/web/src/sidebar.ts", 'name: "t3code:sidebar:v1"'],
+    ["apps/desktop/src/preview/BrowserSession.ts", 'const key = "persist:t3code-preview-";'],
+    ["apps/web/src/store.ts", 'const KEY = "t3.pullRequests.preferences";'],
+    ["apps/server/src/vcs/GitVcsDriver.ts", "const ref = `refs/t3/checkpoints/${id}`;"],
+    [
+      "packages/contracts/src/environmentHttp.ts",
+      'get("descriptor", "/.well-known/t3/environment")',
+    ],
+    ["packages/contracts/src/environment.ts", 'const HEADER = "x-t3-orchestration-protocol";'],
+    [
+      "packages/provider-core/src/server/instructions.ts",
+      "Link threads as t3-thread://v2/<env>/<id>.",
+    ],
   ] as const;
   const allowed = [
     ["packages/shared/src/liveraryMcpToolPresentation.ts", '  "t3-code",'],
+    ["packages/shared/src/threadLinks.ts", 'const RECORDED_THREAD_LINK_PROTOCOL = "t3-thread";'],
+    ["apps/web/src/links.ts", 'const schema = "https://t3.codes/schema/t3.json";'],
     [
       "apps/server/src/binCli.ts",
       'const example = "Run liverary doctor to check your configuration."',
@@ -469,10 +485,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       'expect(message).toBe("The t3 command is unavailable.")',
     ],
     ["apps/server/package.json", '"name": "t3"'],
-    [
-      "apps/server/src/peer/handoff/HandoffGit.ts",
-      'export const MOVED_BRANCH_PREFIX = "t3code/moved/";',
-    ],
     ["apps/server/src/provider/CodexProvider.ts", 'const CODEX_CLIENT_NAME = "T3 Code";'],
     ["apps/server/src/workflows/WorkflowRuntime.ts", "T3: liverary,"],
     ["apps/server/src/binCli.ts", '// Command.make("t3", flags) was the old entry point.'],
@@ -520,8 +532,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       'expect(canOpen("t3code://app")).toBe(false);',
     ],
     ["apps/server/src/cloud/bootService.ts", 'const label = "com.t3tools.t3code.service";'],
-    ["apps/web/src/sidebar.ts", 'name: "t3code:sidebar:v1"'],
-    ["apps/desktop/src/preview/BrowserSession.ts", 'const key = "persist:t3code-preview-";'],
     ["apps/server/src/cloud/service.ts", 'const service = "t3code.service"'],
     ["apps/server/src/provider/locks.ts", 'path.join(os.tmpdir(), "t3code-provider-updates")'],
     ["apps/desktop/src/app/DesktopCliShim.ts", 'const LEGACY_MARKER = "Written by T3 Custom";'],

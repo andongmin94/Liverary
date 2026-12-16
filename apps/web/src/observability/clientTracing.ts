@@ -52,7 +52,7 @@ const CLIENT_TRACING_RESOURCE = {
     "service.namespace": "liverary",
     "service.instance.id": ClientTracer.serviceInstanceId,
     ...releaseResourceAttributes(RELEASE_CHANNEL),
-    "service.runtime": "t3-web",
+    "service.runtime": "liverary-web",
     "liverary.client.surface": isElectron ? "desktop" : "web",
     "service.version": APP_VERSION,
     ...browserResourceAttributes(),

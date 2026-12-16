@@ -352,7 +352,7 @@ describe("pull request list answers across a reload", () => {
   it("evicts only old list scopes even if another setting is in the index", () => {
     const storage = makeStorage();
     storage.setItem("theme", "dark");
-    storage.setItem("t3.pullRequests.listScopes", JSON.stringify(["theme"]));
+    storage.setItem("liverary.pullRequests.listScopes", JSON.stringify(["theme"]));
     const target = (limit: number) => ({ environmentId: local, input: { ...input, limit } });
     for (let limit = 1; limit <= 9; limit++) {
       rememberPullRequestListAnswer(storage, target(limit), answer([listEntry(limit)]));

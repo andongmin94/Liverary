@@ -10,13 +10,15 @@ import { UNFINISHED_DRIVE_PATH } from "./markdownLinks.ts";
 import { remarkKeepWindowsPaths } from "./markdownWindowsPaths.ts";
 import { parseUrl } from "./url.ts";
 
-export const THREAD_LINK_PROTOCOL = "t3-thread";
+export const THREAD_LINK_PROTOCOL = "liverary-thread";
+/** Written into messages by Liverary through 2.3.1, so only read. */
+export const RECORDED_THREAD_LINK_PROTOCOL = "t3-thread";
 const V1_PREFIX = `${THREAD_LINK_PROTOCOL}://v1/`;
 const V2_PREFIX = `${THREAD_LINK_PROTOCOL}://v2/`;
 const APP_PREFIX = "liverary://threads/";
 const APP_SEGMENT = "[A-Za-z0-9_%-]+(?:\\.+[A-Za-z0-9_%-]+)*";
 const APP_LINK = `${APP_PREFIX.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}${APP_SEGMENT}/${APP_SEGMENT}`;
-const THREAD_HREF = String.raw`t3-thread:\/\/v[12]\/`;
+const THREAD_HREF = String.raw`(?:${THREAD_LINK_PROTOCOL}|${RECORDED_THREAD_LINK_PROTOCOL}):\/\/v[12]\/`;
 // Unescaped brackets end a label, so consecutive unclosed brackets cannot restart a long scan.
 // Code spans and autolinks bind tighter than brackets, so a label holding ` or < is left to the parser.
 const LABEL = String.raw`(?:\\[^\n]|[^\\[\]\n<\`])*`;
@@ -242,9 +244,12 @@ function parseAppThreadLink(href: string, appOrigins: ReadonlyArray<string>): Th
  * (the page's own, a self-hosted server's), whose thread routes are hosted links too.
  */
 export function parseThreadLinkHref(
-  href: string,
+  writtenHref: string,
   appOrigins: ReadonlyArray<string> = [],
 ): ThreadLink | null {
+  const href = writtenHref.startsWith(`${RECORDED_THREAD_LINK_PROTOCOL}:`)
+    ? THREAD_LINK_PROTOCOL + writtenHref.slice(RECORDED_THREAD_LINK_PROTOCOL.length)
+    : writtenHref;
   if (href.startsWith(APP_PREFIX)) {
     return parseHostedThreadLinkPath(href.slice(APP_PREFIX.length));
   }
@@ -369,7 +374,11 @@ export function formatAppThreadLink(ref: ScopedThreadRef, label: string): string
 }
 
 function hasThreadLinks(markdown: string): boolean {
-  return markdown.includes(`${THREAD_LINK_PROTOCOL}://v`) || markdown.includes(APP_PREFIX);
+  return (
+    markdown.includes(`${THREAD_LINK_PROTOCOL}://v`) ||
+    markdown.includes(`${RECORDED_THREAD_LINK_PROTOCOL}://v`) ||
+    markdown.includes(APP_PREFIX)
+  );
 }
 
 /** Every thread the markdown's links can name, so their titles are keyed reads. */

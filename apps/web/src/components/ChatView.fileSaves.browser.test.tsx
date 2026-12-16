@@ -63,7 +63,7 @@ it("settles the original project's file save without clearing another project's 
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
-  const storageKeys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown"];
+  const storageKeys = ["liverary.fileExplorerOpen", "liverary.renderMarkdown"];
   const previousStorage = storageKeys.map((key) => localStorage.getItem(key));
   using _storage = {
     [Symbol.dispose]() {

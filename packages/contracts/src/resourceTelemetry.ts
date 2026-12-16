@@ -106,7 +106,7 @@ export const HostDiskSnapshot = Schema.Struct({
   freeBytes: NonNegativeInt,
   totalBytes: NonNegativeInt,
   /** True when Liverary keeps its data or worktrees on this volume. */
-  isT3Storage: Schema.optionalKey(Schema.Boolean),
+  isLiveraryStorage: Schema.optionalKey(Schema.Boolean),
 });
 export type HostDiskSnapshot = typeof HostDiskSnapshot.Type;
 
@@ -142,7 +142,7 @@ export const ResourceTelemetryProcessCategory = Schema.Literals([
   "electron-gpu",
   "electron-utility",
   "resource-monitor",
-  "unknown-t3",
+  "unknown-liverary",
 ]);
 export type ResourceTelemetryProcessCategory = typeof ResourceTelemetryProcessCategory.Type;
 
@@ -591,7 +591,7 @@ export const ResourceTelemetryGroups = Schema.Struct({
   backend: ResourceTelemetryAggregate,
   electron: ResourceTelemetryAggregate,
   monitor: ResourceTelemetryAggregate,
-  allT3: ResourceTelemetryAggregate,
+  allLiverary: ResourceTelemetryAggregate,
 });
 export type ResourceTelemetryGroups = typeof ResourceTelemetryGroups.Type;
 

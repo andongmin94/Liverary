@@ -129,7 +129,7 @@ export type RightPanelSurface =
 
 export type { ThreadSurface } from "./threadSurface";
 
-const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
+const RIGHT_PANEL_STORAGE_KEY = "liverary:right-panel-state:v2";
 const RIGHT_PANEL_STORAGE_VERSION = 17;
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(

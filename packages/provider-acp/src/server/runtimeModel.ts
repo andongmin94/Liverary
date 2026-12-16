@@ -1786,7 +1786,7 @@ export function syntheticLoadSessionResponseFromInitialize(
   return {
     ...(modes ? { modes } : {}),
     _meta: {
-      t3SessionLoadReady: "replay_idle",
+      liverarySessionLoadReady: "replay_idle",
     },
   };
 }

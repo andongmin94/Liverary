@@ -17,7 +17,7 @@ let mode = "";
 const choices = [
   { value: "", name: "Empty mode" },
   { value: "ask", name: "Ask mode" },
-  { value: "_t3/empty", name: "Literal mode" },
+  { value: "_liverary/empty", name: "Literal mode" },
 ];
 const configOptions = () => [{
   id: "mode", category: "mode", name: "Demo mode",
@@ -44,7 +44,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     respond(id, { configOptions: configOptions() });
   } else if (method === "session/prompt") {
     if (mode === "ask" && params.prompt.some((part) => part.text?.includes("Switch modes."))) {
-      mode = "_t3/empty";
+      mode = "_liverary/empty";
       update({ sessionUpdate: "current_mode_update", currentModeId: mode });
     }
     update({

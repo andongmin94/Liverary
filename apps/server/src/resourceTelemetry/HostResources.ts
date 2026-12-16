@@ -926,12 +926,12 @@ const make = Effect.fn("makeHostResources")(function* () {
         ...(entry.label ? { label: entry.label } : {}),
         freeBytes: stats.free,
         totalBytes: stats.total,
-        ...(entry.isLiveraryStorage ? { isT3Storage: true } : {}),
+        ...(entry.isLiveraryStorage ? { isLiveraryStorage: true } : {}),
       });
     }
     disks.sort((left, right) => {
       const storagePriority =
-        Number(right.isT3Storage === true) - Number(left.isT3Storage === true);
+        Number(right.isLiveraryStorage === true) - Number(left.isLiveraryStorage === true);
       if (storagePriority !== 0) return storagePriority;
       if (right.totalBytes !== left.totalBytes) return right.totalBytes - left.totalBytes;
       return left.mount.localeCompare(right.mount);

@@ -8,7 +8,7 @@ import {
   normalizeMarkdownLinkDestination,
   parseMarkdownSandboxFileLink,
 } from "./markdownLinks.ts";
-import { THREAD_LINK_PROTOCOL } from "./threadLinks.ts";
+import { RECORDED_THREAD_LINK_PROTOCOL, THREAD_LINK_PROTOCOL } from "./threadLinks.ts";
 
 type MarkdownImageHastNode = {
   type?: string;
@@ -170,7 +170,12 @@ export function rehypePreserveImageSourceMeta() {
   };
 }
 
-const IMAGE_SRC_PROTOCOLS = [...(defaultSchema.protocols?.src ?? []), "file", "t3-context"];
+const IMAGE_SRC_PROTOCOLS = [
+  ...(defaultSchema.protocols?.src ?? []),
+  "file",
+  "liverary-context",
+  "t3-context",
+];
 const NORMALIZED_HREF_SCHEMES = new Set([...(defaultSchema.protocols?.href ?? []), "file"]);
 
 // The sanitizer compares schemes case-sensitively, so lowercase accepted link schemes first.
@@ -240,9 +245,13 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
       ...(defaultSchema.protocols?.href ?? []),
       "file",
       "sandbox",
+      "liverary-citation",
+      "liverary-context",
+      THREAD_LINK_PROTOCOL,
+      // Links in messages recorded through 2.3.1.
       "t3-citation",
       "t3-context",
-      THREAD_LINK_PROTOCOL,
+      RECORDED_THREAD_LINK_PROTOCOL,
       "liverary",
       // Scheme only: the renderer's URL transform checks the rest of the link shape.
       ...LOCAL_FILE_LINK_SCHEMES,

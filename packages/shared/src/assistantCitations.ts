@@ -8,7 +8,9 @@ import {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-const CITATION_PROTOCOL = "t3-citation:";
+const CITATION_PROTOCOL = "liverary-citation:";
+/** Written into messages by Liverary through 2.3.1, so only read. */
+const RECORDED_CITATION_PROTOCOL = "t3-citation:";
 const CITATION_HREF_PREFIX = `${CITATION_PROTOCOL}//v1/`;
 // Percent encoding needs up to nine characters per UTF-16 code unit; 1k covers keys and offsets.
 export const MAX_CITATION_HREF_LENGTH =
@@ -19,7 +21,7 @@ export const MAX_CITATION_HREF_LENGTH =
       2 * ASSISTANT_CITATION_CONTEXT_LENGTH) +
   1_000;
 const CITATION_LINK = new RegExp(
-  String.raw`\[Assistant quote\]\((${CITATION_HREF_PREFIX}[^\s)]{1,${MAX_CITATION_HREF_LENGTH - CITATION_HREF_PREFIX.length}})\)`,
+  String.raw`\[Assistant quote\]\(((?:${CITATION_PROTOCOL}|${RECORDED_CITATION_PROTOCOL})//v1/[^\s)]{1,${MAX_CITATION_HREF_LENGTH - CITATION_HREF_PREFIX.length}})\)`,
   "g",
 );
 const decodeCitation = Schema.decodeUnknownOption(AssistantCitation);
@@ -55,7 +57,10 @@ export function formatAssistantCitationHref(citation: AssistantCitation): string
   return `${CITATION_HREF_PREFIX}${path}?${query}`;
 }
 
-export function parseAssistantCitationHref(href: string): AssistantCitation | null {
+export function parseAssistantCitationHref(writtenHref: string): AssistantCitation | null {
+  const href = writtenHref.startsWith(RECORDED_CITATION_PROTOCOL)
+    ? CITATION_PROTOCOL + writtenHref.slice(RECORDED_CITATION_PROTOCOL.length)
+    : writtenHref;
   if (!href.startsWith(CITATION_HREF_PREFIX) || href.length > MAX_CITATION_HREF_LENGTH) {
     return null;
   }

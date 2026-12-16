@@ -963,7 +963,7 @@ describe("cached pull request detail", () => {
   it("keeps only the 20 most recently saved pull requests", () => {
     const storage = makeStorage();
     storage.setItem("theme", "dark");
-    storage.setItem("t3.pullRequests.recentDetails", JSON.stringify(["theme"]));
+    storage.setItem("liverary.pullRequests.recentDetails", JSON.stringify(["theme"]));
     const numbered = (number: number) => ({ ...reference, number });
     for (let number = 1; number <= 21; number += 1) {
       writePullRequestDetailSnapshot(storage, "env-1", numbered(number), detail({ number }));

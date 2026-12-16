@@ -25,7 +25,7 @@ describe("resolveLiveraryMcpToolPresentation", () => {
         "t3-code-direct.",
         "mcp__t3_code_direct__",
         "mcp_liverary_",
-        "t3code:",
+        "liverary:",
         "mcp_t3-code_",
         "T3 Code ",
         "liverary · ",

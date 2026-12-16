@@ -773,6 +773,10 @@ const checkpointCleanupFixture = Effect.fn("test.checkpointCleanupFixture")(func
       : [
           yield* checkpointRefForScopeOrdinal({ scopeId, ordinalWithinScope: 0 }),
           yield* checkpointRefForScopeOrdinal({ scopeId, ordinalWithinScope: 1 }),
+          (yield* checkpointRefForScopeOrdinal({ scopeId, ordinalWithinScope: 1 })).replace(
+            "refs/liverary/",
+            "refs/t3/",
+          ),
           legacyCheckpointRef(id, 0),
         ];
     for (const ref of refs) yield* command(repo, ["update-ref", ref, "HEAD"]);
@@ -783,7 +787,7 @@ const checkpointCleanupFixture = Effect.fn("test.checkpointCleanupFixture")(func
       .execute({
         operation: "cleanup-test.list-checkpoints",
         cwd: repo,
-        args: ["for-each-ref", "--format=%(refname)", "refs/t3/"],
+        args: ["for-each-ref", "--format=%(refname)", "refs/liverary/", "refs/t3/"],
         maxOutputBytes: 16 * 1024 * 1024,
       })
       .pipe(Effect.map(({ stdout }) => stdout.trim().split("\n").filter(Boolean).sort()));
@@ -1423,11 +1427,12 @@ it.live("removes clean submodules recursively, including deinitialized repositor
         "-m",
         "checkpoint",
       ])).stdout.trim();
-      yield* command(submodule, [
-        "update-ref",
-        "refs/t3/orchestration-v2/checkpoints/test",
-        checkpoint,
-      ]);
+      for (const root of ["refs/liverary", "refs/t3"])
+        yield* command(submodule, [
+          "update-ref",
+          `${root}/orchestration-v2/checkpoints/test`,
+          checkpoint,
+        ]);
       const admin = (yield* command(worktree, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
       const report = yield* service.runNow;
       expect(editedDuringClean).toBe(false);

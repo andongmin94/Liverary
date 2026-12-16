@@ -300,7 +300,7 @@ it("opens Edit on the first destination prompt and only offers a conversation re
         parentCheckpointId: null,
         ordinalWithinScope: 1,
         appRunOrdinal: null,
-        ref: CheckpointRef.make("refs/t3/baseline"),
+        ref: CheckpointRef.make("refs/liverary/baseline"),
         status: "ready" as const,
         files: [],
         capturedAt,
@@ -367,7 +367,7 @@ describe("MessagesTimeline work rows", () => {
           thread: {
             threadId: "older-thread",
             title: "Recorded title",
-            link: `[Recorded title](t3-thread://v2/${targetEnvironment}/older-thread)`,
+            link: `[Recorded title](liverary-thread://v2/${targetEnvironment}/older-thread)`,
           },
         },
         outputOmitted: true,

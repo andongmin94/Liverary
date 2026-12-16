@@ -33,7 +33,7 @@ export interface HostStorageSummary {
     readonly totalBytes: number;
     readonly usedPercent: number;
   };
-  readonly primarySource: "t3" | "disks";
+  readonly primarySource: "liverary" | "disks";
   /** All mounted local disks reported by the server, sorted with Liverary storage first. */
   readonly disks: ReadonlyArray<HostDiskEntry>;
   readonly totalAllBytes: number;
@@ -61,7 +61,7 @@ export function summarizeHostStorage(
       usedBytes,
       totalBytes: entry.totalBytes,
       usedPercent: percentUsed(usedBytes, entry.totalBytes),
-      isLiveraryStorage: entry.isT3Storage === true,
+      isLiveraryStorage: entry.isLiveraryStorage === true,
     });
   }
   const usedAllBytes = Math.max(0, totalAllBytes - freeAllBytes);
@@ -79,7 +79,7 @@ export function summarizeHostStorage(
         totalBytes: diskTotal,
         usedPercent: percentUsed(primaryUsed, diskTotal),
       },
-      primarySource: "t3",
+      primarySource: "liverary",
       disks,
       totalAllBytes,
       freeAllBytes,

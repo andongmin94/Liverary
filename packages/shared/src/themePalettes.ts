@@ -14,7 +14,7 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Agents select the stock theme by this id; it is saved as an empty default theme. */
-export const STOCK_THEME_ID = "t3-code";
+export const STOCK_THEME_ID = "liverary";
 
 export const SELECTABLE_THEME_IDS = [STOCK_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
 

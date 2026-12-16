@@ -268,7 +268,7 @@ describe("HostResources.layer", () => {
         );
 
         expect(snapshot.disks).toEqual([
-          { mount: "/work", freeBytes: 750 * GiB, totalBytes: 1500 * GiB, isT3Storage: true },
+          { mount: "/work", freeBytes: 750 * GiB, totalBytes: 1500 * GiB, isLiveraryStorage: true },
           { mount: "/run/media/theo/Backup", freeBytes: 1000 * GiB, totalBytes: 2000 * GiB },
           { mount: "/", freeBytes: 20 * GiB, totalBytes: 100 * GiB },
         ]);
@@ -336,7 +336,7 @@ describe("HostResources.layer", () => {
       const snapshot = yield* Fiber.join(sampleFiber);
       expect(snapshot.diskFreeBytes).toBe(2 * GiB);
       expect(snapshot.disks).toEqual([
-        { mount: "/", freeBytes: 256 * GiB, totalBytes: 512 * GiB, isT3Storage: true },
+        { mount: "/", freeBytes: 256 * GiB, totalBytes: 512 * GiB, isLiveraryStorage: true },
       ]);
       const pressure = yield* hostResources.readPressure;
       expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });

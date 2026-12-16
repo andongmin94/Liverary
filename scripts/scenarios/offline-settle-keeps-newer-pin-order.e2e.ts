@@ -38,7 +38,7 @@ test(
     );
 
     await browser.addInitScript(() => {
-      localStorage.setItem("t3code:sidebar:settled-expanded", "true");
+      localStorage.setItem("liverary:sidebar:settled-expanded", "true");
       const sockets = new Set<WebSocket>();
       let offline = false;
       Object.defineProperty(navigator, "onLine", { get: () => !offline });

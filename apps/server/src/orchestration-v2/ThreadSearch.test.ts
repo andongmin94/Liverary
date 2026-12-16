@@ -596,7 +596,7 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
             escaped,
             "heron-controls",
             "user",
-            String.raw`See \[kept](https://esc.dev/x), [v1\.2 \#3](https://release.dev/n) and [\[fix\](retention)](t3-thread://v1/t2)`,
+            String.raw`See \[kept](https://esc.dev/x), [v1\.2 \#3](https://release.dev/n) and [\[fix\](retention)](liverary-thread://v1/t2)`,
           ),
           message(
             escaped,

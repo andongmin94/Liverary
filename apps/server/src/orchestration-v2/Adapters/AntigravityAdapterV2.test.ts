@@ -1650,7 +1650,7 @@ describe("AntigravityAdapterV2 html_render pages", () => {
             typeof entry === "object" &&
             entry !== null &&
             "name" in entry &&
-            entry.name === "t3-tool-exposure" &&
+            entry.name === "liverary-tool-exposure" &&
             "value" in entry &&
             entry.value === "deferred-proxy",
         ),
@@ -4662,7 +4662,7 @@ describe("AntigravityAdapterV2 runtime mode ceiling", () => {
         modelSelection: {
           instanceId,
           model: "gemini-test-low",
-          options: [{ id: "_t3/session-mode", value: pickedMode }],
+          options: [{ id: "_liverary/session-mode", value: pickedMode }],
         },
         runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           ...modes,

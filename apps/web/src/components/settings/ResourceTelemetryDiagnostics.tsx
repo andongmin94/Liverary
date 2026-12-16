@@ -112,7 +112,7 @@ function categoryLabel(
       return resolve(msg("Electron utility"));
     case "resource-monitor":
       return resolve(msg("Monitor"));
-    case "unknown-t3":
+    case "unknown-liverary":
       return resolve(msg("Liverary process"));
   }
 }
@@ -916,7 +916,7 @@ function ResourceTelemetryDiagnosticsBody({
   const signalingKeysRef = useRef<ReadonlySet<string>>(new Set());
   const [isRetrying, setIsRetrying] = useState(false);
   const snapshot = telemetry.data;
-  const liveraryProcesses = snapshot?.groups.allT3;
+  const liveraryProcesses = snapshot?.groups.allLiverary;
 
   const signalProcess = async (process: ResourceTelemetryProcess, signal: ServerProcessSignal) => {
     const targetEnvironmentId = environmentId;

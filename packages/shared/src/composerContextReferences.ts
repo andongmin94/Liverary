@@ -18,13 +18,15 @@ import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
 import { graphemeCutIndex, trimCutPrefix } from "./String.ts";
 import { replaceThreadLinks, threadLinkCandidates, threadLinkLabelText } from "./threadLinks.ts";
 
-const CONTEXT_PROTOCOL = "t3-context:";
+const CONTEXT_PROTOCOL = "liverary-context:";
+/** Written into messages by Liverary through 2.3.1, so only read. */
+const RECORDED_CONTEXT_PROTOCOL = "t3-context:";
 const COMPOSER_CONTEXT_HREF_PREFIX = `${CONTEXT_PROTOCOL}//v1/`;
 const CONTEXT_KIND_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 const CONTEXT_ID_PATTERN = /^[a-z0-9_-]{1,128}$/i;
 const MAX_LINK_LABEL_LENGTH = 512;
 const CONTEXT_LINK = new RegExp(
-  String.raw`(!?)\[([^[\]\n]{0,${MAX_LINK_LABEL_LENGTH}})\]\((${COMPOSER_CONTEXT_HREF_PREFIX}[^\s)]{1,200})\)`,
+  String.raw`(!?)\[([^[\]\n]{0,${MAX_LINK_LABEL_LENGTH}})\]\(((?:${CONTEXT_PROTOCOL}|${RECORDED_CONTEXT_PROTOCOL})//v1/[^\s)]{1,200})\)`,
   "g",
 );
 
@@ -63,8 +65,11 @@ export function formatComposerContextHref(kind: ComposerContextKind, contextId: 
 }
 
 export function parseComposerContextHref(
-  href: string,
+  writtenHref: string,
 ): { kind: ComposerContextKind; contextId: ComposerContextId } | null {
+  const href = writtenHref.startsWith(RECORDED_CONTEXT_PROTOCOL)
+    ? CONTEXT_PROTOCOL + writtenHref.slice(RECORDED_CONTEXT_PROTOCOL.length)
+    : writtenHref;
   if (!href.startsWith(COMPOSER_CONTEXT_HREF_PREFIX)) return null;
   const rest = href.slice(COMPOSER_CONTEXT_HREF_PREFIX.length);
   const parts = rest.split("/");
@@ -232,7 +237,9 @@ export function collectComposerContextReferences(
   text: string,
 ): ComposerContextReferenceOccurrence[] {
   const occurrences: ComposerContextReferenceOccurrence[] = [];
-  if (!text.includes("](t3-context:")) return occurrences;
+  if (!text.includes(`](${CONTEXT_PROTOCOL}`) && !text.includes(`](${RECORDED_CONTEXT_PROTOCOL}`)) {
+    return occurrences;
+  }
   const fences = codeRanges(text);
   let fenceIndex = 0;
   for (const match of text.matchAll(CONTEXT_LINK)) {

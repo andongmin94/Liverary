@@ -554,7 +554,7 @@ it.effect("only a full-access client may pick the agent's own mode at launch", (
                   capabilities: {
                     optionDescriptors: [
                       {
-                        id: "_t3/session-mode",
+                        id: "_liverary/session-mode",
                         label: "Mode",
                         type: "select",
                         options: [
@@ -587,7 +587,7 @@ it.effect("only a full-access client may pick the agent's own mode at launch", (
             modelSelection: {
               instanceId: agent,
               model: "default",
-              options: [{ id: "_t3/session-mode", value: "yolo" }],
+              options: [{ id: "_liverary/session-mode", value: "yolo" }],
             },
           })
           .pipe(
@@ -605,7 +605,7 @@ it.effect("only a full-access client may pick the agent's own mode at launch", (
 
     const fullAccess = yield* launchAs("full-access");
     expect(fullAccess.launched.map((launch) => launch.modelSelection.options)).toEqual([
-      [{ id: "_t3/session-mode", value: "yolo" }],
+      [{ id: "_liverary/session-mode", value: "yolo" }],
     ]);
   }),
 );

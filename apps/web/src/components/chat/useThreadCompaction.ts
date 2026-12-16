@@ -48,7 +48,7 @@ export function useThreadCompaction({
     activeProviderThread,
   );
   const [dismissed, setDismissed] = useLocalStorage(
-    `t3code:resume-compaction-dismissed:${environmentId}:${provider?.instanceId ?? "claudeAgent"}`,
+    `liverary:resume-compaction-dismissed:${environmentId}:${provider?.instanceId ?? "claudeAgent"}`,
     false,
     Schema.Boolean,
   );

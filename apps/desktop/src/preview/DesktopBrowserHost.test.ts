@@ -50,7 +50,7 @@ const command = (
     encodeJson({
       type: "cdp",
       ...key,
-      message: encodeJson({ id, method, params: { id }, sessionId: "t3-preview-page" }),
+      message: encodeJson({ id, method, params: { id }, sessionId: "liverary-preview-page" }),
     }),
   );
 
@@ -373,7 +373,7 @@ describe("DesktopBrowserHost", () => {
           encodeJson({
             type: "cdp",
             ...key,
-            message: encodeJson({ id, method, params, sessionId: "t3-preview-page" }),
+            message: encodeJson({ id, method, params, sessionId: "liverary-preview-page" }),
           }),
         );
       yield* command(0, "Target.setAutoAttach", {
@@ -423,7 +423,7 @@ describe("DesktopBrowserHost", () => {
               id,
               method: "Page.captureScreenshot",
               params,
-              sessionId: "t3-preview-page",
+              sessionId: "liverary-preview-page",
             }),
           }),
         );
@@ -638,7 +638,7 @@ describe("DesktopBrowserHost", () => {
       yield* send(4, "Target.setAutoAttach", "WORKER-SESSION");
       // ...and for a target it does not drive, such as a service worker.
       yield* send(5, "Runtime.runIfWaitingForDebugger", "SERVICE-WORKER-SESSION");
-      yield* send(6, "Target.detachFromTarget", "t3-preview-page");
+      yield* send(6, "Target.detachFromTarget", "liverary-preview-page");
       yield* settle;
       expect(debuggee.sent).toEqual([1, 2, 3, 4, 5, 6]);
 
@@ -872,9 +872,9 @@ describe("DesktopBrowserHost", () => {
       yield* raw({ id: 1, method: "Target.attachToTarget", params: { targetId: "GUEST" } });
       yield* raw({ id: 2, method: "Target.attachToTarget", params: { targetId: "GUEST" } });
       expect([yield* Queue.take(replies), yield* Queue.take(replies)]).toEqual([1, 2]);
-      yield* raw({ id: 3, method: "Page.startScreencast", sessionId: "t3-preview-page-1" });
-      yield* raw({ id: 4, method: "Page.startScreencast", sessionId: "t3-preview-page-2" });
-      yield* raw({ id: 5, method: "Page.stopScreencast", sessionId: "t3-preview-page-1" });
+      yield* raw({ id: 3, method: "Page.startScreencast", sessionId: "liverary-preview-page-1" });
+      yield* raw({ id: 4, method: "Page.startScreencast", sessionId: "liverary-preview-page-2" });
+      yield* raw({ id: 5, method: "Page.stopScreencast", sessionId: "liverary-preview-page-1" });
       yield* settle;
       debuggee.release();
       yield* settle;
@@ -883,7 +883,7 @@ describe("DesktopBrowserHost", () => {
       yield* raw({
         id: 6,
         method: "Target.detachFromTarget",
-        params: { sessionId: "t3-preview-page-2" },
+        params: { sessionId: "liverary-preview-page-2" },
       });
       yield* settle;
       expect(painting).toEqual([true, false]);
@@ -904,22 +904,22 @@ describe("DesktopBrowserHost", () => {
       yield* raw({ id: 1, method: "Target.attachToTarget", params: { targetId: "GUEST" } });
       yield* raw({ id: 2, method: "Target.attachToTarget", params: { targetId: "GUEST" } });
       expect([yield* Queue.take(replies), yield* Queue.take(replies)]).toEqual([1, 2]);
-      yield* raw({ id: 3, method: "Page.startScreencast", sessionId: "t3-preview-page-1" });
-      yield* raw({ id: 4, method: "Page.startScreencast", sessionId: "t3-preview-page-2" });
+      yield* raw({ id: 3, method: "Page.startScreencast", sessionId: "liverary-preview-page-1" });
+      yield* raw({ id: 4, method: "Page.startScreencast", sessionId: "liverary-preview-page-2" });
       yield* settle;
       debuggee.release();
       // Streamers go without stopping, such as viewers that closed.
       yield* raw({
         id: 5,
         method: "Target.detachFromTarget",
-        params: { sessionId: "t3-preview-page-1" },
+        params: { sessionId: "liverary-preview-page-1" },
       });
       yield* settle;
       expect(nativeStops(), "stopped the screencast another session still streams").toBe(0);
       yield* raw({
         id: 6,
         method: "Target.detachFromTarget",
-        params: { sessionId: "t3-preview-page-2" },
+        params: { sessionId: "liverary-preview-page-2" },
       });
       const answered = [];
       for (let reply = 0; reply < 4; reply++) answered.push(yield* Queue.take(replies));
@@ -1081,7 +1081,7 @@ describe("DesktopBrowserHost", () => {
         id: 10,
         method: "Input.dispatchKeyEvent",
         params: { id: 10, type: "rawKeyDown" },
-        sessionId: "t3-preview-page-1",
+        sessionId: "liverary-preview-page-1",
       });
       yield* command(host, 11, "Input.insertText");
       yield* command(host, 12, "Input.dispatchKeyEvent");
@@ -1115,7 +1115,7 @@ describe("DesktopBrowserHost", () => {
             Effect.sync(() => {
               if (event.type !== "cdp") return;
               const { method, sessionId } = decodeCdpMessage(event.message);
-              if (method?.includes("Dialog") && sessionId === "t3-preview-page") {
+              if (method?.includes("Dialog") && sessionId === "liverary-preview-page") {
                 dialogEvents.push(method.slice("Page.javascriptDialog".length));
               }
             }),
@@ -1130,13 +1130,13 @@ describe("DesktopBrowserHost", () => {
         yield* settle;
         // A streamed viewer reloads on its own session; the dialog is answered on the page's.
         const reload = (id: number) =>
-          raw({ id, method: "Page.reload", params: {}, sessionId: "t3-preview-page-1" });
+          raw({ id, method: "Page.reload", params: {}, sessionId: "liverary-preview-page-1" });
         const answer = (id: number, accept: boolean) =>
           raw({
             id,
             method: "Page.handleJavaScriptDialog",
             params: { accept },
-            sessionId: "t3-preview-page",
+            sessionId: "liverary-preview-page",
           });
 
         // Electron closes the dialog at once; the server must still see it open.

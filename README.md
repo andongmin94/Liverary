@@ -120,16 +120,16 @@ Liverary는 [T3 Code](https://github.com/pingdotgg/t3code)를 기반으로 한 �
 
 기본 로컬 환경의 주요 저장 위치는 다음과 같습니다. `LIVERARY_HOME`이나 `--home-dir`을 지정하면 Liverary의 데이터 폴더가 바뀝니다. Codex와 Claude Code의 세션 경로는 각 공급자의 홈 설정을 따릅니다.
 
-| 데이터                       | 기본 위치                                                               |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| 대화·작업 상태               | `~/.liverary/data/statev2.sqlite`                                       |
-| 첨부·로그·서버 설정          | `~/.liverary/data/` 아래 `attachments/`, `logs/`, `settings.json` 등    |
-| 기본 Codex 계정의 세션       | `~/.codex/`                                                             |
-| 기본 Claude Code 계정의 세션 | `~/.claude/projects/`                                                   |
-| 자동 생성한 작업 트리        | `~/.liverary/worktrees/`                                                |
-| 원래 프로젝트 파일           | 사용자가 선택한 프로젝트 폴더                                           |
-| Git 체크포인트               | 해당 프로젝트 Git 저장소의 `refs/t3/orchestration-v2/checkpoints/` 아래 |
-| 데스크톱 프로필              | OS 앱 데이터 폴더의 `liverary`                                          |
+| 데이터                       | 기본 위치                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| 대화·작업 상태               | `~/.liverary/data/statev2.sqlite`                                             |
+| 첨부·로그·서버 설정          | `~/.liverary/data/` 아래 `attachments/`, `logs/`, `settings.json` 등          |
+| 기본 Codex 계정의 세션       | `~/.codex/`                                                                   |
+| 기본 Claude Code 계정의 세션 | `~/.claude/projects/`                                                         |
+| 자동 생성한 작업 트리        | `~/.liverary/worktrees/`                                                      |
+| 원래 프로젝트 파일           | 사용자가 선택한 프로젝트 폴더                                                 |
+| Git 체크포인트               | 해당 프로젝트 Git 저장소의 `refs/liverary/orchestration-v2/checkpoints/` 아래 |
+| 데스크톱 프로필              | OS 앱 데이터 폴더의 `liverary`                                                |
 
 기존 설치를 처음 열면 Liverary가 `userdata`를 `data`로 옮기고, 저장된 절대 경로를 위해 이전 이름에 디렉터리 링크를 남깁니다. 두 경로에 이미 별개의 폴더가 있으면 이전을 중단합니다.
 

@@ -113,7 +113,7 @@ export function useModelFallbackBannerItem({
 }): ComposerBannerStackItem | null {
   const resolve = useMessages();
   const [dismissedFallbackWindow, setDismissedFallbackWindow] = useLocalStorage(
-    `t3code:fallback-notice-dismissed:${environmentId}`,
+    `liverary:fallback-notice-dismissed:${environmentId}`,
     null,
     DismissedFallbackWindowSchema,
   );

@@ -340,7 +340,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   ).pipe(Option.filter((value) => value.trim().length > 0));
   const baseDir = yield* resolveBaseDir(
     Option.getOrUndefined(
-      resolveOptionPrecedence(explicitBaseDir, Option.fromUndefinedOr(bootstrap?.t3Home)),
+      resolveOptionPrecedence(explicitBaseDir, Option.fromUndefinedOr(bootstrap?.liveraryHome)),
     ),
     devUrl !== undefined && Option.isNone(explicitBaseDir) ? "dev" : "data",
   );

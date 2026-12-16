@@ -37,9 +37,8 @@ function snapshotKeys(storage: SnapshotStorage, index: string, prefix: string) {
   return [...new Set(keys.filter((key) => key.startsWith(prefix)))];
 }
 
-const LIST_SCOPE_INDEX_KEY = "t3.pullRequests.listScopes";
-const LIST_SCOPE_KEY_PREFIX = "t3.pullRequests.listScope:";
-const LEGACY_SNAPSHOT_KEY_PREFIX = "t3.pullRequests.list:";
+const LIST_SCOPE_INDEX_KEY = "liverary.pullRequests.listScopes";
+const LIST_SCOPE_KEY_PREFIX = "liverary.pullRequests.listScope:";
 const LIST_ANSWER_MAX_ENTRIES = 99;
 /**
  * A scope holds a page of rows per environment, so only the scopes visited most recently are
@@ -52,7 +51,6 @@ const listScopeCodec = Schema.fromJsonString(
 );
 const decodeListScope = Schema.decodeUnknownOption(listScopeCodec);
 const encodeListScope = Schema.encodeOption(listScopeCodec);
-const sweptStorages = new WeakSet<ListAnswerStorage>();
 
 /**
  * The project assignment is left out: a cold start asks before the project shells load, when
@@ -71,18 +69,6 @@ function readListScope(storage: ListAnswerStorage | undefined, key: string) {
   return Option.getOrElse(decodeListScope(raw), (): Record<string, PullRequestListResult> => ({}));
 }
 
-/** The single composite snapshot this replaced is never read again. */
-function sweepLegacySnapshots(storage: ListAnswerStorage): void {
-  if (sweptStorages.has(storage)) return;
-  sweptStorages.add(storage);
-  const legacy: string[] = [];
-  for (let index = 0; index < storage.length; index++) {
-    const key = storage.key(index);
-    if (key?.startsWith(LEGACY_SNAPSHOT_KEY_PREFIX)) legacy.push(key);
-  }
-  for (const key of legacy) storage.removeItem(key);
-}
-
 /**
  * Keeps what a cold start can show before the host answers again. Searches, continuation pages
  * and grown pages are never shown that way, so only first-page reads are kept. Failures and
@@ -99,7 +85,6 @@ export function rememberPullRequestListAnswer(
   if (input.limit !== undefined && input.limit > LIST_ANSWER_MAX_ENTRIES) return;
   const key = listScopeKey(input);
   try {
-    sweepLegacySnapshots(storage);
     const scope = readListScope(storage, key);
     // An answer for some projects replaces only their rows. A repository this environment no
     // longer owns stays covered until the environment that took it over answers; the next answer
@@ -161,8 +146,8 @@ export function restorePullRequestList(
   return { ...merged, entries };
 }
 
-const DETAIL_KEY_PREFIX = "t3.pullRequests.detail:";
-const DETAIL_INDEX_KEY = "t3.pullRequests.recentDetails";
+const DETAIL_KEY_PREFIX = "liverary.pullRequests.detail:";
+const DETAIL_INDEX_KEY = "liverary.pullRequests.recentDetails";
 const DETAIL_SNAPSHOT_LIMIT = 20;
 
 interface PullRequestDetailSnapshotRef {

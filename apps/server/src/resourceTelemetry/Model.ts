@@ -620,7 +620,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       backend: aggregate(backendProcesses, counters.backend),
       electron: aggregate(electronProcesses, counters.electron),
       monitor: aggregate(monitorProcesses, counters.monitor),
-      allT3: aggregate(ordered, counters.liveraryProcesses),
+      allLiverary: aggregate(ordered, counters.liveraryProcesses),
     },
     deltas: processDeltas,
   };

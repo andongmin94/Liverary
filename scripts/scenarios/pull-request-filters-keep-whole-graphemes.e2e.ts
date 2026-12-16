@@ -44,10 +44,10 @@ test(
     await browser.keyboard.press("Escape");
     await browser.keyboard.press("Escape");
 
-    // Writing a long search saves t3.pullRequests.preferences through the same grapheme cap.
+    // Writing a long search saves liverary.pullRequests.preferences through the same grapheme cap.
     await searchbox.fill(`${SAVED_KEPT}🇺🇸 rest`);
     const saved = await browser.evaluate(() =>
-      JSON.parse(window.localStorage.getItem("t3.pullRequests.preferences") ?? "null"),
+      JSON.parse(window.localStorage.getItem("liverary.pullRequests.preferences") ?? "null"),
     );
     expect(saved).toMatchObject({
       q: SAVED_KEPT,

@@ -235,7 +235,10 @@ export function brandingMatches(text: string): string[] {
     .filter(({ pattern }) => pattern.test(stripped))
     .map(({ id }) => id);
   // Output checks also cover compound spellings with no standalone product token.
-  if (!matches.length && PRODUCT_OUTPUTS.some((pattern) => pattern.test(stripped)))
+  if (
+    !matches.length &&
+    [...PRODUCT_OUTPUTS, ...RUNTIME_NAMES].some((pattern) => pattern.test(stripped))
+  )
     matches.push("product output");
   // Check declarations before the allowlist can hide local shell names as MCP tool IDs.
   if (SCRIPT_NAME.test(text)) matches.push("script name");
@@ -314,10 +317,16 @@ const RUNTIME_NAMES = [
   /["'`]t3-code(?:-direct)?["'`]|\bmcp(?:_servers\.|_{1,2})t3[-_]?code/,
   /\bt3-(?:merge-base|pull-request|snap-shot-)|["'`]t3code-(?:server|desktop|web)["'`]/,
   /["']service\.namespace["']\s*:\s*["']t3code["']/,
+  // Stored state, Git refs, message links and the endpoints between machines.
+  /["'`](?:t3code[:.]|t3[.:])(?!\/\/)(?=[a-z])(?!(?:codes|ts|json|project|service|sh|exe|cmd)\b)|\bpersist:t3code-/,
+  /\brefs\/t3(?:code)?\b|["'`]t3code\/moved\//,
+  /\.well-known\/t3\/|\bx-t3(?:code)?-|\burn:t3:/,
+  /\bt3-(?:thread|context|citation):|\bt3-(?:mode-limit|sender-thread|link-expires-at|link-label|tool-exposure|direct-tools)\b/i,
+  /\bt3McpApp\b|\bsnap-shot@t3\.codes\b|\bT3SnapShot\b/,
 ];
-/** Files that read the old names from existing installs and conversations, or name a theme. */
+/** Files that read the old names from existing installs, conversations and repositories. */
 const RUNTIME_NAME_READERS =
-  /^(?:apps\/server\/src\/(?:cloud\/serviceProtocol|provider\/Drivers\/ClaudeHome)|packages\/shared\/src\/(?:liveraryMcpToolPresentation|themePalettes))(?:\.test)?\.ts$|^scripts\/audit-upstream-merge(?:\.test)?\.ts$/;
+  /^(?:apps\/server\/src\/(?:cloud\/serviceProtocol|provider\/Drivers\/ClaudeHome|persistence\/Migrations\/(?:081|098)_\w+|scheduledTasks\/webhookTemplate|storageCleanup|vcs\/VcsDriver)|packages\/shared\/src\/(?:assistantCitations|composerContextReferences|liveraryMcpToolPresentation|markdownHast|threadLinks))(?:\.test)?\.ts$|^scripts\/audit-upstream-merge(?:\.test)?\.ts$/;
 
 function requiresBrandingFix({ path, text }: AddedLine): boolean {
   if (!RUNTIME_NAME_READERS.test(path) && RUNTIME_NAMES.some((pattern) => pattern.test(text)))
@@ -347,15 +356,10 @@ function requiresBrandingFix({ path, text }: AddedLine): boolean {
     /\$\{home\}\/\.t3(?=\/|\x60)|\b(?:join|resolve)\(\s*home\s*,\s*["']\.t3["']/.test(text)
   )
     return true;
-  // The provider accepts this client identity, and the receiving peer validates the branch namespace.
+  // The provider accepts this client identity.
   if (
     path === "apps/server/src/provider/CodexProvider.ts" &&
     text.trim() === 'const CODEX_CLIENT_NAME = "T3 Code";'
-  )
-    return false;
-  if (
-    path === "apps/server/src/peer/handoff/HandoffGit.ts" &&
-    /^export const MOVED_BRANCH_PREFIX = "t3code\/moved\/";$/.test(text.trim())
   )
     return false;
   if (PRODUCT_OUTPUTS.some((pattern) => pattern.test(text))) return true;

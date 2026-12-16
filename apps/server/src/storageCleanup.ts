@@ -65,6 +65,7 @@ import { isFilesystemRoot, managedWorktreesDirectories } from "./worktreesDirect
 import * as CheckpointCaptureIndex from "./vcs/checkpointCaptureIndex.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import { isNonRepositoryGitStderr } from "./vcs/GitVcsDriverCore.ts";
+import { CHECKPOINT_REFS_PREFIX, RECORDED_CHECKPOINT_REFS_ROOT } from "./vcs/VcsDriver.ts";
 import { isLinkedWorktree, removeLinkedWorktree } from "./vcs/worktreeRemoval.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
@@ -1158,7 +1159,8 @@ const make = Effect.gen(function* () {
             "--max-count=1",
             "HEAD",
             // Checkpoint refs hold workspace snapshots, not commits a user could lose.
-            "--exclude=refs/t3/*",
+            "--exclude=refs/liverary/*",
+            `--exclude=${RECORDED_CHECKPOINT_REFS_ROOT}/*`,
             "--all",
             "--reflog",
             "--not",
@@ -2354,14 +2356,15 @@ const make = Effect.gen(function* () {
     for (const row of rows) {
       // Derive ownership from tombstones, never from absence in this database:
       // another Liverary home can own refs in the same Git repository.
-      const prefixes = [`refs/t3/checkpoints/${Base64Url.encode(row.threadId)}/turn/`];
+      const prefixes = [
+        `${RECORDED_CHECKPOINT_REFS_ROOT}/checkpoints/${Base64Url.encode(row.threadId)}/turn/`,
+      ];
       if (row.scopeId !== null) {
-        prefixes.push(
-          (yield* checkpointRefForScopeOrdinal({
-            scopeId: CheckpointScopeId.make(row.scopeId),
-            ordinalWithinScope: 0,
-          })).slice(0, -1),
-        );
+        const prefix = (yield* checkpointRefForScopeOrdinal({
+          scopeId: CheckpointScopeId.make(row.scopeId),
+          ordinalWithinScope: 0,
+        })).slice(0, -1);
+        prefixes.push(prefix, prefix.replace("refs/liverary", RECORDED_CHECKPOINT_REFS_ROOT));
       }
       // A worktree may already be gone; its refs live in the shared repository.
       for (const cwd of [row.cwd, row.worktreePath, row.workspaceRoot]) {
@@ -2402,7 +2405,11 @@ const make = Effect.gen(function* () {
         const patterns =
           prefixes.size <= 64
             ? [...prefixes].map((prefix) => prefix.slice(0, -1))
-            : ["refs/t3/checkpoints/", "refs/t3/orchestration-v2/checkpoints/"];
+            : [
+                `${CHECKPOINT_REFS_PREFIX}/`,
+                `${RECORDED_CHECKPOINT_REFS_ROOT}/checkpoints/`,
+                `${RECORDED_CHECKPOINT_REFS_ROOT}/orchestration-v2/checkpoints/`,
+              ];
         const result = yield* git.execute({
           operation: "StorageCleanup.listCheckpointRefs",
           cwd,

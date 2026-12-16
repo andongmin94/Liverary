@@ -19,7 +19,7 @@ import * as DeviceHost from "./DeviceHost.ts";
 import * as SshDeviceHost from "./SshDeviceHost.ts";
 
 // What the tunnel's remote command prints once ssh holds every forwarded port.
-const FORWARDS_HELD = "t3-device-forwards-held\n";
+const FORWARDS_HELD = "liverary-device-forwards-held\n";
 
 it.effect("preserves installed status and cleans interrupted or failed startup", () =>
   Effect.gen(function* () {
@@ -207,7 +207,7 @@ it.effect("preserves installed status and cleans interrupted or failed startup",
       expect(args.slice(args.indexOf("test.example") + 1)).toEqual([
         "sh",
         "-c",
-        "'echo t3-device-forwards-held; exec cat >/dev/null'",
+        "'echo liverary-device-forwards-held; exec cat >/dev/null'",
       ]);
     }
     expect(tunnelStdins).toEqual(tunnelArgs.map(() => "pipe"));

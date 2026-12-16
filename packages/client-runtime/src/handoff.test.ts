@@ -329,7 +329,7 @@ describe("model switch change", () => {
     expect(
       resolveModelSwitchChange(
         {
-          from: selection("retired", { variant: "t3:default" }),
+          from: selection("retired", { variant: "liverary:default" }),
           to: selection("retired", { variant: "high" }),
         },
         providers,

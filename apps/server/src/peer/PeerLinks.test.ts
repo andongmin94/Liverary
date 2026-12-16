@@ -236,7 +236,7 @@ it.live("never follows a peer's redirect with the pairing code", () =>
       );
       // Redirect the decision carrying the code, after discovery and registration succeed.
       const front = yield* serveRaw((request) => {
-        if (request.url === "/.well-known/t3/environment") {
+        if (request.url === "/.well-known/liverary/environment") {
           return Effect.succeed(HttpServerResponse.jsonUnsafe(box));
         }
         if (request.url === "/oauth/mcp/register") {
@@ -441,7 +441,7 @@ it.effect("lists a peer as reachable at another address while its first one slee
   Effect.scoped(
     Effect.gen(function* () {
       const b = yield* serveB(box);
-      const described = yield* HttpClient.get(`${b.url}/.well-known/t3/environment`).pipe(
+      const described = yield* HttpClient.get(`${b.url}/.well-known/liverary/environment`).pipe(
         Effect.flatMap((response) => response.text),
         Effect.provide(FetchHttpClient.layer),
       );
@@ -468,7 +468,7 @@ it.effect("resolves a link at its answering address without waiting out a sleepi
   Effect.scoped(
     Effect.gen(function* () {
       const b = yield* serveB(box);
-      const described = yield* HttpClient.get(`${b.url}/.well-known/t3/environment`).pipe(
+      const described = yield* HttpClient.get(`${b.url}/.well-known/liverary/environment`).pipe(
         Effect.flatMap((response) => response.text),
         Effect.provide(FetchHttpClient.layer),
       );

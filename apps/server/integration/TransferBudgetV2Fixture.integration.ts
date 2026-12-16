@@ -810,7 +810,7 @@ export function staleTodoListThreadBatches(
           ordinalWithinScope: index + 1,
           appRunOrdinal: index + 1,
           ref: CheckpointRef.make(
-            `refs/t3/orchestration-v2/checkpoints/stale-todo-lists/ordinal/${index + 1}`,
+            `refs/liverary/orchestration-v2/checkpoints/stale-todo-lists/ordinal/${index + 1}`,
           ),
           status: "ready",
           files: Array.from({ length: 12 }, (_, file) => ({
@@ -847,7 +847,7 @@ export const FLEET_PROJECT_IDENTITY: RepositoryIdentity = {
     remoteName: "origin",
     remoteUrl: "git@github.com:t3/transfer-budget.git",
   },
-  owner: "t3",
+  owner: "liverary",
   name: "transfer-budget",
 };
 

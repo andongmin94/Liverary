@@ -24,7 +24,7 @@ import { getLocalStorageItem } from "./hooks/useLocalStorage";
 import { createDeferredStorage, createMemoryStorage } from "./lib/storage";
 import { ReviewCommentContextSchema } from "./reviewCommentContext";
 
-export const COMPOSER_DRAFT_STORAGE_KEY = "t3code:composer-drafts:v1";
+export const COMPOSER_DRAFT_STORAGE_KEY = "liverary:composer-drafts:v1";
 const COMPOSER_DRAFT_STORAGE_VERSION = 9;
 const DraftThreadEnvModeSchema = Schema.Literals(["local", "worktree"]);
 export type DraftThreadEnvMode = typeof DraftThreadEnvModeSchema.Type;
