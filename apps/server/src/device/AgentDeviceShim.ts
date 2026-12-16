@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
+import { cmdSetPath } from "../process/cmdScript.ts";
+
 const SHIM_DIR = "device/bin";
 const TARGETS_DIR = "device/targets";
 const STALE_RUNTIME =
@@ -251,7 +253,15 @@ const writeLauncher = Effect.fn("AgentDeviceShim.writeLauncher")(function* (inpu
   const launcherPath = path.join(input.dir, "agent-device-launcher.mjs");
   yield* fs.writeFileString(launcherPath, launcherSource(node, input.entryPath, input.boundArgs));
   if (platform === "win32") {
-    const script = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\nif not exist "${node}" (echo ${STALE_RUNTIME} 1>&2 & exit /b 1)\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"${node}" "${launcherPath}" %*\r\n`;
+    const script = [
+      "@echo off",
+      "setlocal EnableExtensions DisableDelayedExpansion",
+      ...cmdSetPath("liverary_device_node", node),
+      `if not exist "%liverary_device_node%" (echo ${STALE_RUNTIME} 1>&2 & exit /b 1)`,
+      'set "ELECTRON_RUN_AS_NODE=1"',
+      '"%liverary_device_node%" "%~dp0agent-device-launcher.mjs" %*',
+      "",
+    ].join("\r\n");
     const scriptPath = path.join(input.dir, "agent-device.cmd");
     yield* fs.writeFileString(scriptPath, script);
     return scriptPath;

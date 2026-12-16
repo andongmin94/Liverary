@@ -6,7 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
+import { generatedWindowsShimTarget, posixLauncherScript } from "../cloud/pinnedRuntime.ts";
 import { installationHome } from "./installation.testkit.ts";
 import { installCli } from "./install.ts";
 
@@ -153,7 +153,7 @@ it.layer(NodeServices.layer)("liverary install", (it) => {
     }),
   );
 
-  it.effect("replaces only managed Windows shims and rejects paths cmd cannot run", () =>
+  it.effect("replaces only managed Windows shims, also for paths cmd.exe would misread", () =>
     Effect.gen(function* () {
       const { fs, path, root, runtimeDir, executable, provide: windows } = yield* setup("win32");
       const shim = path.join(root, "bin", "liverary.cmd");
@@ -196,15 +196,17 @@ it.layer(NodeServices.layer)("liverary install", (it) => {
       );
       yield* windows(installCli());
       assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
-      const unrunnable = yield* windows(
-        installCli().pipe(
-          Effect.provideService(
-            HostProcess.ExecutablePath,
-            path.join(runtimeDir, "versions/100%/liverary"),
-          ),
-        ),
-      ).pipe(Effect.flip);
-      assert.include(unrunnable.message, "has % or non-ASCII characters");
+      for (const name of ["100%", "홍길동"]) {
+        const special = path.join(runtimeDir, "versions", name, "liverary.exe");
+        yield* windows(
+          installCli().pipe(Effect.provideService(HostProcess.ExecutablePath, special)),
+        );
+        assert.equal(generatedWindowsShimTarget(yield* fs.readFileString(shim)), special);
+      }
+      const edited = `${yield* fs.readFileString(shim)}\r\necho mine\r\n`;
+      yield* fs.writeFileString(shim, edited);
+      yield* windows(installCli()).pipe(Effect.flip);
+      assert.equal(yield* fs.readFileString(shim), edited);
     }),
   );
 });

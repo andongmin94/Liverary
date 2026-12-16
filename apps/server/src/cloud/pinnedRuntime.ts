@@ -25,6 +25,7 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as HttpObservability from "@t3tools/shared/httpObservability";
 
+import { cmdSetPath } from "../process/cmdScript.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
 import {
@@ -677,12 +678,31 @@ export function isVersionExecutable(
   return !path.isAbsolute(relative) && /^(?!\.\.)[^\\/]+[\\/]liverary(?:\.exe)?$/i.test(relative);
 }
 
-/** The executable a `liverary.cmd` shim written by the install script or `liverary update` runs. */
-const windowsShimTarget = (contents: string) => /^"([^"]+)"/m.exec(contents)?.[1];
+/**
+ * The `liverary.cmd` the install script and `liverary update` write; scripts/install.ps1 writes the same.
+ * The executable runs last, so replacing the file during an update leaves cmd.exe nothing to misread.
+ */
+export const windowsShimScript = (executable: string) =>
+  /[%\u0080-\uffff]/.test(executable)
+    ? [
+        "@echo off",
+        "setlocal EnableExtensions DisableDelayedExpansion",
+        ...cmdSetPath("liverary_exe", executable),
+        '"%liverary_exe%" %*',
+      ].join("\r\n")
+    : `@echo off\r\n"${executable}" %*`;
 
-/** Like {@link windowsShimTarget}, but only for a shim exactly as written; never a user's wrapper. */
-export const generatedWindowsShimTarget = (contents: string) =>
-  /^@echo off\r?\n"([^"]+)" %\*\s*$/.exec(contents)?.[1];
+/** The executable a shim runs, only for one exactly as written; never a user's wrapper. */
+export const generatedWindowsShimTarget = (contents: string) => {
+  const plain = /^@echo off\r?\n"([^"]+)" %\*\s*$/.exec(contents)?.[1];
+  if (plain !== undefined) return plain;
+  const named = /^set "liverary_exe=([^"\r\n]+)"\r?$/m.exec(contents)?.[1]?.replaceAll("%%", "%");
+  return named !== undefined && contents.trimEnd() === windowsShimScript(named) ? named : undefined;
+};
+
+/** Like {@link generatedWindowsShimTarget}, but also reads a wrapper that runs an executable by path. */
+const windowsShimTarget = (contents: string) =>
+  generatedWindowsShimTarget(contents) ?? /^"([^"]+)"/m.exec(contents)?.[1];
 
 /**
  * The `liverary` script the install scripts and `liverary update` write on macOS and Linux. Exec by absolute

@@ -124,7 +124,8 @@ Step "Finding your release..."
 $rawArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $arch = switch ($rawArch) {
   "AMD64" { "x64" }
-  "ARM64" { "arm64" }
+  # Releases have no ARM64 build; Windows 11 on ARM runs the x64 one.
+  "ARM64" { "x64" }
   default { Fail "unsupported architecture $rawArch" }
 }
 
@@ -206,6 +207,21 @@ if ((Test-Path -LiteralPath $marker) -and ((Get-Content -LiteralPath $marker -Ra
   }
 }
 
+# cmd.exe decodes a batch file with the console code page and expands `%`, so a path with either goes through a
+# variable read as UTF-8. Same text as windowsShimScript in apps/server/src/cloud/pinnedRuntime.ts.
+function ShimText([string] $executable) {
+  if ($executable -notmatch '[%\u0080-\uffff]') { return "@echo off`r`n`"$executable`" %*" }
+  $set = "set `"liverary_exe=$($executable.Replace('%', '%%'))`""
+  $lines = @("@echo off", "setlocal EnableExtensions DisableDelayedExpansion")
+  if ($executable -match '[\u0080-\uffff]') {
+    $lines += "for /f `"tokens=2 delims=:.`" %%c in ('chcp') do set `"liverary_codepage=%%c`""
+    $lines += "chcp 65001 >nul"
+    $lines += $set
+    $lines += "chcp %liverary_codepage% >nul"
+  } else { $lines += $set }
+  return ($lines + '"%liverary_exe%" %*') -join "`r`n"
+}
+
 Step "Setting up the liverary command..."
 New-Item -ItemType Directory -Force -Path $binDir | Out-Null
 $entry = Join-Path $targetDir 'liverary.exe'
@@ -217,6 +233,10 @@ if (Test-Path -LiteralPath $shim) {
   # Only a shim exactly as written here counts; a user's wrapper that also runs liverary.exe does not.
   $existing = [System.IO.File]::ReadAllText($shim, [System.Text.Encoding]::UTF8)
   if ($existing -match '^@echo off\r?\n"([^"]+)" %\*\s*$') { $existingTarget = $Matches[1] }
+  elseif ($existing -match '(?m)^set "liverary_exe=([^"\r\n]+)"\r?$') {
+    $named = $Matches[1].Replace('%%', '%')
+    if ($existing.TrimEnd() -ceq (ShimText $named)) { $existingTarget = $named }
+  }
   # Full paths, so a target like versions\..\other cannot pass as ours.
   $ownedPrefix = [System.IO.Path]::GetFullPath($versionsDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
   if ($existingTarget) { $existingTarget = [System.IO.Path]::GetFullPath($existingTarget) }
@@ -227,10 +247,10 @@ if (Test-Path -LiteralPath $shim) {
     Fail "another liverary is already at $shim. Remove it and run this again, or run $(Join-Path $targetDir 'liverary.exe') directly."
   }
 }
-[IO.File]::WriteAllText($shim, "@echo off`r`n`"$entry`" %*", (New-Object System.Text.UTF8Encoding $false))
+[IO.File]::WriteAllText($shim, (ShimText $entry), (New-Object System.Text.UTF8Encoding $false))
 $launchers = Join-Path $liveraryHome "runtime\launchers"
 $shimPath = (Resolve-Path -LiteralPath $shim).Path
-if (-not ((Test-Path -LiteralPath $launchers) -and ((Get-Content -LiteralPath $launchers) -contains $shimPath))) {
+if (-not ((Test-Path -LiteralPath $launchers) -and ((Get-Content -LiteralPath $launchers -Encoding UTF8) -contains $shimPath))) {
   [IO.File]::AppendAllText($launchers, "$shimPath`r`n", (New-Object System.Text.UTF8Encoding $false))
 }
 if ($interactive) { [Console]::Error.Write("`r$esc[2K") }

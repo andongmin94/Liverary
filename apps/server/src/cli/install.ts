@@ -14,9 +14,10 @@ import {
   isVersionExecutable,
   readPosixLauncherTarget,
   recordPinnedRuntimeLauncher,
+  windowsShimScript,
   writePosixLauncher,
 } from "../cloud/pinnedRuntime.ts";
-import { detectCliRunner, hostShellWord } from "./invocation.ts";
+import { hostShellWord } from "./invocation.ts";
 
 export class CliInstallError extends Schema.TaggedError<CliInstallError>()("CliInstallError", {
   reason: Schema.String,
@@ -58,12 +59,6 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
     });
   }
   const { executable, versionsDir, runtimeDir } = runtime.value;
-  // cmd.exe expands `%` and reads the shim in the OEM code page, so such a path would not run.
-  if (windows && /[%\u0080-\uffff]/.test(executable)) {
-    return yield* new CliInstallError({
-      reason: `A liverary.cmd cannot run ${executable}, because the path has % or non-ASCII characters. Run the standalone executable by its full path.`,
-    });
-  }
   // Absolute, so the PATH hint never adds a folder that changes with the working directory.
   const binDir = path.resolve(
     environment.LIVERARY_INSTALL_BIN_DIR?.trim() || path.join(home, ".local", "bin"),
@@ -131,7 +126,7 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
   // An empty spot is created exclusively, so a file that appears after the check above is kept.
   if (windows) {
     yield* fs
-      .writeFileString(link, `@echo off\r\n"${executable}" %*`, occupied ? {} : { flag: "wx" })
+      .writeFileString(link, windowsShimScript(executable), occupied ? {} : { flag: "wx" })
       .pipe(Effect.mapError(failed(`Could not write ${link}.`)));
   } else {
     yield* writePosixLauncher({ launcher: link, executable, exclusive: !occupied }).pipe(
@@ -162,14 +157,13 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
   const rawPath = environment.PATH ?? environment.Path ?? "";
   const entries = rawPath === "" ? [] : rawPath.split(windows ? ";" : ":");
   let cwd = yield* Effect.catchDefect(HostProcess.WorkingDirectory, () => Effect.undefined);
-  // A liverary earlier on PATH runs instead, and an added folder goes last. Runner caches (npx's own
-  // .bin) are not installs.
+  // A liverary earlier on PATH runs instead, and an added folder goes last.
   const firstOther = Effect.gen(function* () {
     for (const entry of entries) {
       const absolute = path.isAbsolute(entry);
       if ((windows || absolute) && same(entry)) return null;
       const dir = absolute ? entry : windows || !cwd ? undefined : path.resolve(cwd, entry);
-      if (dir === undefined || detectCliRunner(`${dir}/`) !== null) continue;
+      if (dir === undefined) continue;
       for (const name of windows ? ["liverary.cmd", "liverary.exe"] : ["liverary"]) {
         const candidate = path.join(dir, name);
         if (!(yield* resolveCommandPath(candidate, { env: environment }))) continue;

@@ -32,6 +32,7 @@ import {
   recordPinnedRuntimeLauncher,
   readPosixLauncherTarget,
   resolveLauncherPath,
+  windowsShimScript,
   writePosixLauncher,
 } from "../cloud/pinnedRuntime.ts";
 import {
@@ -205,7 +206,7 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
     yield* remember(launcher);
     yield* (
       platform === "win32"
-        ? fs.writeFileString(launcher, `@echo off\r\n"${input.targetEntryPath}" %*`, {
+        ? fs.writeFileString(launcher, windowsShimScript(input.targetEntryPath), {
             flag: exists ? "w" : "wx",
           })
         : writePosixLauncher({ launcher, executable: input.targetEntryPath, exclusive: !exists })

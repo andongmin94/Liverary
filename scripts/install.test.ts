@@ -8,6 +8,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
+import { windowsShimScript } from "../apps/server/src/cloud/pinnedRuntime.ts";
+
 // The installer refuses every other machine, for which no CLI is published.
 const installsFromScript =
   HostProcess.Platform.defaultValue() === "linux" &&
@@ -358,8 +360,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
   () => {
     it("downloads and installs a version that is not unpacked yet", async () => {
       const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-ps1-"));
-      const arch = NodeOS.machine() === "arm64" ? "arm64" : "x64";
-      const stem = `liverary-1.2.3-win32-${arch}`;
+      const stem = "liverary-1.2.3-win32-x64";
       const system = NodePath.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
       await NodeFSP.mkdir(NodePath.join(root, stem));
       // Any program that accepts --version stands in for the CLI.
@@ -387,7 +388,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       try {
         const address = server.address();
         if (address === null || typeof address === "string") throw new Error("no server port");
-        const home = NodePath.join(root, "home");
+        // cmd.exe reads neither of these names from a batch file as it is.
+        const home = NodePath.join(root, "홍길동 100%");
         const binDir = NodePath.join(root, "bin");
         const child = NodeChildProcess.spawn(
           "powershell.exe",
@@ -421,9 +423,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
         expect(await NodeFSP.readFile(NodePath.join(target, ".install-complete"), "utf8")).toBe(
           "1.2.3",
         );
-        expect(await NodeFSP.readFile(NodePath.join(binDir, "liverary.cmd"), "utf8")).toContain(
-          NodePath.join(target, "liverary.exe"),
+        const ran = NodeChildProcess.spawnSync(
+          "cmd.exe",
+          ["/d", "/c", NodePath.join(binDir, "liverary.cmd"), "--version"],
+          { encoding: "utf8" },
         );
+        expect(ran.stdout, ran.stderr).toMatch(/^curl /);
       } finally {
         await new Promise<void>((resolve) => server.close(() => resolve()));
         await NodeFSP.rm(root, { recursive: true, force: true });
@@ -435,7 +440,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
       try {
         // Windows PowerShell 5.1 reads files as ANSI by default and expands wildcards in paths.
         const home = NodePath.join(root, "José", ".liverary");
-        const binDir = NodePath.join(root, "bin[liverary]");
+        const binDir = NodePath.join(root, "bin[홍길동]");
         const shim = NodePath.join(binDir, "liverary.cmd");
         await NodeFSP.mkdir(binDir, { recursive: true });
 
@@ -463,12 +468,14 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
         await NodeFSP.writeFile(shim, `@echo off\r\n"${older}" %*`, "utf8");
         const upgrade = await installOver({ script: "install.ps1", home, binDir });
         expect(upgrade.code, upgrade.output).toBe(0);
-        expect(await NodeFSP.readFile(shim, "utf8")).toContain(
-          NodePath.join(upgrade.target, "liverary.exe"),
+        expect(await NodeFSP.readFile(shim, "utf8")).toBe(
+          windowsShimScript(NodePath.join(upgrade.target, "liverary.exe")),
         );
 
         const again = await installOver({ script: "install.ps1", home, binDir });
         expect(again.code, again.output).toBe(0);
+        const launchers = await NodeFSP.readFile(NodePath.join(home, "runtime/launchers"), "utf8");
+        expect(launchers.trim().split(/\r?\n/)).toHaveLength(1);
 
         // Another liverary first on PATH still runs, so the installer names this one in full.
         const otherBin = NodePath.join(root, "other");
