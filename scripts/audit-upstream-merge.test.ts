@@ -355,6 +355,7 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["apps/desktop/src/app/DesktopEnvironment.ts", 'appId: "com.t3tools.t3code.dev",'],
     ["apps/web/src/components/Share.ts", 'return gt("Open in T3Code");'],
     ["apps/server/package.json", '"t3": "./dist/bin.mjs"'],
+    ["apps/server/package.json", '"name": "t3"'],
     ["apps/server/src/binCli.ts", 'Command.make("t3", flags)'],
     [
       "apps/web/src/components/onboarding/WelcomePage.tsx",
@@ -484,7 +485,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       "apps/web/src/state/desktopCliCommand.test.ts",
       'expect(message).toBe("The t3 command is unavailable.")',
     ],
-    ["apps/server/package.json", '"name": "t3"'],
     ["apps/server/src/provider/CodexProvider.ts", 'const CODEX_CLIENT_NAME = "T3 Code";'],
     ["apps/server/src/workflows/WorkflowRuntime.ts", "T3: liverary,"],
     ["apps/server/src/binCli.ts", '// Command.make("t3", flags) was the old entry point.'],

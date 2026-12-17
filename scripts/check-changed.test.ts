@@ -228,9 +228,9 @@ describe("check:changed", () => {
     [".github/workflows/release.yml", ["@t3tools/scripts"]],
     [".github/actions/setup-ci-deps/action.yml", ["@t3tools/scripts"]],
     [".github/scripts/ci-changes.cjs", ["@t3tools/scripts"]],
-    [".github/triage/PLAYBOOK.md", ["@t3tools/evals", "@t3tools/scripts", "t3"]],
+    [".github/triage/PLAYBOOK.md", ["@t3tools/evals", "@t3tools/scripts", "liverary-server"]],
     ["apps/web/package.json", ["@t3tools/scripts", "@t3tools/web"]],
-    ["apps/server/package.json", ["@t3tools/evals", "@t3tools/scripts", "t3"]],
+    ["apps/server/package.json", ["@t3tools/evals", "@t3tools/scripts", "liverary-server"]],
   ])("limits checks for repository automation and metadata: %s", (file, expected) => {
     assert.deepStrictEqual(decide([file], readWorkspace()).affected, expected);
   });

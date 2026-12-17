@@ -255,7 +255,8 @@ const FORK_DEFAULTS: Readonly<Record<string, RegExp>> = {
   "apps/desktop/package.json": /"productName"\s*:\s*"t3(?: ?code)?"/i,
   "apps/desktop/src/app/DesktopConfig.ts": /^\s*\w*[a-z]T3[A-Z]\w*\s*:/,
   "apps/desktop/src/wsl/DesktopWslEnvironment.ts": /["'`]t3Home(?=[:'"`])/,
-  "apps/server/package.json": /"t3(?:code)?"\s*:\s*"(?:\.\/)?(?:dist|bin)\/[^"]+"/i,
+  "apps/server/package.json":
+    /"t3(?:code)?"\s*:\s*"(?:\.\/)?(?:dist|bin)\/[^"]+"|"name"\s*:\s*"t3(?:code)?"/i,
   "apps/server/src/binCli.ts": /\bCommand\.make\(["']t3["']/,
   "apps/web/src/branding.ts": /\bAPP_BASE_NAME\b.*["']t3(?: ?code)?["']/i,
   "packages/shared/src/git.ts": /\bWORKTREE_BRANCH_PREFIX\s*=\s*["'`]t3(?:code)?["'`]/i,

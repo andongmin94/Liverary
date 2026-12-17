@@ -605,7 +605,8 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   );
   const tests = yield* adjacentTests(root, code);
   // It reads files other than the ones beside it, so no changed file selects it.
-  if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
+  if (affected.includes("liverary-server"))
+    tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
   if (files.includes(".github/triage/PLAYBOOK.md"))
     tests.add("apps/server/src/triage/triagePrompt.test.ts");
   if (files.includes(".github/scripts/ci-changes.cjs")) tests.add("scripts/check-changed.test.ts");
