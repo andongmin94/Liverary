@@ -3,7 +3,7 @@ import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import { expect, it, vi } from "vite-plus/test";
 
 import { DraftId, readComposerDraft, useComposerDraftStore } from "../../composerDraftStore";
-import { environmentContextRecord } from "../../lib/composerContextRecords";
+import { environmentContextRecord } from "@t3tools/shared/composerContextReferences";
 import { applyComposerCommand } from "./composerCommandSelection";
 
 const environmentId = EnvironmentId.make("env-commands");

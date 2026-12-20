@@ -1,3 +1,4 @@
+import { idleCompactionWindow } from "./IdleCompaction.ts";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
@@ -76,15 +77,20 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
         },
       )
       .pipe(
-        Effect.map((records): OrchestrationV2ThreadProjection => ({
-          ...records,
-          checkpoints: [],
-          plans: [],
-          contextHandoffs: [],
-          visibleTurnItems: [],
-          updatedAt: records.thread.updatedAt,
-        })),
-        Effect.flatMap(holdRunAwaitingCapture),
+        Effect.flatMap((records) =>
+          Effect.map(
+            holdRunAwaitingCapture(records.runs),
+            (runs): OrchestrationV2ThreadProjection => ({
+              ...records,
+              runs,
+              checkpoints: [],
+              plans: [],
+              contextHandoffs: [],
+              visibleTurnItems: [],
+              updatedAt: records.thread.updatedAt,
+            }),
+          ),
+        ),
         Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
       );
   // Command reads omit settled tasks, but a completion notice counts its whole cohort.
@@ -155,11 +161,9 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
     // An unknown task gives no evidence the question is obsolete.
     if (task === undefined) return false;
     const childThreadId = task.childThreadId;
-    if (
-      childThreadId === null ||
-      ["completed", "failed", "cancelled", "interrupted"].includes(task.status)
-    )
-      return true;
+    if (["completed", "failed", "cancelled", "interrupted"].includes(task.status)) return true;
+    // The linked task's follower withdraws its wake when the request closes there.
+    if (childThreadId === null) return task.remoteChild === undefined;
     const child = yield* projectionStore
       .getThreadRecords(childThreadId, ["runtimeRequests"], { runtimeRequestStatuses: ["pending"] })
       .pipe(
@@ -331,12 +335,12 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
       }
     }
 
-    // The service checked idleness before this command; a run or a delegated result that landed
-    // since makes the thread busy, and that turn refreshes the cache anyway.
+    // The service checked eligibility on an earlier snapshot. Recheck it here so a Snooze, Settle,
+    // selection change or cache expiry that committed since drops the /compact instead of being
+    // undone; a run or a delegated result that landed since makes the thread busy.
     if (
       command.idleCompaction === "beforeCacheExpires" &&
-      (projection.thread.archivedAt !== null ||
-        projection.thread.deletedAt !== null ||
+      (idleCompactionWindow(projection, DateTime.toEpochMillis(yield* DateTime.now)) === null ||
         projection.runs.some(
           (run) =>
             run.status === "queued" ||

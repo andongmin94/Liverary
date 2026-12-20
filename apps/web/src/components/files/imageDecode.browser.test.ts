@@ -1,4 +1,5 @@
-import { expect, it } from "vite-plus/test";
+import { setLocale } from "gt-react";
+import { expect, it, vi } from "vite-plus/test";
 import { decodeImagePreview } from "./decodeImagePreview";
 // oxlint-disable-next-line import/default -- Vite generates the default export for the ?worker import.
 import workerUrl from "./imageDecode.worker.ts?worker&url";
@@ -53,7 +54,7 @@ it("decodes HEIC under the desktop content security policy", async () => {
   }
 });
 
-it("decodes a TIFF with one strip per row and rejects strips beyond its rows", async () => {
+function stripTiff(rowsPerStrip: number) {
   // libtiff's default 8 KB strips hold one row of a 4K RGB image, so strips track height.
   const rows = 2049;
   const pixels = 122 + rows * 8;
@@ -86,11 +87,16 @@ it("decodes a TIFF with one strip per row and rejects strips beyond its rows", a
     view.setUint32(122 + row * 4, pixels + row, true);
     view.setUint32(122 + (rows + row) * 4, 1, true);
   }
+  view.setUint16(10 + 7 * 12 + 8, rowsPerStrip, true);
+  return { bytes, rows };
+}
+
+it("decodes a TIFF with one strip per row and rejects strips beyond its rows", async () => {
   for (const [rowsPerStrip, expected] of [
     [1, null],
     [2, "지원되지 않는 TIFF 스트립 레이아웃입니다."],
   ] as const) {
-    view.setUint16(10 + 7 * 12 + 8, rowsPerStrip, true);
+    const { bytes, rows } = stripTiff(rowsPerStrip);
     const src = URL.createObjectURL(new Blob([bytes]));
     try {
       const decoded = decodeImagePreview(src, false, new AbortController().signal);
@@ -104,6 +110,22 @@ it("decodes a TIFF with one strip per row and rejects strips beyond its rows", a
       URL.revokeObjectURL(src);
     }
   }
+});
+
+it("reports a decode failure in the language on screen when the worker replies", async () => {
+  await setLocale("en");
+  await using _english = { [Symbol.asyncDispose]: () => setLocale("en") };
+  const src = URL.createObjectURL(new Blob([stripTiff(2).bytes]));
+  using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
+  const read = window.fetch.bind(window);
+  using _fetch = vi.spyOn(window, "fetch").mockImplementation(async (input, init) => {
+    await setLocale("de");
+    return read(input, init);
+  });
+
+  await expect(decodeImagePreview(src, false, new AbortController().signal)).rejects.toThrow(
+    "Nicht unterstütztes TIFF-Streifenlayout.",
+  );
 });
 
 it("decodes a TIFF with a large ICC profile and still caps aliased metadata", async () => {

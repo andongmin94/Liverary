@@ -1,6 +1,6 @@
-import { msg, useGT } from "gt-react";
+import { useMessages, msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import { RegistryContext } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -17,6 +17,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 /** Sets an existing thread's composer pick on the thread, so any next turn runs on it. */
 export function useApplyThreadModelPick() {
   const gt = useGT();
+  const m = useMessages();
   const registry = useContext(RegistryContext);
   const setModelSelection = useOrchestrationCommand(threadEnvironment.setModelSelection, {
     label: gt`change model`,

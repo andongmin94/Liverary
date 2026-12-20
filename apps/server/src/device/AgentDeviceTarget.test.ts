@@ -43,7 +43,7 @@ describe("host-bound agent commands", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const temp = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-target-" });
+        const temp = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-device-target-" });
         const dir = path.join(temp, "quotes '\" $HOME `literal`");
         yield* fs.makeDirectory(dir);
         const desktopApp = path.join(dir, "T3 Code");
@@ -92,7 +92,7 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-bound-" });
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-device-bound-" });
       const entryPath = path.join(dir, "cli.mjs");
       yield* fs.writeFileString(entryPath, "console.log(JSON.stringify(process.argv.slice(2)));");
       const target = [
@@ -204,7 +204,7 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-prune-" });
+      const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-device-prune-" });
       const entryPath = path.join(stateDir, "cli.mjs");
       const shared = yield* ensureAgentDeviceShim({ entryPath, stateDir });
       const bind = (session: string) =>
@@ -229,7 +229,7 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const temp = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-target-" });
+      const temp = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-device-target-" });
       const platform = yield* HostProcess.Platform;
       const dir = path.join(
         temp,
@@ -250,7 +250,7 @@ if (process.env.AGENT_DEVICE_DAEMON_BASE_URL) process.exit(2);`,
       );
       const ports = [yield* listeningPort, yield* listeningPort, yield* listeningPort];
       for (const [index, file] of files.entries())
-        yield* writeAgentDeviceConfig(file, {
+        yield* writeAgentDeviceConfig(dir, file, {
           baseUrl: `http://127.0.0.1:${ports[index]}`,
           token: `token-${index}`,
         });
@@ -276,7 +276,7 @@ if (process.env.AGENT_DEVICE_DAEMON_BASE_URL) process.exit(2);`,
         { daemonBaseUrl: `http://127.0.0.1:${ports[1]}`, daemonAuthToken: "token-1" },
       ]);
       const second = yield* fs.readFileString(files[1]!);
-      yield* writeAgentDeviceConfig(files[0]!, {
+      yield* writeAgentDeviceConfig(dir, files[0]!, {
         baseUrl: `http://127.0.0.1:${ports[2]}`,
         token: "new",
       });

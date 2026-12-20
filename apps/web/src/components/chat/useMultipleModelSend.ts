@@ -1,6 +1,6 @@
-import { msg, plural, part } from "gt-react";
+import { useMessages, msg, plural, part } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import { type ModelSelection } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -43,6 +43,7 @@ interface MultipleModelSendInput extends ComposerSendTarget {
  * user has moved on, through a "Restore prompt" toast.
  */
 export function useMultipleModelSend(input: MultipleModelSendInput) {
+  const m = useMessages();
   const {
     environmentId,
     routeThreadKey,
@@ -108,7 +109,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
       const { fileBlockReason } = liveAttachmentCapabilities(environmentId, sendSnapshot.files);
       if (fileBlockReason !== null) throw new Error(fileBlockReason);
       const context = messageContextForSend(sendSnapshot, attachments);
-      const title = deriveComposerSendTitle(sendSnapshot);
+      const title = deriveComposerSendTitle(sendSnapshot, m);
       const clearedDraft = clearSubmittedComposer();
       submittedDraft = true;
       const clearedDraftSnapshot = useComposerDraftStore

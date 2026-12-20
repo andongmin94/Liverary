@@ -1,3 +1,4 @@
+import { field } from "../unknownField.ts";
 import type {
   SDKAssistantMessage,
   SDKMessage,
@@ -103,6 +104,13 @@ const decodeClaudeFileEditResult = Schema.decodeUnknownOption(
   }),
 );
 
+export function claudeFileOperation(tool: string, output: ClaudeNativeToolOutput) {
+  if (tool === "edit" || tool === "multiedit" || tool === "notebookedit") return "edit";
+  if (tool !== "write" || output.type !== "structured_tool_use_result") return undefined;
+  const type = field(output.value, "type");
+  return type === "create" ? "create" : type === "update" ? "edit" : undefined;
+}
+
 export function claudeFileChangeText(output: ClaudeNativeToolOutput): string {
   const result =
     output.type === "structured_tool_use_result"
@@ -119,16 +127,22 @@ export function claudeFileChangeText(output: ClaudeNativeToolOutput): string {
           newHeader: undefined,
           hunks: result.structuredPatch,
         };
+  // Diff parsers read `new file mode` only after a `diff --git` line.
+  const header =
+    patch.oldFileName === "/dev/null"
+      ? `diff --git ${quoteGitPatchPath(`a/${result.filePath}`)} ${quoteGitPatchPath(`b/${result.filePath}`)}\nnew file mode 100644\n`
+      : "";
   return patch.hunks.length === 0
     ? ""
-    : formatPatch(
-        {
-          ...patch,
-          oldFileName: quoteGitPatchPath(patch.oldFileName),
-          newFileName: quoteGitPatchPath(patch.newFileName),
-        },
-        FILE_HEADERS_ONLY,
-      );
+    : header +
+        formatPatch(
+          {
+            ...patch,
+            oldFileName: quoteGitPatchPath(patch.oldFileName),
+            newFileName: quoteGitPatchPath(patch.newFileName),
+          },
+          FILE_HEADERS_ONLY,
+        );
 }
 
 export function claudeCommandOutputText(output: ClaudeNativeToolOutput): string {
@@ -149,6 +163,19 @@ export function claudeCommandOutputText(output: ClaudeNativeToolOutput): string 
     }
   }
   return claudeNativeToolOutputText(output);
+}
+
+// WebFetch's structured result carries the fetched summary in `result` beside HTTP metadata.
+export function claudeWebFetchOutputText(output: ClaudeNativeToolOutput): string {
+  const value = claudeNativeToolOutputValue(output);
+  if (output.type !== "structured_tool_use_result" || typeof value !== "object" || value === null) {
+    return claudeNativeToolOutputText(output);
+  }
+  const result = Reflect.get(value, "result");
+  if (typeof result === "string") return result;
+  return output.fallbackValue === undefined
+    ? claudeNativeToolOutputText(output)
+    : claudeSubagentRawResultText({ type: "content_block", value: output.fallbackValue });
 }
 
 // Claude Code wraps a foreground Agent result in notes for the parent model, not the report: the
@@ -278,7 +305,7 @@ export function toolNameFromClaudeToolResult(toolResult: ClaudeToolResultContent
     case "tool_result":
       return "tool";
     case "tool_search_tool_result":
-      return "tool_search";
+      return "claude_tool_search";
     case "web_fetch_tool_result":
       return "web_fetch";
     case "web_search_tool_result":

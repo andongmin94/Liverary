@@ -1,3 +1,4 @@
+import { isSameFileDropTarget } from "../../sidebarPendingFileDropStore";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -5,7 +6,7 @@ import {
   type ChatFileAttachment,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, useMessages, msg } from "gt-react";
 import { useEffect, useState, type RefObject } from "react";
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import type { ChatComposerHandle, ComposerHandleRef } from "../../composerHandleContext";
@@ -13,10 +14,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { m } from "../../i18n/messages";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useRightPanelStore } from "../../rightPanelStore";
-import {
-  isSameSidebarThreadRef,
-  useSidebarPendingFileDropStore,
-} from "../../sidebarPendingFileDropStore";
+import { useSidebarPendingFileDropStore } from "../../sidebarPendingFileDropStore";
 import { assetEnvironment } from "../../state/assets";
 import { readEnvironmentScope, readPreparedConnection } from "../../state/session";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -24,6 +22,7 @@ import { resolveFileAttachmentUrl } from "../ChatView.logic";
 import { toastManager } from "../ui/toast";
 import { openExpandedImagePreview } from "./ExpandedImageDialog";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
+import { invalidatePendingSubmit } from "./preparingComposerImages";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { makeWorkspaceFileDropHandlers } from "./workspaceFileDrop";
 
@@ -70,9 +69,8 @@ function useWorkspaceFileDrops({
   useEffect(() => {
     if (pendingSidebarFileDrops.length === 0) return;
     if (
-      typeof composerDraftTarget === "string" ||
       !pendingSidebarFileDrops.some((drop) =>
-        isSameSidebarThreadRef(composerDraftTarget, drop.threadRef),
+        isSameFileDropTarget(composerDraftTarget, drop.target),
       )
     ) {
       return;
@@ -106,10 +104,17 @@ function useWorkspaceFileDrops({
     (folders: Parameters<ChatComposerHandle["addDroppedFolders"]>[0]) =>
       composerRef.current?.addDroppedFolders(folders),
   );
+  const handleUnreadyDroppedImagesStable = useStableCallback(() => {
+    toastManager.add({
+      type: "error",
+      title: m(msg("The pasted image has not finished copying. Paste again in a moment.")),
+    });
+  });
   const workspaceFileDropHandlers = makeWorkspaceFileDropHandlers({
     setDragActive: setIsWorkspaceFileDragActive,
     addFiles: addDroppedFilesToComposer,
     addFolders: addDroppedFoldersToComposer,
+    onUnreadyImages: handleUnreadyDroppedImagesStable,
   });
   return { workspaceFileDropHandlers, isWorkspaceFileDragActive };
 }
@@ -119,6 +124,7 @@ export function useChatAttachments(input: ChatAttachmentInput) {
     input;
   const { environmentId } = routeThreadRef;
   const routeThreadKey = scopedThreadKey(routeThreadRef);
+  const messages = useMessages();
   const gt = useGT();
   const { workspaceFileDropHandlers, isWorkspaceFileDragActive } = useWorkspaceFileDrops(input);
   const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
@@ -147,7 +153,7 @@ export function useChatAttachments(input: ChatAttachmentInput) {
       toastManager.add({
         type: "error",
         title: gt`Could not download ${{ name: attachment.name }}`,
-        description: thrownErrorMessage(error, m) ?? gt`The attachment is unavailable.`,
+        description: thrownErrorMessage(error, messages) ?? gt`The attachment is unavailable.`,
       });
     }
   };
@@ -164,10 +170,12 @@ export function useChatAttachments(input: ChatAttachmentInput) {
   });
   const canAttachPreviewFile = allowUploads && activeThreadRef !== null;
   const onAttachPreviewFile = useStableCallback(async (readFile: () => Promise<File>) => {
-    const draftKey = composerRef.current?.getAttachmentTargetKey();
-    if (!canAttachPreviewFile || draftKey === undefined) return;
+    const composer = composerRef.current;
+    if (!canAttachPreviewFile || !composer?.acceptsNewAttachments) return;
+    const draftKey = composer.getAttachmentTargetKey();
     // Claims the clicked draft so it cannot be sent or stashed while the file is read.
     pendingDraftWork.begin(draftKey);
+    let staged = false;
     const attach = async () => {
       const file = await readFile();
       if (
@@ -178,9 +186,10 @@ export function useChatAttachments(input: ChatAttachmentInput) {
         return;
       const staging = composerRef.current?.attachFilesToThread(routeThreadRef, [file], {
         focus: false,
+        reservedDraftKey: draftKey,
       });
       if (staging) {
-        await staging;
+        staged = await staging;
         return;
       }
       toastManager.add({
@@ -200,10 +209,13 @@ export function useChatAttachments(input: ChatAttachmentInput) {
         toastManager.add({
           type: "error",
           title: gt`Unable to add to chat`,
-          description: thrownErrorMessage(error, m) ?? gt`The attachment is unavailable.`,
+          description: thrownErrorMessage(error, messages) ?? gt`The attachment is unavailable.`,
         });
       })
-      .finally(() => pendingDraftWork.end(draftKey));
+      .finally(() => {
+        if (!staged) invalidatePendingSubmit(draftKey);
+        pendingDraftWork.end(draftKey);
+      });
   });
   return {
     downloadFileAttachmentStable,

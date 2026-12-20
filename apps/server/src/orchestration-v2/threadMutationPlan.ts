@@ -1,3 +1,7 @@
+import { isListedThreadLineage } from "@t3tools/contracts";
+import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
+import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
+import { sameThreadGroup } from "@t3tools/contracts";
 import type { ThreadGroup } from "@t3tools/contracts";
 import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
@@ -229,10 +233,17 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
       ) {
         // Detaching ends a started turn, which may never report completion. Only a workspace
         // handoff (compare-and-set or continuation) ends its own caller's turn on purpose.
+        const activeTurnBlocks =
+          command.type === "thread.runtime-mode.set"
+            ? "change the runtime mode"
+            : command.type === "thread.metadata.update" &&
+                command.expectedWorktreePath === undefined &&
+                command.continuation === undefined
+              ? "switch worktrees"
+              : undefined;
+        // A thread can keep another provider's idle session bound; only the active run's own matters.
         if (
-          command.type === "thread.metadata.update" &&
-          command.expectedWorktreePath === undefined &&
-          command.continuation === undefined &&
+          activeTurnBlocks !== undefined &&
           (yield* loadProjectionForCommand(command, ["runs"], {
             runStatuses: ["starting", "running"],
           })).runs.length > 0
@@ -380,13 +391,17 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
           thread.settledAt === null &&
           (thread.snoozedUntil == null || DateTime.isLessThanOrEqualTo(thread.snoozedUntil, now))
         ) {
+          // Only listed members count: older subagents still carry their parent's group, and
+          // nothing snoozes them, a side chat or a workflow step.
           const members = (yield* projectionStore
             .getShellSnapshot({
               location: "active",
               unsettledOnly: true,
               groupId: command.group.id,
             })
-            .pipe(mapDispatchError(command))).threads;
+            .pipe(mapDispatchError(command))).threads.filter((member) =>
+            isListedThreadLineage(member.lineage),
+          );
           const nowMs = DateTime.toEpochMillis(now);
           // As the client shows it: a wait marked for the user after the snooze wakes the member.
           const asleep = (member: (typeof members)[number]) =>
@@ -449,6 +464,7 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
 
     const prepareThreadMutation = Effect.fn("Orchestrator.prepareThreadMutation")(function* (
       command: ThreadMutationCommand,
+      origin: "direct" | "side-chat" | "auto-settle",
     ) {
       const thread = yield* projectionStore.getThread(command.threadId).pipe(
         Effect.mapError(
@@ -461,6 +477,7 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
       );
       yield* validateThreadMutation(projectionStore, thread, command);
       if (command.type === "thread.group.set") {
+        // Older clients drop the icon, so the membership check reads only id and name.
         const sameGroup = (group: ThreadGroup | null | undefined) =>
           group?.id === thread.group?.id && group?.name === thread.group?.name;
         // Clients hide groups while the setting is off. This refuses one that still writes.
@@ -478,23 +495,36 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
             cause: "The thread group changed. Review its membership and try again.",
           });
         }
-        if (sameGroup(command.group)) return;
+        if (
+          command.group?.icon?.kind === "monogram" &&
+          countProjectMonogramGraphemes(command.group.icon.text, graphemeSegmenter()) > 2
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "Group monograms must contain at most two characters.",
+          });
+        }
+        if (sameThreadGroup(command.group, thread.group)) return;
       }
       const archiveRecords =
         command.type === "thread.archive"
           ? yield* projectionStore
               .getThreadRecords(
                 command.threadId,
-                ["runs", "attempts", "nodes", "runtimeRequests", "subagents"],
+                ["runs", "attempts", "nodes", "runtimeRequests", "subagents", "turnItems"],
                 {
-                  forThreadClosure: true,
-                  runtimeRequestStatuses: ["pending"],
+                  archiveWorkOnly: true,
                   omitSettledSubagents: true,
+                  runtimeRequestStatuses: ["pending"],
+                  turnItemTypes: ["command_execution", "approval_request", "user_input_request"],
+                  turnItemStatuses: ["pending", "running", "waiting"],
                 },
               )
               .pipe(mapDispatchError(command))
           : undefined;
       if (archiveRecords && hasRunningDelegatedTasks(archiveRecords.subagents)) {
+        if (origin === "side-chat") return;
         return yield* rejectThreadMutation(
           command,
           `Thread ${command.threadId} has running delegated tasks. Wait for them or cancel them before archiving.`,

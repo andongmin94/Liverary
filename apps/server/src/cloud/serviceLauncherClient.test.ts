@@ -1,3 +1,5 @@
+// oxlint-disable effecttsgo/node-builtin-import -- a directory junction needs no privilege on Windows.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -20,7 +22,11 @@ import {
   type ServiceLauncherChildMessage,
   type ServiceLauncherParentMessage,
 } from "./serviceProtocol.ts";
-import { posixLauncherScript, windowsShimScript } from "./pinnedRuntime.ts";
+import {
+  generatedWindowsShimTarget,
+  posixLauncherScript,
+  windowsShimScript,
+} from "./pinnedRuntime.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 
@@ -91,7 +97,7 @@ it.effect.each([
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-trial-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-trial-" });
       const baseDir = path.join(root, ".liverary");
       const exe = (version: string) => path.join(baseDir, "runtime/versions", version, "liverary");
       const installed = path.join(root, ".local/bin/liverary");
@@ -256,7 +262,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-" });
         const baseDir = path.join(root, ".liverary");
         const exe = (version: string) =>
           path.join(baseDir, "runtime/versions", version, "liverary");
@@ -286,12 +292,41 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
       }).pipe(Effect.provideService(HostProcess.Platform, "linux")),
   );
 
+  it.effect("moves a recorded Windows shim when the service home is a junction", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const home = path.join(root, "home");
+      const alias = path.join(root, "alias");
+      const exe = (dir: string, version: string) =>
+        path.join(dir, "runtime", "versions", version, "liverary.exe");
+      for (const version of ["1.0.0", "2.0.0"]) {
+        const file = exe(home, version);
+        yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, "");
+      }
+      yield* Effect.promise(() => NodeFSP.symlink(home, alias, "junction"));
+      const shim = path.join(root, "liverary.cmd");
+      yield* fs.writeFileString(path.join(home, "runtime", "launchers"), `${shim}\r\n`);
+      for (const baseDir of [home, alias]) {
+        yield* fs.writeFileString(shim, `@echo off\r\n"${exe(home, "1.0.0")}" %*`);
+        yield* ServiceLauncherClient.repointLaunchers({ baseDir, targetVersion: "2.0.0" }).pipe(
+          Effect.provideService(HostProcess.Environment, {}),
+        );
+        const target = generatedWindowsShimTarget(yield* fs.readFileString(shim));
+        assert.isDefined(target);
+        assert.equal(path.basename(path.dirname(target)), "2.0.0");
+      }
+    }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
+  );
+
   // regression: #45698 an update from the app left the Windows liverary.cmd shim on the old runtime
   it.effect("moves the Windows liverary.cmd shim the installer wrote to the new runtime", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-" });
       const baseDir = path.join(root, ".liverary");
       const exe = (version: string) =>
         path.join(baseDir, "runtime/versions", version, "liverary.exe");
@@ -320,7 +355,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-update-" });
       const baseDir = path.join(root, ".liverary");
       const installed = path.join(root, ".local/bin/liverary");
       const onPath = path.join(root, "bin/liverary");

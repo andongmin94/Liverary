@@ -1,9 +1,9 @@
+import { ComposerDictationLevel } from "./ComposerSpeechButton";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
 import {
-  ComposerDictationLevel,
   ComposerDictationLevelPill,
   ComposerSpeechControls,
   ComposerSpeechNotice,
@@ -32,8 +32,7 @@ export function useComposerDictationMeter({
       speechInput.state.phase === "transcribing" ||
       speechInput.state.phase === "post-processing");
   const dictationLevelFloats =
-    speechInput.draftHadText &&
-    (speechInput.state.phase === "recording" || speechInput.state.phase === "transcribing");
+    speechInput.state.phase === "recording" || speechInput.state.phase === "transcribing";
   // The stack holds this form and the cards a parent renders above it, so the meter clears them all.
   const [dictationPillHost, setDictationPillHost] = useState<HTMLElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finds the composer stack a parent renders, in the DOM
@@ -89,9 +88,10 @@ export function ComposerDictationControls({
   shortcutLabel: string | null | undefined;
 }) {
   const speechDownload = speechInput.state.phase === "idle" ? (speechInput.download ?? null) : null;
+  // Another draft's recording dims this mic in place, so the footer keeps its width.
+  const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
   const speechControls =
-    // Another draft's recording dims this mic in place, so the footer keeps its width.
-    speechInput.available || speechDownload || speechInput.busyElsewhere ? (
+    showMic || speechInput.state.phase === "error" ? (
       <>
         <ComposerSpeechNotice
           state={speechInput.state}

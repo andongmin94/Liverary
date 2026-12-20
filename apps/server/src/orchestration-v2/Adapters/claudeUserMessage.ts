@@ -24,7 +24,7 @@ import {
   type ClaudeAttachmentReservation,
 } from "./claudeAttachmentBudget.ts";
 import { field } from "../unknownField.ts";
-import { CLAUDE_PROVIDER } from "./claudeSessionEvents.ts";
+import { CLAUDE_PROVIDER } from "./ClaudeAdapterSupport.ts";
 
 const encodeClaudeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -199,7 +199,7 @@ const estimateClaudePdfPages = (bytes: Buffer): number | null => {
   return catalog && pageTree && pages > 0 && count === pages ? pages : null;
 };
 
-type ClaudeAppContext = NonNullable<ProviderAdapter.ProviderAdapterV2TurnInput["appContext"]>;
+type ClaudeAppContext = NonNullable<ProviderAdapter.ProviderAdapterTurnInput["appContext"]>;
 
 // Digests keep the persisted record of delivered notes small; notes can be 16 KiB each.
 const claudeAppContextDigests = (appContext: ClaudeAppContext): ReadonlyMap<string, string> =>
@@ -221,7 +221,10 @@ export function withClaudeAppContext(
   readonly appContextOffered: ReadonlyMap<string, string> | undefined;
 } {
   const content = message.message.content;
-  if (appContext.length === 0 || (typeof content === "string" && content.startsWith("/"))) {
+  if (
+    appContext.length === 0 ||
+    (!message.client_composed && typeof content === "string" && content.startsWith("/"))
+  ) {
     return { message, appContextOffered: undefined };
   }
   const digests = claudeAppContextDigests(appContext);

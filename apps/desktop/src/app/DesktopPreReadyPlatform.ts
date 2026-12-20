@@ -124,6 +124,7 @@ export const prepareInstallation = Effect.fn("desktop.prepareInstallation")(func
 
 const LinuxDesktopEntryConfig = Config.all({
   xdgDataHome: trimmedString("XDG_DATA_HOME"),
+  liveraryHome: trimmedString("LIVERARY_HOME"),
   launcherPath: trimmedString("LIVERARY_DESKTOP_LAUNCHER_PATH"),
   appImagePath: trimmedString("APPIMAGE"),
   // electron-updater sets this on the AppImage it relaunches after installing an update.
@@ -223,6 +224,10 @@ export const make = Effect.gen(function* () {
                 appImagePath: appImagePath.value,
                 executablePath: process.execPath,
                 pid: process.pid,
+                liveraryHome: Option.map(
+                  linuxDesktopEntryConfig.liveraryHome,
+                  NodePath.posix.resolve,
+                ),
               }),
               { encoding: "utf8", mode: 0o755 },
             );

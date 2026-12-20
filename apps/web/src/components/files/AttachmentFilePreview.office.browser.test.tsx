@@ -85,9 +85,9 @@ it("rejects oversized embedded images before decoding pixels and retains ordinar
     const failure = officeImageBitmap(new Blob([bytes]));
     await expect(failure).rejects.toMatchObject({ code: "embedded-image-too-large" });
     const { previewErrorText } = await import("./previewFailureMessages");
-    await expect(failure.catch((cause: unknown) => previewErrorText(cause, ""))).resolves.toContain(
-      "픽셀 한도",
-    );
+    await expect(
+      failure.catch((cause: unknown) => previewErrorText(cause, "", m)),
+    ).resolves.toContain("픽셀 한도");
     expect(decode).not.toHaveBeenCalled();
     const bitmap = await officeImageBitmap(blob);
     expect([bitmap.width, bitmap.height]).toEqual([2, 3]);

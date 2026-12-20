@@ -24,7 +24,7 @@ describe("VcsProjectConfig", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3-vcs-config-test-",
+          prefix: "liverary-vcs-config-test-",
         });
         const nested = path.join(root, "packages", "app");
         yield* fileSystem.makeDirectory(nested, { recursive: true });
@@ -56,7 +56,7 @@ describe("VcsProjectConfig", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3-vcs-config-test-",
+          prefix: "liverary-vcs-config-test-",
         });
         const configDir = path.join(root, ".t3code");
         const cwd = path.join(root, "invalid\0child");
@@ -98,7 +98,7 @@ describe("VcsProjectConfig", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3-vcs-config-test-",
+          prefix: "liverary-vcs-config-test-",
         });
         const configDir = path.join(root, ".liverary");
         yield* fileSystem.makeDirectory(configDir, { recursive: true });

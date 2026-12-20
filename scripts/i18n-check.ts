@@ -6,10 +6,21 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 
 const APPS = ["apps/web", "apps/desktop"];
 const root = NodePath.resolve(import.meta.dirname, "..");
 const problems: string[] = [];
+let drifted = false;
+
+const gtCliExists = (cwd: string) =>
+  Effect.runPromise(
+    FileSystem.FileSystem.use((fs) =>
+      fs.exists(NodePath.join(cwd, "node_modules/gt/bin/main.js")),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
 
 for (const app of APPS) {
   const appDir = NodePath.join(root, app);
@@ -25,6 +36,10 @@ for (const app of APPS) {
   }
 
   // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.
+  if (!(await gtCliExists(appDir))) {
+    problems.push(app + " is missing its GT CLI. Install app dependencies to check the catalog.");
+    continue;
+  }
   const gt = NodeChildProcess.spawnSync(
     process.execPath,
     ["node_modules/gt/bin/main.js", "generate", "--check"],
@@ -34,11 +49,16 @@ for (const app of APPS) {
     const detail =
       gt.error?.message ??
       (`${gt.stdout ?? ""}${gt.stderr ?? ""}`.trim() || `exit ${gt.signal ?? gt.status}`);
-    problems.push(`${app}: catalogs are out of date\n${detail}`);
+    if (gt.error || gt.signal) {
+      problems.push(`${app}: GT check did not complete: ${gt.error?.message ?? gt.signal}`);
+      continue;
+    }
+    drifted = true;
+    console.error(`${app}: catalog check failed\n${detail}`);
   }
 }
 
-if (problems.length > 0) {
+if (drifted || problems.length > 0) {
   console.error(problems.join("\n"));
   console.error(
     "\nRun `vp run i18n:generate` in the app, then update ko.json using the upstream Korean wording for equivalent messages.",

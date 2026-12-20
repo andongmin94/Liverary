@@ -93,7 +93,8 @@ export type LiveraryMcpToolSummaryAction =
   | "computer"
   | "html-preview"
   | "html-render"
-  | "send-to-user";
+  | "send-to-user"
+  | "tool-search";
 
 export interface LiveraryMcpToolDefinition {
   readonly displayName: string;
@@ -136,7 +137,7 @@ const PULL_REQUEST_SEARCH = tool(
   "pull-request",
 );
 
-const LIVERARY_MCP_TOOLS: Readonly<Record<string, LiveraryMcpToolDefinition>> = {
+const LIVERARY_MCP_TOOL_DEFINITIONS = {
   link_pull_request: tool(
     ["Link", "Linking", "Linked", "a pull request"],
     "link-pr",
@@ -265,6 +266,10 @@ const LIVERARY_MCP_TOOLS: Readonly<Record<string, LiveraryMcpToolDefinition>> = 
     "background-wait",
   ),
   liverary_thread_interrupt: tool(
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "a Liverary thread"],
+    "thread-interrupt",
+  ),
+  liverary_thread_force_stop: tool(
     ["Interrupt", "Interrupting", "Requested an interrupt of", "a Liverary thread"],
     "thread-interrupt",
   ),
@@ -449,6 +454,10 @@ const LIVERARY_MCP_TOOLS: Readonly<Record<string, LiveraryMcpToolDefinition>> = 
     ["Organize", "Organizing", "Organized", "a thread"],
     "thread-organize",
   ),
+  liverary_thread_group: tool(
+    ["Organize", "Organizing", "Organized", "a thread"],
+    "thread-organize",
+  ),
   liverary_thread_update: tool(
     ["Update", "Updating", "Updated", "Liverary thread metadata"],
     "thread-update",
@@ -526,7 +535,14 @@ const LIVERARY_MCP_TOOLS: Readonly<Record<string, LiveraryMcpToolDefinition>> = 
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
-};
+  tool_search: tool(["Search", "Searching", "Searched", "Liverary tools"], "tool-search"),
+} satisfies Record<string, LiveraryMcpToolDefinition>;
+
+/** Every Liverary MCP tool with row and summary copy; the server type-checks its toolkits against it. */
+export type LiveraryMcpToolId = keyof typeof LIVERARY_MCP_TOOL_DEFINITIONS;
+
+const LIVERARY_MCP_TOOLS: Readonly<Record<string, LiveraryMcpToolDefinition>> =
+  LIVERARY_MCP_TOOL_DEFINITIONS;
 
 export const LIVERARY_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
   Object.keys(LIVERARY_MCP_TOOLS),
@@ -586,6 +602,10 @@ function parseRecordedMcpToolName(label: string): string | null {
   );
   const candidate = prefixed?.groups?.tool ?? label;
   return known(candidate) ? candidate : null;
+}
+
+export function isLiveraryMcpServerName(server: string): boolean {
+  return LIVERARY_MCP_SERVER_ALIASES.has(server.toLowerCase());
 }
 
 export function resolveLiveraryMcpToolId(toolName: string | null | undefined): string | null {

@@ -1,5 +1,4 @@
 import type { ReviewDiffFileStat } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Digest from "effect/crypto/Digest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -12,7 +11,7 @@ import {
   type ParsedReviewNumstat,
   REVIEW_METADATA_MAX_OUTPUT_BYTES,
 } from "./gitDiffStats.ts";
-import { makeReviewFileHashes, REVIEW_FILE_FINGERPRINT_MAX_BYTES } from "./gitReviewFileHashes.ts";
+import { makeReviewFileHashes } from "./gitReviewFileHashes.ts";
 import type { GitVcsDriver } from "./GitVcsDriverService.ts";
 
 const ZERO_GIT_OID_PATTERN = /^0+$/;
@@ -22,13 +21,22 @@ type FingerprintedContent = {
   readonly meta: ParsedReviewRawMeta;
   readonly binary: boolean;
   // A blob OID from `--raw`, or hashed worktree bytes (`path` null: a raw symlink target).
-  readonly newContent: string | { readonly bytes: Uint8Array; readonly path: string | null };
+  readonly newContent:
+    | string
+    | {
+        readonly bytes: Uint8Array;
+        readonly path: string | null;
+        // The index holds LF-only text or the empty blob, so it cannot inhibit CRLF conversion.
+        readonly lfIndex: boolean;
+      };
 };
 type ParsedPathAttributes = {
   readonly encoded: string;
   readonly filter: string | null;
+  readonly autoEol: boolean | undefined;
 };
 type ConversionConfig = {
+  readonly autoCrlf: boolean;
   readonly digest: string;
   readonly externalCleanFilters: ReadonlySet<string>;
 };
@@ -47,7 +55,10 @@ const parseCheckAttrOutput = (
   if (stdout.length > 0 && !stdout.endsWith("\0")) return null;
   const fields = stdout.length === 0 ? [] : stdout.slice(0, -1).split("\0");
   if (fields.length % 3 !== 0) return null;
-  const byPath = new Map<string, { entries: Array<string>; filter: string | null }>();
+  const byPath = new Map<
+    string,
+    { entries: Array<string>; filter: string | null; autoEol?: boolean }
+  >();
   for (const expectedPath of expectedPaths) {
     byPath.set(expectedPath, { entries: [], filter: null });
   }
@@ -60,6 +71,10 @@ const parseCheckAttrOutput = (
     entry.entries.push(`${attr.length}:${attr}=${value.length}:${value}`);
     if (attr === "filter") {
       entry.filter = value;
+    } else if (attr === "text") {
+      entry.autoEol = value === "auto";
+    } else if (attr === "eol" || attr === "crlf") {
+      entry.autoEol ??= false;
     }
   }
   const parsed = new Map<string, ParsedPathAttributes>();
@@ -68,32 +83,50 @@ const parseCheckAttrOutput = (
     parsed.set(filePath, {
       encoded: entry.entries.join("\0"),
       filter: entry.filter,
+      autoEol: entry.autoEol,
     });
   }
   return parsed;
 };
 
-const parseExternalCleanFilters = (stdout: string): ReadonlySet<string> | null => {
-  if (stdout.length === 0) return new Set();
-  if (!stdout.endsWith("\0")) return null;
-  const active = new Map<string, string>();
+// Use a byte-preserving string so a newline rewrite never recodes non-UTF-8 text.
+function crlfToLfBlobObject(bytes: Uint8Array): Uint8Array {
+  const lf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    .toString("latin1")
+    .replaceAll("\r\n", "\n");
+  return Buffer.from("blob " + lf.length + "\0" + lf, "latin1");
+}
+const parseConversions = (stdout: string) => {
+  let autoCrlf = false;
+  if (stdout.length > 0 && !stdout.endsWith("\0")) return null;
+  const cleanActive = new Map<string, boolean>();
+  const processActive = new Map<string, boolean>();
   for (const record of stdout.slice(0, -1).split("\0")) {
     const newlineIndex = record.indexOf("\n");
     const key = newlineIndex === -1 ? record : record.slice(0, newlineIndex);
     const value = newlineIndex === -1 ? null : record.slice(newlineIndex + 1);
+    if (key === "core.autocrlf") {
+      autoCrlf = value === null || /^(?:true|yes|on|1|input)$/i.test(value);
+    }
     if (!key.startsWith("filter.")) continue;
-    const separator = key.lastIndexOf(".");
-    const setting = key.slice(separator + 1);
-    if (separator < "filter.".length || (setting !== "clean" && setting !== "process")) continue;
-    // An explicit empty value only cancels that setting. Valueless entries still count as active.
-    if (value === "") active.delete(key);
-    else active.set(key, key.slice("filter.".length, separator));
+    // Treat valueless keys (omitting `\n`) as active so malformed config fails closed;
+    // an explicit empty value (`""`) disables an inherited clean/process filter.
+    const isActive = value === null || value.length > 0;
+    if (key.endsWith(".clean") && key.length >= "filter.".length + ".clean".length) {
+      cleanActive.set(key.slice("filter.".length, -".clean".length), isActive);
+    } else if (key.endsWith(".process") && key.length >= "filter.".length + ".process".length) {
+      processActive.set(key.slice("filter.".length, -".process".length), isActive);
+    }
   }
-  return new Set(active.values());
+  const filters = new Set<string>();
+  for (const [name, active] of cleanActive) {
+    if (active) filters.add(name);
+  }
+  for (const [name, active] of processActive) {
+    if (active) filters.add(name);
+  }
+  return { externalCleanFilters: filters, autoCrlf };
 };
-
-// Batches a per-path Git lookup and caches each answer for this request, scoped by index file.
-// A path missing from the lookup's map, or a failed lookup, resolves to null (unknown).
 const makePathLookup = <A>(
   lookup: (
     repoPaths: ReadonlyArray<string>,
@@ -163,9 +196,12 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const digest = yield* Digest.Digest;
-  const hostPlatform = yield* HostProcess.Platform;
 
-  return (cwd: string, singleFile: boolean) => {
+  return (
+    cwd: string,
+    singleFile: boolean,
+    readReviewConversionInputs: (cwd: string) => Effect.Effect<{ readonly stdout: string } | null>,
+  ) => {
     const hashes = makeReviewFileHashes(fileSystem, digest);
     const fingerprintedContent = new WeakMap<ReviewDiffFileStat, FingerprintedContent>();
     const normalizedCwd = path.resolve(cwd);
@@ -192,55 +228,13 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
       const deferred = Deferred.makeUnsafe<ConversionConfig | null>();
       conversionConfigDeferred = deferred;
       return yield* Effect.gen(function* () {
-        const hostEnv = yield* HostProcess.Environment;
-        // Only `git config` honors `GIT_CONFIG`; `git diff` reads the full config stack.
-        const env: NodeJS.ProcessEnv =
-          hostPlatform === "win32"
-            ? Object.fromEntries(
-                [
-                  ...Object.keys(hostEnv).filter((key) => key.toUpperCase() === "GIT_CONFIG"),
-                  "GIT_CONFIG",
-                ].map((key) => [key, undefined]),
-              )
-            : { GIT_CONFIG: undefined };
-        // Replace refs change diffed content without changing the OIDs fingerprints hash.
-        if (hostEnv.GIT_REPLACE_REF_BASE) return null;
-        const [result, replaceRefs] = yield* Effect.all(
-          [
-            execute({
-              operation: "GitVcsDriver.getReviewDiffPreview.conversionConfig",
-              cwd,
-              args: [
-                "config",
-                "--includes",
-                "--null",
-                "--get-regexp",
-                "^(core\\.|diff\\.|filter\\.)",
-              ],
-              allowNonZeroExit: true,
-              maxOutputBytes: REVIEW_FILE_FINGERPRINT_MAX_BYTES,
-              env,
-            }),
-            execute({
-              operation: "GitVcsDriver.getReviewDiffPreview.replaceRefs",
-              cwd,
-              args: ["for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/"],
-            }),
-          ],
-          { concurrency: 2 },
-        ).pipe(Effect.orElseSucceed(() => [null, null] as const));
-        if (replaceRefs === null || replaceRefs.stdout !== "") return null;
-        if (result === null || result.stdoutTruncated) return null;
-        // Git exits 1 when no key matches, even if tracing wrote to stderr.
-        if (result.exitCode === 1 && result.stdout === "") {
-          return {
-            digest: "",
-            externalCleanFilters: new Set<string>(),
-          };
+        const result = yield* readReviewConversionInputs(cwd);
+        if (result === null) return null;
+        if (result.stdout === "") {
+          return { digest: "", externalCleanFilters: new Set<string>(), autoCrlf: false };
         }
-        if (result.exitCode !== 0) return null;
-        const externalCleanFilters = parseExternalCleanFilters(result.stdout);
-        if (externalCleanFilters === null) return null;
+        const config = parseConversions(result.stdout);
+        if (config === null) return null;
         const configDigest = yield* digest
           .digest(Digest.sha256, new TextEncoder().encode(result.stdout))
           .pipe(
@@ -250,7 +244,7 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
         if (configDigest === null) return null;
         return {
           digest: configDigest,
-          externalCleanFilters,
+          ...config,
         };
       }).pipe(
         Effect.tap((value) => Deferred.succeed(deferred, value)),
@@ -261,7 +255,7 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
         ),
       );
     });
-
+    // Batches a per-path Git lookup and caches each answer for this request, scoped by index file.
     const pathAttributes = makePathLookup((repoPaths, env) =>
       execute({
         operation: "GitVcsDriver.getReviewDiffPreview.attributes",
@@ -283,8 +277,13 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
       ),
     );
     // Index entries (`mode oid stage` per stage, "" when absent) for hashed worktree files: Git's
-    // automatic CRLF conversion keeps CRLF when the index entry already has it.
-    const indexEntries = makePathLookup((repoPaths, env) => {
+    // automatic CRLF conversion keeps CRLF when the index entry already has it. With `eol`,
+    // `lfIndex` says the path's only entry is a regular stage-0 blob with no CRLF.
+    const readIndexEntries = (
+      repoPaths: ReadonlyArray<string>,
+      env: NodeJS.ProcessEnv | undefined,
+      eol = false,
+    ) => {
       // ls-files takes no pathspecs on stdin; stay well below Windows' command-line limit.
       const chunks: Array<Array<string>> = [];
       let chunkLength = 0;
@@ -305,38 +304,57 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
           execute({
             operation: "GitVcsDriver.getReviewDiffPreview.indexEntries",
             cwd,
-            args: ["ls-files", "--stage", "-z", "--", ...chunk],
+            args: ["ls-files", "--stage", ...(eol ? ["--eol"] : []), "-z", "--", ...chunk],
             allowNonZeroExit: true,
             maxOutputBytes: REVIEW_METADATA_MAX_OUTPUT_BYTES,
-            ...(env === undefined ? {} : { env }),
+            ...(eol
+              ? { env: { ...env, GIT_NO_LAZY_FETCH: "1" } }
+              : env === undefined
+                ? {}
+                : { env }),
           }),
         { concurrency: 4 },
       ).pipe(
         Effect.map((results) => {
-          const entries = new Map(repoPaths.map((repoPath) => [repoPath, ""]));
+          const entries = new Map(
+            repoPaths.map((repoPath) => [repoPath, { entry: "", lfIndex: false }]),
+          );
           for (const result of results) {
             if (result.exitCode !== 0 || result.stdoutTruncated) return null;
             for (const record of result.stdout.split("\0")) {
               if (record === "") continue;
               const tab = record.indexOf("\t");
-              if (tab === -1) return null;
-              const filePath = record.slice(tab + 1);
+              const nameStart = eol ? record.indexOf("\t", tab + 1) + 1 : tab + 1;
+              if (tab === -1 || nameStart === 0) return null;
+              const filePath = record.slice(nameStart);
               const current = entries.get(filePath);
               // A literal pathspec also matches entries below a directory of that name.
-              if (current !== undefined)
-                entries.set(filePath, `${current}${record.slice(0, tab)};`);
+              if (current === undefined) continue;
+              const stage = record.slice(0, tab);
+              entries.set(filePath, {
+                entry: `${current.entry}${stage};`,
+                lfIndex:
+                  eol &&
+                  current.entry === "" &&
+                  /^100(?:644|755) [0-9a-f]+ 0$/.test(stage) &&
+                  // Missing blobs can also report i/none. Accept only the known empty blob.
+                  (record.startsWith("i/lf ", tab + 1) ||
+                    stage.endsWith(" e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 0")),
+              });
             }
           }
           return entries;
         }),
         Effect.orElseSucceed(() => null),
       );
-    });
+    };
+    const indexEntries = makePathLookup(readIndexEntries);
 
     const attach = Effect.fn("GitVcsDriver.getReviewDiffPreview.fingerprints")(function* (
       parsed: ParsedReviewNumstat,
       options: {
         readonly comparesWorktree: boolean;
+        readonly probeEol?: boolean;
         readonly env?: NodeJS.ProcessEnv | undefined;
       },
     ) {
@@ -402,7 +420,7 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
                     file,
                     oldTag,
                     contentTag: `link-${target.hash}`,
-                    newContent: { bytes: target.bytes, path: null },
+                    newContent: { bytes: target.bytes, path: null, lfIndex: false },
                     status: meta.status,
                   };
             }
@@ -417,25 +435,28 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
       // global/system attributes) and conversion/diff config (core.*, diff.*, filter.*) so
       // attribute or filter changes invalidate cached patches across all comparison sources.
       const uniqueAttrPaths = new Set<string>();
-      const worktreePaths = new Set<string>();
       for (const entry of inspected) {
         if (entry._tag === "done") continue;
         uniqueAttrPaths.add(entry.file.path);
         if (entry.file.previousPath !== null) uniqueAttrPaths.add(entry.file.previousPath);
-        if (entry._tag !== "resolved") worktreePaths.add(entry.file.path);
       }
-      const conversionHashByFile = new Map<ReviewDiffFileStat, string>();
+      const conversions = new Map<
+        ReviewDiffFileStat,
+        { payload: string; encoded: boolean; autoEol: boolean }
+      >();
       if (uniqueAttrPaths.size > 0) {
-        const [conversionConfig, pathAttrs, indexByPath] = yield* Effect.all(
+        const [conversionConfig, pathAttrs] = yield* Effect.all(
           [
             readConversionConfig(),
             pathAttributes.read([...uniqueAttrPaths].toSorted(), options.env),
-            indexEntries.read([...worktreePaths].toSorted(), options.env),
           ],
-          { concurrency: 3 },
+          { concurrency: 2 },
         );
         for (const entry of inspected) {
-          if (entry._tag === "done" || conversionConfig === null) continue;
+          if (entry._tag === "done") continue;
+          if (conversionConfig === null) {
+            continue;
+          }
           const fileAttrs = pathAttrs.get(entry.file.path) ?? null;
           const previousAttrs =
             entry.file.previousPath === null
@@ -453,17 +474,79 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
           ) {
             continue;
           }
-          const indexEntry =
-            entry._tag === "resolved" ? null : (indexByPath.get(entry.file.path) ?? null);
-          if (entry._tag !== "resolved" && indexEntry === null) {
-            continue;
-          }
           const payload = [
             `cfg:${conversionConfig.digest}`,
             `p:${fileAttrs.encoded}`,
             ...(previousAttrs === null ? [] : [`prev:${previousAttrs.encoded}`]),
-            ...(indexEntry === null ? [] : [`idx:${indexEntry}`]),
           ].join("\0");
+          conversions.set(entry.file, {
+            payload,
+            encoded: fileAttrs.encoded.includes(":working-tree-encoding="),
+            autoEol: fileAttrs.autoEol ?? conversionConfig.autoCrlf,
+          });
+        }
+      }
+      // Allocate the shared content-hash byte budget in deterministic file order; files above
+      // the budget omit a fingerprint rather than falling back to lossy size+mtime metadata.
+      const planned = inspected.map((entry) => {
+        if (entry._tag === "done") return entry;
+        if (!conversions.has(entry.file)) return { _tag: "done" as const, file: entry.file };
+        if (entry._tag === "resolved") return entry;
+        const hash = entry.reserve();
+        return hash === null ? { _tag: "done" as const, file: entry.file } : { ...entry, hash };
+      });
+      const contents = yield* Effect.forEach(
+        planned,
+        (entry) => (entry._tag === "worktree" ? entry.hash.read : Effect.succeed(null)),
+        { concurrency: 16 },
+      ).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            for (const entry of planned) if (entry._tag === "worktree") entry.hash.release?.();
+          }),
+        ),
+      );
+      // Git consults the index for automatic CRLF conversion only. A working-tree
+      // encoding can introduce CR during decoding, before Git normalizes newlines.
+      const paths = new Set<string>();
+      // Ask Git to inspect the index blob only for the initial stat of a single text patch.
+      // On confirmation we just need the entry's OID, which is part of the fingerprint.
+      let probeEol = false;
+      for (const [i, entry] of planned.entries()) {
+        const content = contents[i];
+        if (!content) continue;
+        const conversion = conversions.get(entry.file);
+        if (!content.bytes.includes(13) && !conversion?.encoded) continue;
+        paths.add(entry.file.path);
+        probeEol =
+          singleFile &&
+          options.probeEol === true &&
+          planned.length === 1 &&
+          !parsed.binaryPaths.has(entry.file.path) &&
+          conversion?.autoEol === true &&
+          Buffer.from(
+            content.bytes.buffer,
+            content.bytes.byteOffset,
+            content.bytes.byteLength,
+          ).includes("\r\n");
+      }
+      const indexByPath = probeEol
+        ? yield* readIndexEntries([...paths], options.env, true)
+        : paths.size > 0
+          ? yield* indexEntries.read([...paths].toSorted(), options.env)
+          : undefined;
+      return yield* Effect.forEach(planned, (entry, i) =>
+        Effect.gen(function* () {
+          if (entry._tag === "done") return entry.file;
+          const content = contents[i];
+          if (entry._tag !== "resolved" && !content) return entry.file;
+          const index =
+            entry._tag !== "resolved" && paths.has(entry.file.path)
+              ? indexByPath?.get(entry.file.path)
+              : { entry: "", lfIndex: false };
+          if (index == null) return entry.file;
+          const config = conversions.get(entry.file)!.payload;
+          const payload = index.entry === "" ? config : config + "\0idx:" + index.entry;
           let hash = combinedConversionHashCache.get(payload);
           if (hash === undefined) {
             const digested = yield* digest
@@ -473,70 +556,27 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
                 Effect.orElseSucceed(() => null),
               );
             if (digested === null) {
-              continue;
+              return entry.file;
             }
             hash = digested;
             combinedConversionHashCache.set(payload, hash);
           }
-          conversionHashByFile.set(entry.file, hash);
-        }
-      }
-      // Allocate the shared content-hash byte budget in deterministic file order; files above
-      // the budget omit a fingerprint rather than falling back to lossy size+mtime metadata.
-      const planned = inspected.map((entry) => {
-        if (entry._tag === "done") return entry;
-        const conversionHash = conversionHashByFile.get(entry.file) ?? null;
-        if (conversionHash === null) {
-          return { _tag: "done" as const, file: entry.file };
-        }
-        if (entry._tag === "resolved") {
-          return {
-            _tag: "done" as const,
-            file: withFingerprint(
+
+          if (entry._tag === "resolved") {
+            return withFingerprint(
               entry.file,
-              formatFingerprint(entry.oldTag, entry.contentTag, conversionHash, entry.status),
+              formatFingerprint(entry.oldTag, entry.contentTag, hash, entry.status),
               entry.newContent,
-            ),
-          };
-        }
-        const hash = entry.reserve();
-        return hash === null
-          ? { _tag: "done" as const, file: entry.file }
-          : { ...entry, hash, conversionHash };
-      });
-      return yield* Effect.forEach(
-        planned,
-        (entry) => {
-          if (entry._tag === "done") return Effect.succeed(entry.file);
-          return entry.hash.read.pipe(
-            Effect.map((content) =>
-              content === null
-                ? entry.file
-                : withFingerprint(
-                    entry.file,
-                    formatFingerprint(
-                      entry.oldTag,
-                      `wt-${content.hash}`,
-                      entry.conversionHash,
-                      entry.status,
-                    ),
-                    { bytes: content.bytes, path: entry.file.path },
-                  ),
-            ),
+            );
+          }
+          return withFingerprint(
+            entry.file,
+            formatFingerprint(entry.oldTag, `wt-${content!.hash}`, hash, entry.status),
+            { bytes: content!.bytes, path: entry.file.path, lfIndex: index.lfIndex },
           );
-        },
-        { concurrency: 16 },
-      ).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            for (const entry of planned) {
-              if (entry._tag === "worktree") entry.hash.release?.();
-            }
-          }),
-        ),
+        }),
       );
     });
-
     // Whether a patch section diffed exactly the blobs and modes a fingerprint hashed. Git prints
     // them in the section header, which a pure rename without a mode change omits.
     const patchShowsContent = Effect.fnUntraced(function* (
@@ -574,9 +614,9 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
       const [oldOid, newOid] = oids ?? [meta.oldOid, meta.oldOid];
       if (oldOid !== meta.oldOid) return false;
       if (typeof content.newContent === "string") return newOid === content.newContent;
-      const { bytes, path: filterPath } = content.newContent;
-      // Git's CRLF handling also reads the index entry, which `hash-object` never does. Only bytes
-      // that hash the same with and without the path's filters leave no conversion to guess.
+      const { bytes, path: filterPath, lfIndex } = content.newContent;
+      // Git's CRLF handling also reads the index entry, which `hash-object` never does. Bytes that
+      // hash the same with and without the path's filters leave no conversion to guess.
       const objectIds = yield* Effect.forEach(
         filterPath === null ? [[]] : [[`--path=${filterPath}`], []],
         (flags) =>
@@ -594,7 +634,14 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
           ),
         { concurrency: "unbounded" },
       );
-      return objectIds.every((hash) => hash === newOid);
+      if (objectIds.every((hash) => hash === newOid)) return true;
+      // Automatic conversion preserves CRLF when the index already contains it. Require a
+      // matching stage-0 entry and prove the only transformation was newline normalization.
+      if (!lfIndex || content.binary || objectIds[0] !== newOid) return false;
+      const converted = yield* digest
+        .digest(newOid.length === 64 ? Digest.sha256 : Digest.sha1, crlfToLfBlobObject(bytes))
+        .pipe(Effect.orElseSucceed(() => null));
+      return converted !== null && Hex.encode(converted) === newOid;
     });
     // A file read's patch reads the repo again after its stat. Keep a fingerprint only when the
     // patch's header shows Git diffed the hashed content and a stat after the patch, with nothing

@@ -7,11 +7,8 @@ import {
   readComposerDraft,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import {
-  buildMessageContext,
-  environmentContextRecord,
-  previewAnnotationContextId,
-} from "../../lib/composerContextRecords";
+import { environmentContextRecord } from "@t3tools/shared/composerContextReferences";
+import { buildMessageContext, previewAnnotationContextId } from "../../lib/composerContextRecords";
 import {
   createRetainedContextPayloads,
   reconcileDraftContextReferences,

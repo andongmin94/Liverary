@@ -1,3 +1,4 @@
+import { shortcutLabelForCommand } from "../../keybindings";
 import type {
   EditorId,
   EnvironmentId,
@@ -70,6 +71,7 @@ export interface ThreadDetailsInput {
   /** False when no worktree can come from this folder, so it offers no workspace modes. */
   offersWorkspaceModes: boolean;
   envLocked: boolean;
+  machineLocked: boolean;
   availableEnvironments: readonly EnvironmentOption[];
   autoEnvironmentLabel?: string | undefined;
   onAutoEnvironment?: (() => void) | undefined;
@@ -150,6 +152,7 @@ export default function ThreadDetailsContents(
       ? { onActiveThreadBranchOverrideChange: props.onActiveThreadBranchOverrideChange }
       : {}),
     envLocked: props.envLocked,
+    machineLocked: props.machineLocked,
     forceNewWorktree: props.forceNewWorktree ?? false,
     onComposerFocusRequest: props.onComposerFocusRequest,
     ...(props.onCheckoutPullRequestRequest
@@ -178,7 +181,8 @@ export default function ThreadDetailsContents(
     environment: show.environment ? (
       <BranchToolbar
         layout="panel"
-        panelSection="workspace"
+        panelSection="machine"
+        badgeWorkspaceMode={!visible.workspace}
         availableEnvironments={props.availableEnvironments}
         {...(props.onEnvironmentChange ? { onEnvironmentChange: props.onEnvironmentChange } : {})}
         autoEnvironmentLabel={props.autoEnvironmentLabel}
@@ -188,9 +192,22 @@ export default function ThreadDetailsContents(
         showGitControls={props.offersWorkspaceModes}
       />
     ) : null,
+    workspace:
+      density === "full" && visible.workspace ? (
+        <BranchToolbar
+          layout="panel"
+          panelSection="workspace"
+          machineRowHidden={!show.environment}
+          {...branchToolbarProps}
+          showGitControls={props.offersWorkspaceModes}
+        />
+      ) : null,
     openIn: show.openIn ? (
       <OpenInPicker
-        keybindings={props.keybindings}
+        openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
+          props.keybindings,
+          "editor.openFavorite",
+        )}
         environmentId={props.environmentId}
         availableEditors={props.availableEditors}
         openInCwd={props.gitCwd}
@@ -281,7 +298,7 @@ export default function ThreadDetailsContents(
         <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
       ) : null,
     usage: visible.usage ? (
-      <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
+      <ThreadDetailsUsage cwd={props.gitCwd} {...props.usage} environmentId={props.environmentId} />
     ) : null,
     context:
       visible.context && props.usage.contextWindow ? (

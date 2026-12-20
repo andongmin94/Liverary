@@ -59,19 +59,24 @@ describe("presentConnectionDiagnosis", () => {
   });
 
   it("explains expired, revoked, missing, and forbidden access instead of generic refusal", () => {
-    const expired = diagnose(
-      backoff(
-        mapRemoteEnvironmentError(
-          new EnvironmentAuthInvalidError({
-            code: "auth_invalid",
-            reason: "invalid_credential",
-            credentialFailureReason: "session_expired",
-            traceId: "trace-expired",
-          }),
-        ),
+    const expired = diagnose({
+      ...AVAILABLE_CONNECTION_STATE,
+      desired: true,
+      network: "online",
+      phase: "blocked",
+      attempt: 1,
+      lastFailure: mapRemoteEnvironmentError(
+        new EnvironmentAuthInvalidError({
+          code: "auth_invalid",
+          reason: "invalid_credential",
+          credentialFailureReason: "session_expired",
+          traceId: "trace-expired",
+        }),
       ),
-    );
+    });
     expect(expired?.headline).toBe("This device's session on Mac mini expired");
+    expect(expired?.retryAttempt).toBeNull();
+    expect(expired?.facts).toContainEqual(["Attempts", "1"]);
     expect(expired?.steps.join(" ")).toContain("session on Mac mini expired");
     expect(expired?.facts).toContainEqual(["Cause", "session_expired"]);
 

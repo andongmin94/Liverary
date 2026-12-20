@@ -1,3 +1,4 @@
+import { invalidatePendingSubmit } from "./preparingComposerImages";
 import {
   type ScopedThreadRef,
   type ThreadId,
@@ -12,7 +13,7 @@ import {
   type DraftId,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { formatInlineContextReference } from "~/lib/composerContextReferences";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { threadContextReference } from "~/lib/composerContextRecords";
 import { useThreadContextDrop } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
@@ -30,6 +31,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 
 export function useComposerThreadDrop({
+  freezesEditor,
   composerFormRef,
   routeThreadRef,
   linkedEnvironments,
@@ -45,6 +47,7 @@ export function useComposerThreadDrop({
   insertAnswerText,
   onAnswerInserted,
 }: {
+  readonly freezesEditor: boolean;
   readonly composerFormRef: RefObject<HTMLFormElement | null>;
   readonly routeThreadRef: ScopedThreadRef;
   readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
@@ -109,6 +112,7 @@ export function useComposerThreadDrop({
         },
       }),
     );
+    if (importResult._tag === "Failure" || !importResult.value) invalidatePendingSubmit(targetKey);
     if (importResult._tag === "Failure" && isActive()) {
       const error = squashAtomCommandFailure(importResult);
       toastManager.add({
@@ -125,6 +129,7 @@ export function useComposerThreadDrop({
   };
 
   useThreadContextDrop(composerFormRef, environmentId, attachmentTargetKey, (refs, isActive) => {
+    if (freezesEditor) return;
     const records = refs.flatMap((ref) => {
       // The agent reads a linked machine's thread itself, like the `@` picker's; any other
       // machine's comes in as its transcript.

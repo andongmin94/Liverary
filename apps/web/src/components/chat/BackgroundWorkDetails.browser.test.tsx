@@ -1,3 +1,4 @@
+import { m } from "../../i18n/messages";
 import "~/index.css";
 import {
   EnvironmentId,
@@ -37,7 +38,7 @@ vi.mock(import("../../state/orchestration"), async (importOriginal) => {
 });
 
 import { render } from "../../../test/render";
-import { backgroundWorkNowItem } from "./ThreadActivityBanners";
+import { backgroundWorkNowItems } from "./ThreadActivityBanners";
 import { ThreadNow } from "./ThreadNow";
 
 it("offers to open a subagent running in a linked environment", async () => {
@@ -46,59 +47,67 @@ it("offers to open a subagent running in a linked environment", async () => {
     <ThreadNow
       attention={null}
       goal={null}
-      work={backgroundWorkNowItem({
-        environmentId: EnvironmentId.make("mac"),
-        threadId: ThreadId.make("parent"),
-        tasks: [
+      work={
+        backgroundWorkNowItems(
           {
-            taskId: "remote-task",
-            itemId: remoteItemId,
-            kind: "subagent",
-            description: "Implement Anzen",
-          },
-        ],
-        turnItems: [
-          {
-            id: remoteItemId,
+            environmentId: EnvironmentId.make("mac"),
             threadId: ThreadId.make("parent"),
-            runId: null,
-            nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
-            nativeItemRef: null,
-            parentItemId: null,
-            ordinal: 1,
-            status: "running",
-            title: "Implement Anzen",
-            startedAt: null,
-            completedAt: null,
-            updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
-            type: "subagent",
-            subagentId: NodeId.make("subagent-1"),
-            origin: "app_owned",
-            driver: ProviderDriverKind.make("remote"),
-            providerInstanceId: ProviderInstanceId.make("remote"),
-            childThreadId: null,
-            remoteChild: {
-              environmentId: EnvironmentId.make("boat"),
-              threadId: ThreadId.make("remote-child"),
-              label: "Boat",
-            },
-            prompt: "",
-            result: null,
+            tasks: [
+              {
+                taskId: "remote-task",
+                itemId: remoteItemId,
+                kind: "subagent",
+                description: "Implement Anzen",
+              },
+            ],
+            turnItems: [
+              {
+                id: remoteItemId,
+                threadId: ThreadId.make("parent"),
+                runId: null,
+                nodeId: null,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 1,
+                status: "running",
+                title: "Implement Anzen",
+                startedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+                completedAt: null,
+                updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+                type: "subagent",
+                subagentId: NodeId.make("subagent-1"),
+                origin: "app_owned",
+                driver: ProviderDriverKind.make("remote"),
+                providerInstanceId: ProviderInstanceId.make("remote"),
+                childThreadId: null,
+                remoteChild: {
+                  environmentId: EnvironmentId.make("boat"),
+                  threadId: ThreadId.make("remote-child"),
+                  label: "Boat",
+                },
+                prompt: "",
+                result: null,
+              },
+            ],
+            stopDisabled: false,
+            stopping: false,
+            onStop: async () => undefined,
+            onOpenThread: () => undefined,
           },
-        ],
-        stopDisabled: false,
-        stopping: false,
-        onStop: async () => undefined,
-        onOpenThread: () => undefined,
-      })}
+          m,
+        ).background
+      }
     />,
   );
   await screen.getByRole("button", { name: "세부 정보", exact: true }).click();
-  await expect
-    .element(page.getByRole("dialog").getByRole("button", { name: "서브에이전트 열기" }))
-    .toBeVisible();
+  const details = page.getByRole("region", { name: "백그라운드 작업" });
+  await expect.element(details.getByRole("heading", { name: "서브에이전트" })).toBeVisible();
+  const agent = details.getByRole("button", { name: "서브에이전트 열기: Implement Anzen" });
+  await expect.element(agent.getByText("실행 중")).toBeVisible();
+  await screen.getByRole("button", { name: "숨기기", exact: true }).click();
+  await expect.element(details).not.toBeInTheDocument();
 });
 
 it("offers Details for a task the line already shows only when the line is cut off", async () => {
@@ -107,45 +116,50 @@ it("offers Details for a task the line already shows only when the line is cut o
       <ThreadNow
         attention={null}
         goal={null}
-        work={backgroundWorkNowItem({
-          environmentId: EnvironmentId.make("test"),
-          threadId: ThreadId.make("thread"),
-          tasks: [
+        work={
+          backgroundWorkNowItems(
             {
-              taskId: "shell-task",
-              itemId: TurnItemId.make("shell-item"),
-              kind: "command",
-              description: "sleep 600 && echo done",
-              command: "sleep 600 && echo done",
-              awaited: true,
-            },
-          ],
-          // A running command whose output can stream, as a provider reports a background shell.
-          turnItems: [
-            {
-              id: TurnItemId.make("shell-item"),
+              environmentId: EnvironmentId.make("test"),
               threadId: ThreadId.make("thread"),
-              runId: null,
-              nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
-              nativeItemRef: null,
-              parentItemId: null,
-              ordinal: 1,
-              status: "running",
-              title: null,
-              startedAt: null,
-              completedAt: null,
-              updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
-              type: "command_execution",
-              input: "sleep 600 && echo done",
+              tasks: [
+                {
+                  taskId: "shell-task",
+                  itemId: TurnItemId.make("shell-item"),
+                  kind: "command",
+                  description: "sleep 600 && echo done",
+                  command: "sleep 600 && echo done",
+                  awaited: true,
+                },
+              ],
+              // A running command whose output can stream, as OpenCode reports a background shell.
+              turnItems: [
+                {
+                  id: TurnItemId.make("shell-item"),
+                  threadId: ThreadId.make("thread"),
+                  runId: null,
+                  nodeId: null,
+                  providerThreadId: null,
+                  providerTurnId: null,
+                  nativeItemRef: null,
+                  parentItemId: null,
+                  ordinal: 1,
+                  status: "running",
+                  title: null,
+                  startedAt: null,
+                  completedAt: null,
+                  updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+                  type: "command_execution",
+                  input: "sleep 600 && echo done",
+                },
+              ],
+              stopDisabled: false,
+              stopping: false,
+              onStop: async () => undefined,
+              onOpenThread: () => undefined,
             },
-          ],
-          stopDisabled: false,
-          stopping: false,
-          onStop: async () => undefined,
-          onOpenThread: () => undefined,
-        })}
+            m,
+          ).background
+        }
       />
     </div>
   );
@@ -158,8 +172,12 @@ it("offers Details for a task the line already shows only when the line is cut o
 
   await screen.rerender(view(160));
   await screen.getByRole("button", { name: "세부 정보", exact: true }).click();
-  await expect.element(page.getByRole("dialog").getByText("sleep 600 && echo done")).toBeVisible();
-  await page.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect
+    .element(
+      page.getByRole("region", { name: "백그라운드 작업" }).getByText("sleep 600 && echo done"),
+    )
+    .toBeVisible();
+  await screen.getByRole("button", { name: "숨기기", exact: true }).click();
 
   // Once the command prints, Details shows its output even when the line fits.
   commandOutputAtom = commandOutput("ready\n");

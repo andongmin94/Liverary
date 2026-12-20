@@ -1,5 +1,4 @@
 import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
-import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -16,12 +15,15 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import {
-  environmentContextRecord,
   environmentContextReference,
   reviewCommentContextReference,
   threadContextReference,
 } from "../../lib/composerContextRecords";
-import { formatInlineContextReference } from "../../lib/composerContextReferences";
+import {
+  environmentContextRecord,
+  threadContextRecord,
+} from "@t3tools/shared/composerContextReferences";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { readThreadShell } from "../../state/entities";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";

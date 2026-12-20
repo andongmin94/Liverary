@@ -1,7 +1,15 @@
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
+import * as ServerConfig from "../config.ts";
+import { EventId } from "@t3tools/contracts";
+import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
+import type { RepositoryIdentity } from "@t3tools/contracts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import {
   IssueTrackerKind,
   SourceControlProviderKind,
@@ -16,8 +24,12 @@ import {
 
 import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
 
-import * as ProjectService from "../project/ProjectService.ts";
+import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
+import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as LiveraryProjectFileLoader from "../project/LiveraryProjectFileLoader.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as IssueService from "./IssueService.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 
@@ -105,34 +117,107 @@ function fakeTracker(overrides: Partial<IssueTrackerApi> = {}): IssueTrackerApi 
   };
 }
 
-function makeService(input: {
-  readonly projects: ReadonlyArray<OrchestrationProjectShell>;
-  readonly trackers: ReadonlyArray<IssueTrackerApi>;
-}) {
-  return IssueService.IssueService.pipe(
-    Effect.provide(
-      IssueService.layer.pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            Layer.succeed(
-              IssueTrackerRegistry.IssueTrackerRegistry,
-              IssueTrackerRegistry.fromTrackers(input.trackers),
+function projectServiceLayer(projects: ReadonlyArray<OrchestrationProjectShell>) {
+  const seededIdentities = new Map<string, RepositoryIdentity | null>();
+  for (const project of projects) {
+    if (project.repositoryIdentity != null) {
+      seededIdentities.set(project.workspaceRoot, project.repositoryIdentity);
+    }
+  }
+  const node = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
+  const database = SqlitePersistence.layerMemory;
+  const workspacePaths = WorkspacePaths.layer.pipe(Layer.provide(NodeServices.layer));
+  const identityResolver = Layer.succeed(
+    RepositoryIdentityResolver.RepositoryIdentityResolver,
+    RepositoryIdentityResolver.RepositoryIdentityResolver.of({
+      resolve: (cwd) => Effect.succeed(seededIdentities.get(cwd) ?? null),
+    }),
+  );
+  const enrichmentLayer = ProjectEnrichmentService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        identityResolver,
+        ProjectFaviconResolver.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              workspacePaths,
+              LiveraryProjectFileLoader.layer.pipe(Layer.provide(NodeServices.layer)),
+              NodeServices.layer,
             ),
-            Layer.mock(ProjectService.ProjectService)({
-              listShells: () => Effect.succeed(input.projects),
-              getShell: (projectId) =>
-                Effect.succeed(
-                  Option.fromNullishOr(input.projects.find((p) => p.id === projectId)),
-                ),
-            }),
-            Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
-              resolve: () => Effect.succeed(null),
-            }),
           ),
         ),
       ),
     ),
   );
+  const projectDeps = Layer.mergeAll(
+    ProjectStore.layer,
+    enrichmentLayer,
+    ServerConfig.layerTest("/w", { prefix: "liverary-issue-service-" }),
+    ServerSettings.layerTest(),
+    workspacePaths,
+  ).pipe(Layer.provideMerge(database), Layer.provideMerge(node));
+  const seeded = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const store = yield* ProjectStore.ProjectStoreV2;
+      const enrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
+      for (const [index, project] of projects.entries()) {
+        yield* store
+          .apply({
+            sequence: index + 1,
+            eventId: EventId.make(`issue-fixture-project:${index + 1}`),
+            aggregateKind: "project",
+            aggregateId: project.id,
+            commandId: null,
+            causationEventId: null,
+            correlationId: null,
+            metadata: {},
+            type: "project.created",
+            occurredAt: project.createdAt,
+            payload: {
+              projectId: project.id,
+              title: project.title,
+              workspaceRoot: project.workspaceRoot,
+              defaultModelSelection: project.defaultModelSelection,
+              scripts: project.scripts,
+              createdAt: project.createdAt,
+              updatedAt: project.updatedAt,
+            },
+          })
+          .pipe(Effect.orDie);
+        if (project.repositoryIdentity != null) {
+          yield* enrichment.readRepositoryIdentity(project.workspaceRoot);
+        }
+      }
+    }),
+  );
+  return RuntimeLayer.layerProjectService.pipe(Layer.provide(seeded), Layer.provide(projectDeps));
+}
+
+function makeService(input: {
+  readonly projects: ReadonlyArray<OrchestrationProjectShell>;
+  readonly trackers: ReadonlyArray<IssueTrackerApi>;
+}) {
+  return Effect.gen(function* () {
+    const serviceLayer = IssueService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(
+            IssueTrackerRegistry.IssueTrackerRegistry,
+            IssueTrackerRegistry.fromTrackers(input.trackers),
+          ),
+          projectServiceLayer(input.projects),
+          Layer.succeed(
+            RepositoryIdentityResolver.RepositoryIdentityResolver,
+            RepositoryIdentityResolver.RepositoryIdentityResolver.of({
+              resolve: () => Effect.succeed(null),
+            }),
+          ),
+        ),
+      ),
+    );
+    const services = yield* Layer.build(serviceLayer);
+    return Context.get(services, IssueService.IssueService);
+  });
 }
 
 describe("IssueService", () => {
@@ -215,7 +300,7 @@ describe("IssueService", () => {
         _tag: "IssueUnavailableError",
         reason: "tracker-unsupported",
       });
-    }),
+    }).pipe(Effect.scoped),
   );
 
   it.effect("reads an unowned repository's issue URL through a same-host project, read-only", () =>
@@ -232,7 +317,7 @@ describe("IssueService", () => {
       // `web` only lends its tracker; the MCP link tool refuses to store the link under it.
       expect(resolved).toMatchObject({ projectId: "web", scope: "acme/api", writable: false });
       expect(yield* service.detail(resolved)).toMatchObject({ key: "5", writable: false });
-    }),
+    }).pipe(Effect.scoped),
   );
 
   it.effect("shares one tracker read of an issue until a write or an explicit refresh", () =>
@@ -272,7 +357,7 @@ describe("IssueService", () => {
       yield* service.detail({ ...ref, refresh: true });
       yield* service.detail(ref);
       expect(reads).toBe(4);
-    }),
+    }).pipe(Effect.scoped),
   );
 
   it.effect("deduplicates and pages repositories despite partial failures", () =>
@@ -392,7 +477,7 @@ describe("IssueService", () => {
       });
       expect(listed).toEqual(["acme/web"]);
       expect(through.entries.map((entry) => entry.key)).toEqual(["4"]);
-    }),
+    }).pipe(Effect.scoped),
   );
 
   it.effect("orders merged entries by createdAt when sort is created and updatedAt otherwise", () =>
@@ -448,6 +533,6 @@ describe("IssueService", () => {
         "old-created-recent-update",
         "new-created-older-update",
       ]);
-    }),
+    }).pipe(Effect.scoped),
   );
 });

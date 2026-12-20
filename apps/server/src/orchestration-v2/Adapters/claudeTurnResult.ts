@@ -216,13 +216,15 @@ function providerFailureFromResult(
           message.result.startsWith(
             "API Error: Request rejected (429) · All credentials for model ",
           )
-            ? (/^API Error: Request rejected \(429\) · All credentials for model [^\s()]+ are cooling down(?: via provider [^\s()]+)? \(reset after (?:(\d+)h ?)?(?:(\d+)m ?)?(?:(\d+)s)?\)/.exec(
+            ? (/^API Error: Request rejected \(429\) · All credentials for model [^\s()]+ are cooling down(?: via provider [^\s()]+)? \((?:reset|retry) after (?:(\d+)h ?)?(?:(\d+)m ?)?(?:(\d+)s)?\)/.exec(
                 message.result,
               ) ??
-                /^API Error: Request rejected \(429\) · All credentials for model [^\s()]+ are cooling down(?: via provider [^\s()]+)? \(last error: [\s\S]*\) \(reset after (?:(\d+)h ?)?(?:(\d+)m ?)?(?:(\d+)s)?\)$/.exec(
+                /^API Error: Request rejected \(429\) · All credentials for model [^\s()]+ are cooling down(?: via provider [^\s()]+)? \(last error: [\s\S]*\) \((?:reset|retry) after (?:(\d+)h ?)?(?:(\d+)m ?)?(?:(\d+)s)?\)$/.exec(
                   message.result,
                 ))
-            : /\(reset after (?:(\d+)h ?)?(?:(\d+)m ?)?(?:(\d+)s)?\)/.exec(message.result),
+            : /\((?:reset|retry) after (?:(\d+)h ?)?(?:(\d+)m ?)?(?:(\d+)s)?\)/.exec(
+                message.result,
+              ),
           receivedAt,
         )
       : undefined;
@@ -255,25 +257,6 @@ export function providerFailureFromApiRetry(
   });
 }
 
-function usageLimitResetAt(
-  context: ClaudeTurnResultState,
-  resultResetAt: string | null | undefined,
-): string | null {
-  let latest = resultResetAt ?? null;
-  for (const [type, time] of context.rateLimitResetTimes) {
-    // A gateway's untyped 429 can put its reset only in the result text.
-    if (type === "unknown" && time === null && resultResetAt != null) continue;
-    if (time === null) return null;
-    if (latest === null || latest < time) latest = time;
-  }
-  const limit = context.latestAssistantRateLimit;
-  if (limit?.type != null && !context.rateLimitResetTimes.has(limit.type)) {
-    if (limit.resetAt === null) return null;
-    if (latest === null || latest < limit.resetAt) latest = limit.resetAt;
-  }
-  return latest;
-}
-
 export function resolveClaudeTurnResult(input: {
   readonly context: ClaudeTurnResultState;
   readonly message: SDKResultMessage;
@@ -283,6 +266,11 @@ export function resolveClaudeTurnResult(input: {
 }): {
   readonly status: ReturnType<typeof terminalStatusFromResult>;
   readonly terminalFailure: OrchestrationV2ProviderFailure | null;
+  readonly modelCooldown?: {
+    readonly resetAt: string | null;
+    readonly windowId: string | undefined;
+    readonly accountResetAt: string | null | undefined;
+  };
 } {
   if (input.interrupted) return { status: "interrupted", terminalFailure: null };
   const { context, message, rewrittenVersionError } = input;
@@ -316,11 +304,46 @@ export function resolveClaudeTurnResult(input: {
           code: "compaction_failed",
         })
       : providerFailureFromResult(message, input.receivedAt, failureHint, usageLimited);
+  const resultResetAt = resultFailure?.class === "usage_limit" ? resultFailure.resetAt : null;
+  // An untyped rejection without a reset is the gateway's own 429; its text names the reset.
+  const limits = Array.from(context.rateLimitResetTimes).filter(
+    ([type, time]) => !(type === "unknown" && time === null && resultResetAt != null),
+  );
+  const assistantLimit = context.latestAssistantRateLimit;
+  if (assistantLimit?.type != null && !context.rateLimitResetTimes.has(assistantLimit.type)) {
+    limits.push([assistantLimit.type, assistantLimit.resetAt]);
+  }
+  if (resultResetAt != null) {
+    const scoped =
+      message.subtype === "success" &&
+      message.result.startsWith("API Error: Request rejected (429) · All credentials for model ");
+    limits.push([scoped ? "model" : "unknown", resultResetAt]);
+  }
+  // Keep the turn's latest reset for resumption, but don't park other
+  // models behind a gateway or model-specific weekly cooldown.
+  let modelResetAt: string | null = null;
+  let windowId: string | undefined;
+  let accountResetAt: string | null | undefined;
+  for (const [type, time] of limits) {
+    if (type === "model" || type.startsWith("seven_day_")) {
+      if (time && (!modelResetAt || time > modelResetAt)) {
+        modelResetAt = time;
+        windowId = type === "seven_day_opus" || type === "seven_day_sonnet" ? type : undefined;
+      }
+    } else if (!accountResetAt || (time && time > accountResetAt)) accountResetAt = time;
+  }
+  const resetAt = limits.some(([, time]) => time === null)
+    ? null
+    : modelResetAt && (!accountResetAt || modelResetAt > accountResetAt)
+      ? modelResetAt
+      : (accountResetAt ?? null);
+  const terminalFailure =
+    resultFailure?.class === "usage_limit" ? { ...resultFailure, resetAt } : resultFailure;
   return {
     status: limitedCompaction !== null ? "failed" : terminalStatusFromResult(message),
-    terminalFailure:
-      resultFailure?.class === "usage_limit"
-        ? { ...resultFailure, resetAt: usageLimitResetAt(context, resultFailure.resetAt) }
-        : resultFailure,
+    terminalFailure,
+    ...((modelResetAt || (accountResetAt && !resetAt)) && {
+      modelCooldown: { resetAt: modelResetAt, windowId, accountResetAt },
+    }),
   };
 }

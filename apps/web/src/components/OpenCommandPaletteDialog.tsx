@@ -95,6 +95,7 @@ import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
 import {
   useDeferredValue,
+  useImperativeHandle,
   useEffect,
   useId,
   useReducer,
@@ -153,7 +154,7 @@ import {
   useQuietThreadProjection,
   useProjects,
   useServerConfigs,
-  useVisibleThreadShells,
+  usePaletteThreadShells,
   waitForProject,
 } from "../state/entities";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
@@ -172,6 +173,7 @@ import {
   isExplicitRelativeProjectPath,
   isFilesystemBrowseQuery,
   isScratchProject,
+  isUnrepresentablePickedProjectPath,
   isUnsupportedWindowsProjectPath,
   resolveProjectPathForDispatch,
 } from "@t3tools/client-runtime/state/projects";
@@ -340,6 +342,7 @@ export function OpenCommandPaletteDialog(props: {
     context: CommandPaletteReturnContext,
   ) => void;
   readonly initialContext: CommandPaletteReturnContext | undefined;
+  readonly submenuEscapeRef: React.Ref<() => boolean>;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -494,7 +497,7 @@ export function OpenCommandPaletteDialog(props: {
     useQuietThreadProjection(activeThreadRefForSubagents)?.projection ?? null;
   const activeDescendantSubagentShells = useDescendantSubagentShells(activeThreadRefForSubagents);
   // Exclude subagents, delegated tasks, side chats, workflow steps, and departed copies so opening a project lands on a top-level thread.
-  const threads = filterSearchableThreads(useVisibleThreadShells());
+  const threads = filterSearchableThreads(usePaletteThreadShells());
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const providersByEnvironment = useEnvironmentProviders();
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
@@ -2173,7 +2176,9 @@ export function OpenCommandPaletteDialog(props: {
         void updateProject({
           environmentId: existing.environmentId,
           input: { projectId: existing.id, archived: false },
-        }).then((result) => reportProjectFailure(gt`Failed to unarchive project`, result));
+        }).then((result) =>
+          reportProjectFailure(gt`Failed to unarchive project`, result, messages),
+        );
       }
       if (await moveDraftToAddedProject(existing, router.latestLocation.pathname)) {
         closeProjectView();
@@ -2818,6 +2823,15 @@ export function OpenCommandPaletteDialog(props: {
         : (remoteProjectInputPlaceholder(addProjectCloneFlow, messages) ??
           getCommandPaletteInputPlaceholder(paletteMode, messages));
   const isSubmenu = paletteMode === "submenu" || paletteMode === "submenu-browse";
+  useImperativeHandle(
+    props.submenuEscapeRef,
+    () => () => {
+      if (!isSubmenu) return false;
+      popView();
+      return true;
+    },
+    [isSubmenu, popView],
+  );
   const hasHighlightedBrowseItem = highlightedItemValue?.startsWith("browse:") ?? false;
   const canWriteSourceControl = useEnvironmentScope(
     addProjectCloneFlow?.environmentId ?? null,
@@ -3182,6 +3196,16 @@ export function OpenCommandPaletteDialog(props: {
     if (!pickedPath || folderSelectionIsStale()) {
       return;
     }
+    if (isUnrepresentablePickedProjectPath(pickedPath, browseEnvironmentPlatform)) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Failed to add project`,
+          description: gt`This folder's name ends in whitespace, which project paths cannot keep. Rename the folder, then choose it again.`,
+        }),
+      );
+      return;
+    }
     if (parseWslUncPath(pickedPath)) {
       if (desktopWslState === null) {
         desktopWslState = (await window.desktopBridge?.getWslState().catch(() => null)) ?? null;
@@ -3229,6 +3253,16 @@ export function OpenCommandPaletteDialog(props: {
         );
         return;
       }
+      if (isUnrepresentablePickedProjectPath(selection.linuxPath, "Linux")) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`Failed to add project`,
+            description: gt`This folder's name ends in whitespace, which project paths cannot keep. Rename the folder, then choose it again.`,
+          }),
+        );
+        return;
+      }
       if (workspaceFolder !== null) {
         if (selection.environmentId !== workspaceFolder.thread.environmentId) {
           setWorkspaceFolderError(gt`Choose a folder on the thread's machine.`);
@@ -3257,6 +3291,7 @@ export function OpenCommandPaletteDialog(props: {
         );
         return;
       }
+
       await handleAddProjectForEnvironment(
         {
           environmentId: selection.environmentId,

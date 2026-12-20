@@ -1,3 +1,16 @@
+function formatQuestionReplyText(
+  question: {
+    readonly options: ReadonlyArray<{
+      readonly label: string;
+      readonly value?: string | undefined;
+    }>;
+  },
+  answer: string | ReadonlyArray<string>,
+): string {
+  const resolve = (entry: string) =>
+    question.options.find((option) => option.value === entry)?.label ?? entry;
+  return (typeof answer === "string" ? resolve(answer) : answer.map(resolve).join(", ")).trim();
+}
 import {
   MessageId,
   type OrchestrationV2Command,
@@ -8,6 +21,7 @@ import type { IdAllocatorV2 } from "@t3tools/provider-core/server/IdAllocator";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { CanRememberProjectApproval } from "./CommandPolicy.ts";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";
 import {
   mapDispatchError,
@@ -114,6 +128,20 @@ export const normalizeRuntimeAnswers = Effect.fn("Orchestrator.normalizeRuntimeA
       ]),
     );
   }
+  if (
+    command.decision === "acceptAlways" &&
+    approvalTurnItem?.type === "approval_request" &&
+    approvalTurnItem.options?.some(
+      (option) => option.decision === "acceptAlways" && option.scope === "project",
+    ) &&
+    !(yield* CanRememberProjectApproval)
+  ) {
+    return yield* new OrchestratorDispatchError({
+      commandId: command.commandId,
+      commandType: command.type,
+      cause: "Changing project tool approvals requires permission to change settings.",
+    });
+  }
   const resolvedNodeStatus =
     command.decision === "decline" || command.decision === "cancel"
       ? ("cancelled" as const)
@@ -182,8 +210,7 @@ export const questionReplyText = Effect.fn("Orchestrator.questionReplyText")(fun
       replies.push(question.question);
       continue;
     }
-    const text = typeof answer === "string" ? answer : answer.join(", ");
-    replies.push(`${question.question}\n${text.trim()}`);
+    replies.push(`${question.question}\n${formatQuestionReplyText(question, answer)}`);
   }
   if (replies.length === 0) {
     return yield* new OrchestratorDispatchError({
@@ -231,8 +258,7 @@ export const runtimeResponseEvents = Effect.fn("Orchestrator.runtimeResponseEven
     for (const question of approvalTurnItem.questions) {
       const answer = answers?.[question.id];
       if (!isMessageQuestionAnswer(answer)) continue;
-      const text = typeof answer === "string" ? answer : answer.join(", ");
-      replies.push(`${question.question}\n${text.trim()}`);
+      replies.push(`${question.question}\n${formatQuestionReplyText(question, answer)}`);
     }
   }
   // A live answer already reached the agent; clients fold its record into the question card.

@@ -1,3 +1,7 @@
+import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+import * as DateTime from "effect/DateTime";
+import { cjkSearchPairs } from "./messageSearchIndex.ts";
+import { isOrchestrationV2WorkActive } from "@t3tools/contracts";
 import {
   applyOrchestrationV2ThreadVisit,
   isQueuedProviderThreadPlaceholder,
@@ -59,33 +63,60 @@ import {
 // The provider batch owns the writer, so no other write can change these rows before it commits.
 export interface ProviderBatchProjection {
   readonly nodeReads: Map<NodeId, string | undefined>;
-  /** Thread `updated_at` bumps, written once by `writeThreadTouches` before the batch commits. */
+  /** Thread `updated_at` bumps, written once per thread before the batch commits. */
   readonly threadTouches: Map<ThreadId, string>;
+  projectedSequence: number | undefined;
 }
 export class ProviderBatchProjectionState extends Context.Reference<
   ProviderBatchProjection | undefined
->("t3/orchestration-v2/ProjectionStore/ProviderBatchProjectionState", {
+>("liverary-server/orchestration-v2/ProjectionStore/ProviderBatchProjectionState", {
   defaultValue: () => undefined,
 }) {}
 
-// Runs per projected event or once per batch; the projection or batch commit span traces it.
-export const writeThreadTouches = Effect.fnUntraced(function* (
+const threadTouch = (sql: SqlClient.SqlClient, threadId: ThreadId, updatedAt: string) => sql`
+  UPDATE orchestration_v2_projection_threads
+  SET
+    updated_at = ${updatedAt},
+    payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
+  WHERE thread_id = ${threadId}
+`;
+
+import { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "./projectionPayloads.ts";
+
+// The enclosing write or commit span already traces this projection bookkeeping.
+const recordProjectedSequence = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
-  touches: ReadonlyMap<ThreadId, string>,
+  sequence?: number,
 ) {
-  for (const [threadId, updatedAt] of touches) {
-    yield* sql`
-      UPDATE orchestration_v2_projection_threads
-      SET
-        updated_at = ${updatedAt},
-        payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
-      WHERE thread_id = ${threadId}
-    `;
-  }
+  const now = DateTime.formatIso(yield* DateTime.now);
+  return sql`
+    INSERT INTO orchestration_v2_projection_metadata (
+      projection_name,
+      schema_version,
+      last_sequence,
+      updated_at
+    )
+    SELECT 'thread-projections', ${ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION},
+      ${sequence ?? sql`sequence`}, ${now}
+    ${
+      sequence !== undefined
+        ? sql``
+        : sql`
+      FROM orchestration_events
+      WHERE sequence = (SELECT MAX(sequence) FROM orchestration_events) AND aggregate_kind = 'thread'
+    `
+    }
+    ON CONFLICT(projection_name)
+    DO UPDATE SET
+      schema_version = excluded.schema_version,
+      last_sequence = excluded.last_sequence,
+      updated_at = excluded.updated_at
+    ${sequence !== undefined ? sql`` : sql`WHERE excluded.last_sequence > last_sequence`}
+  `;
 });
 
 // Dynamic tool output the client renders inline (HTML, MCP apps, viewed images, delegated
-// tasks, messages sent to the user), so its work group never defers. Mirrors the LIKE backfill
+// tasks and messages sent to the user), so its work group never defers. Mirrors the LIKE backfill
 // in migration 098, where a tool name counts anywhere after the first toolName. Searching from
 // that first one once avoids rescanning the payload for every nested toolName.
 const INLINE_WORK_OUTPUT = new RegExp(
@@ -142,12 +173,33 @@ export function makeProjectionEventWriter(
     ),
   );
 
+  // A read must see every preceding event, including any writes still queued for this worker.
+  const readProjectionRow = Effect.fnUntraced(function* (
+    writes: Array<Statement.Statement<unknown>>,
+    query: Statement.Statement<PayloadRow>,
+  ) {
+    if (writes.length === 0) return yield* query;
+    const results = yield* sql.batch([...writes.splice(0), query]);
+    return results[results.length - 1] as ReadonlyArray<PayloadRow>;
+  });
+
+  // A complete progress mutation inserts the event immediately before its
+  // projection. Reuse that validated payload, including the allocated ordinal.
+  const insertedPayload = sql`(SELECT payload_json FROM orchestration_events WHERE sequence = last_insert_rowid())`;
+  // Both statements bind the row. Cap the extra copy below the worker's large-binding
+  // threshold. Reusing the inserted event costs no extra JSON binding at any size.
+  const canRepeatPayload = (payload: string | Statement.Fragment) =>
+    typeof payload !== "string" || payload.length <= 32 * 1024;
   const apply: (
     event: OrchestrationV2DomainEvent,
-  ) => Effect.Effect<void, ProjectionStoreApplyEventError> =
+    pending?: Array<Statement.Statement<unknown>>,
+    ordinal?: Statement.Fragment,
+    encoded?: string,
+  ) => Effect.Effect<void, ProjectionStoreV2Error> =
     /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
     Effect.fnUntraced(
-      function* (event) {
+      function* (event, pending, ordinal, encoded) {
+        const writes = pending ?? [];
         invalidateTimeline(event.threadId);
         const batch = yield* ProviderBatchProjectionState;
         // These rewrite the thread row from what they read, so a deferred bump must land first.
@@ -161,25 +213,33 @@ export function makeProjectionEventWriter(
           rewrittenThreadId === null ? undefined : batch?.threadTouches.get(rewrittenThreadId);
         if (batch !== undefined && rewrittenThreadId !== null && deferredUpdatedAt !== undefined) {
           batch.threadTouches.delete(rewrittenThreadId);
-          yield* writeThreadTouches(sql, new Map([[rewrittenThreadId, deferredUpdatedAt]]));
+          writes.push(threadTouch(sql, rewrittenThreadId, deferredUpdatedAt));
         }
         switch (event.type) {
           case "thread.pull-request-link-updated": {
+            if (writes.length > 0) yield* sql.batch(writes.splice(0));
             const thread = yield* getThread(event.threadId);
-            yield* apply({
-              ...event,
-              type: "thread.pull-request-synced",
-              payload: applyThreadPullRequestLinkUpdate(thread, event.payload),
-            });
+            yield* apply(
+              {
+                ...event,
+                type: "thread.pull-request-synced",
+                payload: applyThreadPullRequestLinkUpdate(thread, event.payload),
+              },
+              writes,
+            );
             break;
           }
           case "thread.visit-recorded": {
+            if (writes.length > 0) yield* sql.batch(writes.splice(0));
             const thread = yield* getThread(event.threadId);
-            yield* apply({
-              ...event,
-              type: "thread.visited",
-              payload: applyOrchestrationV2ThreadVisit(thread, event.payload),
-            });
+            yield* apply(
+              {
+                ...event,
+                type: "thread.visited",
+                payload: applyOrchestrationV2ThreadVisit(thread, event.payload),
+              },
+              writes,
+            );
             break;
           }
           case "thread.created":
@@ -218,7 +278,7 @@ export function makeProjectionEventWriter(
             ) {
               // Queued with the settlement so a stop before its event is handled still runs the
               // settle script on restart. A re-emitted settlement keeps its settledAt and is skipped.
-              yield* sql`
+              writes.push(sql`
                   INSERT INTO pending_settle_scripts (thread_id, settled_at)
                   SELECT ${event.threadId}, ${settledAt}
                   WHERE NOT EXISTS (
@@ -227,9 +287,22 @@ export function makeProjectionEventWriter(
                       AND json_extract(payload_json, '$.settledAt') = ${settledAt}
                   )
                   ON CONFLICT (thread_id) DO UPDATE SET settled_at = excluded.settled_at
-                `;
+                `);
             }
-            yield* sql`
+            if (event.type === "thread.metadata-updated") {
+              // A queued settle script tears down the worktree it was settled in. Dropped with
+              // the move, so neither a restart nor a held retry runs it in the new folder.
+              writes.push(sql`
+                DELETE FROM pending_settle_scripts
+                WHERE thread_id = ${event.threadId}
+                  AND EXISTS (
+                    SELECT 1 FROM orchestration_v2_projection_threads
+                    WHERE thread_id = ${event.threadId}
+                      AND json_extract(payload_json, '$.worktreePath') IS NOT ${event.payload.worktreePath}
+                  )
+              `);
+            }
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_threads (
                 thread_id,
                 project_id,
@@ -274,11 +347,11 @@ export function makeProjectionEventWriter(
                 archived_at = excluded.archived_at,
                 deleted_at = excluded.deleted_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             // EventSink applies committed events serially; retries retain the original membership.
             if (event.type === "thread.created" && event.payload.forkedFrom?.type === "run") {
               const fork = event.payload.forkedFrom;
-              yield* sql`
+              writes.push(sql`
                   UPDATE orchestration_v2_projection_threads
                   SET fork_run_ids_json = (
                     SELECT json_group_array(run_id)
@@ -291,7 +364,7 @@ export function makeProjectionEventWriter(
                       AND status <> 'rolled_back'
                   )
                   WHERE thread_id = ${event.threadId} AND fork_run_ids_json IS NULL
-                `;
+                `);
             }
             break;
           }
@@ -299,7 +372,7 @@ export function makeProjectionEventWriter(
           case "run.updated": {
             const payloadJson = yield* encodeRunPayload(event.payload);
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_runs (
                 run_id,
                 thread_id,
@@ -335,7 +408,7 @@ export function makeProjectionEventWriter(
                 requested_at = excluded.requested_at,
                 completed_at = excluded.completed_at,
                   payload_json = ${recordedRunPayload}
-            `;
+            `);
             break;
           }
           case "run.background-work-cancelled": {
@@ -343,7 +416,7 @@ export function makeProjectionEventWriter(
             const workJson = yield* encodeRestartCancelledBackgroundWork(
               event.payload.restartCancelledBackgroundWork,
             );
-            yield* sql`
+            writes.push(sql`
               UPDATE orchestration_v2_projection_runs
               SET payload_json = json_set(
                 payload_json,
@@ -351,23 +424,23 @@ export function makeProjectionEventWriter(
                 json(${workJson})
               )
               WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
-            `;
+            `);
             break;
           }
           case "run.output-submitted": {
             // Only this field changes, so a concurrent lifecycle write is never regressed.
             const outputJson = yield* encodeRunOutput(event.payload.output);
-            yield* sql`
+            writes.push(sql`
               UPDATE orchestration_v2_projection_runs
               SET payload_json = json_set(payload_json, '$.output', json(${outputJson}))
               WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
-            `;
+            `);
             break;
           }
           case "run-attempt.created":
           case "run-attempt.updated": {
             const payloadJson = yield* encodeRunAttemptPayload(event.payload);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_run_attempts (
                 attempt_id,
                 thread_id,
@@ -406,13 +479,14 @@ export function makeProjectionEventWriter(
                 provider_turn_id = excluded.provider_turn_id,
                 status = excluded.status,
                 payload_json = excluded.payload_json
-            `;
+            `);
             break;
           }
           case "node.updated": {
-            const payloadJson = yield* encodeNodePayload(event.payload);
+            const payloadJson = encoded ?? (yield* encodeNodePayload(event.payload));
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            // Node readers use the provider IDs in payload_json. Clear older writers' copies on update.
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_nodes (
                 node_id,
                 thread_id,
@@ -421,13 +495,11 @@ export function makeProjectionEventWriter(
                 root_node_id,
                 kind,
                 status,
-                provider_thread_id,
-                provider_turn_id,
                 started_at,
                 completed_at,
                 payload_json
               )
-              VALUES (
+              SELECT
                 ${event.payload.id},
                 ${event.payload.threadId},
                 ${event.payload.runId},
@@ -435,12 +507,10 @@ export function makeProjectionEventWriter(
                 ${event.payload.rootNodeId},
                 ${event.payload.kind},
                 ${event.payload.status},
-                ${event.payload.providerThreadId},
-                ${event.payload.providerTurnId},
                 ${nullableStringField(payload, "startedAt")},
                 ${nullableStringField(payload, "completedAt")},
-                ${payloadJson}
-              )
+                ${encoded === undefined ? payloadJson : insertedPayload}
+              ${encoded === undefined ? sql`` : sql`WHERE changes() > 0`}
               ON CONFLICT(node_id)
               DO UPDATE SET
                 thread_id = excluded.thread_id,
@@ -449,19 +519,19 @@ export function makeProjectionEventWriter(
                 root_node_id = excluded.root_node_id,
                 kind = excluded.kind,
                 status = excluded.status,
-                provider_thread_id = excluded.provider_thread_id,
-                provider_turn_id = excluded.provider_turn_id,
+                provider_thread_id = NULL,
+                provider_turn_id = NULL,
                 started_at = excluded.started_at,
                 completed_at = excluded.completed_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             batch?.nodeReads.set(event.payload.id, payloadJson);
             break;
           }
           case "subagent.updated": {
             const payloadJson = yield* encodeSubagentPayload(event.payload);
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_subagents (
                 subagent_id,
                 thread_id,
@@ -530,14 +600,14 @@ export function makeProjectionEventWriter(
                   )
                   ELSE excluded.payload_json
                 END
-            `;
+            `);
             break;
           }
           case "provider-session.attached":
           case "provider-session.updated": {
             const payloadJson = yield* encodeProviderSessionPayload(event.payload);
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_provider_sessions (
                 provider_session_id,
                 thread_id,
@@ -567,36 +637,39 @@ export function makeProjectionEventWriter(
                 status = excluded.status,
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             if (event.type === "provider-session.attached") {
-              yield* sql`
+              writes.push(sql`
                 INSERT OR IGNORE INTO orchestration_v2_projection_provider_session_bindings (
                   provider_session_id,
                   thread_id
                 )
                 VALUES (${event.payload.id}, ${event.threadId})
-              `;
+              `);
             }
             break;
           }
           case "provider-session.detached": {
-            yield* sql`
+            writes.push(sql`
               DELETE FROM orchestration_v2_projection_provider_session_bindings
               WHERE provider_session_id = ${event.payload.providerSessionId}
                 AND thread_id = ${event.threadId}
-            `;
+            `);
             break;
           }
           case "provider-thread.updated": {
             const existingRows = pendingBackgroundTasksNeedStamps(
               event.payload.pendingBackgroundTasks ?? [],
             )
-              ? yield* sql<PayloadRow>`
+              ? yield* readProjectionRow(
+                  writes,
+                  sql<PayloadRow>`
                     SELECT payload_json
                     FROM orchestration_v2_projection_provider_threads
                     WHERE provider_thread_id = ${event.payload.id}
                     LIMIT 1
-                  `
+                  `,
+                )
               : [];
             const existing = existingRows[0];
             const payloadJson = yield* encodeProviderThreadPayload(
@@ -609,7 +682,7 @@ export function makeProjectionEventWriter(
               ),
             );
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_provider_threads (
                 provider_thread_id,
                 thread_id,
@@ -651,17 +724,20 @@ export function makeProjectionEventWriter(
                 last_run_ordinal = excluded.last_run_ordinal,
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             if (
               event.payload.appThreadId !== null &&
               !isQueuedProviderThreadPlaceholder(event.payload)
             ) {
-              const threadRows = yield* sql<PayloadRow>`
+              const threadRows = yield* readProjectionRow(
+                writes,
+                sql<PayloadRow>`
                 SELECT payload_json
                 FROM orchestration_v2_projection_threads
                 WHERE thread_id = ${event.payload.appThreadId}
                 LIMIT 1
-              `;
+              `,
+              );
               const threadRow = threadRows[0];
               if (threadRow !== undefined) {
                 const thread = yield* decodeThreadPayload(threadRow.payload_json);
@@ -671,14 +747,14 @@ export function makeProjectionEventWriter(
                   updatedAt: event.cleanup === true ? thread.updatedAt : event.payload.updatedAt,
                 };
                 const updatedThreadPayloadJson = yield* encodeThreadPayload(updatedThread);
-                yield* sql`
+                writes.push(sql`
                   UPDATE orchestration_v2_projection_threads
                   SET
                     active_provider_thread_id = ${event.payload.id},
                     updated_at = ${stringField(parseEncodedPayload(updatedThreadPayloadJson), "updatedAt")},
                     payload_json = ${updatedThreadPayloadJson}
                   WHERE thread_id = ${event.payload.appThreadId}
-                `;
+                `);
               }
             }
             break;
@@ -686,12 +762,15 @@ export function makeProjectionEventWriter(
           case "provider-turn.updated": {
             const existingRows =
               event.payload.tokenUsage === undefined
-                ? yield* sql<PayloadRow>`
+                ? yield* readProjectionRow(
+                    writes,
+                    sql<PayloadRow>`
                     SELECT payload_json
                     FROM orchestration_v2_projection_provider_turns
                     WHERE provider_turn_id = ${event.payload.id}
                     LIMIT 1
-                  `
+                  `,
+                  )
                 : [];
             const existing = existingRows[0];
             const providerTurn =
@@ -701,9 +780,9 @@ export function makeProjectionEventWriter(
                     yield* decodeProviderTurnPayload(existing.payload_json),
                     event.payload,
                   );
-            const payloadJson = yield* encodeProviderTurnPayload(providerTurn);
+            const payloadJson = encoded ?? (yield* encodeProviderTurnPayload(providerTurn));
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_provider_turns (
                 provider_turn_id,
                 thread_id,
@@ -726,7 +805,7 @@ export function makeProjectionEventWriter(
                 ${providerTurn.status},
                 ${nullableStringField(payload, "startedAt")},
                 ${nullableStringField(payload, "completedAt")},
-                ${payloadJson}
+                ${encoded === undefined ? payloadJson : insertedPayload}
               )
               ON CONFLICT(provider_turn_id)
               DO UPDATE SET
@@ -739,13 +818,13 @@ export function makeProjectionEventWriter(
                 started_at = excluded.started_at,
                 completed_at = excluded.completed_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             break;
           }
           case "runtime-request.updated": {
             const payloadJson = yield* encodeRuntimeRequestPayload(event.payload);
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_runtime_requests (
                 runtime_request_id,
                 thread_id,
@@ -778,14 +857,18 @@ export function makeProjectionEventWriter(
                 created_at = excluded.created_at,
                 resolved_at = excluded.resolved_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             break;
           }
           case "message.updated": {
-            const payloadJson = yield* encodeMessagePayload(event.payload);
+            const payloadJson = encoded ?? (yield* encodeMessagePayload(event.payload));
             const createdAt = yield* encodePayloadTimestamp(event.payload.createdAt);
             const updatedAt = yield* encodePayloadTimestamp(event.payload.updatedAt);
-            yield* sql`
+            const payload = encoded === undefined ? payloadJson : insertedPayload;
+            const searchText = event.payload.streaming
+              ? null
+              : readableSearchText(event.payload.text);
+            const insert = sql`
               INSERT INTO orchestration_v2_projection_messages (
                 message_id,
                 thread_id,
@@ -796,9 +879,11 @@ export function makeProjectionEventWriter(
                 created_at,
                 updated_at,
                 payload_json,
-                search_text
+                search_text,
+                cjk_bigrams
               )
-              VALUES (
+            `;
+            const row = sql`
                 ${event.payload.id},
                 ${event.payload.threadId},
                 ${event.payload.runId},
@@ -807,9 +892,11 @@ export function makeProjectionEventWriter(
                 ${booleanInt(event.payload.streaming)},
                 ${createdAt},
                 ${updatedAt},
-                ${payloadJson},
-                ${event.payload.streaming ? null : readableSearchText(event.payload.text)}
-              )
+                ${payload},
+                ${searchText},
+                ${event.payload.streaming ? null : cjkSearchPairs(searchText ?? event.payload.text)}
+            `;
+            const full = sql`
               ON CONFLICT(message_id)
               DO UPDATE SET
                 thread_id = excluded.thread_id,
@@ -820,13 +907,36 @@ export function makeProjectionEventWriter(
                 created_at = excluded.created_at,
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json,
-                search_text = excluded.search_text
+                search_text = excluded.search_text,
+                cjk_bigrams = excluded.cjk_bigrams
             `;
+            if (event.payload.streaming && canRepeatPayload(payload)) {
+              // Naming unchanged keys in SET can rewrite their indexes. Keep the fallback
+              // adjacent so changes() is zero only when the conflict guard rejected the row.
+              writes.push(
+                sql`${insert} VALUES (${row})
+                ON CONFLICT(message_id) DO UPDATE SET
+                  updated_at = excluded.updated_at,
+                  payload_json = excluded.payload_json
+                WHERE thread_id IS excluded.thread_id
+                  AND run_id IS excluded.run_id
+                  AND node_id IS excluded.node_id
+                  AND role IS excluded.role
+                  AND streaming IS excluded.streaming
+                  AND created_at IS excluded.created_at
+                  AND search_text IS excluded.search_text
+                  AND cjk_bigrams IS excluded.cjk_bigrams
+                `,
+                sql`${insert} SELECT ${row} WHERE changes() = 0 ${full}`,
+              );
+            } else {
+              writes.push(sql`${insert} VALUES (${row}) ${full}`);
+            }
             break;
           }
           case "plan.updated": {
-            const payloadJson = yield* encodePlanPayload(event.payload);
-            yield* sql`
+            const payloadJson = encoded ?? (yield* encodePlanPayload(event.payload));
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_plans (
                 plan_id,
                 thread_id,
@@ -843,7 +953,7 @@ export function makeProjectionEventWriter(
                 ${event.payload.nodeId},
                 ${event.payload.kind},
                 ${event.payload.status},
-                ${payloadJson}
+                ${encoded === undefined ? payloadJson : insertedPayload}
               )
               ON CONFLICT(plan_id)
               DO UPDATE SET
@@ -853,13 +963,14 @@ export function makeProjectionEventWriter(
                 kind = excluded.kind,
                 status = excluded.status,
                 payload_json = excluded.payload_json
-            `;
+            `);
             break;
           }
           case "turn-item.updated": {
-            const payloadJson = yield* encodeTurnItemPayload(event.payload);
+            const payloadJson = encoded ?? (yield* encodeTurnItemPayload(event.payload));
             const updatedAt = yield* encodePayloadTimestamp(event.payload.updatedAt);
-            yield* sql`
+            const payload = encoded === undefined ? payloadJson : insertedPayload;
+            const insert = sql`
               INSERT INTO orchestration_v2_projection_turn_items (
                 turn_item_id,
                 thread_id,
@@ -875,7 +986,8 @@ export function makeProjectionEventWriter(
                 payload_json,
                 inline_work_output
               )
-              VALUES (
+            `;
+            const row = sql`
                 ${event.payload.id},
                 ${event.payload.threadId},
                 ${event.payload.runId},
@@ -883,13 +995,14 @@ export function makeProjectionEventWriter(
                 ${event.payload.providerThreadId},
                 ${event.payload.providerTurnId},
                 ${event.payload.parentItemId},
-                ${event.payload.ordinal},
+                ${ordinal ?? event.payload.ordinal},
                 ${event.payload.type},
                 ${event.payload.status},
                 ${updatedAt},
-                ${payloadJson},
+                ${payload},
                 ${event.payload.type === "dynamic_tool" && isInlineWorkOutput(payloadJson) ? 1 : 0}
-              )
+            `;
+            const full = sql`
               ON CONFLICT(turn_item_id)
               DO UPDATE SET
                 thread_id = excluded.thread_id,
@@ -905,12 +1018,35 @@ export function makeProjectionEventWriter(
                 payload_json = excluded.payload_json,
                 inline_work_output = excluded.inline_work_output
             `;
+            if (isOrchestrationV2WorkActive(event.payload.status) && canRepeatPayload(payload)) {
+              // As for messages, changes() must see the guarded upsert immediately before it.
+              writes.push(
+                sql`${insert} VALUES (${row})
+                ON CONFLICT(turn_item_id) DO UPDATE SET
+                  updated_at = excluded.updated_at,
+                  payload_json = excluded.payload_json
+                WHERE thread_id IS excluded.thread_id
+                  AND run_id IS excluded.run_id
+                  AND node_id IS excluded.node_id
+                  AND provider_thread_id IS excluded.provider_thread_id
+                  AND provider_turn_id IS excluded.provider_turn_id
+                  AND parent_item_id IS excluded.parent_item_id
+                  AND ordinal IS excluded.ordinal
+                  AND type IS excluded.type
+                  AND status IS excluded.status
+                  AND inline_work_output IS excluded.inline_work_output
+                `,
+                sql`${insert} SELECT ${row} WHERE changes() = 0 ${full}`,
+              );
+            } else {
+              writes.push(sql`${insert} VALUES (${row}) ${full}`);
+            }
             break;
           }
           case "checkpoint-scope.created": {
             const payloadJson = yield* encodeCheckpointScopePayload(event.payload);
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_checkpoint_scopes (
                 scope_id,
                 thread_id,
@@ -946,13 +1082,13 @@ export function makeProjectionEventWriter(
                 advances_app_run_count = excluded.advances_app_run_count,
                 created_at = excluded.created_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             break;
           }
           case "checkpoint.captured": {
             const payloadJson = yield* encodeCheckpointPayload(event.payload);
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_checkpoints (
                 checkpoint_id,
                 thread_id,
@@ -988,7 +1124,7 @@ export function makeProjectionEventWriter(
                 status = excluded.status,
                 captured_at = excluded.captured_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             break;
           }
           case "checkpoint.rollback-requested":
@@ -996,7 +1132,7 @@ export function makeProjectionEventWriter(
           case "context-handoff.updated": {
             const payloadJson = yield* encodeContextHandoffPayload(event.payload);
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_context_handoffs (
                 context_handoff_id,
                 thread_id,
@@ -1026,14 +1162,14 @@ export function makeProjectionEventWriter(
                 status = excluded.status,
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             break;
           }
           case "context-transfer.created":
           case "context-transfer.updated": {
             const payloadJson = yield* encodeContextTransferPayload(event.payload);
             const payload = parseEncodedPayload(payloadJson);
-            yield* sql`
+            writes.push(sql`
               INSERT INTO orchestration_v2_projection_context_transfers (
                 context_transfer_id,
                 source_thread_id,
@@ -1063,7 +1199,7 @@ export function makeProjectionEventWriter(
                 status = excluded.status,
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json
-            `;
+            `);
             break;
           }
         }
@@ -1071,8 +1207,18 @@ export function makeProjectionEventWriter(
         if (!threadEvent && isThreadActivity(event)) {
           const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
           if (batch !== undefined) batch.threadTouches.set(event.threadId, updatedAt);
-          else yield* writeThreadTouches(sql, new Map([[event.threadId, updatedAt]]));
+          else {
+            const touch = threadTouch(sql, event.threadId, updatedAt);
+            // An unchanged tool node inserts no event. Its projection and
+            // the subsequent thread touch must both leave the prior row alone.
+            writes.push(
+              encoded !== undefined && event.type === "node.updated"
+                ? sql`${touch} AND changes() > 0`
+                : touch,
+            );
+          }
         }
+        if (pending === undefined || writes.length >= 64) yield* sql.batch(writes.splice(0));
       },
       (effect, event) =>
         effect.pipe(
@@ -1085,5 +1231,42 @@ export function makeProjectionEventWriter(
           ),
         ),
     );
-  return apply;
+  // The enclosing write traces the projection and its sequence update in the same transaction.
+  const applyStoredEvents: ProjectionStoreV2Shape["applyStoredEvents"] = Effect.fnUntraced(
+    function* (events) {
+      const last = events.at(-1);
+      if (!last) return;
+      const writes: Array<Statement.Statement<unknown>> = [];
+      for (const stored of events) yield* apply(stored.event, writes);
+      const batch = yield* ProviderBatchProjectionState;
+      if (batch !== undefined) batch.projectedSequence = last.sequence;
+      else writes.push(yield* recordProjectedSequence(sql, last.sequence));
+      yield* sql.batch(writes).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProjectionStoreApplyEventError({
+              eventType: events.map(({ event }) => event.type).join(", "),
+              cause,
+            }),
+        ),
+      );
+    },
+  );
+  return { apply, applyStoredEvents };
 }
+
+// All inserts in a progress group can be no-ops when tools repeat the same state.
+export const finishProgress = (sql: SqlClient.SqlClient) => recordProjectedSequence(sql);
+
+// The enclosing provider transaction owns the span and publishes only after these writes commit.
+export const finishProviderBatch = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  batch: ProviderBatchProjection,
+) {
+  const writes = Array.from(batch.threadTouches, ([id, updatedAt]) =>
+    threadTouch(sql, id, updatedAt),
+  );
+  if (batch.projectedSequence !== undefined)
+    writes.push(yield* recordProjectedSequence(sql, batch.projectedSequence));
+  yield* sql.batch(writes);
+});

@@ -1,3 +1,4 @@
+import { makeInMemoryStorage } from "../../testkit/FakePlatform.ts";
 import {
   EnvironmentId,
   type ExecutionEnvironmentDescriptor,
@@ -31,7 +32,7 @@ import * as ConnectionWakeups from "../connection/wakeups.ts";
 import * as Persistence from "../platform/persistence.ts";
 import * as RpcSession from "../rpc/session.ts";
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
-import { type EnvironmentShellState, makeEnvironmentShellState } from "./shell.ts";
+import { type EnvironmentShellState, makeEnvironmentShellState } from "./environmentShells.ts";
 import * as ShellSnapshotLoader from "./shellSnapshotHttp.ts";
 import { v2Project, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
@@ -168,20 +169,9 @@ describe("environment shell synchronization", () => {
         disconnect: Effect.void,
         retryNow: Effect.void,
       } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-      const cache = Persistence.EnvironmentCacheStore.of({
-        loadShell: () => Effect.succeedNone,
-        saveShell: () => Effect.void,
-        loadThread: () => Effect.succeedNone,
-        saveThread: () => Effect.void,
-        removeThread: () => Effect.void,
-        loadServerConfig: () => Effect.succeedNone,
-        saveServerConfig: () => Effect.void,
-        loadVcsRefs: () => Effect.succeedNone,
-        saveVcsRefs: () => Effect.void,
-        removeVcsRefs: () => Effect.void,
-        clearVcsRefs: () => Effect.void,
-        clear: () => Effect.void,
-      });
+      const cache = yield* Persistence.EnvironmentCacheStore.pipe(
+        Effect.provide(makeInMemoryStorage().makeLayer()),
+      );
       const shellState = yield* makeEnvironmentShellState().pipe(
         Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
         Effect.provideService(Persistence.EnvironmentCacheStore, cache),
@@ -449,20 +439,9 @@ describe("environment shell synchronization", () => {
         Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
         Effect.provideService(
           Persistence.EnvironmentCacheStore,
-          Persistence.EnvironmentCacheStore.of({
-            loadShell: () => Effect.succeedNone,
-            saveShell: () => Effect.void,
-            loadThread: () => Effect.succeedNone,
-            saveThread: () => Effect.void,
-            removeThread: () => Effect.void,
-            loadServerConfig: () => Effect.succeedNone,
-            saveServerConfig: () => Effect.void,
-            loadVcsRefs: () => Effect.succeedNone,
-            saveVcsRefs: () => Effect.void,
-            removeVcsRefs: () => Effect.void,
-            clearVcsRefs: () => Effect.void,
-            clear: () => Effect.void,
-          }),
+          yield* Persistence.EnvironmentCacheStore.pipe(
+            Effect.provide(makeInMemoryStorage().makeLayer()),
+          ),
         ),
         Effect.provideService(ShellSnapshotLoader.ShellSnapshotLoader, {
           load: () => Effect.succeedNone,
@@ -532,20 +511,9 @@ describe("environment shell synchronization", () => {
         disconnect: Effect.void,
         retryNow: Effect.void,
       } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-      const cache = Persistence.EnvironmentCacheStore.of({
-        loadShell: () => Effect.succeedNone,
-        saveShell: () => Effect.void,
-        loadThread: () => Effect.succeedNone,
-        saveThread: () => Effect.void,
-        removeThread: () => Effect.void,
-        loadServerConfig: () => Effect.succeedNone,
-        saveServerConfig: () => Effect.void,
-        loadVcsRefs: () => Effect.succeedNone,
-        saveVcsRefs: () => Effect.void,
-        removeVcsRefs: () => Effect.void,
-        clearVcsRefs: () => Effect.void,
-        clear: () => Effect.void,
-      });
+      const cache = yield* Persistence.EnvironmentCacheStore.pipe(
+        Effect.provide(makeInMemoryStorage().makeLayer()),
+      );
       const snapshotLoader = ShellSnapshotLoader.ShellSnapshotLoader.of({
         load: (_prepared, options) =>
           Ref.update(loadOptions, (all) => [...all, options]).pipe(
@@ -1128,10 +1096,7 @@ describe("environment shell cold start", () => {
           Effect.andThen(
             SubscriptionRef.changes(h.shellState).pipe(
               Stream.filter((state) =>
-                Option.exists(
-                  state.error,
-                  (error) => error === "Could not synchronize environment data.",
-                ),
+                Option.exists(state.error, (error) => error._tag === "ShellSyncError"),
               ),
               Stream.runHead,
             ),
@@ -1532,20 +1497,9 @@ describe("environment shell cold start", () => {
           disconnect: Effect.void,
           retryNow: Effect.void,
         } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-        const cache = Persistence.EnvironmentCacheStore.of({
-          loadShell: () => Effect.succeedNone,
-          saveShell: () => Effect.void,
-          loadThread: () => Effect.succeedNone,
-          saveThread: () => Effect.void,
-          removeThread: () => Effect.void,
-          loadServerConfig: () => Effect.succeedNone,
-          saveServerConfig: () => Effect.void,
-          loadVcsRefs: () => Effect.succeedNone,
-          saveVcsRefs: () => Effect.void,
-          removeVcsRefs: () => Effect.void,
-          clearVcsRefs: () => Effect.void,
-          clear: () => Effect.void,
-        });
+        const cache = yield* Persistence.EnvironmentCacheStore.pipe(
+          Effect.provide(makeInMemoryStorage().makeLayer()),
+        );
         const snapshotLoader = ShellSnapshotLoader.ShellSnapshotLoader.of({
           load: () => Effect.succeedNone,
         });
@@ -1613,20 +1567,9 @@ describe("environment shell cold start", () => {
         disconnect: Effect.void,
         retryNow: Effect.void,
       } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-      const cache = Persistence.EnvironmentCacheStore.of({
-        loadShell: () => Effect.succeedNone,
-        saveShell: () => Effect.void,
-        loadThread: () => Effect.succeedNone,
-        saveThread: () => Effect.void,
-        removeThread: () => Effect.void,
-        loadServerConfig: () => Effect.succeedNone,
-        saveServerConfig: () => Effect.void,
-        loadVcsRefs: () => Effect.succeedNone,
-        saveVcsRefs: () => Effect.void,
-        removeVcsRefs: () => Effect.void,
-        clearVcsRefs: () => Effect.void,
-        clear: () => Effect.void,
-      });
+      const cache = yield* Persistence.EnvironmentCacheStore.pipe(
+        Effect.provide(makeInMemoryStorage().makeLayer()),
+      );
       const snapshotLoader = ShellSnapshotLoader.ShellSnapshotLoader.of({
         load: () => Effect.succeedNone,
       });

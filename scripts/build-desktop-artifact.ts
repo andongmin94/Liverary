@@ -4,6 +4,7 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";
+import { macOfficeUnpackPatterns } from "./lib/mac-update-assets.ts";
 // plist is CommonJS; Node cannot load its named exports from an ES module.
 import Plist from "plist";
 
@@ -40,6 +41,7 @@ import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external
 import { resolveCatalogDependencies } from "./lib/resolve-catalog.ts";
 import { resolveTaggedSourceVersion } from "./lib/tagged-source-version.ts";
 import {
+  assertStagedPathWithinStageDir,
   pruneOnnxBindings,
   readWorkspaceConfig,
   resolveFffNativeDependencies,
@@ -51,6 +53,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
+import { resolveEntryType } from "@t3tools/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -1290,7 +1293,11 @@ const stageKeyringNativeBinaries = Effect.fn("stageKeyringNativeBinaries")(funct
   const packageEntryPath = yield* fs.realPath(
     path.join(stageAppDir, "node_modules", "@napi-rs", "keyring", "index.js"),
   );
-  const packageDir = path.dirname(packageEntryPath);
+  const packageDir = yield* assertStagedPathWithinStageDir(
+    stageAppDir,
+    path.dirname(packageEntryPath),
+    "stage keyring native binaries",
+  );
   const packageRequire = NodeModule.createRequire(packageEntryPath);
 
   for (const artifact of resolveKeyringNativeArtifacts(platform, arch)) {
@@ -1859,14 +1866,15 @@ export const copyDirectoryPreservingSymlinks = Effect.fn("copyDirectoryPreservin
         sourceDirectory: string,
         destinationDirectory: string,
       ): Effect.fn.Return<void, PlatformError | BundleNotSelfContainedError> {
-        for (const entry of yield* fs.readDirectory(sourceDirectory)) {
+        for (const { name: entry, type } of yield* fs.readDirectoryEntries(sourceDirectory)) {
           const sourceEntry = path.join(sourceDirectory, entry);
           const destinationEntry = path.join(destinationDirectory, entry);
-          const linkTarget = yield* fs.readLink(sourceEntry).pipe(Effect.option);
-          if (Option.isSome(linkTarget)) {
-            const absoluteSourceTarget = path.isAbsolute(linkTarget.value)
-              ? linkTarget.value
-              : path.resolve(path.dirname(sourceEntry), linkTarget.value);
+          const kind = type === "Unknown" ? (yield* fs.lstat(sourceEntry)).type : type;
+          if (kind === "SymbolicLink") {
+            const linkTarget = yield* fs.readLink(sourceEntry);
+            const absoluteSourceTarget = path.isAbsolute(linkTarget)
+              ? linkTarget
+              : path.resolve(path.dirname(sourceEntry), linkTarget);
             const sourceRelativeTarget = path.relative(source, absoluteSourceTarget);
             if (
               sourceRelativeTarget === ".." ||
@@ -1888,11 +1896,8 @@ export const copyDirectoryPreservingSymlinks = Effect.fn("copyDirectoryPreservin
                   output: `Could not isolate ${sourceEntry}: ${String(cause)}`,
                 }),
             });
-          } else {
-            const info = yield* fs.stat(sourceEntry);
-            if (info.type === "Directory") {
-              yield* restoreRelativeSymlinks(sourceEntry, destinationEntry);
-            }
+          } else if (kind === "Directory") {
+            yield* restoreRelativeSymlinks(sourceEntry, destinationEntry);
           }
         }
       },
@@ -2456,6 +2461,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     | undefined,
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
+  officeUnpack: readonly string[] = [],
 ) {
   const buildConfig: Record<string, unknown> = {
     // Running the packaged EXE can keep it locked during resource editing. Windows
@@ -2494,7 +2500,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
             "**/node_modules/@transcribe-cpp/**/*.{dylib,so,so.*}",
             // Independent ZIP entries let the Mac updater reuse these assets across ASAR changes.
             ...(platform === "mac"
-              ? ["apps/server/dist/client/assets/*.{otf,ttf,woff,woff2,glb}"]
+              ? ["apps/server/dist/client/assets/*.{otf,ttf,woff,woff2,glb}", ...officeUnpack]
               : []),
           ],
         }),
@@ -2524,6 +2530,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "mac") {
     const path = yield* Path.Path;
     const repoRoot = yield* RepoRoot;
+    buildConfig.afterPack = path.join(repoRoot, "scripts/macos-after-pack.ts");
     buildConfig.mac = {
       target: target === "dmg" ? [target, "zip"] : [target],
       icon: "icon.icns",
@@ -2895,13 +2902,13 @@ const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(functio
   while (pendingDirectories.length > 0) {
     const directory = pendingDirectories.pop();
     if (directory === undefined) break;
-    const entries = yield* fs.readDirectory(directory);
-    for (const entry of entries) {
-      const entryPath = path.join(directory, entry);
-      const stat = yield* fs.stat(entryPath);
-      if (stat.type === "Directory") {
+    const entries = yield* fs.readDirectoryEntries(directory);
+    for (const { name, type } of entries) {
+      const entryPath = path.join(directory, name);
+      const kind = yield* resolveEntryType(fs, entryPath, type);
+      if (kind === "Directory") {
         pendingDirectories.push(entryPath);
-      } else if (stat.type === "File") {
+      } else if (kind === "File") {
         count += 1;
       }
     }
@@ -3036,14 +3043,16 @@ export const validateWindowsPackagedPayload = Effect.fn(
       Effect.map((stat) => stat.type === "File"),
       Effect.orElseSucceed(() => false),
     );
-  const stageEntries = yield* fs.readDirectory(input.stageDistDir);
+  const stageEntries = yield* fs.readDirectoryEntries(input.stageDistDir);
   let packagedAppDir: string | undefined;
 
-  for (const entry of stageEntries) {
-    if (!entry.endsWith("-unpacked")) continue;
-    const candidate = path.join(input.stageDistDir, entry);
-    const stat = yield* fs.stat(candidate).pipe(Effect.orElseSucceed(() => null));
-    if (stat?.type === "Directory") {
+  for (const { name, type } of stageEntries) {
+    if (!name.endsWith("-unpacked")) continue;
+    const candidate = path.join(input.stageDistDir, name);
+    const kind = yield* resolveEntryType(fs, candidate, type).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    if (kind === "Directory") {
       packagedAppDir = candidate;
       break;
     }
@@ -3753,6 +3762,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
         : undefined,
       bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
       options.arch,
+      options.platform === "mac" ? yield* macOfficeUnpackPatterns(repoRoot, stageAppDir) : [],
     ),
     dependencies: stageDependencies,
     devDependencies: {
@@ -3818,6 +3828,8 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   const buildEnv: NodeJS.ProcessEnv = {
     ...process.env,
   };
+  // 7-Zip encodes DOS timestamps in local time, including for assets with a fixed mtime.
+  if (options.platform === "mac") buildEnv.TZ = "UTC";
   buildEnv.npm_config_user_agent = resolvePackageManagerUserAgent(rootPackageJson.packageManager);
   for (const [key, value] of Object.entries(buildEnv)) {
     if (value === "") {
@@ -3954,15 +3966,14 @@ export const copyDesktopBuildArtifacts = Effect.fn("copyDesktopBuildArtifacts")(
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const stageEntries = yield* fs.readDirectory(stageDistDir);
+  const stageEntries = yield* fs.readDirectoryEntries(stageDistDir);
   yield* fs.makeDirectory(outputDir, { recursive: true });
 
   const copiedArtifacts: string[] = [];
-  for (const entry of stageEntries) {
+  for (const { name: entry, type } of stageEntries) {
     const from = path.join(stageDistDir, entry);
-    const stat = yield* fs.stat(from).pipe(Effect.orElseSucceed(() => null));
-    if (!stat || (stat.type !== "File" && !(includeDirectories && stat.type === "Directory")))
-      continue;
+    const kind = yield* resolveEntryType(fs, from, type).pipe(Effect.orElseSucceed(() => null));
+    if (kind !== "File" && !(includeDirectories && kind === "Directory")) continue;
 
     const to = path.join(outputDir, entry);
     // Replace whatever a reused output dir already holds at this path. fs.cp refuses to

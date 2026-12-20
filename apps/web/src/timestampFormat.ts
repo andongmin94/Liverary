@@ -1,7 +1,7 @@
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
-
-import { m, type MessageResolver } from "./i18n/messages";
+import { m } from "./i18n/messages";
+import type { MessageResolver } from "./i18n/messages";
 
 function getTimestampFormatOptions(
   timestampFormat: TimestampFormat,

@@ -12,14 +12,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
-import { expect, vi } from "vite-plus/test";
+import { expect } from "vite-plus/test";
 import * as ProcessRunner from "../processRunner.ts";
 import { makeWithOptions } from "./Manager.ts";
 
 const node = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
 const services = Layer.mergeAll(node, ProcessRunner.layer.pipe(Layer.provide(node)));
-
-vi.mock("node:child_process", { spy: true });
 
 function fakePtyProcess(): PtyProcess {
   const exitListeners = new Set<(event: PtyExitEvent) => void>();
@@ -46,7 +44,7 @@ it.layer(services, { excludeTestServices: true })("terminal startup deadlines", 
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-terminal-startup-" });
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-terminal-startup-" });
       const waiting = yield* Deferred.make<void>();
       const spawned: Array<{ shell: string; path: string | undefined }> = [];
       let lookupRecovered = false;

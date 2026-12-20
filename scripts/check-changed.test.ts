@@ -138,12 +138,15 @@ describe("check:changed", () => {
 
   it("runs the .github/scripts node:test files with node --test, not vitest", () => {
     assert.deepStrictEqual(
-      splitTests([
-        "apps/server/src/ws.test.ts",
-        ".github/scripts/fixture.test.cjs",
-        ".github\\scripts\\other-fixture.test.cjs",
-        "scripts/check-changed.test.ts",
-      ]),
+      splitTests(
+        [
+          "apps/server/src/ws.test.ts",
+          ".github/scripts/fixture.test.cjs",
+          ".github\\scripts\\other-fixture.test.cjs",
+          "scripts/check-changed.test.ts",
+        ],
+        "win32",
+      ),
       {
         vitestTests: ["apps/server/src/ws.test.ts", "scripts/check-changed.test.ts"],
         nodeTests: [".github/scripts/fixture.test.cjs", ".github/scripts/other-fixture.test.cjs"],
@@ -332,7 +335,7 @@ const env = {
 // History A -> B -> C, with HEAD at C. Each remote's main points at A or B.
 function fixture(remotes: Record<string, "A" | "B">) {
   const root = NodeFS.realpathSync(
-    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-check-changed-")),
+    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-check-changed-")),
   );
   const commits: Record<string, string> = {};
   try {
@@ -568,6 +571,21 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
     },
   };
 }
+
+it("invalidates cached checks for same-size tracked binary edits", () => {
+  using project = launcherFixture();
+  const run = () => {
+    const result = project.run("", ["--compact"]);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    return result.stdout;
+  };
+
+  project.write(project.source, "a\0b");
+  expect(run()).toContain("cache: updated");
+  expect(run()).toContain("cache: hit");
+  project.write(project.source, "a\0c");
+  expect(run()).toContain("cache: updated");
+});
 
 it.each([
   {

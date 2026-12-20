@@ -78,8 +78,27 @@ const runMainContentsCommand = Effect.fn("desktop.menu.runMainContentsCommand")(
 const checkForUpdatesFromMenu = Effect.gen(function* () {
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const electronDialog = yield* ElectronDialog.ElectronDialog;
-  const result = yield* updates.check("menu");
-  const updateState = result.state;
+  let updateState = (yield* updates.check("menu")).state;
+  while (updateState.status === "downloaded") {
+    const version = updateState.downloadedVersion ?? updateState.availableVersion;
+    const { response } = yield* electronDialog.showMessageBox({
+      type: "info",
+      title: m(msg("Update ready")),
+      message:
+        version === null
+          ? m(msg("A new version of Liverary is ready to install."))
+          : m(msg`Liverary ${{ version }} is ready to install.`),
+      detail: m(msg("Liverary will restart to install it. Any running tasks will be interrupted.")),
+      buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response !== 0) return;
+    if (version === null) return yield* updates.install.pipe(Effect.asVoid);
+    const result = yield* updates.installPrepared(version);
+    if (result.accepted || result.state.downloadedVersion === version) return;
+    updateState = result.state;
+  }
 
   if (updateState.status === "up-to-date") {
     yield* electronDialog.showMessageBox({
@@ -90,6 +109,24 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
       ),
       buttons: [m(msg("OK"))],
     });
+  } else if (updateState.status === "manual" && updateState.availableVersion) {
+    const { response } = yield* electronDialog.showMessageBox({
+      type: "info",
+      title: m(msg("Manual update required")),
+      message: m(msg`Liverary ${{ version: updateState.availableVersion }} is available.`),
+      detail: m(
+        msg(
+          "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
+        ),
+      ),
+      buttons: [m(msg("Open downloads")), m(msg("Later"))],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0) {
+      const shell = yield* ElectronShell.ElectronShell;
+      yield* shell.openExternal(LIVERARY_RELEASES_URL);
+    }
   } else if (updateState.status === "available") {
     const { response } = yield* electronDialog.showMessageBox({
       type: "info",
@@ -114,21 +151,6 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
           : m(msg`Liverary ${{ version: updateState.availableVersion }} is already downloading.`),
       buttons: [m(msg("OK"))],
     });
-  } else if (updateState.status === "downloaded") {
-    const version = updateState.downloadedVersion ?? updateState.availableVersion;
-    const { response } = yield* electronDialog.showMessageBox({
-      type: "info",
-      title: m(msg("Update ready")),
-      message:
-        version === null
-          ? m(msg("A new version of Liverary is ready to install."))
-          : m(msg`Liverary ${{ version }} is ready to install.`),
-      detail: m(msg("Liverary will restart to install it. Any running tasks will be interrupted.")),
-      buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    if (response === 0) yield* updates.install;
   } else if (updateState.status === "error") {
     yield* electronDialog.showMessageBox({
       type: "warning",
@@ -415,13 +437,20 @@ export const make = Effect.gen(function* () {
         role: "windowMenu",
         label: m(msg({ context: "menu bar title" })`Window`),
         submenu: [
-          { role: "minimize", label: m(msg({ context: "Window menu item" })`Minimize`) },
-          {
-            role: "zoom",
-            label: m(msg({ context: "Window menu item, resizes the window" })`Zoom`),
-          },
+          // The minimize role registers Ctrl+M off macOS, taking it from user keybindings.
+          environment.platform === "darwin"
+            ? { role: "minimize", label: m(msg({ context: "Window menu item" })`Minimize`) }
+            : {
+                label: m(msg({ context: "Window menu item" })`Minimize`),
+                click: (_item, window) => window?.minimize(),
+              },
+          // Electron's zoom role does nothing off macOS.
           ...(environment.platform === "darwin"
             ? [
+                {
+                  role: "zoom" as const,
+                  label: m(msg({ context: "Window menu item, resizes the window" })`Zoom`),
+                },
                 { type: "separator" as const },
                 { role: "front" as const, label: m(msg("Bring All to Front")) },
               ]

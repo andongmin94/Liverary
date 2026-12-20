@@ -46,7 +46,7 @@ const agentFixture = Effect.fn("agentFixture")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-agent-start-" });
+  const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-device-agent-start-" });
   const hub = {
     running: true,
     spawnFails: false,
@@ -283,7 +283,10 @@ describe("AgentDevice startup", () => {
         { httpPort: 12345, token: "previous-token", pid: process.pid, version: "0.0.1" },
       );
       yield* host.stop;
-      expect(runs.find((run) => run.args.includes("daemon"))?.args).toEqual([
+      yield* host.stop;
+      const daemonStops = runs.filter((run) => run.args.includes("daemon"));
+      expect(daemonStops).toHaveLength(1);
+      expect(daemonStops[0]?.args).toEqual([
         path.join(
           baseDir,
           "tools",
@@ -445,7 +448,7 @@ it.effect.each([
 it.effect("keeps local Android and iOS available without ffmpeg", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-ffmpeg-" });
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-device-ffmpeg-" });
     yield* fs.makeDirectory(`${baseDir}/bin`);
     yield* fs.writeFileString(`${baseDir}/bin/xcrun`, "#!/bin/sh\nexit 0\n");
     yield* fs.chmod(`${baseDir}/bin/xcrun`, 0o755);
@@ -497,7 +500,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-consent-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-device-consent-" });
       const host = yield* LocalDeviceHost.make().pipe(
         Effect.provide(Layer.mergeAll(ServerConfig.layerTest(baseDir, baseDir), NetService.layer)),
         Effect.provideService(HostProcess.Environment, { HOME: baseDir, PATH: "" }),

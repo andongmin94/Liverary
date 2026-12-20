@@ -29,6 +29,7 @@ const CURRENT_HANDLER = DesktopLinuxUrlHandler.renderAppImageUrlHandler({
   appImagePath: "/home/alice/Applications/Liverary.AppImage",
   executablePath: process.execPath,
   pid: process.pid,
+  liveraryHome: Option.none(),
 });
 
 const makeEnvironment = (path: Path.Path, overrides: Record<string, unknown> = {}) =>
@@ -41,6 +42,7 @@ const makeEnvironment = (path: Path.Path, overrides: Record<string, unknown> = {
     linuxApplicationsDir: "/home/alice/.local/share/applications",
     desktopLauncherPath: Option.none(),
     appImagePath: Option.some("/home/alice/Applications/Liverary.AppImage"),
+    configuredLiveraryHome: Option.none(),
     path,
     ...overrides,
   } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
@@ -199,8 +201,8 @@ const emptyRecording = (): RecordedRegistration => ({
 
 describe("DesktopLinuxUrlHandler", () => {
   it.each([
-    { from: "T3-Code-0.1.8-x86_64.AppImage", to: "T3-Code-x86_64.AppImage", restored: true },
-    { from: "T3-Code-x86_64.AppImage", to: "T3-Code-x86_64.AppImage", restored: false },
+    { from: "Liverary-0.1.8-x86_64.AppImage", to: "Liverary-x86_64.AppImage", restored: true },
+    { from: "Liverary-x86_64.AppImage", to: "Liverary-x86_64.AppImage", restored: false },
   ])("finds the launch path an update from $from to $to removed", ({ from, to, restored }) => {
     for (const dir of ["/home/alice/Applications", '/home/al ice/My "100%" $Apps\\x']) {
       const previous = dir + "/" + from;
@@ -260,8 +262,20 @@ describe("DesktopLinuxUrlHandler", () => {
       yield* runRegister(recorded, { existingHandler: "" });
 
       assert.equal(recorded.files[0]?.content, CURRENT_HANDLER);
+      assert.notInclude(CURRENT_HANDLER, "LIVERARY_HOME");
       assert.deepEqual(recorded.renames, [{ from: recorded.files[0]?.path, to: HANDLER_PATH }]);
       assert.include(recorded.files[1]?.content, `Exec=${HANDLER_PATH} %U`);
+
+      const refreshed = emptyRecording();
+      yield* runRegister(refreshed, {
+        existingHandler: CURRENT_HANDLER,
+        environment: { configuredLiveraryHome: Option.some("/home/alice/Liverary's $HOME") },
+      });
+      assert.include(
+        refreshed.files[0]?.content,
+        `[ -n "$LIVERARY_HOME" ] || export LIVERARY_HOME='/home/alice/Liverary'"'"'s $HOME'`,
+      );
+      assert.deepEqual(refreshed.renames, [{ from: refreshed.files[0]?.path, to: HANDLER_PATH }]);
     });
   });
 

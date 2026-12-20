@@ -36,6 +36,7 @@ const PRODUCT_DECLARATION =
   /^\s*(?:(?:export|default|declare|abstract|async|public|static)\s+)*(?:const|let|var|function\*?|class|interface|type|enum)\s+((?:\w+_)?T3_\w+|(?:\w*[a-z]T3|[Tt]3)(?:code)?(?:[A-Z]\w*)?)\b/;
 const PRODUCT_IDENTIFIER = /\b(?:\w*[a-z]T3(?:code)?(?:[A-Z]\w*)?|[Tt]3(?:code)?[A-Z]\w*)\b/;
 const INTERNAL_PRODUCT_MARKER = /\b__t3(?:code|_)/i;
+const ACP_OPTION = /\b_t3\/(?:session-mode|empty)\b/;
 const SCRIPT_NAME = /@@T3_\w+@@|\bt3_\w+\(\)\s*\{|(?:^\s*|\bset\s+"?)t3_\w+=|%t3_\w+%/i;
 
 // External product names and upstream version metadata can still appear in the review list.
@@ -61,6 +62,7 @@ export const brandingPatterns: ReadonlyArray<{ readonly id: string; readonly pat
   { id: "t3 branch prefix", pattern: /["'`]t3\/(?=\$\{|[a-f\d]{8}\b)/ },
   { id: "t3 generated name", pattern: /\bt3-(?=[a-z$`"'])|\bt3\/pr-/i },
   { id: "internal product marker", pattern: INTERNAL_PRODUCT_MARKER },
+  { id: "ACP option", pattern: ACP_OPTION },
   { id: "legacy config example", pattern: /<code\b[^>]*>t3\.json<\/code>/ },
   { id: "versions/<v>/t3", pattern: /\bversions\/[^/\s"'`]+\/t3\b/ },
   { id: "com.t3tools", pattern: /\bcom\.t3tools\b/ },
@@ -439,10 +441,16 @@ export function auditBranding(
     if (comment) continue;
     // Application and package tests create real temporary paths. Keep protocol fixtures
     // and the audit's own negative examples for review.
-    const needsFix = isTest
-      ? /^(?:apps|packages)\//.test(entry.path) &&
-        TEMPORARY_NAMES.some((pattern) => pattern.test(text))
-      : legacyFile || requiresBrandingFix(entry);
+    const obsoleteOption =
+      /^(?:apps|packages)\//.test(entry.path) &&
+      ACP_OPTION.test(text) &&
+      !/^packages\/provider-acp\/src\/server\/sessionConfig(?:\.test)?\.ts$/.test(entry.path);
+    const needsFix =
+      obsoleteOption ||
+      (isTest
+        ? /^(?:apps|packages)\//.test(entry.path) &&
+          TEMPORARY_NAMES.some((pattern) => pattern.test(text))
+        : legacyFile || requiresBrandingFix(entry));
     if (needsFix) required.push(finding);
   }
   return { required, source, test };

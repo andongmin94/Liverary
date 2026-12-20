@@ -18,7 +18,7 @@ const APP_BUNDLE_ID = isDevelopment
   ? `io.github.andongmin94.liverary.dev.${devBundleIdSuffix || "local"}`
   : "io.github.andongmin94.liverary";
 const APP_PROTOCOL_SCHEMES = ["liverary"];
-const LAUNCHER_VERSION = 20;
+const LAUNCHER_VERSION = 22;
 const productionMacIconPngPath = NodePath.join(
   repoRoot,
   "assets",

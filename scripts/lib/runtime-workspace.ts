@@ -15,6 +15,7 @@ const WorkspaceConfig = Schema.Struct({
   allowBuilds: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
 });
 const StageWorkspaceConfig = Schema.Struct({
+  enableGlobalVirtualStore: Schema.Boolean,
   supportedArchitectures: Schema.Struct({
     os: Schema.Array(Schema.String),
     cpu: Schema.Array(Schema.String),
@@ -62,6 +63,44 @@ function targetCpus(arch: BuildArch) {
   return arch === "universal" ? ["arm64", "x64"] : [arch];
 }
 
+export class StagePackageMutationOutsideStageError extends Schema.TaggedError<StagePackageMutationOutsideStageError>()(
+  "StagePackageMutationOutsideStageError",
+  {
+    stageDir: Schema.String,
+    targetPath: Schema.String,
+    resolvedPath: Schema.String,
+    operation: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `Refusing to ${this.operation} outside stage directory (${this.stageDir}): ${this.targetPath} resolves to ${this.resolvedPath}`;
+  }
+}
+
+export const assertStagedPathWithinStageDir = Effect.fn("assertStagedPathWithinStageDir")(
+  function* (stageDir: string, targetPath: string, operation: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const resolvedStageDir = yield* fs.realPath(stageDir);
+    const resolvedPath = yield* fs.realPath(targetPath);
+    const relativePath = path.relative(resolvedStageDir, resolvedPath);
+    if (
+      relativePath === "" ||
+      relativePath === ".." ||
+      relativePath.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relativePath)
+    ) {
+      return yield* new StagePackageMutationOutsideStageError({
+        stageDir: resolvedStageDir,
+        targetPath,
+        resolvedPath,
+        operation,
+      });
+    }
+    return resolvedPath;
+  },
+);
+
 // ONNX ships every native binding in one package. Smart unpack would put foreign ELF files
 // next to the Linux app, and signing would pick up other architectures on macOS and Windows.
 export const pruneOnnxBindings = Effect.fn("pruneOnnxBindings")(function* (
@@ -71,7 +110,11 @@ export const pruneOnnxBindings = Effect.fn("pruneOnnxBindings")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const bin = path.join(stageDir, "node_modules/onnxruntime-node/bin/napi-v6");
+  const bin = yield* assertStagedPathWithinStageDir(
+    stageDir,
+    path.join(stageDir, "node_modules/onnxruntime-node/bin/napi-v6"),
+    "prune onnxruntime-node bindings",
+  );
   const cpu: ReadonlyArray<string> = targetCpus(arch);
   for (const system of yield* fs.readDirectory(bin)) {
     const dir = path.join(bin, system);
@@ -79,8 +122,32 @@ export const pruneOnnxBindings = Effect.fn("pruneOnnxBindings")(function* (
       yield* fs.remove(dir, { recursive: true });
       continue;
     }
-    for (const machine of yield* fs.readDirectory(dir)) {
-      if (!cpu.includes(machine)) yield* fs.remove(path.join(dir, machine), { recursive: true });
+    const systemDir = yield* assertStagedPathWithinStageDir(
+      stageDir,
+      dir,
+      "prune ONNX architectures",
+    );
+    for (const machine of yield* fs.readDirectory(systemDir)) {
+      const machineDir = path.join(systemDir, machine);
+      if (!cpu.includes(machine)) {
+        yield* fs.remove(machineDir, { recursive: true });
+      } else if (system === "darwin") {
+        // The binding loads @rpath/libonnxruntime.1.dylib. The npm package ships the same bytes
+        // under the full version too, and signing both turns them into distinct binaries.
+        const staged = yield* assertStagedPathWithinStageDir(
+          stageDir,
+          machineDir,
+          "prune ONNX dylib",
+        );
+        const library = path.join(staged, "libonnxruntime.1.dylib");
+        if ((yield* fs.exists(library)) && (yield* fs.realPath(library)) === library) {
+          for (const file of yield* fs.readDirectory(staged)) {
+            if (/^libonnxruntime\.1\.\d+\.\d+\.dylib$/.test(file)) {
+              yield* fs.remove(path.join(staged, file));
+            }
+          }
+        }
+      }
     }
   }
 });
@@ -130,6 +197,7 @@ export const writeStageWorkspace = Effect.fn("writeStageWorkspace")(function* (i
       ? { ...input.overrides, "ffi-rs>@yuuang/ffi-rs-win32-ia32-msvc": "-" }
       : input.overrides;
   const yaml = yield* encodeStageWorkspaceConfig({
+    enableGlobalVirtualStore: false,
     supportedArchitectures: {
       os: [platformOs(platform)],
       cpu: targetCpus(arch),

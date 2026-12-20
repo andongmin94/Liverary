@@ -96,6 +96,16 @@ function useTimelineHistory(routeThreadDetailRef: ScopedThreadRef | null) {
   });
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
+  const loadOldestTimelineHistory = (signal: AbortSignal) => {
+    if (routeThreadDetailRef === null) return;
+    return loadEarlierThreadHistory(
+      {
+        environmentId: routeThreadDetailRef.environmentId,
+        input: { threadId: routeThreadDetailRef.threadId, throughStart: true },
+      },
+      { signal },
+    );
+  };
   const hasDeferredTurnWork = serverVisibleTurnItems.some(
     (row) => row.item.deferredWork?.deferredTurn === true,
   );
@@ -135,6 +145,7 @@ function useTimelineHistory(routeThreadDetailRef: ScopedThreadRef | null) {
   return {
     serverVisibleTurnItems,
     threadHistoryControls,
+    loadOldestTimelineHistory,
     hasMoreHistory: serverThreadHistory.hasMoreHistory,
   };
 }
@@ -157,8 +168,12 @@ export function useChatTimeline({
   >["anchoredTimelineMessages"];
 }) {
   const { environmentId, threadId } = routeThreadRef;
-  const { serverVisibleTurnItems, threadHistoryControls, hasMoreHistory } =
-    useTimelineHistory(routeThreadDetailRef);
+  const {
+    loadOldestTimelineHistory,
+    serverVisibleTurnItems,
+    threadHistoryControls,
+    hasMoreHistory,
+  } = useTimelineHistory(routeThreadDetailRef);
   // Turn items can lag projection hydration; keep the environment locked through that gap.
   const hasMessages =
     isServerThread &&
@@ -235,6 +250,7 @@ export function useChatTimeline({
   return {
     serverVisibleTurnItems,
     hasMessages,
+    loadOldestTimelineHistory,
     hasMoreHistory,
     threadHistoryControls,
     optimisticUserMessages,

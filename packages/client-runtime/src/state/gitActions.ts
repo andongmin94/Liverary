@@ -4,7 +4,7 @@ import type {
   VcsStatusResult,
 } from "@t3tools/contracts";
 import { type ChangeRequestTerminology, sourceControlClients } from "../sourceControlClients.ts";
-import { mFallback, msg, select, part } from "gt-i18n";
+import { mSource, msg, select, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 export type GitActionIconName = "commit" | "push" | "pr";
@@ -56,7 +56,7 @@ export function resolveQuickAction(
   isBusy: boolean,
   isDefaultBranch = false,
   hasOriginRemote = true,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): GitQuickAction {
   if (isBusy) {
     return {

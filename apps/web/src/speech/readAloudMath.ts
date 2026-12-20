@@ -1,17 +1,14 @@
 import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 import { speakTex, type SpeakMath } from "@t3tools/shared/read-aloud";
-import baseRules from "speech-rule-engine/lib/mathmaps/base.json?url";
-import enRules from "speech-rule-engine/lib/mathmaps/en.json?url";
-import koRules from "speech-rule-engine/lib/mathmaps/ko.json?url";
 import { getClientSettings } from "../hooks/useSettings";
 import { UI_LOCALE } from "../i18n/messages";
 
 // Speech Rule Engine's rules for the Korean UI, with English as the engine's fallback. Bundled so
 // the engine never fetches them from its CDN.
-const RULES: Record<string, string> = {
-  base: baseRules,
-  en: enRules,
-  ko: koRules,
+const RULES: Record<string, () => Promise<{ default: string }>> = {
+  base: () => import("speech-rule-engine/lib/mathmaps/base.json?raw"),
+  en: () => import("speech-rule-engine/lib/mathmaps/en.json?raw"),
+  ko: () => import("speech-rule-engine/lib/mathmaps/ko.json?raw"),
 };
 
 let engine: Promise<typeof import("speech-rule-engine/mjs/common/system.js")> | null = null;
@@ -21,16 +18,14 @@ async function loadEngine(locale: string) {
   if (!engine || engineLocale !== locale) {
     engineLocale = locale;
     engine = (async () => {
-      // The system module, not the package index, which loads the command line and its Node probes.
-      const [sre, { Engine }] = await Promise.all([
-        import("speech-rule-engine/mjs/common/system.js"),
-        import("speech-rule-engine/mjs/common/engine.js"),
-      ]);
+      // Importing system starts rule loading immediately, so install the bundled loader first.
+      const { Engine } = await import("speech-rule-engine/mjs/common/engine.js");
       Engine.getInstance().setCustomLoader(async (name: string) => {
-        const url = RULES[name];
-        if (!url) throw new Error(`No math speech rules for ${name}.`);
-        return (await fetch(url)).text();
+        const load = RULES[name];
+        if (!load) throw new Error(`No math speech rules for ${name}.`);
+        return (await load()).default;
       });
+      const sre = await import("speech-rule-engine/mjs/common/system.js");
       await sre.setupEngine({ locale, domain: "clearspeak", modality: "speech" });
       await sre.engineReady();
       return sre;

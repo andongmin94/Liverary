@@ -1,3 +1,5 @@
+import { pinnedRuntimeCommand } from "./pinnedRuntime.ts";
+import { PinnedRuntimeInstallError } from "./pinnedRuntime.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -18,9 +20,13 @@ import * as Schema from "effect/Schema";
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
 
 import * as ProcessRunner from "../processRunner.ts";
+
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
+  publishServiceLauncher,
+  restoreMarkerPath,
+  serviceLauncherDir,
   serviceLauncherIsRunning,
   serviceLauncherLockPath,
   serviceTaskName,
@@ -29,10 +35,11 @@ import {
 import {
   ensurePinnedRuntimeInstalled,
   launcherOwnsVersionsDir,
-  pinnedRuntimeCommand,
   pinnedRuntimePaths,
   pinnedRuntimeVersionsDir,
-  PinnedRuntimeInstallError,
+  type PinnedRuntimePaths,
+  type PinnedRuntimePreflightBlockedError,
+  type PinnedRuntimeProgress,
 } from "./pinnedRuntime.ts";
 import {
   LEGACY_SERVICE_IDENTITY,
@@ -315,6 +322,8 @@ export interface BootServiceManager {
   /** Unregister a stopped service whose replacement already runs. */
   readonly retire: ReadonlyArray<BootServiceStep>;
   readonly finalize: ReadonlyArray<BootServiceStep>;
+  /** The unit starts a copy of the runtime kept here instead of its versioned directory. */
+  readonly launcherDir?: string;
 }
 
 const defaultSystemdUnitDir = (path: Path.Path, homeDir: string, xdgConfigHome: string) =>
@@ -427,6 +436,7 @@ function systemdManager(input: {
 function launchdManager(input: {
   readonly path: Path.Path;
   readonly homeDir: string;
+  readonly baseDir: string;
   readonly uid: number;
   readonly environmentPath: string;
   readonly identity: ServiceIdentity;
@@ -495,6 +505,8 @@ function launchdManager(input: {
       },
     ],
     finalize: [],
+    // TCC keys the launch agent's privacy grants to its program path, so it must not change.
+    launcherDir: serviceLauncherDir(input.baseDir),
   };
 }
 
@@ -588,6 +600,7 @@ function selectBootServiceManager(input: {
   readonly identity: ServiceIdentity;
   readonly platform: NodeJS.Platform;
   readonly homeDir: string;
+  readonly baseDir: string;
   readonly xdgConfigHome: string;
   readonly systemdUnitDir: string | undefined;
   readonly uid: number | undefined;
@@ -620,6 +633,7 @@ function selectBootServiceManager(input: {
       identity: input.identity,
       path: input.path,
       homeDir: input.homeDir,
+      baseDir: input.baseDir,
       uid: input.uid,
       environmentPath: input.environmentPath,
     });
@@ -842,7 +856,8 @@ export type BootServiceError =
   | BootServiceInstallError
   | BootServicePrerequisiteError
   | BootServiceUpdatePendingError
-  | BootServiceDowngradeRefusedError;
+  | BootServiceDowngradeRefusedError
+  | PinnedRuntimePreflightBlockedError;
 
 export interface BootServiceStatus {
   readonly supported: boolean;
@@ -863,6 +878,7 @@ export class BootService extends Context.Service<
     readonly install: (options?: {
       readonly allowDowngrade?: boolean;
       readonly start?: boolean;
+      readonly onProgress?: (progress: PinnedRuntimeProgress) => void;
     }) => Effect.Effect<BootServicePlan, BootServiceError>;
     /**
      * Only when the unit serves this base dir: the unit name is per user, so
@@ -1122,6 +1138,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     readonly manager: BootServiceManager;
     readonly unitPath: string;
     readonly plan: BootServicePlan;
+    readonly launcherPaths: PinnedRuntimePaths;
   }
   const resolveTarget = (
     systemdUnitDir: string | undefined,
@@ -1132,6 +1149,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       identity,
       platform,
       homeDir,
+      baseDir: input.baseDir,
       xdgConfigHome,
       systemdUnitDir,
       uid,
@@ -1152,13 +1170,22 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     });
     if (manager === undefined) return undefined;
     const { unitPath } = manager;
+    const launcherDir = manager?.launcherDir;
+    const launcherPaths: PinnedRuntimePaths =
+      launcherDir === undefined
+        ? runtimePaths
+        : {
+            versionDir: launcherDir,
+            entryPath: path.join(launcherDir, path.basename(runtimePaths.entryPath)),
+            sentinelPath: path.join(launcherDir, path.basename(runtimePaths.sentinelPath)),
+          };
     const plan: BootServicePlan = {
-      program: [runtimePaths.entryPath, "__service-launcher"],
+      program: [launcherPaths.entryPath, "__service-launcher"],
       baseDir: input.baseDir,
       logPath,
       unitPath,
     };
-    return { identity, manager, unitPath, plan };
+    return { identity, manager, unitPath, plan, launcherPaths };
   };
   let systemdUnitDir = platform === "linux" ? yield* readSystemdUnitDirectory(runner) : undefined;
   const resolveTargets = () => {
@@ -1212,6 +1239,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       ? { ...target.plan, installBinDir: effectiveInstallBinDir }
       : target.plan;
   };
+  // `__service-launcher` loads only Node built-ins, so the executable alone is the launcher.
+  const publishLauncher = (launcherPaths: PinnedRuntimePaths) =>
+    Effect.tryPromise({
+      try: () =>
+        publishServiceLauncher(launcherPaths.versionDir, runtimePaths.entryPath, input.cliVersion),
+      catch: (cause) => new BootServiceInstallError({ cause }),
+    });
+
   const requireTargets = Effect.suspend(() =>
     targets === undefined ? new BootServiceUnsupportedError({ platform }) : Effect.succeed(targets),
   );
@@ -1454,6 +1489,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   const install = Effect.fn("cloud.boot_service.install")(function* (options?: {
     readonly allowDowngrade?: boolean;
     readonly start?: boolean;
+    readonly onProgress?: (progress: PinnedRuntimeProgress) => void;
   }) {
     let current = yield* requireTargets;
     const { kind } = current.own.manager;
@@ -1497,6 +1533,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     }
 
     yield* ensurePinnedRuntimeInstalled({
+      ...(options?.onProgress === undefined ? {} : { onProgress: options.onProgress }),
       baseDir: input.baseDir,
       version: input.cliVersion,
       fs,
@@ -1545,7 +1582,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               stderrLength: error.stderrLength,
               cause: error,
             })
-          : new BootServiceInstallError({ cause: error }),
+          : error,
       ),
     );
     const installed = yield* locateInstalled(current).pipe(
@@ -1629,7 +1666,18 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           const previousStateText = yield* fs.readFileString(statePath).pipe(Effect.option);
           if (Option.isSome(previousStateText)) {
             const installedVersion = serviceStateActiveVersion(previousStateText.value);
-            if (serviceStateHasPendingUpdate(previousStateText.value)) {
+            // Uninstall keeps the state file, so without a unit nothing can finish the update and
+            // this install's preflight vouches for the database. An interrupted rollback is the
+            // exception: only the old launcher finishes restoring the snapshot.
+            const pendingUpdate = serviceStateHasPendingUpdate(previousStateText.value)
+              ? (parseServiceState(previousStateText.value)?.update ?? null)
+              : undefined;
+            if (
+              pendingUpdate !== undefined &&
+              (currentlyInstalled ||
+                pendingUpdate === null ||
+                (yield* fs.exists(restoreMarkerPath(input.baseDir, pendingUpdate.id))))
+            ) {
               const windows = platform === "win32";
               const quote = (word: string) => `'${word.replaceAll("'", windows ? "''" : "'\\''")}'`;
               const launcher = (version: string) =>
@@ -1691,6 +1739,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               return yield* new BootServiceUpdatePendingError();
             }
           }
+          if (target.manager.launcherDir !== undefined)
+            yield* publishLauncher(target.launcherPaths);
           const unit = target.manager.render(plan);
           yield* writeDurably(
             target.unitPath,
@@ -1859,10 +1909,20 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       return { supported: true, installed: false, current: false, unitPath, logPath };
     }
     const { manager, identity, unitPath } = installed.target;
-    const [unit, runtimeEntryExists, runtimeSentinel, stateText] = yield* Effect.all([
+    const runtimeCurrent = (paths: PinnedRuntimePaths) =>
+      Effect.all([
+        fs.exists(paths.entryPath),
+        fs.readFileString(paths.sentinelPath).pipe(Effect.option),
+      ]).pipe(
+        Effect.map(
+          ([entryExists, sentinel]) =>
+            entryExists && Option.isSome(sentinel) && sentinel.value.trim() === input.cliVersion,
+        ),
+      );
+    const [unit, runtimeIsCurrent, launcherIsCurrent, stateText] = yield* Effect.all([
       readUnit(installed.target),
-      fs.exists(runtimePaths.entryPath),
-      fs.readFileString(runtimePaths.sentinelPath).pipe(Effect.option),
+      runtimeCurrent(runtimePaths),
+      runtimeCurrent(installed.target.launcherPaths),
       fs.readFileString(statePath).pipe(Effect.option),
     ]);
     const state = Option.isSome(stateText) ? parseServiceState(stateText.value) : undefined;
@@ -1902,9 +1962,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         problems.length === 0 &&
         !(manager.kind === "systemd" && systemdUnsafeValue(unitPlan)) &&
         normalizeUnit(thisHomeUnit) === normalizeUnit(manager.render(unitPlan)) &&
-        runtimeEntryExists &&
-        Option.isSome(runtimeSentinel) &&
-        runtimeSentinel.value.trim() === input.cliVersion &&
+        runtimeIsCurrent &&
+        launcherIsCurrent &&
         state?.activeVersion === input.cliVersion &&
         state?.update?.status !== "pending",
       unitPath,

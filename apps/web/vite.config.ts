@@ -83,6 +83,7 @@ const buildSourcemap: boolean | "hidden" =
 
 const unitTestProject = {
   extends: true,
+  resolve: { alias: [{ find: /^gt-react$/, replacement: "gt-react/testing" }] },
   test: {
     name: "unit",
     include: ["src/**/*.test.{ts,tsx}"],
@@ -90,6 +91,7 @@ const unitTestProject = {
     hookTimeout: 15_000,
     testTimeout: 15_000,
     setupFiles: [
+      "./test/i18n.ts",
       "../../packages/shared/src/testing/longTempDir.ts",
       "../../packages/shared/src/testing/providerEnv.ts",
       "../../packages/shared/src/testing/gitEnv.ts",
@@ -104,8 +106,20 @@ const namedTestFiles = await cliTestFiles();
 const namesBrowserTest = namedTestFiles?.some((file) => /\.browser\.test\.tsx?$/.test(file));
 const namesUnitTest = namedTestFiles?.some((file) => !/\.browser\.test\.tsx?$/.test(file));
 
+// Requests under this path never answer, so a test can hold a download open without CDP Fetch
+// interception (Fetch.enable can reply before the test frame's requests pass through it).
+function pendingResponsePlugin(): Plugin {
+  return {
+    name: "liverary:test-pending-response",
+    configureServer(server) {
+      server.middlewares.use("/__test-pending/", () => {});
+    },
+  };
+}
+
 const browserTestProject = {
   extends: true,
+  plugins: [pendingResponsePlugin()],
   // Pre-bundle lazy browser and worker dependencies to avoid mid-run reloads.
   optimizeDeps: {
     include: [
@@ -564,17 +578,23 @@ export default defineConfig(({ command, mode }) => {
               { name: "three-core", test: /[/\\]three[/\\]build[/\\]three\.core\.js$/ },
               // Keep shared UI utilities independent to avoid a cycle when small entry chunks merge.
               { name: "ui-utils", test: /[/\\]@base-ui[/\\]utils[/\\]/ },
+              // Group floating interactions before merging the entry points to keep their hooks and helpers together.
+              {
+                name: "floating",
+                test: /[/\\]@base-ui[/\\]react[/\\]floating-ui-react[/\\]/,
+                tags: ["$initial"],
+              },
               // Keep the locale bootstrap independent of the app and EPUB entry points.
               {
                 name: "bootstrap",
                 test: /[/\\]web[/\\](?:index\.html|src[/\\]bootstrap\.ts)$/,
                 entriesAware: true,
+                entriesAwareMergeThreshold: 200_000,
               },
               {
                 name: "entry",
                 tags: ["$initial"],
-                entriesAware: true,
-                entriesAwareMergeThreshold: 12_000,
+                maxSize: 1_800_000,
               },
               { name: "shell-state", test: /[/\\]components[/\\]Sidebar\.logic\.ts$/ },
               { name: "drafts", test: /[/\\]composerDraftStore\.ts$/ },

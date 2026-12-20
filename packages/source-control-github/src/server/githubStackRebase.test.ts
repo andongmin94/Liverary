@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, it } from "@effect/vitest";
+import { assert, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -21,7 +21,7 @@ const layer = Layer.mergeAll(
 const setup = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { process } = yield* SourceControlHost.SourceControlHost;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cascade-test-" });
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-cascade-test-" });
   const remote = `${root}/remote.git`;
   const work = `${root}/work`;
   const git = (cwd: string, ...args: string[]) =>
@@ -92,12 +92,38 @@ it.layer(layer)("cascadeRebaseStack", (it) => {
     }),
   );
 
+  it.effect("rebases a clean stack when the user's git config signs commits", () =>
+    Effect.gen(function* () {
+      const repo = yield* setup;
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-cascade-signing-" });
+      // A signing program that always fails, like gpg with no key for Liverary's identity.
+      yield* fs.writeFileString(
+        `${home}/gitconfig`,
+        "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n",
+      );
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.stubEnv("GIT_CONFIG_GLOBAL", `${home}/gitconfig`)),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      );
+
+      const completed = yield* cascadeRebaseStack({
+        host: "github.com",
+        repository: "acme/web",
+        base: "main",
+        layers: repo.layers,
+        remote: repo.remote,
+      });
+      assert.strictEqual(completed, 2);
+    }),
+  );
+
   it.effect("drops a squash-merged lower layer's commits from the layer above it", () =>
     Effect.gen(function* () {
       const repo = yield* setup;
       const fs = yield* FileSystem.FileSystem;
       const { process } = yield* SourceControlHost.SourceControlHost;
-      const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cascade-squash-" });
+      const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-cascade-squash-" });
       const run = (...args: string[]) =>
         process
           .run({
@@ -168,7 +194,7 @@ it.layer(layer)("cascadeRebaseStack", (it) => {
       const repo = yield* setup;
       const fs = yield* FileSystem.FileSystem;
       const { process } = yield* SourceControlHost.SourceControlHost;
-      const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cascade-conflict-" });
+      const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-cascade-conflict-" });
       const run = (...args: string[]) =>
         process.run({
           operation: "test",

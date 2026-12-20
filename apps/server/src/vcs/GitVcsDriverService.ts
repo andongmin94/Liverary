@@ -47,6 +47,8 @@ export interface ExecuteGitInput {
   readonly writesSharedConfig?: boolean;
   /** A push: the one command `RepositoryHooks` "approved-push" lets run the repository's hooks. */
   readonly pushes?: boolean;
+  /** Background work the server could skip: on Linux the OOM killer takes it before agents. */
+  readonly raisesOomScore?: boolean;
 }
 
 export interface ExecuteGitResult {
@@ -76,6 +78,7 @@ export interface GitStatusDetails {
   hasOriginRemote: boolean;
   isDefaultBranch: boolean;
   branch: string | null;
+  headSha?: string;
   upstreamRef: string | null;
   hasWorkingTreeChanges: boolean;
   workingTree: VcsStatusResult["workingTree"];
@@ -89,6 +92,8 @@ export interface GitStatusDetails {
 export interface GitLocalStatusOptions {
   readonly includeDivergence?: boolean;
   readonly includeBranchChanges?: boolean;
+  /** Git actions can skip line counts. Branch totals still need the shared diff. */
+  readonly includeNumstat?: boolean;
 }
 
 export interface GitRemoteStatusDetails {
@@ -117,6 +122,8 @@ export interface ExecuteGitProgress {
     hookName: string;
     exitCode: number | null;
     durationMs: number | null;
+    /** Run by a Git that one of this command's hooks started, not by the command itself. */
+    nested: boolean;
   }) => Effect.Effect<void, never>;
 }
 
@@ -126,6 +133,8 @@ export interface CreateWorktreeProgress {
    * For new-branch calls on Git supporting add --reason, cancellation before the claim removes what it made.
    */
   readonly onWorktreeClaimed?: (path: string) => Effect.Effect<void, never>;
+  /** Runs uninterruptibly once this call has made the new branch, before the checkout starts. */
+  readonly onBranchCreated?: () => Effect.Effect<void, never>;
   readonly onCheckoutProgress?: (input: {
     percent: number;
     completed: number;
@@ -327,7 +336,7 @@ export interface GitSetBranchUpstreamInput {
 
 export interface GitRemoteStatusOptions {
   readonly refreshUpstream?: boolean;
-  /** False skips the base-branch lookup and reports `aheadOfDefaultCount` as 0. */
+  /** False skips the base-branch lookups and reports `aheadOfDefaultCount`, and `aheadCount` without an upstream, as 0. */
   readonly includeAheadOfDefault?: boolean;
 }
 
@@ -336,7 +345,7 @@ export interface GitRemoteStatusOptions {
  * slow status fetch land. Its status read waits for a running fetch instead of using the last
  * fetched references after five seconds. The fetch keeps its own safety limit.
  */
-export const AwaitStatusFetch = Context.Reference<boolean>("t3/vcs/AwaitStatusFetch", {
+export const AwaitStatusFetch = Context.Reference<boolean>("liverary-server/vcs/AwaitStatusFetch", {
   defaultValue: () => false,
 });
 
@@ -384,14 +393,20 @@ export type RepositoryHooksPolicy =
   | { readonly _tag: "none" }
   | { readonly _tag: "approved-push"; readonly digest: string | null };
 
-export const RepositoryHooks = Context.Reference<RepositoryHooksPolicy>("t3/vcs/RepositoryHooks", {
-  defaultValue: () => ({ _tag: "all" }),
-});
+export const RepositoryHooks = Context.Reference<RepositoryHooksPolicy>(
+  "liverary-server/vcs/RepositoryHooks",
+  {
+    defaultValue: () => ({ _tag: "all" }),
+  },
+);
 
 /** Set by background discovery so its Git commands run in their own small lane, not the user's. */
-export const BackgroundGitWork = Context.Reference<boolean>("t3/vcs/BackgroundGitWork", {
-  defaultValue: () => false,
-});
+export const BackgroundGitWork = Context.Reference<boolean>(
+  "liverary-server/vcs/BackgroundGitWork",
+  {
+    defaultValue: () => false,
+  },
+);
 
 export class GitVcsDriver extends Context.Service<
   GitVcsDriver,
@@ -399,7 +414,10 @@ export class GitVcsDriver extends Context.Service<
     readonly execute: (input: ExecuteGitInput) => Effect.Effect<ExecuteGitResult, GitCommandError>;
     readonly status: (input: VcsStatusInput) => Effect.Effect<VcsStatusResult, GitCommandError>;
     readonly readCurrentBranch: (cwd: string) => Effect.Effect<string | null, GitCommandError>;
-    readonly statusDetails: (cwd: string) => Effect.Effect<GitStatusDetails, GitCommandError>;
+    readonly statusDetails: (
+      cwd: string,
+      options?: Pick<GitLocalStatusOptions, "includeNumstat">,
+    ) => Effect.Effect<GitStatusDetails, GitCommandError>;
     readonly statusDetailsLocal: (
       cwd: string,
       options?: GitLocalStatusOptions,
@@ -557,7 +575,7 @@ export class GitVcsDriver extends Context.Service<
       input: GitWriteConfigValueInput,
     ) => Effect.Effect<void, GitCommandError>;
     readonly removeWorktree: (
-      input: VcsRemoveWorktreeInput,
+      input: VcsRemoveWorktreeInput & { readonly allowUntracked?: boolean },
     ) => Effect.Effect<void, GitCommandError>;
     readonly pruneWorktrees: (input: {
       readonly cwd: string;

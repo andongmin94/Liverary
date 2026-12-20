@@ -36,12 +36,15 @@ export function createdPullRequestKey(
     return { host: parsed.host, repository: parsed.repository, number: parsed.number, url };
   }
   const kind = identity?.provider;
-  const repository = sourceControlDefinitions.repositorySelector(identity);
-  if (!identity || kind === undefined || repository === null) return null;
-  return {
-    host: sourceControlDefinitions.changeRequestHost(identity, kind),
-    repository: repository.toLowerCase(),
+  const selector = sourceControlDefinitions.repositorySelector(identity);
+  if (!identity || kind === undefined || selector === null) return null;
+  const host = sourceControlDefinitions.changeRequestHost(identity, kind);
+  const repository = selector.toLowerCase();
+  const canonicalUrl = sourceControlDefinitions.find(kind)?.changeRequestUrl({
+    host,
+    repository,
     number,
-    url,
-  };
+    remoteUrl: identity.locator.remoteUrl,
+  });
+  return canonicalUrl ? { host, repository, number, url: canonicalUrl } : null;
 }

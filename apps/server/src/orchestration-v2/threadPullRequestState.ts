@@ -57,10 +57,10 @@ function withUntil(
   return rest;
 }
 
-const withoutChecksAnswer = ({
-  checksPending: _answer,
-  ...watch
-}: ThreadPullRequestWatch): ThreadPullRequestWatch => watch;
+const withoutChecksAnswer = (
+  { checksPending: _answer, ...watch }: ThreadPullRequestWatch,
+  pushedAt?: string,
+): ThreadPullRequestWatch => (pushedAt === undefined ? watch : { ...watch, pushedAt });
 
 /**
  * Links stored before a forge's key canonicalization widened (a TanStack Source companion
@@ -163,6 +163,8 @@ export function updatePullRequestLink(
     const link: ThreadPullRequestLink = {
       ...(existing ?? { ...key, linkedAt: DateTime.formatIso(now), snapshot: null, stack: null }),
       source: command.source,
+      // Restoring a dismissed link links it anew; settlement and sync read linkedAt.
+      linkedAt: DateTime.formatIso(now),
       url,
       ...(command.repositoryWebUrl !== undefined && { repositoryWebUrl: command.repositoryWebUrl }),
     };
@@ -230,6 +232,7 @@ export function updatePullRequestLink(
                 {
                   ...endPullRequestWatch(link),
                   source: "stack-dismissed" as const,
+                  reviewTarget: undefined,
                 },
               ]
             : [],
@@ -329,15 +332,16 @@ export function updatePullRequestWatch(
 ): OrchestrationV2AppThread {
   const linked = threadPullRequestsOf(thread);
   if (command.type === "thread.pull-request-watch.checks-reopen") {
-    if (!linked.some((link) => link.watch?.checksPending !== undefined)) return thread;
-    return {
-      ...thread,
-      pullRequests: linked.map((link) =>
-        link.watch?.checksPending === undefined
-          ? link
-          : { ...link, watch: withoutChecksAnswer(link.watch) },
-      ),
-    };
+    const pushedAt = command.afterPush ? DateTime.formatIso(now) : undefined;
+    let changed = false;
+    const pullRequests = linked.map((link) => {
+      if (!link.watch || (!command.afterPush && link.watch.checksPending === undefined)) {
+        return link;
+      }
+      changed = true;
+      return { ...link, watch: withoutChecksAnswer(link.watch, pushedAt) };
+    });
+    return changed ? { ...thread, pullRequests } : thread;
   }
   const key = normalizeThreadPullRequestKey(command);
   const startedAt = DateTime.formatIso(now);

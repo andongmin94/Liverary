@@ -107,6 +107,23 @@ function claudeCreatedTaskFromText(
   return match === null ? undefined : { id: match[1]!, subject: match[2]!.trim() };
 }
 export const CLAUDE_TASK_TOOL_NAMES = new Set(["TaskCreate", "TaskUpdate", "TaskList"]);
+// A forked skill's or stopped agent's notification summary only repeats its title.
+export function claudeNotificationResult(
+  summary: string | undefined,
+  title: string | null | undefined,
+): string | undefined {
+  return summary === title ? undefined : summary;
+}
+
+// A background fork's Skill result only acknowledges the launch; its notification settles it.
+export const decodeClaudeForkedSkillResult = Schema.decodeUnknownOption(
+  Schema.Struct({
+    status: Schema.Literal("forked"),
+    background: Schema.optional(Schema.Literal(false)),
+    agentId: Schema.String,
+    result: Schema.String,
+  }),
+);
 const decodeClaudeTaskFile = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
@@ -133,7 +150,7 @@ const claudeTaskListDirectory = Effect.fnUntraced(function* (
 });
 
 // Sessions started before Liverary set CLAUDE_CODE_TASK_LIST_ID keep their tasks under the session id.
-export const adoptClaudeSessionTaskList = Effect.fn("ClaudeAdapterV2.adoptSessionTaskList")(
+export const adoptClaudeSessionTaskList = Effect.fn("ClaudeAdapter.adoptSessionTaskList")(
   function* (input: {
     readonly environment: NodeJS.ProcessEnv;
     readonly cwd: string | null | undefined;
@@ -155,7 +172,7 @@ export const adoptClaudeSessionTaskList = Effect.fn("ClaudeAdapterV2.adoptSessio
   (effect) => Effect.ignore(effect),
 );
 
-const readClaudeTaskList = Effect.fn("ClaudeAdapterV2.readTaskList")(
+const readClaudeTaskList = Effect.fn("ClaudeAdapter.readTaskList")(
   function* (input: {
     readonly environment: NodeJS.ProcessEnv;
     readonly cwd: string | null | undefined;
@@ -192,7 +209,7 @@ export function claudeTaskSteps(tasks: ClaudeTaskList): ReadonlyArray<Orchestrat
   return [...tasks].map(([id, task]) => ({ id: `task-${id}`, ...task }));
 }
 
-export const updateClaudeTaskList = Effect.fn("ClaudeAdapterV2.updateTaskList")(function* (input: {
+export const updateClaudeTaskList = Effect.fn("ClaudeAdapter.updateTaskList")(function* (input: {
   readonly environment: NodeJS.ProcessEnv;
   readonly cwd: string | null | undefined;
   readonly threadId: ThreadId;

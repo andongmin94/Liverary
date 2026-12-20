@@ -1,5 +1,8 @@
 import type { ToolActivityIcon, ToolActivitySource } from "@t3tools/contracts";
-import { resolveLiveraryMcpToolDefinition } from "@t3tools/shared/liveraryMcpToolPresentation";
+import {
+  isLiveraryMcpServerName,
+  resolveLiveraryMcpToolDefinition,
+} from "@t3tools/shared/liveraryMcpToolPresentation";
 
 export function normalizeMcpText(value: unknown, maxLength = 160): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -42,7 +45,8 @@ export function mcpToolPresentation(input: {
   const title =
     normalizeMcpText(input.title) ??
     (server && tool ? normalizeMcpText(tool.replace(/[_-]+/gu, " ")) : undefined);
-  if (!server) return title ? { title } : {};
+  // Liverary's own tools are never a third-party integration, even ones the summary registry lacks.
+  if (!server || isLiveraryMcpServerName(server)) return title ? { title } : {};
   const name =
     normalizeMcpText(input.serverDisplayName) ??
     normalizeMcpText(source && Reflect.get(source, "name")) ??

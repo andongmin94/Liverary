@@ -94,9 +94,14 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
     readProviderHistory,
     prepareProviderHandoff,
     providerSessionIdFor,
+    readProviderThreadsRetiredByCompaction,
   }: Pick<
     Effect.Success<typeof makeMessageContext>,
-    "planTurnSessions" | "readProviderHistory" | "prepareProviderHandoff" | "providerSessionIdFor"
+    | "readProviderThreadsRetiredByCompaction"
+    | "planTurnSessions"
+    | "readProviderHistory"
+    | "prepareProviderHandoff"
+    | "providerSessionIdFor"
   >,
   runtimeModeCeiling: RuntimeModeCeiling | undefined,
 ) {
@@ -419,6 +424,8 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
           : undefined;
       const activeProviderThread = dispatchProviderThread(projection, queuedMessage, freshContext);
       const contextBoundary = freshContext ? ordinal : contextBoundaryOrdinal(projection);
+      // Read at delivery: another instance may have compacted since this run reserved its session.
+      const retiredByCompaction = yield* readProviderThreadsRetiredByCompaction(projection);
       // A switch hands over what ran since the target provider last saw this conversation.
       if (
         (activeProviderThread !== undefined &&
@@ -448,6 +455,7 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
         resumeFrom === undefined
           ? queuedProviderThreadFor({
               projection,
+              retiredByCompaction,
               execution,
               activeProviderThread,
               contextBoundary,

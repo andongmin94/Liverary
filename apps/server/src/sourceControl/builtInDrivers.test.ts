@@ -1,9 +1,9 @@
-import { assert, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
+import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
+import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SourceControlProviderKind } from "@t3tools/contracts";
-import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import { fakeSourceControlDriverInstance } from "@t3tools/source-control-testing/fakeSourceControlDriver";
@@ -16,6 +16,16 @@ import { FetchHttpClient } from "effect/http";
 
 import * as BuiltInDrivers from "./builtInDrivers.ts";
 import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
+
+const kind = SourceControlProviderKind.make;
+const layerTest = Layer.mergeAll(
+  NodeServices.layer,
+  FetchHttpClient.layer,
+  NodeCrypto.layer,
+  TestSourceControlHost.layer(),
+  SourceControlRateLimit.layer,
+  FeatureFlags.layerTest(),
+);
 
 const mock = vi.hoisted(() => ({
   make: undefined as
@@ -36,16 +46,6 @@ vi.mock("@t3tools/source-control-gitlab/server/driver", async () => {
   const Effect = await import("effect/Effect");
   return { driver: { make: Effect.suspend(() => mock.make!("gitlab")) } };
 });
-
-const kind = SourceControlProviderKind.make;
-const layerTest = Layer.mergeAll(
-  NodeServices.layer,
-  FetchHttpClient.layer,
-  NodeCrypto.layer,
-  TestSourceControlHost.layer(),
-  SourceControlRateLimit.layer,
-  FeatureFlags.layerTest(),
-);
 
 function setup() {
   const built: string[] = [];

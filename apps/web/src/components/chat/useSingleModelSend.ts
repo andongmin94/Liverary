@@ -1,3 +1,4 @@
+import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import type { PersistThreadSettingsForNextTurn } from "./useTurnSettings";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -222,7 +223,7 @@ export function useSingleModelSend(input: SingleModelSendInput) {
 
   const bootstrapForTurn = ({ thread, project, context, plan }: PreparedTurn, title: string) => {
     const { baseBranchForWorktree } = plan;
-    if (!isLocalDraftThread && !baseBranchForWorktree) return undefined;
+    if (!isLocalDraftThread && baseBranchForWorktree === null) return undefined;
     const group = isLocalDraftThread
       ? draftSendGroup(draftThread?.group, environmentId)
       : undefined;
@@ -245,12 +246,15 @@ export function useSingleModelSend(input: SingleModelSendInput) {
           },
         }
       : { existingThread: { projectId: project.id, title: thread.title } };
-    if (!baseBranchForWorktree) return target;
+    if (baseBranchForWorktree === null) return target;
+    const plainProjectBaseBranch = readWorktreeBaseBranch(project);
     return {
       ...target,
       prepareWorktree: {
         projectCwd: project.workspaceRoot,
-        baseBranch: baseBranchForWorktree,
+        ...(baseBranchForWorktree === undefined
+          ? plainProjectBaseBranch && { plainProjectBaseBranch }
+          : { baseBranch: baseBranchForWorktree }),
         ...(startFromOrigin ? { startFromOrigin: true } : {}),
         ...(worktreeRepositories ? { repositories: worktreeRepositories } : {}),
       },

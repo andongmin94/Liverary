@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import {
   type ChatAttachment,
   isOrchestrationV2RunLive as isLiveRun,
@@ -28,6 +29,7 @@ import {
   providerTurnCapabilities,
   resolveMessageDispatch,
   resolveMessageDispatchIntent,
+  unattendedSteerAllowed,
 } from "./CommandPolicy.ts";
 import {
   DispatchModeLimit,
@@ -56,6 +58,7 @@ export type SteeringCommand = Extract<
 type SteerInput = Pick<OrchestrationV2ConversationMessage, "text" | "attachments" | "context">;
 type DeliveryMode = MessageCommand["dispatchMode"];
 type DelegatedCompletion = OrchestrationV2ConversationMessage["delegatedCompletion"];
+const QUEUED_TURN_STEER_WINDOW_MS = 5 * 60_000;
 type GoalCommand = NonNullable<ReturnType<typeof parseGoalCommand>>;
 
 // A message no provider turn can accept is refused before it is stored, so its sender can shorten it.
@@ -343,12 +346,23 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
     }
     // An agent's automatic send must not overtake its own earlier message still queued
     // (e.g. behind /compact), or the agent receives them out of send order. A message it
-    // explicitly queued as a later turn is no such barrier.
+    // explicitly queued as a later turn is no such barrier until it has waited too long:
+    // then no agent's auto send steers, so steady steers cannot keep the active run alive.
     if (command.createdBy === "agent") {
-      const queuedRuns = projection.runs.filter(
-        (run) => run.status === "queued" && run.queueHeld !== true && run.explicitQueue !== true,
+      const pendingRuns = projection.runs.filter(
+        (run) => run.status === "queued" && run.queueHeld !== true,
       );
-      if (queuedRuns.length > 0) {
+      const now = DateTime.toEpochMillis(yield* DateTime.now);
+      const queuedRuns = pendingRuns.filter((run) => run.explicitQueue !== true);
+      if (
+        pendingRuns.some(
+          (run) =>
+            run.steerWhenReadyRunId === undefined &&
+            now - DateTime.toEpochMillis(run.requestedAt) >= QUEUED_TURN_STEER_WINDOW_MS,
+        )
+      ) {
+        return { type: "queue_after_active" } as const;
+      } else if (queuedRuns.length > 0) {
         const queuedMessages = yield* projectionStore
           .getMessagesById(
             command.threadId,
@@ -356,10 +370,19 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
           )
           .pipe(mapDispatchError(command));
         if (
-          [...queuedMessages.values()].some(
-            (message) =>
-              message.createdBy === "agent" && message.senderThreadId === command.senderThreadId,
-          )
+          [...queuedMessages.values()].some((message) => {
+            if (message.createdBy !== "agent") return false;
+            if (command.linkedSender !== undefined) {
+              return (
+                message.linkedSender?.environmentId === command.linkedSender.environmentId &&
+                message.linkedSender.threadId === command.linkedSender.threadId
+              );
+            }
+            return (
+              message.linkedSender === undefined &&
+              message.senderThreadId === command.senderThreadId
+            );
+          })
         ) {
           return { type: "queue_after_active" } as const;
         }
@@ -478,6 +501,21 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
         ? resolveMessageDispatch(projection, command)
         : resolveMessageDispatchIntent(projection, command.dispatchMode, command.deliveryIntent);
     let dispatchMode = yield* resolveTargetMode(command, projection, requestedMode);
+    // A scheduled steer-or-start send never stops, restarts or skips the turn it would join.
+    // Decided under the thread lock, so a request or model switch since the scheduler's read counts.
+    const unattended = command.scheduledTaskId !== undefined && command.deliveryIntent === "auto";
+    if (
+      unattended &&
+      (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") &&
+      !unattendedSteerAllowed(
+        projection,
+        dispatchMode.targetRunId,
+        modelSelection,
+        command.attachments.length > 0,
+      )
+    ) {
+      dispatchMode = { type: "queue_after_active" };
+    }
     // A result is asked of one whole turn, so a send that declares one never joins a running turn.
     // A run that continues one cut short still owes that run's result.
     const continuedRunId =
@@ -523,7 +561,7 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
             ? projection.runs.findLast(isLiveRun)
             : undefined;
       if (target !== undefined) {
-        if (yield* shouldStopForGoal(command, projection, target, goalCommand)) {
+        if (!unattended && (yield* shouldStopForGoal(command, projection, target, goalCommand))) {
           queuedRunStop = { runId: target.id, reason: "Stopped to apply /goal" };
         }
         dispatchMode = { type: "queue_after_active" };

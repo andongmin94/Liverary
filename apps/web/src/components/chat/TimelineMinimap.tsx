@@ -1,17 +1,8 @@
 import type { LegendListRef } from "@legendapp/list/react";
-import {
-  deriveTimelineMinimapItems,
-  resolveTimelineMinimapPreview,
-  type TimelineMinimapItem,
-} from "./timelineMinimapItems";
-import {
-  useImperativeHandle,
-  useRef,
-  useState,
-  type MouseEvent,
-  type Ref,
-  type RefObject,
-} from "react";
+import type { RefObject } from "react";
+import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
+import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
+import { useImperativeHandle, useRef, useState, type MouseEvent, type Ref } from "react";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
@@ -32,22 +23,24 @@ import { observeResize } from "~/lib/observeResize";
 
 // A release outside the window can skip `mouseup`, so the next button-free
 // `mousemove` also counts.
-function onMouseButtonsReleased(onRelease: () => void): () => void {
+function onMouseButtonsReleased(target: HTMLElement, onRelease: () => void): () => void {
+  const view = target.ownerDocument.defaultView ?? window;
   const check = (event: globalThis.MouseEvent) => {
     if (event.buttons !== 0) return;
     stop();
     onRelease();
   };
   const stop = () => {
-    window.removeEventListener("mouseup", check);
-    window.removeEventListener("mousemove", check);
+    view.removeEventListener("mouseup", check);
+    view.removeEventListener("mousemove", check);
   };
-  window.addEventListener("mouseup", check);
-  window.addEventListener("mousemove", check);
+  view.addEventListener("mouseup", check);
+  view.addEventListener("mousemove", check);
   return stop;
 }
 
 export function TimelineMinimap({
+  ref,
   hasPersistentGutter,
   hitStrip: { left: hitStripLeft, width: hitStripWidth },
   refreshRef,
@@ -58,6 +51,9 @@ export function TimelineMinimap({
 }: {
   hasPersistentGutter: boolean;
   hitStrip: { left: number; width: number };
+  ref: Ref<{
+    step(direction: "previous" | "next"): boolean;
+  }>;
   refreshRef: Ref<() => void>;
   listRef: RefObject<LegendListRef | null>;
   rows: ReadonlyArray<MessagesTimelineRow>;
@@ -158,8 +154,13 @@ export function TimelineMinimap({
   const selectAdjacent = (direction: -1 | 1) => {
     const index = viewRef.current?.currentIndex;
     const item = index == null ? undefined : items[index + direction];
-    if (item) onSelect(item);
+    if (!item || (direction === 1 ? !hasNext : !hasPrevious)) return false;
+    onSelect(item);
+    return true;
   };
+  useImperativeHandle(ref, () => ({
+    step: (direction) => selectAdjacent(direction === "previous" ? -1 : 1),
+  }));
   const activeMarkIndex = resolvedActiveIndex === null ? null : markFor(resolvedActiveIndex);
 
   const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
@@ -208,17 +209,17 @@ export function TimelineMinimap({
             hitStripWidth > 0 && !passThrough ? "pointer-events-auto" : "pointer-events-none",
           )}
           ref={railRef}
-          onMouseDown={() => {
+          onMouseDown={(event) => {
             if (pressedOnStripRef.current) return;
             pressedOnStripRef.current = true;
-            onMouseButtonsReleased(() => {
+            onMouseButtonsReleased(event.currentTarget, () => {
               pressedOnStripRef.current = false;
             });
           }}
           onMouseMove={(event) => {
             if (event.buttons === 0 || pressedOnStripRef.current || passThrough) return;
             setPassThrough(true);
-            onMouseButtonsReleased(() => setPassThrough(false));
+            onMouseButtonsReleased(event.currentTarget, () => setPassThrough(false));
           }}
           style={{
             height: resolveTimelineMinimapHeightStyle(items.length),
@@ -237,12 +238,15 @@ export function TimelineMinimap({
             className="absolute inset-y-0 left-0 w-full cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
             onBlur={() => setActiveIndex(null)}
             onClick={(event) => {
-              const nextIndex = resolveActiveIndexFromPointer(event);
+              const withoutPointer = event.detail === 0;
+              const nextIndex = withoutPointer
+                ? (resolvedActiveIndex ?? viewRef.current?.currentIndex ?? 0)
+                : resolveActiveIndexFromPointer(event);
               const selectedItem = nextIndex === null ? null : (items[nextIndex] ?? null);
               if (selectedItem) {
                 onSelect(selectedItem);
               }
-              event.currentTarget.blur();
+              if (!withoutPointer) event.currentTarget.blur();
             }}
             onFocus={() => {
               const index = viewRef.current?.currentIndex;
@@ -271,11 +275,6 @@ export function TimelineMinimap({
               } else if (event.key === "End") {
                 event.preventDefault();
                 setActiveIndex(items.length - 1);
-              } else if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                if (activeItem) {
-                  onSelect(activeItem);
-                }
               }
             }}
             onMouseLeave={() => setActiveIndex(null)}

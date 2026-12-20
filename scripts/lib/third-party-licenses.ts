@@ -586,20 +586,22 @@ async function collectProductionDependencyPackages(
     byIdentity: new Map(),
   };
   const visited = new Set<string>();
+  // Bundles share most of their tree, so the same edge would otherwise be resolved once per bundle.
+  const resolutions = new Map<string, ReturnType<typeof resolveDependencyPackage>>();
 
   const visitManifest = async (
     packageJsonPath: string,
-    packageJson: PackageJson,
     bundle: string,
+    packageJson: PackageJson,
   ): Promise<void> => {
-    const dependencies = await Promise.all(
-      dependencyNames(packageJson).map(async (dependencyName) => ({
-        dependencyName,
-        resolved: await resolveDependencyPackage(dependencyName, packageJsonPath),
-      })),
-    );
-    // Keep the same traversal order when two copies have the same name and version.
-    for (const { dependencyName, resolved } of dependencies) {
+    for (const dependencyName of dependencyNames(packageJson)) {
+      const edge = `${packageJsonPath}\0${dependencyName}`;
+      let resolution = resolutions.get(edge);
+      if (!resolution) {
+        resolution = resolveDependencyPackage(dependencyName, packageJsonPath);
+        resolutions.set(edge, resolution);
+      }
+      const resolved = await resolution;
       if (!resolved) continue;
       const visitKey = `${bundle}:${resolved.packageRoot}`;
       if (visited.has(visitKey)) continue;
@@ -626,13 +628,13 @@ async function collectProductionDependencyPackages(
         }
       }
 
-      await visitManifest(dependencyPackageJsonPath, resolved.packageJson, bundle);
+      await visitManifest(dependencyPackageJsonPath, bundle, resolved.packageJson);
     }
   };
 
   for (const manifest of packageManifests) {
-    const manifestPath = asPath(manifest.path);
-    await visitManifest(manifestPath, await readPackageJson(manifestPath), manifest.bundle);
+    const path = asPath(manifest.path);
+    await visitManifest(path, manifest.bundle, await readPackageJson(path));
   }
   return collection;
 }
@@ -662,7 +664,7 @@ async function addBundledModulePackages(
     const filePath = moduleFilePath(moduleId);
     if (!filePath) return null;
     try {
-      // Resolve links before grouping files: adjacent symlinks may belong to different packages.
+      // Resolve symlinks before grouping: neighbouring links can point into different packages.
       const resolved = await NodeFSP.realpath(filePath);
       const directory = NodePath.dirname(resolved);
       // Share the lookup without letting realpath completion order decide which copy wins.

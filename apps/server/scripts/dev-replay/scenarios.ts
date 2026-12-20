@@ -1,4 +1,4 @@
-const FIXTURES = "../src/orchestration-v2/testkit/fixtures";
+const FIXTURES = "../testkit/fixtures";
 
 // Recorded fixtures the replay tests already pin, plus a hand-written UI showcase.
 export const SCENARIOS = [

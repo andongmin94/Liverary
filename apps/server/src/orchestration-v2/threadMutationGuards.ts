@@ -1,3 +1,5 @@
+import type { makeRunStopCommands } from "./runStopCommands.ts";
+import { latestRestartContinuation } from "./RestartBackgroundNote.ts";
 import type { ServerSettingsService } from "../serverSettings.ts";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import {
@@ -13,6 +15,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2Command,
 } from "@t3tools/contracts";
+
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
@@ -272,6 +275,9 @@ export const prepareAutomaticSettlement = Effect.fn("Orchestrator.prepareAutomat
     store: ProjectionStoreV2Shape,
     command: Extract<OrchestrationV2Command, { type: "thread.auto-settle" }>,
     serverSettings: Pick<ServerSettingsService["Service"], "getSettings">,
+    restartBlocksAutoSettlement: Effect.Success<
+      ReturnType<typeof makeRunStopCommands>
+    >["restartBlocksAutoSettlement"],
   ) {
     const { threadId } = command;
     // A new event or an explicit override supersedes the sweep snapshot.
@@ -283,7 +289,11 @@ export const prepareAutomaticSettlement = Effect.fn("Orchestrator.prepareAutomat
       })
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
     if (
-      thread.settledOverride !== null ||
+      thread.settledOverride === "settled" ||
+      (thread.settledOverride === "active" &&
+        (command.settledAt === undefined ||
+          thread.snoozedUntil == null ||
+          DateTime.isLessThanOrEqualTo(thread.snoozedUntil, yield* DateTime.now))) ||
       DateTime.toEpochMillis(thread.updatedAt) > DateTime.toEpochMillis(command.snapshotAt)
     ) {
       return yield* new OrchestratorDispatchError({
@@ -300,6 +310,19 @@ export const prepareAutomaticSettlement = Effect.fn("Orchestrator.prepareAutomat
       });
     }
     const latest = latestExecutedRun(runs);
+    // latestExecutedRun skips a continuation cancelled by another restart before it started.
+    if (
+      latest !== null &&
+      (yield* restartBlocksAutoSettlement(latestRestartContinuation(runs, latest)).pipe(
+        mapDispatchError(command),
+      ))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "The thread is waiting for a restart continuation.",
+      });
+    }
     if (
       isDelegatedAppThread(thread) &&
       latest?.status === "failed" &&

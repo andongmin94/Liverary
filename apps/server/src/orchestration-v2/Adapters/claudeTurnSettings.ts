@@ -23,10 +23,11 @@ const decodeClaudeSubagentCacheSettings = Schema.decodeUnknownEffect(
     ),
   ),
 );
-const decodeClaudeCompactSettings = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
+export const decodeClaudeCompactSettings = Schema.decodeUnknownOption(
+  fromLenientJson(
     Schema.Struct({
       autoCompactEnabled: Schema.optionalKey(Schema.Unknown),
+      precomputeCompactionEnabled: Schema.optionalKey(Schema.Unknown),
       autoCompactWindow: Schema.optionalKey(Schema.Unknown),
       modelSettings: Schema.optionalKey(Schema.Unknown),
     }),
@@ -85,6 +86,7 @@ const parseClaudeEnvTokenCount = (value: string) => {
 };
 
 export function makeClaudeTurnSettings({
+  resolveSettings,
   settings,
   environment,
   homePath,
@@ -92,6 +94,7 @@ export function makeClaudeTurnSettings({
   fileSystem,
   path,
 }: {
+  readonly resolveSettings: typeof resolveClaudeSettings;
   readonly settings: ClaudeSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly homePath: string;
@@ -101,7 +104,7 @@ export function makeClaudeTurnSettings({
 }) {
   // Claude Code's own subagent TTL setting, in its precedence order. Unset or unreadable means
   // Anthropic's default applies.
-  const resolveSubagentPromptCacheTtl = Effect.fn("ClaudeAdapterV2.resolveSubagentPromptCacheTtl")(
+  const resolveSubagentPromptCacheTtl = Effect.fn("ClaudeAdapter.resolveSubagentPromptCacheTtl")(
     function* (cwd: string | null, snapshot: SettingsSnapshot | undefined) {
       const fromEnvironment = decodeClaudePromptCacheTtl(
         environment.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL,
@@ -109,7 +112,7 @@ export function makeClaudeTurnSettings({
       if (Option.isSome(fromEnvironment)) return fromEnvironment.value;
       const resolved = yield* Effect.tryPromise({
         try: () =>
-          resolveClaudeSettings({
+          resolveSettings({
             ...(cwd === null ? {} : { cwd }),
             settingSources: customHome ? ["project", "local"] : ["user", "project", "local"],
           }),
@@ -129,30 +132,30 @@ export function makeClaudeTurnSettings({
     },
   );
 
-  const settingsFilesByPrecedence = Effect.fn("ClaudeAdapterV2.settingsFilesByPrecedence")(
-    function* (cwd: string | null) {
-      const localDirectory =
-        cwd === null
-          ? null
-          : yield* claudeLocalSettingsDirectory(cwd).pipe(
-              Effect.provideService(FileSystem.FileSystem, fileSystem),
-              Effect.provideService(Path.Path, path),
-            );
-      return [
-        ...(cwd === null || localDirectory === null
-          ? []
-          : [
-              path.join(localDirectory, ".claude", "settings.local.json"),
-              ...(localDirectory === cwd ? [] : [path.join(cwd, ".claude", "settings.local.json")]),
-              path.join(cwd, ".claude", "settings.json"),
-            ]),
-        path.join(homePath, "settings.json"),
-      ];
-    },
-  );
+  const settingsFilesByPrecedence = Effect.fn("ClaudeAdapter.settingsFilesByPrecedence")(function* (
+    cwd: string | null,
+  ) {
+    const localDirectory =
+      cwd === null
+        ? null
+        : yield* claudeLocalSettingsDirectory(cwd).pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, path),
+          );
+    return [
+      ...(cwd === null || localDirectory === null
+        ? []
+        : [
+            path.join(localDirectory, ".claude", "settings.local.json"),
+            ...(localDirectory === cwd ? [] : [path.join(cwd, ".claude", "settings.local.json")]),
+            path.join(cwd, ".claude", "settings.json"),
+          ]),
+      path.join(homePath, "settings.json"),
+    ];
+  });
   // Read a fresh snapshot per turn; settings can change while the SDK process stays alive.
   // Precedence: --settings > root local > cwd local > project > user > process environment.
-  const readSettingsSnapshot = Effect.fn("ClaudeAdapterV2.readSettingsSnapshot")(function* (
+  const readSettingsSnapshot = Effect.fn("ClaudeAdapter.readSettingsSnapshot")(function* (
     cwd: string | null,
     launchArgSettings: ClaudeSdkSettings | undefined,
   ) {
@@ -178,21 +181,22 @@ export function makeClaudeTurnSettings({
   });
   type SettingsSnapshot = Effect.Success<ReturnType<typeof readSettingsSnapshot>>;
 
-  const resolveToolSearchOverride = Effect.fn("ClaudeAdapterV2.resolveToolSearchOverride")(
-    function* (cwd: string | null, launchArgSettings: ClaudeSdkSettings | undefined) {
-      const launchValue = launchArgSettings?.env?.ENABLE_TOOL_SEARCH;
-      if (typeof launchValue === "string") {
-        return { toolSearchOverride: claudeToolSearchOverride(launchValue), snapshot: undefined };
-      }
-      const snapshot = yield* readSettingsSnapshot(cwd, launchArgSettings);
-      return {
-        toolSearchOverride: claudeToolSearchOverride(snapshot.readEnv("ENABLE_TOOL_SEARCH")),
-        snapshot,
-      };
-    },
-  );
+  const resolveToolSearchOverride = Effect.fn("ClaudeAdapter.resolveToolSearchOverride")(function* (
+    cwd: string | null,
+    launchArgSettings: ClaudeSdkSettings | undefined,
+  ) {
+    const launchValue = launchArgSettings?.env?.ENABLE_TOOL_SEARCH;
+    if (typeof launchValue === "string") {
+      return { toolSearchOverride: claudeToolSearchOverride(launchValue), snapshot: undefined };
+    }
+    const snapshot = yield* readSettingsSnapshot(cwd, launchArgSettings);
+    return {
+      toolSearchOverride: claudeToolSearchOverride(snapshot.readEnv("ENABLE_TOOL_SEARCH")),
+      snapshot,
+    };
+  });
 
-  const resolveAutoCompactWindow = Effect.fn("ClaudeAdapterV2.resolveAutoCompactWindow")(function* (
+  const resolveAutoCompactWindow = Effect.fn("ClaudeAdapter.resolveAutoCompactWindow")(function* (
     cwd: string | null,
     modelSelection: ModelSelection,
     launchArgSettings: ClaudeSdkSettings | undefined,
@@ -258,5 +262,10 @@ export function makeClaudeTurnSettings({
     }
     return "";
   });
-  return { resolveSubagentPromptCacheTtl, resolveToolSearchOverride, resolveAutoCompactWindow };
+  return {
+    readSettingsSnapshot,
+    resolveSubagentPromptCacheTtl,
+    resolveToolSearchOverride,
+    resolveAutoCompactWindow,
+  };
 }

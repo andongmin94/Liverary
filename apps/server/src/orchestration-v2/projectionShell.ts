@@ -1,3 +1,8 @@
+import { ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES } from "@t3tools/contracts";
+import { sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
+import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+import * as Schema from "effect/Schema";
+import * as Effect from "effect/Effect";
 import {
   latestRootProviderFailure,
   latestUnheldRun,
@@ -22,7 +27,7 @@ import {
   ThreadId,
   ProviderInstanceId,
 } from "@t3tools/contracts";
-import { inheritedRunFork } from "./projectionTimeline.ts";
+
 import {
   deriveBlockedOnThreadWait,
   derivePendingBackgroundWork,
@@ -46,7 +51,7 @@ function runRolledBackAt(run: Pick<OrchestrationV2Run, "status" | "completedAt">
   return run.status === "rolled_back" ? run.completedAt : null;
 }
 
-function isRolledBackBeforeFork(
+export function isRolledBackBeforeFork(
   rolledBackAt: DateTime.Utc | null,
   forkCreatedAt: DateTime.Utc,
 ): boolean {
@@ -278,8 +283,15 @@ export function threadShellFromProjection(
       ),
     latestRunBackgroundWake:
       latestRun != null && isBackgroundWakeRunForShell(latestRun, projection),
+    latestRunQuiet: latestRun != null && isQuietRunForShell(latestRun, projection),
     activeRunId: activeRun?.id ?? null,
     blockedOnThreadWait: deriveBlockedOnThreadWait({ activeRun, turnItems: projection.turnItems }),
+    // Every run, silent and held ones too, as ThreadHandoff.start checks them.
+    ...(projection.runs.some((run) =>
+      ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES.some((status) => status === run.status),
+    )
+      ? { handoffBlocked: true as const }
+      : {}),
     activityRunStatus: activityRun?.status ?? runlessWorkStatus,
     activityRunStartedAt:
       activityRun !== null
@@ -403,6 +415,58 @@ function isBackgroundWakeRunForShell(
   );
 }
 
+/**
+ * A scheduled task run that completed and said nothing: no text, attachment, steer, output,
+ * sent message or rendered page.
+ */
+function isQuietRunForShell(
+  run: OrchestrationV2ThreadProjection["runs"][number],
+  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "turnItems">,
+): boolean {
+  return (
+    run.status === "completed" &&
+    run.output === undefined &&
+    projection.messages.some(
+      (message) => message.id === run.userMessageId && message.scheduledTaskId !== undefined,
+    ) &&
+    !projection.messages.some(
+      (message) =>
+        message.runId === run.id &&
+        message.id !== run.userMessageId &&
+        (message.text.trim() !== "" || message.attachments.length > 0),
+    ) &&
+    !projection.turnItems.some(
+      (item) =>
+        item.runId === run.id &&
+        item.type === "dynamic_tool" &&
+        item.status === "completed" &&
+        isToolReply(item),
+    )
+  );
+}
+
+/** A tool call that showed the user a message or page, which counts as the run's reply. */
+function isToolReply(item: { readonly toolName: string | null; readonly output?: unknown }) {
+  return sentMessageFromToolItem(item) !== undefined || htmlRenderFromToolItem(item) !== undefined;
+}
+
+const decodeQuietRunTools = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Array(Schema.Struct({ toolName: Schema.NullOr(Schema.String), output: Schema.Unknown })),
+  ),
+);
+
+/** Finishes the SQL quiet check: a candidate run stays quiet unless a tool replied. */
+export const quietRunFromToolsJson = (json: string | null) =>
+  json === null
+    ? Effect.succeed(false)
+    : json === "[]"
+      ? Effect.succeed(true)
+      : decodeQuietRunTools(json).pipe(
+          Effect.map((tools) => !tools.some(isToolReply)),
+          Effect.orElseSucceed(() => false),
+        );
+
 function isInterruptibleRunForShell(run: OrchestrationV2ThreadProjection["runs"][number]): boolean {
   return run.status === "preparing" || run.status === "starting" || run.status === "running";
 }
@@ -426,8 +490,10 @@ export type ShellThreadState = {
   readonly latestRunCompletedAt: DateTime.Utc | null;
   readonly latestRunStopRequested: boolean;
   readonly latestRunBackgroundWake: boolean;
+  readonly latestRunQuiet: boolean;
   readonly activeRunId: RunId | null;
   readonly blockedOnThreadWait: boolean;
+  readonly handoffBlocked: boolean;
   readonly activityRunStatus: ShellActivityRunStatus | null;
   readonly activityRunStartedAt: DateTime.Utc | null;
   readonly lastError: string | null;
@@ -443,11 +509,7 @@ export type ShellThreadState = {
   readonly providerInstanceHistory: OrchestrationV2ThreadShell["providerInstanceHistory"];
   readonly goal: OrchestrationV2ThreadShell["goal"];
   readonly itemCount: number;
-  readonly runlessItemCount: number;
   readonly updatedAt: OrchestrationV2ThreadProjection["updatedAt"];
-  readonly runsById: ReadonlyMap<RunId, ShellRun>;
-  readonly inheritedRunIds: ReadonlySet<RunId> | null;
-  readonly itemCountByRunId: ReadonlyMap<RunId, number>;
 };
 
 export function shellStatusFromStoredRunStatus(
@@ -470,93 +532,6 @@ export function shellStatusFromStoredRunStatus(
     default:
       return "failed";
   }
-}
-
-function itemCountThroughRun(input: {
-  readonly state: ShellThreadState;
-  readonly runId: RunId;
-  readonly forkCreatedAt: DateTime.Utc;
-  readonly inheritedRunIds: ReadonlySet<RunId> | null;
-}): number {
-  const runOrdinal = input.state.runsById.get(input.runId)?.ordinal;
-  if (runOrdinal === undefined) {
-    return 0;
-  }
-
-  let count = input.state.thread.historyOrigin === "v1_import" ? input.state.runlessItemCount : 0;
-  for (const [runId, itemCount] of input.state.itemCountByRunId) {
-    const itemRun = input.state.runsById.get(runId);
-    if (
-      itemRun !== undefined &&
-      itemRun.ordinal <= runOrdinal &&
-      (input.inheritedRunIds?.has(runId) ??
-        !isRolledBackBeforeFork(itemRun.rolledBackAt, input.forkCreatedAt))
-    ) {
-      count += itemCount;
-    }
-  }
-  return count;
-}
-
-export function shellForkSourceIds(
-  rows: ReadonlyArray<{ readonly forked_from_run_source_thread_id: string | null }>,
-): ReadonlyArray<ThreadId> {
-  return [
-    ...new Set(
-      rows.flatMap((row) =>
-        row.forked_from_run_source_thread_id === null
-          ? []
-          : [ThreadId.make(row.forked_from_run_source_thread_id)],
-      ),
-    ),
-  ];
-}
-
-export function visibleItemCountForShell(input: {
-  readonly threadId: ThreadId;
-  readonly statesByThreadId: ReadonlyMap<ThreadId, ShellThreadState>;
-  readonly seenThreadIds?: ReadonlySet<ThreadId>;
-}): number {
-  const state = input.statesByThreadId.get(input.threadId);
-  if (state === undefined) {
-    return 0;
-  }
-
-  const forkedFrom = inheritedRunFork(state.thread);
-  if (forkedFrom === null) {
-    return state.itemCount;
-  }
-
-  const seenThreadIds = input.seenThreadIds ?? new Set<ThreadId>();
-  if (seenThreadIds.has(state.thread.id)) {
-    return state.itemCount;
-  }
-
-  const sourceState = input.statesByThreadId.get(forkedFrom.threadId);
-  if (sourceState === undefined) {
-    return state.itemCount;
-  }
-
-  const inheritedPrefixCount =
-    inheritedRunFork(sourceState.thread) !== null
-      ? visibleItemCountForShell({
-          threadId: sourceState.thread.id,
-          statesByThreadId: input.statesByThreadId,
-          seenThreadIds: new Set([...seenThreadIds, state.thread.id]),
-        }) - sourceState.itemCount
-      : 0;
-
-  return (
-    inheritedPrefixCount +
-    itemCountThroughRun({
-      state: sourceState,
-      runId: forkedFrom.runId,
-      forkCreatedAt: state.thread.createdAt,
-      inheritedRunIds: state.inheritedRunIds,
-    }) +
-    1 +
-    state.itemCount
-  );
 }
 
 export function shellFromState(input: {
@@ -611,8 +586,10 @@ export function shellFromState(input: {
     latestRunCompletedAt: input.state.latestRunCompletedAt,
     latestRunStopRequested: input.state.latestRunStopRequested,
     latestRunBackgroundWake: input.state.latestRunBackgroundWake,
+    latestRunQuiet: input.state.latestRunQuiet,
     activeRunId: input.state.activeRunId,
     blockedOnThreadWait: input.state.blockedOnThreadWait,
+    ...(input.state.handoffBlocked ? { handoffBlocked: true as const } : {}),
     activityRunStatus: input.state.activityRunStatus,
     activityRunStartedAt: input.state.activityRunStartedAt,
     status: input.state.latestRunStatus,

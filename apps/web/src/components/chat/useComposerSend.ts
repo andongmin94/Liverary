@@ -1,7 +1,7 @@
 import * as Equal from "effect/Equal";
-import { msg } from "gt-react";
-import { m } from "~/i18n/messages";
-import { parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import { useMessages, msg } from "gt-react";
+
+import { isForkComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -51,7 +51,7 @@ import {
   collectInlineContextIds,
   ensureInlineContextReferences,
   formatInlineContextReference,
-} from "../../lib/composerContextReferences";
+} from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import {
   previewAnnotationContextReference,
   responseContextReference,
@@ -71,9 +71,11 @@ import { shouldSteerQueuedEdit } from "./composerSubmission";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
-  resolveComposerTextCommand,
+  FORK_UNAVAILABLE,
   type ComposerDispatchMode,
+  type ForkLatest,
 } from "@t3tools/client-runtime/state/composer-dispatch";
+import { resolveComposerTextCommand } from "@t3tools/client-runtime/state/composer-dispatch";
 import {
   readAttachmentUpload,
   releaseSubmittedDraftAttachments,
@@ -210,6 +212,7 @@ interface ComposerSendInput extends SingleModelSendInput {
   readonly keepFullHistory: boolean;
   /** `/clear` can arm a fresh session on this thread. */
   readonly freshSessionAvailable: boolean;
+  readonly onForkLatest: ForkLatest | undefined;
   readonly resumeCompactionTokens: number | null;
   readonly onUsageLimitsCommand: UsageLimitsPanel["open"] | undefined;
   readonly draftRouting: Pick<
@@ -238,6 +241,7 @@ interface ComposerSendInput extends SingleModelSendInput {
 
 /** Route commands, answers and side chats before committing a draft to a turn. */
 export function useComposerSend(input: ComposerSendInput) {
+  const m = useStableCallback(useMessages());
   const {
     environmentId,
     routeThreadKey,
@@ -268,6 +272,7 @@ export function useComposerSend(input: ComposerSendInput) {
     panelAnimationDurationMs,
     keepFullHistory,
     freshSessionAvailable,
+    onForkLatest,
     resumeCompactionTokens,
     onUsageLimitsCommand,
     draftRouting: {
@@ -497,7 +502,7 @@ export function useComposerSend(input: ComposerSendInput) {
       );
     };
     // Awaits after the preparation check can still race newer input, so only the sent content clears.
-    const clearSubmittedComposer = () => {
+    const clearSubmittedComposer = (keepSavedUntil: Promise<unknown>) => {
       const sourceIsActive = isCurrentRouteThread();
       const targetKey = composerTargetKey(composerDraftTarget);
       if (
@@ -509,7 +514,10 @@ export function useComposerSend(input: ComposerSendInput) {
       ) {
         return false;
       }
-      const cleared = clearComposerDraftContent(composerDraftTarget, submittedDraft);
+      const cleared = clearComposerDraftContent(composerDraftTarget, {
+        submitted: submittedDraft,
+        keepSavedUntil,
+      });
       if (cleared && sourceIsActive) {
         promptRef.current = "";
         composerRef.current?.resetCursorState();
@@ -652,11 +660,14 @@ export function useComposerSend(input: ComposerSendInput) {
       !isCurrentRouteThread() || composerRef.current?.validateProviderInput(prompt) !== false;
     if (!valid(text)) return null;
     const targets: MultipleModelTarget[] = [];
-    for (const resolved of resolveMultipleModelTargets({
-      selections: context.multipleModelSelections ?? [],
-      providerInstanceEntries,
-      messageText: snapshot.messageText,
-    })) {
+    for (const resolved of resolveMultipleModelTargets(
+      {
+        selections: context.multipleModelSelections ?? [],
+        providerInstanceEntries,
+        messageText: snapshot.messageText,
+      },
+      m,
+    )) {
       if ("error" in resolved) {
         setThreadError(thread.id, resolved.error);
         return null;
@@ -714,16 +725,18 @@ export function useComposerSend(input: ComposerSendInput) {
       (approval) =>
         approval.supportsFeedback && approval.requestId === context.shownPendingApprovalIds[0],
     );
-    // Until Git status loads the folder counts as a repository, which would refuse a plain
-    // folder's worktree send for want of a base branch, so ask once before deciding.
-    let projectIsGitRepo = knownIsGitRepo ?? true;
+    let projectIsGitRepo = knownIsGitRepo;
     if (
       knownIsGitRepo === undefined &&
+      readEnvironmentPresentation(environmentId)?.serverConfig?.environment.capabilities
+        .worktreeLaunchWithoutBaseRef !== true &&
       sendEnvMode === "worktree" &&
       !activeThreadBranch &&
       !thread.worktreePath &&
       !activeProjectIsScratch
     ) {
+      // Older environments require a branch before a worktree launch.
+      projectIsGitRepo = true;
       const { result: status, draftReady } = await waitBeforeSend(
         refreshLocalStatus({
           environmentId,
@@ -758,7 +771,7 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return;
     }
-    if (plan.baseBranchForWorktree || context.multipleModelSelections !== null) {
+    if (plan.baseBranchForWorktree !== null || context.multipleModelSelections !== null) {
       if (!(await approveWorktree(turn))) return;
     }
     const validated = validateTurnTargets(turn);
@@ -852,13 +865,14 @@ export function useComposerSend(input: ComposerSendInput) {
         beginLocalDispatch({
           providerInstanceId: context.selectedModelSelection.instanceId,
           preparingWorktree:
-            multipleModelSelections !== null || Boolean(plan.baseBranchForWorktree),
+            multipleModelSelections !== null || plan.baseBranchForWorktree !== null,
           submissionIntent: localSubmissionIntent(submissionIntent),
         });
-        beginWorktreeSetup(
-          multipleModelSelections === null && plan.baseBranchForWorktree
+        finishProjectCheck = beginWorktreeSetup(
+          multipleModelSelections === null && plan.baseBranchForWorktree !== null
             ? scopeThreadRef(thread.environmentId, thread.id)
             : null,
+          plan.baseBranchForWorktree === undefined,
         );
       }
       dispatchStarted = true;
@@ -868,15 +882,19 @@ export function useComposerSend(input: ComposerSendInput) {
           branch: activeThreadBranch!,
           selections: multipleModelSelections,
           targets,
-          clearSubmittedComposer,
+          clearSubmittedComposer: () => clearSubmittedComposer(attachmentsPromise),
           attachmentsPromise,
           isCurrentSend: () => composerSendGenerationRef.current === sendGeneration,
           draftChangedDuringPreparation,
         });
       }
-      sent = await sendToSingleModel(turn, attachmentsPromise, clearSubmittedComposer);
+      sent = await sendToSingleModel(turn, attachmentsPromise, () =>
+        clearSubmittedComposer(attachmentsPromise),
+      );
     };
+    let finishProjectCheck: (() => void) | undefined;
     return send().finally(() => {
+      finishProjectCheck?.();
       // The multi-model path releases the composer while its threads are starting.
       if (!dispatchStarted || multipleModelSelections === null) {
         sendInFlightRef.current = false;
@@ -1035,20 +1053,42 @@ export function useComposerSend(input: ComposerSendInput) {
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
+    const isCurrentRouteThread = () => currentRouteThreadKeyRef.current === routeThreadKey;
+    const fork =
+      !queuedRunEdit.isEditing &&
+      !activePendingUserInput &&
+      readApprovals().pendingApprovals.length === 0 &&
+      isForkComposerCommand(promptAtSend);
     if (
-      onUsageLimitsCommand &&
+      (fork || (onUsageLimitsCommand && isUsageLimitsCommand(promptAtSend))) &&
       !directAnnotation &&
-      isUsageLimitsCommand(promptAtSend) &&
       !composerDraftHasNonPromptContent(readComposerDraft(composerDraftTarget)) &&
       countPreparingComposerImages(composerTargetKey(composerDraftTarget)) === 0
     ) {
-      if (onUsageLimitsCommand()) {
+      const clearCommand = () => {
+        if (
+          fork &&
+          (promptRef.current !== promptAtSend ||
+            composerDraftHasNonPromptContent(readComposerDraft(composerDraftTarget)) ||
+            countPreparingComposerImages(composerTargetKey(composerDraftTarget)) > 0)
+        )
+          return false;
         setComposerDraftPrompt(composerDraftTarget, "");
         if (isCurrentRouteThread()) {
           promptRef.current = "";
           composerRef.current?.resetCursorState();
         }
+        return true;
+      };
+      if (!fork) {
+        if (onUsageLimitsCommand?.()) clearCommand();
+        return;
       }
+      if (!isCurrentRouteThread() || !onForkLatest) {
+        toastManager.add({ type: "info", title: m(FORK_UNAVAILABLE) });
+        return;
+      }
+      await onForkLatest(clearCommand);
       return;
     }
 
@@ -1101,7 +1141,11 @@ export function useComposerSend(input: ComposerSendInput) {
     if (isSendBusy || sendInFlightRef.current) {
       if (directAnnotation) {
         notifyDirectAnnotationAttached();
-      } else {
+      } else if (
+        promptAtSend.trim().length > 0 ||
+        composerDraftHasNonPromptContent(readComposerDraft(composerDraftTarget)) ||
+        countPreparingComposerImages(composerTargetKey(composerDraftTarget)) > 0
+      ) {
         toastManager.add(
           stackedThreadToast({
             type: "info",
@@ -1116,13 +1160,18 @@ export function useComposerSend(input: ComposerSendInput) {
       const draft = readDraft();
       toastManager.add({
         type: "warning",
-        ...loadBalancingSendWarning({
-          pending: loadBalancing.pending,
-          threadContexts: draft ? referencedThreadContexts(draft) : [],
-          candidateEnvironmentIds: logicalProjectEnvironments.map(
-            (candidate) => candidate.environmentId,
-          ),
-        }),
+        ...loadBalancingSendWarning(
+          {
+            pending: loadBalancing.pending,
+            threadContexts: draft ? referencedThreadContexts(draft) : [],
+            candidateEnvironmentIds: logicalProjectEnvironments.map(
+              (candidate) => candidate.environmentId,
+            ),
+            draftEnvironmentId: environmentId,
+            linkedEnvironments,
+          },
+          m,
+        ),
       });
       return;
     }
@@ -1201,10 +1250,12 @@ export function useComposerSend(input: ComposerSendInput) {
     const refresh =
       args[3] || sendInFlightRef.current || readPendingEnvironmentChange() !== null
         ? null
-        : refreshBeforeSend();
+        : refreshBeforeSend(knownIsGitRepo);
     if (refresh === null) return onSend(...args);
-    const { result: ready, draftReady } = await waitBeforeSend(refresh);
-    if (ready && draftReady) return onSendLatest(...args);
+    const { result, draftReady } = await waitBeforeSend(refresh);
+    if (!draftReady) return;
+    if (result === "changed") return reportDraftChangedBeforeSend();
+    if (result) return onSendLatest(...args);
   };
   const sendWithEnvironmentRefreshLatest = useStableCallback(sendWithEnvironmentRefresh);
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {

@@ -144,10 +144,11 @@ const layerUserDataPreparation = (
             Effect.sync(() => {
               events.push(`setPath:${name}:${value}`);
             }),
-          requestSingleInstanceLock: Effect.sync(() => {
-            events.push("requestSingleInstanceLock");
-            return lockAvailable;
-          }),
+          requestSingleInstanceLock: () =>
+            Effect.sync(() => {
+              events.push("requestSingleInstanceLock");
+              return lockAvailable;
+            }),
           releaseSingleInstanceLock: Effect.sync(() => {
             events.push("releaseSingleInstanceLock");
           }),

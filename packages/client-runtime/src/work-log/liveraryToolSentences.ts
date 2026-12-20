@@ -1996,4 +1996,21 @@ const LIVERARY_TOOL_SENTENCES: ReadonlyMap<string, LiveraryToolSentence> = new M
         )}`,
     },
   ],
+  [
+    "Search\nSearching\nSearched\nLiverary tools",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Searching Liverary tools",
+            completed: "Searched Liverary tools",
+            failed: "Failed to search Liverary tools",
+            declined: "Declined to search Liverary tools",
+            stopped: "Stopped searching Liverary tools",
+            other: "Searching Liverary tools",
+          },
+        )}`,
+    },
+  ],
 ]);

@@ -1,3 +1,9 @@
+const TimelineKey = Schema.Struct({ ordinal: Schema.Number, turn_item_id: Schema.String });
+const encodeTimelineIntervals = Schema.encodeEffect(
+  Schema.fromJsonString(
+    Schema.Array(Schema.Struct({ from: Schema.optional(TimelineKey), to: TimelineKey })),
+  ),
+);
 import { projectTurnItemForWire } from "./WireProjection.ts";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { RunId, ThreadId, TurnItemId, NodeId } from "@t3tools/contracts";
@@ -173,6 +179,7 @@ export function makeProjectionHistoryReads(
         readonly workMode: "deferred" | "work" | undefined;
         readonly deferWorkMode: DeferredWorkMode;
         readonly inlineLimit: number;
+        readonly conversationOnly: boolean | undefined;
       },
       select: (
         indexed: ReadonlyArray<IndexedTimelineRow>,
@@ -205,6 +212,13 @@ export function makeProjectionHistoryReads(
         }));
       });
       const isCursorRow = (row: TimelineIndexRow) => row.sourceItemId === cursor.si;
+      // A fork's inherited rows sit below its own. Without a local user turn below the window,
+      // whether an older turn exists depends on them. Only the conversation view reads it.
+      const localOlderUserTurn = Effect.fnUntraced(function* (ordinal: number) {
+        if (!local.inheritsHistory || input.conversationOnly !== true)
+          return olderUserTurn(local, ordinal);
+        return (yield* olderUserTurn(local, ordinal)) ? Effect.succeed(true) : null;
+      });
       // The ordinals come from the stop request index, so this does not walk the thread.
       const interruptRequests = local
         .read(
@@ -249,11 +263,13 @@ export function makeProjectionHistoryReads(
           );
           if (!indexed.some(isCursorRow)) return null;
           if (!indexed.some((row) => row.sourceItemId === throughEntryId)) return null;
+          const older = yield* localOlderUserTurn(rangeFrom);
+          if (older === null) return null;
           return {
             indexed,
             selection: yield* select(indexed),
             prefix: undefined as ThreadHistoryPrefix | undefined,
-            olderUserTurn: olderUserTurn(local, rangeFrom),
+            olderUserTurn: older,
             interruptRequests,
           };
         }
@@ -312,11 +328,13 @@ export function makeProjectionHistoryReads(
             anchorInChunk ? undefined : anchorRow,
           );
           if (reachedLower || selection.page.hasMoreHistory) {
+            const older = yield* localOlderUserTurn(first === undefined ? lower : first.ordinal);
+            if (older === null) return null;
             return {
               indexed,
               selection,
               prefix: undefined as ThreadHistoryPrefix | undefined,
-              olderUserTurn: olderUserTurn(local, first === undefined ? lower : first.ordinal),
+              olderUserTurn: older,
               interruptRequests,
             };
           }
@@ -420,6 +438,9 @@ export function makeProjectionHistoryReads(
         const beforeEnd = indexed.slice(0, end);
         const hasWindowUserTurn = beforeEnd.some((row) => isThreadHistoryUserTurn(row.item));
         const prefixUserTurn = lower === null || hasWindowUserTurn ? false : yield* older;
+        // Below the window a fork's prefix also holds its inherited rows, which only the full
+        // index reads; a local user turn settles every prefix flag the page reads.
+        if (local.inheritsHistory && !hasWindowUserTurn && !prefixUserTurn) return null;
         const hasWindowHumanMessage =
           hasWindowUserTurn || beforeEnd.some((row) => isThreadHistoryHumanUserMessage(row.item));
         const prefixHumanMessage =
@@ -437,6 +458,8 @@ export function makeProjectionHistoryReads(
         const selection = yield* select(indexed, prefix);
         // Without its row the cursor falls back to a position, which only the full index has.
         if (!selection.historyItems.some(isCursorRow)) return null;
+        // A page that reaches a fork's first own row continues into its inherited rows.
+        if (lower === null && local.inheritsHistory && !selection.page.hasMoreHistory) return null;
         const oldest = selection.page.oldestScanned;
         if (
           lower === null ||
@@ -497,7 +520,7 @@ export function makeProjectionHistoryReads(
           // A jump to a target entry selects from the whole index.
           const local =
             (workMode === "work") === (throughEntryId !== undefined)
-              ? yield* openLocalTimeline(threadId, withWork)
+              ? yield* openLocalTimeline(threadId, withWork, true)
               : null;
           const full = local === null ? yield* readSnapshotTimelineIndex(threadId, withWork) : null;
           if ((local ?? full)?.records.thread.deletedAt !== null)
@@ -639,7 +662,14 @@ export function makeProjectionHistoryReads(
               ? null
               : yield* selectHistoryPageInWindow(
                   local,
-                  { cursor, throughEntryId, workMode, deferWorkMode, inlineLimit },
+                  {
+                    cursor,
+                    throughEntryId,
+                    workMode,
+                    deferWorkMode,
+                    inlineLimit,
+                    conversationOnly,
+                  },
                   select,
                 );
           const whole = Effect.gen(function* () {
@@ -855,7 +885,10 @@ export function makeProjectionHistoryReads(
                     ? (rawSubagentSizes.get(subagentId) ?? 0)
                     : 0;
                 if (subagentId !== null) countedWireSubagentIds.add(subagentId);
-                const bytes = projectedRowEncodedBytes(row) + messageBytes + subagentBytes;
+                // Measure the zero-based page position the wire carries, not the canonical one
+                // that inherited rows shift. Counting backwards spends the same digits.
+                const rowBytes = projectedRowEncodedBytes({ ...row, position: loaded.length });
+                const bytes = rowBytes + messageBytes + subagentBytes;
                 projectedBytes.set(row, bytes);
                 wireBytes += bytes;
                 // Keep the first excluded row so the selector knows to emit a continuation.
@@ -1114,137 +1147,142 @@ export function makeProjectionHistoryReads(
         })
       : readThreadHistoryPage(threadId, cursor, throughEntryId, conversationOnly, mode);
 
-  /**
-   * The rows `getTimelinePage` matches, cut after the first `limit + 1`, with their positions
-   * in the full visible index. Reads only the rows from the start position to the page end.
-   */
-  const matchLocalTimelineRows = Effect.fn("ProjectionStore.matchLocalTimelineRows")(function* (
-    local: LocalTimeline,
-    options: ProjectionTimelinePageOptions,
-    totalItems: number,
-  ) {
-    const threadId = local.records.thread.id;
-    if (options.itemId !== undefined) {
-      const found = (yield* local.read(sql`AND item.turn_item_id = ${options.itemId}`)).filter(
-        local.isVisible,
-      );
-      const matching = yield* Effect.forEach(found, (item) =>
-        local
-          .visibleBefore(item.ordinal, item.id)
-          .pipe(Effect.map((position) => ({ ...localTimelineRow(item), position }))),
-      );
-      return { matching, totalItems, hasEarlier: false };
-    }
-    const afterPosition = options.afterPosition ?? -1;
-    const firstPosition = Math.max(afterPosition + 1, 0);
-    // The row at this raw offset sorts at or before the first wanted row: hidden rows only
-    // push visible rows to later offsets.
-    const starts = yield* sql<{ ordinal: number }>`
-        SELECT ordinal FROM orchestration_v2_projection_turn_items
-        WHERE thread_id = ${threadId}
-        ORDER BY ordinal ASC, turn_item_id ASC LIMIT 1 OFFSET ${firstPosition}`;
-    const start = starts[0]?.ordinal;
-    if (start === undefined) return { matching: [], totalItems, hasEarlier: false };
-    const base = yield* local.visibleBefore(start);
-    const hiddenAfter = local.hidden.filter((row) => row.ordinal >= start).length;
-    const messagesOnly = options.view !== "activity";
-    const candidates = (yield* local.read(
-      messagesOnly
-        ? sql`AND item.ordinal >= ${start}
-              AND item.type IN ('user_message', 'assistant_message', 'proposed_plan')`
-        : sql`AND item.ordinal >= ${start}`,
-      sql`LIMIT ${firstPosition - base + Math.min(options.limit, totalItems) + 1 + hiddenAfter}`,
-    )).filter(local.isVisible);
-    const positions = new Map<string, number>();
-    const last = candidates.at(-1);
-    if (messagesOnly && last !== undefined) {
-      const hiddenIds = new Set(local.hidden.map((row) => row.turn_item_id));
-      const span = yield* sql<{ turn_item_id: string }>`
-          SELECT turn_item_id FROM orchestration_v2_projection_turn_items
-          WHERE thread_id = ${threadId} AND ordinal >= ${start} AND ordinal <= ${last.ordinal}
-          ORDER BY ordinal ASC, turn_item_id ASC`;
-      for (const row of span) {
-        if (!hiddenIds.has(row.turn_item_id))
-          positions.set(row.turn_item_id, base + positions.size);
-      }
-    }
-    const rows = candidates.map((item, offset) => ({
-      ...localTimelineRow(item),
-      position: messagesOnly ? (positions.get(item.id) ?? -1) : base + offset,
-    }));
-    const matching = rows.filter((row) => row.position > afterPosition);
-    // At most `hidden.length` of the first matches before the start are hidden.
-    const hasEarlier =
-      matching.length < rows.length ||
-      (base > 0 &&
-        (!messagesOnly ||
-          (yield* local.read(
-            sql`AND item.ordinal < ${start}
-                AND item.type IN ('user_message', 'assistant_message', 'proposed_plan')`,
-            sql`LIMIT ${local.hidden.length + 1}`,
-          )).some(local.isVisible)));
-    return { matching, totalItems, hasEarlier };
-  });
-
-  /**
-   * A `getTimelinePage` page from `matchLocalTimelineRows`. A backward page reads forward from
-   * ever earlier starts until it holds `limit` matches or reaches `afterPosition`.
-   */
+  /** Page from the requested end. Positions count all visible items, even in the messages view. */
   const readLocalTimelinePage = Effect.fn("ProjectionStore.readLocalTimelinePage")(function* (
     local: LocalTimeline,
     options: ProjectionTimelinePageOptions,
   ) {
-    const totals = yield* sql<{ count: number }>`
-        SELECT COUNT(*) AS count FROM orchestration_v2_projection_turn_items
-        WHERE thread_id = ${local.records.thread.id}`;
-    const totalItems = (totals[0]?.count ?? 0) - local.hidden.length;
-    if (options.beforePosition === undefined || options.itemId !== undefined) {
-      const { matching, hasEarlier } = yield* matchLocalTimelineRows(local, options, totalItems);
+    const threadId = local.records.thread.id;
+    // The shell's per-thread count excludes items written before their run. The timeline shows them.
+    const [total] = yield* sql<{ count: number }>`
+      SELECT COALESCE(SUM(item_count), 0) AS count
+      FROM orchestration_v2_projection_turn_item_ordinal_buckets
+      WHERE thread_id = ${threadId} AND level = 1`;
+    const totalItems = (total?.count ?? 0) - local.hidden.length;
+    const empty = { page: [], totalItems, hasMore: false, hasEarlier: false };
+    if (totalItems === 0) return empty;
+    const after = options.afterPosition ?? -1;
+    if (options.itemId !== undefined) {
+      const [item] = yield* local.read(sql`AND item.turn_item_id = ${options.itemId}`);
+      if (item === undefined || !local.isVisible(item)) return empty;
+      const position = yield* local.visibleBefore(item.ordinal, item.id);
+      // As in the full index, bounds affect the flags but never exclude the requested item.
       return {
-        page: matching.slice(0, options.limit),
+        page: options.limit === 0 ? [] : [{ ...localTimelineRow(item), position }],
         totalItems,
-        hasMore: matching.length > options.limit,
-        hasEarlier,
+        hasMore:
+          options.beforePosition === undefined
+            ? options.limit === 0
+            : position >= options.beforePosition,
+        hasEarlier: options.limit === 0 && position <= after,
       };
     }
-    const afterPosition = options.afterPosition ?? -1;
-    const end = Math.min(options.beforePosition, totalItems);
-    let span = Math.max(options.limit, 1);
-    while (true) {
-      // The `span` positions before `end` hold at most `span` matches, so a forward read of
-      // `span + 1` from the start holds all of them and shows whether any follow.
-      const from = Math.max(afterPosition, end - span - 1);
-      const read = yield* matchLocalTimelineRows(
-        local,
-        { ...options, afterPosition: from, limit: span },
-        totalItems,
-      );
-      const before = read.matching.filter((row) => row.position < end);
-      if (before.length >= options.limit || from === afterPosition) {
-        const page = before.slice(Math.max(0, before.length - options.limit));
-        return {
-          page,
-          totalItems,
-          hasMore: read.matching.length > before.length,
-          hasEarlier: read.hasEarlier || before.length > page.length,
-        };
-      }
-      span *= 2;
+    const hiddenIds = local.hidden.map((row) => row.turn_item_id);
+    const visible =
+      hiddenIds.length === 0
+        ? sql``
+        : sql`AND turn_item_id NOT IN (SELECT value FROM json_each(${encodeIdList(hiddenIds)}))`;
+    const allItems = sql`FROM orchestration_v2_projection_turn_items
+      WHERE thread_id = ${threadId} ${visible}`;
+    const activity = options.view === "activity";
+    const matches = activity
+      ? allItems
+      : sql`FROM orchestration_v2_projection_turn_items
+          INDEXED BY orchestration_v2_projection_turn_items_conversation_idx
+          WHERE thread_id = ${threadId} ${visible}
+            AND type NOT IN ${conversationIndexExcludedTypes}
+            AND type IN ('user_message', 'assistant_message', 'proposed_plan')`;
+
+    // The cursor is a visible position. Find its key from the nearer end, skipping the
+    // lookup entirely for the first page in either direction.
+    const descending = options.beforePosition !== undefined;
+    const edge = descending
+      ? Math.min(options.beforePosition, totalItems)
+      : Math.min(after, totalItems - 1);
+    const nearerEnd = edge >= totalItems / 2;
+    const order = sql.literal(nearerEnd ? "DESC" : "ASC");
+    const boundary =
+      edge < 0 || edge >= totalItems
+        ? undefined
+        : (yield* sql<typeof TimelineKey.Type>`
+            SELECT ordinal, turn_item_id ${allItems}
+            ORDER BY ordinal ${order}, turn_item_id ${order}
+            LIMIT 1 OFFSET ${nearerEnd ? totalItems - 1 - edge : edge}`)[0];
+
+    const direction = sql.literal(descending ? "DESC" : "ASC");
+    const past = sql.literal(descending ? "<" : ">");
+    const through = sql.literal(descending ? ">=" : "<=");
+    const cursor = boundary && sql`(${boundary.ordinal}, ${boundary.turn_item_id})`;
+    const keys = yield* sql<typeof TimelineKey.Type>`
+      SELECT ordinal, turn_item_id ${matches}
+      ${cursor ? sql`AND (ordinal, turn_item_id) ${past} ${cursor}` : sql``}
+      ORDER BY ordinal ${direction}, turn_item_id ${direction}
+      LIMIT ${Math.min(totalItems, options.limit) + 1}`;
+    const hasOppositePage =
+      cursor !== undefined &&
+      (activity ||
+        (yield* sql`
+          SELECT 1 ${matches}
+          AND (ordinal, turn_item_id) ${through} ${cursor} LIMIT 1`).length > 0);
+
+    // Count disjoint intervals on the covering index, excluding the previous message
+    // and including the current one. The item id breaks ordinal ties in both directions.
+    const selected = keys.slice(0, options.limit);
+    const intervals = activity
+      ? []
+      : selected.map((to, i) => ({ from: selected[i - 1] ?? boundary, to }));
+    const distances =
+      intervals.length === 0
+        ? []
+        : yield* sql<{ distance: number }>`
+            SELECT (
+              SELECT COUNT(*) ${allItems}
+                AND (ordinal, turn_item_id) ${past} (
+                  COALESCE(json_extract(gap.value, '$.from.ordinal'), ${descending ? Number.POSITIVE_INFINITY : -1}),
+                  json_extract(gap.value, '$.from.turn_item_id'))
+                AND (ordinal, turn_item_id) ${through} (
+                  json_extract(gap.value, '$.to.ordinal'), json_extract(gap.value, '$.to.turn_item_id'))
+            ) AS distance
+            FROM json_each(${yield* encodeTimelineIntervals(intervals)}) AS gap
+            ORDER BY gap.key`;
+    let position = edge;
+    const page: Array<Omit<TimelineIndexRow, "item"> & { position: number }> = [];
+    for (const [i, key] of selected.entries()) {
+      position += (descending ? -1 : 1) * (distances[i]?.distance ?? 1);
+      if (position <= after) break;
+      page.push({
+        sourceThreadId: threadId,
+        sourceItemId: TurnItemId.make(key.turn_item_id),
+        position,
+        visibility: "local",
+      });
     }
+    if (descending) page.reverse();
+    return {
+      page,
+      totalItems,
+      hasEarlier: descending ? keys.length > page.length : hasOppositePage,
+      hasMore: descending ? hasOppositePage : keys.length > page.length,
+    };
   });
 
   const getTimelinePage: ProjectionStoreV2Shape["getTimelinePage"] = (threadId, options) =>
     sql
       .withTransaction(
         Effect.gen(function* () {
+          // With crossed bounds or a zero-size backward page the two flags use different cursors.
+          const { afterPosition = -1, beforePosition } = options;
           const local =
             options.attachmentId === undefined &&
             Number.isSafeInteger(options.limit) &&
             options.limit >= 0 &&
-            Number.isSafeInteger(options.afterPosition ?? -1) &&
-            (options.beforePosition === undefined ||
-              options.beforePosition === Number.POSITIVE_INFINITY ||
-              Number.isSafeInteger(options.beforePosition))
+            Number.isSafeInteger(afterPosition) &&
+            afterPosition >= -1 &&
+            (beforePosition === undefined ||
+              (options.limit > 0 &&
+                beforePosition > afterPosition &&
+                (beforePosition === Number.POSITIVE_INFINITY ||
+                  Number.isSafeInteger(beforePosition))))
               ? yield* openLocalTimeline(threadId)
               : null;
           const whole = Effect.gen(function* () {

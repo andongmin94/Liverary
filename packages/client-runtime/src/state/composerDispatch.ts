@@ -1,7 +1,17 @@
-import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import {
+  isClearComposerCommand,
+  isForkComposerCommand,
+  parseSideChatCommand,
+} from "@t3tools/shared/composerTrigger";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
+import { msg } from "gt-i18n";
 
 import { parseCodexFeedbackCommand } from "./threadFeedback.ts";
+
+export const FORK_UNAVAILABLE = msg("Cannot fork from the last response.");
+
+/** History can load after navigation or another edit. Only consume the original command. */
+export type ForkLatest = (consumeCommand: () => boolean) => Promise<void>;
 
 export type ComposerDispatchMode = "auto" | "queue" | "steer" | "restart";
 export type ActiveTurnComposerAction = Exclude<ComposerDispatchMode, "auto">;
@@ -78,18 +88,19 @@ export function resolveComposerTextCommand(input: ComposerTextCommandInput) {
 export function composerRunsDraftLocally(
   input: ComposerTextCommandInput & {
     /** The text after stripping inline context references. */
+    readonly fork: boolean;
     readonly commandText?: string;
     readonly sideChat: boolean;
     readonly usageLimits: boolean;
   },
 ): boolean {
   if (input.sideChat && parseSideChatCommand(input.text) !== null) return true;
-  if (
-    input.usageLimits &&
-    !input.hasAttachedContext &&
-    !input.hasReply &&
-    isUsageLimitsCommand(input.text)
-  )
-    return true;
-  return resolveComposerTextCommand({ ...input, text: input.commandText ?? input.text }) !== null;
+  const commandText = input.commandText ?? input.text;
+  return (
+    resolveComposerTextCommand({ ...input, text: commandText }) !== null ||
+    (!input.hasAttachedContext &&
+      !input.hasReply &&
+      ((input.usageLimits && isUsageLimitsCommand(input.text)) ||
+        (input.fork && isForkComposerCommand(commandText))))
+  );
 }

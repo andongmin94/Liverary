@@ -1,3 +1,5 @@
+import { SERVICE_IDENTITY } from "../cloud/serviceProtocol.ts";
+import { vi } from "vite-plus/test";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -6,15 +8,16 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Path from "effect/Path";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
-import { afterEach, vi } from "vite-plus/test";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import {
   findOwnedLauncher,
   findRecordedLaunchers,
@@ -22,52 +25,112 @@ import {
   uninstallCommand,
 } from "./uninstall.ts";
 
-vi.mock("node:child_process", { spy: true });
+const layerTest = Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.layer);
 
-afterEach(() => vi.restoreAllMocks());
+const makeSystemdProcessRunner = () =>
+  ProcessRunner.ProcessRunner.of({
+    run: (input) =>
+      Effect.succeed({
+        stdout: "",
+        stderr: "",
+        code: ChildProcessSpawner.ExitCode(input.command === "busctl" ? 1 : 0),
+        timedOut: false,
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        stdoutInvalidUtf8: false,
+        stderrInvalidUtf8: false,
+      }),
+  });
 
-it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.layer))(
-  "liverary uninstall command",
-  (it) => {
-    it.effect.each([
-      {
-        label: "names another home's service it leaves installed",
-        installedBaseDir: "/home/me/.liverary",
-        otherFromRead: 1,
-        removed: [],
-        output: "--base-dir '/home/me/.liverary'",
-      },
-    ])("$label", (input) =>
+it.layer(layerTest)("liverary uninstall command", (it) => {
+  it.effect("names another home's service it leaves installed", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-uninstall-cli-test-" });
+      const home = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-uninstall-service-home-",
+      });
+      const unitPath = path.join(home, ".config", "systemd", "user", SERVICE_IDENTITY.systemdUnit);
+      yield* fs.makeDirectory(path.dirname(unitPath), { recursive: true });
+      yield* fs.writeFileString(
+        unitPath,
+        BootService.renderBootServiceUnit({
+          program: ["/home/me/.liverary/runtime/versions/1.0.0/liverary", "__service-launcher"],
+          baseDir: "/home/me/.liverary",
+          logPath: "/home/me/.liverary/userdata/logs/boot-service.log",
+          unitPath,
+        }),
+      );
+      const bootServiceLayer = BootService.layer({
+        baseDir,
+        logsDir: path.join(baseDir, "userdata", "logs"),
+        cliVersion: packageJson.version,
+      }).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(ProcessRunner.ProcessRunner, makeSystemdProcessRunner()),
+            Layer.succeed(HostProcess.Platform, "linux"),
+            Layer.succeed(HostProcess.UserId, 1000),
+            Layer.succeed(HostProcess.HomeDirectory, home),
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home } })),
+          ),
+        ),
+      );
+
+      const output = yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
+        "--base-dir",
+        baseDir,
+        "--yes",
+      ]).pipe(
+        Effect.andThen(TestConsole.logLines),
+        Effect.map((lines) => lines.join("\n")),
+        Effect.provide(bootServiceLayer),
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.provideService(HostProcess.IsExecutable, false),
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+            Layer.fresh(TestConsole.layer),
+          ),
+        ),
+      );
+      assert.include(output, "--base-dir '/home/me/.liverary'");
+    }),
+  );
+
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "removes a pre-recording install's command when run through npx",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const baseDir = yield* fs.makeTempDirectoryScoped({
-          prefix: "liverary-uninstall-cli-test-",
-        });
-        const uninstalls: Array<true> = [];
-        let reads = 0;
-        vi.spyOn(BootService, "layer").mockReturnValue(
-          Layer.succeed(
-            BootService.BootService,
-            BootService.BootService.of({
-              status: Effect.sync(() => ({
-                supported: true,
-                installed: true,
-                current: true,
-                ...(input.installedBaseDir === undefined
-                  ? {}
-                  : { installedBaseDir: input.installedBaseDir }),
-                ...(++reads >= input.otherFromRead ? { otherBaseDir: "/home/me/.liverary" } : {}),
-                unitPath: "/home/me/.config/systemd/user/liverary.service",
-                logPath: "/home/me/.liverary/data/logs/boot-service.log",
-              })),
-              withStopped: (operation) => operation,
-              restart: Effect.die("unexpected restart"),
-              install: () => Effect.die("unexpected install"),
-              uninstall: Effect.sync(() => {
-                uninstalls.push(true);
-                return true;
-              }),
-            }),
+        const path = yield* Path.Path;
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-uninstall-cli-test-" });
+        const baseDir = path.join(home, ".liverary");
+        const entry = (version: string) =>
+          path.join(baseDir, "runtime/versions", version, "liverary");
+        const installed = entry("0.1.0");
+        for (const executable of [installed, entry(packageJson.version)]) {
+          yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
+          yield* fs.writeFileString(executable, "", { mode: 0o755 });
+        }
+        const binDir = path.join(home, ".local/bin");
+        const launcher = path.join(binDir, "liverary");
+        yield* fs.makeDirectory(binDir, { recursive: true });
+        yield* fs.symlink(installed, launcher);
+        const bootServiceLayer = BootService.layer({
+          baseDir,
+          logsDir: path.join(baseDir, "userdata", "logs"),
+          cliVersion: packageJson.version,
+        }).pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.succeed(ProcessRunner.ProcessRunner, makeSystemdProcessRunner()),
+              Layer.succeed(HostProcess.Platform, "linux"),
+              Layer.succeed(HostProcess.UserId, 1000),
+              Layer.succeed(HostProcess.HomeDirectory, home),
+              ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home } })),
+            ),
           ),
         );
 
@@ -76,9 +139,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.la
           baseDir,
           "--yes",
         ]).pipe(
+          Effect.provide(bootServiceLayer),
           Effect.andThen(TestConsole.logLines),
           Effect.map((lines) => lines.join("\n")),
-          Effect.provideService(HostProcess.Environment, {}),
+          Effect.provideService(HostProcess.Environment, { LIVERARY_INSTALL_BIN_DIR: binDir }),
           Effect.provideService(HostProcess.IsExecutable, false),
           Effect.provide(
             Layer.mergeAll(
@@ -87,36 +151,89 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.la
             ),
           ),
         );
-        assert.deepStrictEqual(uninstalls, input.removed);
-        assert.include(output, input.output);
+        assert.include(output, launcher);
+        assert.isFalse(yield* fs.exists(launcher));
       }),
-    );
-    it.effect.each([{ homeName: ".t3" }, { homeName: "shared" }])(
-      "keeps T3 Code's versions and commands in a $homeName home",
-      ({ homeName }) =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const home = yield* fs.makeTempDirectoryScoped({
-            prefix: "liverary-uninstall-cli-test-",
-          });
-          const baseDir = path.join(home, homeName);
-          const t3Code = path.join(baseDir, "runtime/versions/0.0.50/t3");
-          const liverary = path.join(baseDir, "runtime/versions/2.3.1/liverary");
-          const binDir = path.join(home, ".local/bin");
-          const t3Launcher = path.join(binDir, "t3");
-          const liveraryLauncher = path.join(binDir, "liverary");
-          for (const [file, contents] of [
-            [t3Code, ""],
-            [liverary, ""],
-            [t3Launcher, posixLauncherScript(t3Code)],
-            [liveraryLauncher, posixLauncherScript(liverary)],
-          ] as const) {
-            yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-            yield* fs.writeFileString(file, contents, { mode: 0o755 });
-          }
-          vi.spyOn(BootService, "layer").mockReturnValue(
-            Layer.mock(BootService.BootService, {
+  );
+  it.effect.each([{ homeName: ".t3" }, { homeName: "shared" }])(
+    "keeps T3 Code's versions and commands in a $homeName home",
+    ({ homeName }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fs.makeTempDirectoryScoped({
+          prefix: "liverary-uninstall-cli-test-",
+        });
+        const baseDir = path.join(home, homeName);
+        const t3Code = path.join(baseDir, "runtime/versions/0.0.50/t3");
+        const liverary = path.join(baseDir, "runtime/versions/2.3.1/liverary");
+        const binDir = path.join(home, ".local/bin");
+        const t3Launcher = path.join(binDir, "t3");
+        const liveraryLauncher = path.join(binDir, "liverary");
+        for (const [file, contents] of [
+          [t3Code, ""],
+          [liverary, ""],
+          [t3Launcher, posixLauncherScript(t3Code)],
+          [liveraryLauncher, posixLauncherScript(liverary)],
+        ] as const) {
+          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+          yield* fs.writeFileString(file, contents, { mode: 0o755 });
+        }
+        vi.spyOn(BootService, "layer").mockReturnValue(
+          Layer.mock(BootService.BootService, {
+            status: Effect.succeed({
+              supported: true,
+              installed: false,
+              current: false,
+              unitPath: path.join(home, "liverary.service"),
+              logPath: path.join(home, "boot-service.log"),
+            }),
+          }),
+        );
+
+        yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
+          "--base-dir",
+          baseDir,
+          "--yes",
+        ]).pipe(
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.provideService(HostProcess.Environment, { PATH: "" }),
+          Effect.provideService(HostProcess.HomeDirectory, home),
+          Effect.provideService(HostProcess.IsExecutable, false),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+        );
+
+        assert.isTrue(yield* fs.exists(t3Code));
+        assert.isTrue(yield* fs.exists(t3Launcher));
+        assert.isFalse(yield* fs.exists(path.dirname(liverary)));
+        assert.isFalse(yield* fs.exists(liveraryLauncher));
+      }),
+  );
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "removes a pre-recording install's command when run from another version",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fs.makeTempDirectoryScoped({
+          prefix: "liverary-uninstall-cli-test-",
+        });
+        const baseDir = path.join(home, ".liverary");
+        const entry = (version: string) =>
+          path.join(baseDir, "runtime/versions", version, "liverary");
+        const installed = entry("0.1.0");
+        for (const executable of [installed, entry(packageJson.version)]) {
+          yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
+          yield* fs.writeFileString(executable, "", { mode: 0o755 });
+        }
+        const binDir = path.join(home, ".local/bin");
+        const launcher = path.join(binDir, "liverary");
+        yield* fs.makeDirectory(binDir, { recursive: true });
+        yield* fs.symlink(installed, launcher);
+        vi.spyOn(BootService, "layer").mockReturnValue(
+          Layer.succeed(
+            BootService.BootService,
+            BootService.BootService.of({
               status: Effect.succeed({
                 supported: true,
                 installed: false,
@@ -124,85 +241,31 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.la
                 unitPath: path.join(home, "liverary.service"),
                 logPath: path.join(home, "boot-service.log"),
               }),
+              withStopped: (operation) => operation,
+              restart: Effect.die("unexpected restart"),
+              install: () => Effect.die("unexpected install"),
+              uninstall: Effect.die("unexpected service removal"),
             }),
-          );
+          ),
+        );
 
-          yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
-            "--base-dir",
-            baseDir,
-            "--yes",
-          ]).pipe(
-            Effect.provideService(HostProcess.Platform, "linux"),
-            Effect.provideService(HostProcess.Environment, { PATH: "" }),
-            Effect.provideService(HostProcess.HomeDirectory, home),
-            Effect.provideService(HostProcess.IsExecutable, false),
-            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
-          );
+        yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
+          "--base-dir",
+          baseDir,
+          "--yes",
+        ]).pipe(
+          Effect.provideService(HostProcess.Environment, { PATH: binDir }),
+          Effect.provideService(HostProcess.HomeDirectory, home),
+          Effect.provideService(HostProcess.IsExecutable, true),
+          Effect.provideService(HostProcess.InvokedAs, entry(packageJson.version)),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+        );
 
-          assert.isTrue(yield* fs.exists(t3Code));
-          assert.isTrue(yield* fs.exists(t3Launcher));
-          assert.isFalse(yield* fs.exists(path.dirname(liverary)));
-          assert.isFalse(yield* fs.exists(liveraryLauncher));
-        }),
-    );
-    it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
-      "removes a pre-recording install's command when run from another version",
-      () =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const home = yield* fs.makeTempDirectoryScoped({
-            prefix: "liverary-uninstall-cli-test-",
-          });
-          const baseDir = path.join(home, ".liverary");
-          const entry = (version: string) =>
-            path.join(baseDir, "runtime/versions", version, "liverary");
-          const installed = entry("0.1.0");
-          for (const executable of [installed, entry(packageJson.version)]) {
-            yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
-            yield* fs.writeFileString(executable, "", { mode: 0o755 });
-          }
-          const binDir = path.join(home, ".local/bin");
-          const launcher = path.join(binDir, "liverary");
-          yield* fs.makeDirectory(binDir, { recursive: true });
-          yield* fs.symlink(installed, launcher);
-          vi.spyOn(BootService, "layer").mockReturnValue(
-            Layer.succeed(
-              BootService.BootService,
-              BootService.BootService.of({
-                status: Effect.succeed({
-                  supported: true,
-                  installed: false,
-                  current: false,
-                  unitPath: path.join(home, "liverary.service"),
-                  logPath: path.join(home, "boot-service.log"),
-                }),
-                withStopped: (operation) => operation,
-                restart: Effect.die("unexpected restart"),
-                install: () => Effect.die("unexpected install"),
-                uninstall: Effect.die("unexpected service removal"),
-              }),
-            ),
-          );
-
-          yield* Command.runWith(uninstallCommand, { version: packageJson.version })([
-            "--base-dir",
-            baseDir,
-            "--yes",
-          ]).pipe(
-            Effect.provideService(HostProcess.Environment, { PATH: binDir }),
-            Effect.provideService(HostProcess.HomeDirectory, home),
-            Effect.provideService(HostProcess.IsExecutable, true),
-            Effect.provideService(HostProcess.InvokedAs, entry(packageJson.version)),
-            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
-          );
-
-          assert.isFalse(yield* fs.exists(path.join(baseDir, "runtime")));
-          assert.isFalse(yield* fs.readLink(launcher).pipe(Effect.isSuccess));
-        }),
-    );
-  },
-);
+        assert.isFalse(yield* fs.exists(path.join(baseDir, "runtime")));
+        assert.isFalse(yield* fs.readLink(launcher).pipe(Effect.isSuccess));
+      }),
+  );
+});
 
 it.layer(NodeServices.layer)("liverary uninstall launcher", (it) => {
   it.effect("claims only a launcher that points into this home's runtime tree", () =>

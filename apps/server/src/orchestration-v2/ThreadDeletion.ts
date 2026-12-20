@@ -32,7 +32,14 @@ type ObservedDeletionCommand = Extract<
 type DeletionInput = {
   readonly projection: Pick<
     OrchestrationV2ThreadProjection,
-    "thread" | "runs" | "attempts" | "nodes" | "runtimeRequests" | "subagents" | "providerSessions"
+    | "thread"
+    | "runs"
+    | "attempts"
+    | "nodes"
+    | "providerTurns"
+    | "runtimeRequests"
+    | "subagents"
+    | "providerSessions"
   >;
   readonly now: DateTime.Utc;
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
@@ -139,7 +146,13 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     },
   });
 
-  const cancellation = planThreadWorkCancellation(projection, "delete", now);
+  const cancellation = planThreadWorkCancellation(
+    projection,
+    "delete",
+    now,
+    [],
+    projection.providerTurns,
+  );
   for (const event of cancellation.runEvents) yield* emitEvent(event);
   for (const event of cancellation.workEvents) yield* emitEvent(event);
   for (const event of cancellation.deliveryEvents) yield* emitEvent(event);
@@ -252,6 +265,7 @@ export function makeThreadDeletion(
             "nodes",
             "runtimeRequests",
             "subagents",
+            "providerTurns",
             "providerSessions",
             "providerThreads",
           ],

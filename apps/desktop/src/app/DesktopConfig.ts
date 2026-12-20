@@ -39,6 +39,8 @@ export const DesktopConfig = Config.all({
   xdgDataHome: trimmedString("XDG_DATA_HOME"),
   liveraryHome: trimmedString("LIVERARY_HOME"),
   devServerUrl: Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option),
+  /** Development only: its own profile, so side-by-side dev windows don't share one or its lock. */
+  userDataDirectoryOverride: trimmedString("LIVERARY_DESKTOP_USER_DATA_DIR"),
   appUserModelIdOverride: trimmedString("LIVERARY_DESKTOP_APP_USER_MODEL_ID"),
   devRemoteLiveraryServerEntryPath: trimmedString("LIVERARY_DEV_REMOTE_SERVER_ENTRY_PATH"),
   configuredBackendPort: Config.Port("LIVERARY_PORT").pipe(Config.option),

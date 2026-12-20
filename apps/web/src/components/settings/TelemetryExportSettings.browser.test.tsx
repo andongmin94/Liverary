@@ -1,5 +1,6 @@
 import { render } from "../../../test/render";
 import { DEFAULT_SERVER_SETTINGS, type ServerObservability } from "@t3tools/contracts";
+import { setLocale } from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -66,7 +67,10 @@ it("names diagnostics stat details buttons in the selected language", async () =
     <StatBlock label="메모리" value="1 GB" tooltip="전체 메모리" />,
   );
 
-  await expect
-    .element(page.getByRole("button", { name: /메모리/ }))
-    .toHaveAccessibleName("메모리 세부 정보");
+  const details = page.getByRole("button", { name: /메모리/ });
+  await expect.element(details).toHaveAccessibleName("메모리 세부 정보");
+  const button = details.element();
+  await setLocale("en");
+  await expect.element(details).toHaveAccessibleName("Arbeitsspeicher details");
+  expect(details.element()).toBe(button);
 });

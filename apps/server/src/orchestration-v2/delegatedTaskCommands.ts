@@ -392,7 +392,7 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
       events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     ) {
       const { subagents } = yield* projectionStore
-        .getThreadRecords(command.parentThreadId, ["subagents"])
+        .getThreadRecords(command.parentThreadId, ["subagents"], { subagentIds: [command.taskId] })
         .pipe(
           Effect.mapError(
             (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
@@ -678,22 +678,34 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
       return parentRun.id;
     });
 
+    type CompletionRecords = Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">;
+    type CompletionDisposal =
+      | { readonly cancelQueuedDelivery: false; readonly projection: CompletionRecords }
+      | {
+          readonly cancelQueuedDelivery?: true;
+          readonly projection: CompletionRecords &
+            Pick<OrchestrationV2ThreadProjection, "messages" | "nodes" | "attempts">;
+        };
+
     const disposeDelegatedCompletionCohort = Effect.fn(
       "Orchestrator.disposeDelegatedCompletionCohort",
-    )(function* (input: {
-      readonly command: OrchestrationV2ServerCommand;
-      readonly events: Ref.Ref<Array<OrchestrationV2DomainEvent>>;
-      readonly projection: Pick<
-        OrchestrationV2ThreadProjection,
-        "runs" | "subagents" | "messages" | "nodes" | "attempts"
-      >;
-      readonly parentRunId: RunId;
-      readonly disposition: "stopped" | "disposed";
-      readonly now: DateTime.Utc;
-      readonly cancelQueuedDelivery?: boolean;
-      readonly interruptedWakeTaskIds?: ReadonlyArray<NodeId>;
-    }) {
-      const plan = disposeDelegatedDelivery(input);
+    )(function* (
+      input: CompletionDisposal & {
+        readonly command: OrchestrationV2ServerCommand;
+        readonly events: Ref.Ref<Array<OrchestrationV2DomainEvent>>;
+        readonly parentRunId: RunId;
+        readonly disposition: "stopped" | "disposed";
+        readonly now: DateTime.Utc;
+        readonly interruptedWakeTaskIds?: ReadonlyArray<NodeId>;
+      },
+    ) {
+      const plan = disposeDelegatedDelivery({
+        ...input,
+        projection:
+          input.cancelQueuedDelivery === false
+            ? { ...input.projection, messages: [] }
+            : input.projection,
+      });
       if (!plan) return;
       const emitEvent = emit(input.events, input.command);
       for (const event of plan.events) yield* emitEvent(event);

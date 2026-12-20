@@ -30,21 +30,21 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 
-import {
-  ClaudeBackgroundWorkBlocksQueryReplacementError,
-  ClaudeProviderCapabilitiesV2,
-} from "../Adapters/ClaudeAdapterV2.ts";
+import { ClaudeBackgroundWorkBlocksQueryReplacementError } from "../Adapters/ClaudeAdapter.ts";
 import { ClaudeAppendSystemPromptFileError } from "../Adapters/claudeQueryOptions.ts";
-import { ClaudeAgentSdkQueryRunnerError } from "../Adapters/ClaudeAgentSdkQueryRunner.ts";
-import { CodexProviderCapabilitiesV2 } from "../Adapters/CodexAdapterV2.ts";
-import { AcpProviderCapabilitiesV2 } from "@t3tools/provider-acp/server/adapter";
+import {
+  ClaudeAgentSdkQueryRunnerError,
+  ClaudeProviderCapabilities,
+} from "../Adapters/ClaudeAdapterSupport.ts";
+import { CodexProviderCapabilities } from "../Adapters/CodexAdapterSupport.ts";
+import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/capabilities";
 import * as EventSink from "../EventSink.ts";
 import * as Orchestrator from "../Orchestrator.ts";
 import * as EffectWorker from "../EffectWorker.ts";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import { CLAUDE_MODEL_SELECTION, CODEX_MODEL_SELECTION } from "./fixtures/shared.ts";
-import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
+import { CLAUDE_MODEL_SELECTION, CODEX_MODEL_SELECTION } from "../../../testkit/fixtures/shared.ts";
+import * as ProviderReplayHarness from "../../../testkit/ProviderReplayHarness.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -100,7 +100,7 @@ function makeTestAdapter(input: {
   readonly failForcedNativeThreadOnce?: Ref.Ref<boolean>;
   readonly initialContextUsage?: OrchestrationV2ProviderThread["contextUsage"];
   readonly getModelContextWindow?: (selection: ModelSelection) => number | undefined;
-  readonly canReuseContextUsage?: ProviderAdapter.ProviderAdapterV2SessionRuntime["canReuseContextUsage"];
+  readonly canReuseContextUsage?: ProviderAdapter.ProviderAdapterSessionRuntime["canReuseContextUsage"];
   readonly tokenUsageByRunOrdinal?: Readonly<
     Record<number, Omit<OrchestrationV2ProviderTurnTokenUsage, "updatedAt">>
   >;
@@ -131,11 +131,11 @@ function makeTestAdapter(input: {
   readonly runtimeStarts?: Ref.Ref<ReadonlyArray<string>>;
   // ACP cannot truncate, so its rollback answers with a fresh, empty native session.
   // Claude answers a rewind to the start of a thread with a new provider thread on an empty session.
-  readonly rollbackTargets?: Array<ProviderAdapter.ProviderAdapterV2RollbackTarget>;
+  readonly rollbackTargets?: Array<ProviderAdapter.ProviderAdapterRollbackTarget>;
   readonly rollback?: "truncates" | "replaces_native_thread" | "replaces_provider_thread";
   readonly beforeForcedNativeThread?: Effect.Effect<void>;
-  readonly unloadThread?: ProviderAdapter.ProviderAdapterV2SessionRuntime["unloadThread"];
-}): ProviderAdapter.ProviderAdapterV2["Service"] {
+  readonly unloadThread?: ProviderAdapter.ProviderAdapterSessionRuntime["unloadThread"];
+}): ProviderAdapter.ProviderAdapter["Service"] {
   return {
     instanceId: input.instanceId,
     driver: input.driver,
@@ -151,7 +151,7 @@ function makeTestAdapter(input: {
             requiresSignIn: true,
           });
         if (input.holdOpenSession !== undefined) yield* Deferred.await(input.holdOpenSession);
-        const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         if (input.runtimeStarts !== undefined) {
           yield* Ref.update(input.runtimeStarts, (starts) => [
             ...starts,
@@ -178,7 +178,7 @@ function makeTestAdapter(input: {
           lastError: null,
         };
 
-        const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+        const runtime: ProviderAdapter.ProviderAdapterSessionRuntime = {
           instanceId: input.instanceId,
           driver: input.driver,
           providerSessionId: sessionInput.providerSessionId,
@@ -272,7 +272,7 @@ function makeTestAdapter(input: {
           ...(input.injectedHistory === undefined
             ? {}
             : {
-                injectHistory: (history: ProviderAdapter.ProviderAdapterV2HistoricalContext) =>
+                injectHistory: (history: ProviderAdapter.ProviderAdapterHistoricalContext) =>
                   Ref.update(input.injectedHistory!, (current) => [
                     ...current,
                     ...historyResponseItems(history.messages, history.context),
@@ -426,7 +426,7 @@ function makeTestAdapter(input: {
                 input.responseByThreadId?.[turnInput.threadId]?.[turnInput.runOrdinal] ??
                 input.responseByRunOrdinal[turnInput.runOrdinal] ??
                 `${input.driver} response for run ${turnInput.runOrdinal}`;
-              const providerEvents: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event> = [
+              const providerEvents: ReadonlyArray<ProviderAdapter.ProviderAdapterEvent> = [
                 {
                   type: "provider_turn.updated",
                   driver: input.driver,
@@ -674,7 +674,7 @@ class ClaudeMcpRegistrationTimeoutError extends Schema.TaggedError<
 describe("orchestration v2 provider switching", () => {
   const unverifiedReplacementHarness = <A, E, R>(
     name: string,
-    adapters: ReadonlyArray<ProviderAdapter.ProviderAdapterV2["Service"]>,
+    adapters: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]>,
     body: (helpers: {
       readonly orchestrator: Orchestrator.OrchestratorV2["Service"];
       readonly worker: EffectWorker.OrchestrationEffectWorkerV2["Service"];
@@ -780,7 +780,7 @@ describe("orchestration v2 provider switching", () => {
             makeTestAdapter({
               instanceId: ANTIGRAVITY_MODEL_SELECTION.instanceId,
               driver: ANTIGRAVITY_DRIVER,
-              capabilities: AcpProviderCapabilitiesV2,
+              capabilities: AcpProviderCapabilities,
               modelSelection: ANTIGRAVITY_MODEL_SELECTION,
               responseByRunOrdinal: {},
               capturedTurns,
@@ -826,7 +826,7 @@ describe("orchestration v2 provider switching", () => {
             makeTestAdapter({
               instanceId: ANTIGRAVITY_MODEL_SELECTION.instanceId,
               driver: ANTIGRAVITY_DRIVER,
-              capabilities: AcpProviderCapabilitiesV2,
+              capabilities: AcpProviderCapabilities,
               modelSelection: ANTIGRAVITY_MODEL_SELECTION,
               responseByRunOrdinal: {},
               capturedTurns,
@@ -868,7 +868,7 @@ describe("orchestration v2 provider switching", () => {
       name: "an ACP rollback that starts a fresh agent session",
       instanceId: ANTIGRAVITY_MODEL_SELECTION.instanceId,
       driver: ANTIGRAVITY_DRIVER,
-      capabilities: AcpProviderCapabilitiesV2,
+      capabilities: AcpProviderCapabilities,
       modelSelection: ANTIGRAVITY_MODEL_SELECTION,
       rollback: "replaces_native_thread",
       failResumeAfterRollback: false,
@@ -880,7 +880,7 @@ describe("orchestration v2 provider switching", () => {
       name: "a native rollback whose next resume fails",
       instanceId: CLAUDE_MODEL_SELECTION.instanceId,
       driver: CLAUDE_DRIVER,
-      capabilities: ClaudeProviderCapabilitiesV2,
+      capabilities: ClaudeProviderCapabilities,
       modelSelection: CLAUDE_MODEL_SELECTION,
       rollback: "truncates",
       failResumeAfterRollback: true,
@@ -893,7 +893,7 @@ describe("orchestration v2 provider switching", () => {
       name: "a native rollback that forks a new native thread",
       instanceId: CLAUDE_MODEL_SELECTION.instanceId,
       driver: CLAUDE_DRIVER,
-      capabilities: ClaudeProviderCapabilitiesV2,
+      capabilities: ClaudeProviderCapabilities,
       modelSelection: CLAUDE_MODEL_SELECTION,
       rollback: "replaces_native_thread",
       failResumeAfterRollback: false,
@@ -905,7 +905,7 @@ describe("orchestration v2 provider switching", () => {
       name: "an ACP rollback where no attempt recorded its native session",
       instanceId: ANTIGRAVITY_MODEL_SELECTION.instanceId,
       driver: ANTIGRAVITY_DRIVER,
-      capabilities: AcpProviderCapabilitiesV2,
+      capabilities: AcpProviderCapabilities,
       modelSelection: ANTIGRAVITY_MODEL_SELECTION,
       rollback: "replaces_native_thread",
       failResumeAfterRollback: false,
@@ -917,7 +917,7 @@ describe("orchestration v2 provider switching", () => {
       name: "an ACP rollback of a forked thread to its baseline",
       instanceId: ANTIGRAVITY_MODEL_SELECTION.instanceId,
       driver: ANTIGRAVITY_DRIVER,
-      capabilities: AcpProviderCapabilitiesV2,
+      capabilities: AcpProviderCapabilities,
       modelSelection: ANTIGRAVITY_MODEL_SELECTION,
       rollback: "replaces_native_thread",
       failResumeAfterRollback: false,
@@ -929,7 +929,7 @@ describe("orchestration v2 provider switching", () => {
       name: "a native rollback of a forked thread to its baseline",
       instanceId: CLAUDE_MODEL_SELECTION.instanceId,
       driver: CLAUDE_DRIVER,
-      capabilities: ClaudeProviderCapabilitiesV2,
+      capabilities: ClaudeProviderCapabilities,
       modelSelection: CLAUDE_MODEL_SELECTION,
       rollback: "replaces_provider_thread",
       failResumeAfterRollback: false,
@@ -941,7 +941,7 @@ describe("orchestration v2 provider switching", () => {
       name: "a native rollback of a forked thread to its baseline, then fresh context",
       instanceId: CLAUDE_MODEL_SELECTION.instanceId,
       driver: CLAUDE_DRIVER,
-      capabilities: ClaudeProviderCapabilitiesV2,
+      capabilities: ClaudeProviderCapabilities,
       modelSelection: CLAUDE_MODEL_SELECTION,
       rollback: "replaces_provider_thread",
       failResumeAfterRollback: false,
@@ -954,7 +954,7 @@ describe("orchestration v2 provider switching", () => {
       name: "an ACP rollback in a thread restarted with fresh context",
       instanceId: ANTIGRAVITY_MODEL_SELECTION.instanceId,
       driver: ANTIGRAVITY_DRIVER,
-      capabilities: AcpProviderCapabilitiesV2,
+      capabilities: AcpProviderCapabilities,
       modelSelection: ANTIGRAVITY_MODEL_SELECTION,
       rollback: "replaces_native_thread",
       failResumeAfterRollback: false,
@@ -1244,7 +1244,7 @@ describe("orchestration v2 provider switching", () => {
         makeTestAdapter({
           instanceId: CLAUDE_MODEL_SELECTION.instanceId,
           driver: CLAUDE_DRIVER,
-          capabilities: ClaudeProviderCapabilitiesV2,
+          capabilities: ClaudeProviderCapabilities,
           modelSelection: CLAUDE_MODEL_SELECTION,
           responseByRunOrdinal: {},
           capturedTurns,
@@ -1375,8 +1375,8 @@ describe("orchestration v2 provider switching", () => {
         const layerRegistry = ProviderAdapterRegistry.layerFromAdapters(
           (
             [
-              [CODEX_MODEL_SELECTION, CODEX_DRIVER, CodexProviderCapabilitiesV2],
-              [CLAUDE_MODEL_SELECTION, CLAUDE_DRIVER, ClaudeProviderCapabilitiesV2],
+              [CODEX_MODEL_SELECTION, CODEX_DRIVER, CodexProviderCapabilities],
+              [CLAUDE_MODEL_SELECTION, CLAUDE_DRIVER, ClaudeProviderCapabilities],
             ] as const
           ).map(([modelSelection, driver, capabilities]) =>
             makeTestAdapter({
@@ -1683,7 +1683,7 @@ describe("orchestration v2 provider switching", () => {
             makeTestAdapter({
               instanceId: CODEX_MODEL_SELECTION.instanceId,
               driver: CODEX_DRIVER,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: CodexProviderCapabilities,
               modelSelection: CODEX_MODEL_SELECTION,
               responseByRunOrdinal: { 1: codexResponse },
               capturedTurns,
@@ -1691,7 +1691,7 @@ describe("orchestration v2 provider switching", () => {
             makeTestAdapter({
               instanceId: ANTIGRAVITY_MODEL_SELECTION.instanceId,
               driver: ANTIGRAVITY_DRIVER,
-              capabilities: AcpProviderCapabilitiesV2,
+              capabilities: AcpProviderCapabilities,
               modelSelection: ANTIGRAVITY_MODEL_SELECTION,
               responseByRunOrdinal: { 2: "Implemented.", 3: "Continued." },
               capturedTurns,
@@ -1823,7 +1823,7 @@ describe("orchestration v2 provider switching", () => {
         makeTestAdapter({
           instanceId: CLAUDE_MODEL_SELECTION.instanceId,
           driver: CLAUDE_DRIVER,
-          capabilities: ClaudeProviderCapabilitiesV2,
+          capabilities: ClaudeProviderCapabilities,
           modelSelection: CLAUDE_MODEL_SELECTION,
           responseByRunOrdinal: { 1: "First account complete" },
           capturedTurns,
@@ -1834,7 +1834,7 @@ describe("orchestration v2 provider switching", () => {
         makeTestAdapter({
           instanceId: secondSelection.instanceId,
           driver: CLAUDE_DRIVER,
-          capabilities: ClaudeProviderCapabilitiesV2,
+          capabilities: ClaudeProviderCapabilities,
           modelSelection: secondSelection,
           responseByRunOrdinal: { 2: "Second account complete" },
           capturedTurns,
@@ -1861,7 +1861,7 @@ describe("orchestration v2 provider switching", () => {
                   driver: CLAUDE_DRIVER,
                   continuationKey: "claude:shared-native-account-history",
                   enabled: true,
-                  capabilities: ClaudeProviderCapabilitiesV2,
+                  capabilities: ClaudeProviderCapabilities,
                 }),
             }),
           )
@@ -2071,7 +2071,7 @@ describe("orchestration v2 provider switching", () => {
         makeTestAdapter({
           instanceId: CODEX_MODEL_SELECTION.instanceId,
           driver: CODEX_DRIVER,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
           modelSelection: CODEX_MODEL_SELECTION,
           responseByRunOrdinal: {
             1: "Morning Codex summary.",
@@ -2091,7 +2091,7 @@ describe("orchestration v2 provider switching", () => {
         makeTestAdapter({
           instanceId: CLAUDE_MODEL_SELECTION.instanceId,
           driver: CLAUDE_DRIVER,
-          capabilities: ClaudeProviderCapabilitiesV2,
+          capabilities: ClaudeProviderCapabilities,
           modelSelection: CLAUDE_MODEL_SELECTION,
           responseByRunOrdinal: {
             2: "Afternoon Claude shipped b63 live draft.",

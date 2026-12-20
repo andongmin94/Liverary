@@ -1,14 +1,16 @@
+import { type ClaudeBypassAvailability } from "./ClaudeModeAvailability.ts";
+import { ClaudeBypassSettings } from "./ClaudeModeAvailability.ts";
+import { claudeSdkBypassSettings } from "./ClaudeModeAvailability.ts";
 import {
   type CanUseTool,
   type EffortLevel,
   type HookCallback,
-  resolveSettings as resolveClaudeSettings,
   type Options as ClaudeQueryOptions,
   type PermissionMode,
   type Settings as ClaudeSdkSettings,
 } from "@anthropic-ai/claude-agent-sdk";
 import { parseCliArgs } from "@t3tools/shared/cliArgs";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
+
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   ClaudeSettings,
@@ -37,17 +39,17 @@ import { type ClaudeModelCatalog } from "../../provider/ClaudeModelCatalog.ts";
 import {
   LIVERARY_BROWSER_TOOL_INSTRUCTIONS,
   LIVERARY_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
-  LIVERARY_ORCHESTRATION_INSTRUCTIONS,
+  liveraryCodeOrchestrationInstructions,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
+  CLAUDE_LIVERARY_MCP_SERVER,
   type ClaudeAgentSdkThreadIdentity,
   type ClaudeAgentSdkQueryOptions,
   type ClaudeFlagSettings,
-  queryRunnerError,
-} from "./ClaudeAgentSdkQueryRunner.ts";
+} from "./ClaudeAdapterSupport.ts";
 
 export const CLAUDE_CODE_PRESET_TOOLS = {
   type: "preset",
@@ -98,18 +100,6 @@ export class ClaudeAppendSystemPromptMissingValueError extends Schema.TaggedErro
 }) {
   override get message(): string {
     return `The ${this.flag} launch argument has no ${this.flag === "--append-system-prompt" ? "text" : "file path"}. Add it after the flag in the Claude launch arguments, then send the message again.`;
-  }
-}
-
-export class ClaudeSettingsLaunchArgError extends Schema.TaggedError<
-  ClaudeSettingsLaunchArgError,
-  { readonly brand: unique symbol }
->()("ClaudeSettingsLaunchArgError", {
-  path: Schema.optional(Schema.String),
-  cause: Schema.optional(Schema.Defect()),
-}) {
-  override get message(): string {
-    return `Claude could not read the --settings launch argument${this.path === undefined ? "" : ` at ${this.path}`} as a JSON object. Fix it in the Claude launch arguments, then send the message again.`;
   }
 }
 
@@ -201,7 +191,7 @@ export function makeClaudeQueryOptions(input: {
   readonly resumeSessionAt?: string;
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
-  readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
+  readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -225,6 +215,11 @@ export function makeClaudeQueryOptions(input: {
   readonly appendSystemPromptFileText?: string;
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
+  /**
+   * The adapter found Claude in Chrome and no explicit choice, so the process starts with
+   * CLAUDE_CODE_ENABLE_CFC=1. Claude Code still lets user and managed settings turn it off.
+   */
+  readonly claudeInChrome?: boolean;
 }): ClaudeAgentSdkQueryOptions {
   const compiledSelection = compileClaudeModelSelection(input.modelSelection, input.modelCatalog);
   const {
@@ -317,6 +312,10 @@ export function makeClaudeQueryOptions(input: {
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const browserInstructions =
     input.mcpServers !== undefined && input.browserToolsAvailable === true;
+  const environment =
+    input.claudeInChrome === true && browserInstructions && input.environment !== undefined
+      ? { ...input.environment, CLAUDE_CODE_ENABLE_CFC: "1" }
+      : input.environment;
   const options: ClaudeAgentSdkQueryOptions = {
     model: compiledSelection.apiModelId,
     // Liverary names threads; a supplied title skips Claude's redundant naming request.
@@ -364,7 +363,7 @@ export function makeClaudeQueryOptions(input: {
     ...(input.settings?.binaryPath
       ? { pathToClaudeCodeExecutable: input.settings.binaryPath }
       : {}),
-    ...(input.environment === undefined ? {} : { env: input.environment }),
+    ...(environment === undefined ? {} : { env: environment }),
     ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
     systemPrompt: {
       type: "preset" as const,
@@ -376,7 +375,7 @@ export function makeClaudeQueryOptions(input: {
         }) +
           (input.mcpServers?.[CLAUDE_LIVERARY_MCP_SERVER] === undefined
             ? ""
-            : LIVERARY_ORCHESTRATION_INSTRUCTIONS +
+            : liveraryCodeOrchestrationInstructions({}) +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
               CLAUDE_SEND_TO_USER_INSTRUCTIONS +
               (browserInstructions ? `\n${CLAUDE_BROWSER_INSTRUCTIONS}\n` : "") +
@@ -467,50 +466,9 @@ export const readClaudeAppendSystemPromptFile = Effect.fnUntraced(function* (inp
     );
 });
 
-const decodeClaudeLaunchArgSettings = Schema.decodeUnknownEffect(
-  fromLenientJson(Schema.Record(Schema.String, Schema.Unknown)),
-);
-
-/**
- * Reads the --settings launch argument: a value starting with a brace is inline
- * JSON, anything else is a file path that expands a leading ~ and is otherwise
- * relative to the thread's cwd (the project or its worktree).
- * makeClaudeQueryOptions merges the result beneath Liverary's own settings.
- */
-export const readClaudeLaunchArgSettings = Effect.fn("ClaudeAdapterV2.readLaunchArgSettings")(
-  function* (input: {
-    readonly settings: ClaudeSettings | undefined;
-    readonly cwd: string | null;
-    readonly fileSystem: FileSystem.FileSystem;
-    readonly path: Path.Path;
-  }) {
-    if (input.settings === undefined) return undefined;
-    const value = parseCliArgs(input.settings.launchArgs, claudeLaunchArgParseOptions).flags
-      .settings;
-    if (value === undefined) return undefined;
-    const trimmed = value?.trim() ?? "";
-    if (trimmed.length === 0) return yield* new ClaudeSettingsLaunchArgError({});
-    // The CLI also wants a closing brace, but then malformed JSON, secrets included, would
-    // become the file path in the error message.
-    if (trimmed.startsWith("{")) {
-      return (yield* decodeClaudeLaunchArgSettings(trimmed).pipe(
-        Effect.mapError((cause) => new ClaudeSettingsLaunchArgError({ cause })),
-      )) as ClaudeSdkSettings;
-    }
-    const filePath = input.path.resolve(
-      input.cwd ?? ".",
-      expandHomePath(trimmed, yield* HostProcess.HomeDirectory),
-    );
-    return (yield* input.fileSystem.readFileString(filePath).pipe(
-      Effect.flatMap(decodeClaudeLaunchArgSettings),
-      Effect.mapError((cause) => new ClaudeSettingsLaunchArgError({ path: filePath, cause })),
-    )) as ClaudeSdkSettings;
-  },
-);
-
 export const CLAUDE_LIVERARY_MCP_TOOL_WILDCARD = "mcp__liverary__*";
 
-// Keep in sync with OrchestratorToolkit Tool.Readonly annotations; ClaudeAdapterV2.test.ts checks this.
+// Keep in sync with OrchestratorToolkit Tool.Readonly annotations; ClaudeAdapter.test.ts checks this.
 export const CLAUDE_READ_ONLY_LIVERARY_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__liverary__orchestrator_capabilities",
   "mcp__liverary__list_scheduled_tasks",
@@ -534,7 +492,6 @@ export const CLAUDE_READ_ONLY_LIVERARY_MCP_ALLOWED_TOOLS: ReadonlyArray<string> 
 ];
 
 // The name this adapter registers Liverary's MCP server under, and so the one Claude gives for it.
-export const CLAUDE_LIVERARY_MCP_SERVER = "liverary";
 
 // request_secret can wait an hour; exceed Claude's default 60 s timeout.
 export const CLAUDE_LIVERARY_MCP_TOOL_TIMEOUT_MS = 65 * 60 * 1_000;
@@ -664,7 +621,7 @@ const isClaudeRuntimeReadOnlyFullAccessSandboxPolicy = Schema.is(
 );
 
 export function sandboxPolicyKindForClaudeRuntimePolicy(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
 ): ClaudeRuntimeSandboxPolicyKindName | undefined {
   return runtimePolicy.sandboxPolicy !== undefined &&
     isClaudeRuntimeSandboxPolicyKind(runtimePolicy.sandboxPolicy)
@@ -673,7 +630,7 @@ export function sandboxPolicyKindForClaudeRuntimePolicy(
 }
 
 function readOnlyPolicyAllowsGlobalReads(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
 ): boolean {
   return (
     runtimePolicy.sandboxPolicy !== undefined &&
@@ -682,7 +639,7 @@ function readOnlyPolicyAllowsGlobalReads(
 }
 
 export function permissionModeForClaudeRuntimePolicy(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
 ): PermissionMode {
   if (runtimePolicy.interactionMode === "plan") {
     return "plan";
@@ -738,20 +695,13 @@ export interface ClaudeRuntimeQueryPolicy {
   readonly installPermissionCallback: boolean;
 }
 
-export interface ClaudeBypassAvailability {
-  readonly bypassDisabled: boolean;
-  readonly autoDisabled: boolean;
-  /** The settings that turn auto mode off; the broadest one when several do. */
-  readonly autoDisabledBy?: ProviderRuntimeModeLimitReason;
-}
-
 const CLAUDE_BYPASS_FULLY_AVAILABLE: ClaudeBypassAvailability = {
   bypassDisabled: false,
   autoDisabled: false,
 };
 
 export function claudeRuntimeQueryPolicyForRuntimePolicy(
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+  runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
   availability: ClaudeBypassAvailability = CLAUDE_BYPASS_FULLY_AVAILABLE,
 ): ClaudeRuntimeQueryPolicy {
   const requestedMode = permissionModeForClaudeRuntimePolicy(runtimePolicy);
@@ -798,48 +748,6 @@ export function claudeRuntimeQueryPolicyForRuntimePolicy(
   };
 }
 
-const ClaudeBypassSettings = Schema.StructWithRest(
-  Schema.Struct({
-    disableAutoMode: Schema.optionalKey(Schema.Literals(["disable", false])),
-    permissions: Schema.optionalKey(
-      Schema.StructWithRest(
-        Schema.Struct({
-          disableBypassPermissionsMode: Schema.optionalKey(Schema.Literals(["disable", false])),
-          disableAutoMode: Schema.optionalKey(Schema.Literals(["disable", false])),
-        }),
-        [Schema.Record(Schema.String, Schema.Unknown)],
-      ),
-    ),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
-const decodeClaudeBypassSettings = Schema.decodeUnknownEffect(
-  fromLenientJson(ClaudeBypassSettings),
-);
-const decodeClaudeLaunchArgBypassSettings = Schema.decodeUnknownEffect(ClaudeBypassSettings);
-
-function claudeSdkBypassSettings(settings: typeof ClaudeBypassSettings.Type) {
-  const { disableAutoMode, permissions, ...rest } = settings;
-  const {
-    disableBypassPermissionsMode,
-    disableAutoMode: nestedAutoMode,
-    ...permissionRest
-  } = permissions ?? {};
-  return {
-    ...rest,
-    ...(disableAutoMode === "disable" ? { disableAutoMode } : {}),
-    ...(permissions
-      ? {
-          permissions: {
-            ...permissionRest,
-            ...(disableBypassPermissionsMode === "disable" ? { disableBypassPermissionsMode } : {}),
-            ...(nestedAutoMode === "disable" ? { disableAutoMode: nestedAutoMode } : {}),
-          },
-        }
-      : {}),
-  };
-}
-
 // --settings travels to the SDK as options.settings, whose type only allows "disable".
 // Shapes the schema rejects keep their current pass-through; resolveBypassAvailability
 // already treats them as a bypass failure.
@@ -871,97 +779,6 @@ export function withThreadSkillSettings(
         }),
   };
 }
-
-function claudeBypassAvailability(
-  settings: typeof ClaudeBypassSettings.Type,
-): ClaudeBypassAvailability {
-  return {
-    bypassDisabled: settings.permissions?.disableBypassPermissionsMode === "disable",
-    autoDisabled:
-      settings.disableAutoMode === "disable" || settings.permissions?.disableAutoMode === "disable",
-  };
-}
-
-const CLAUDE_AUTO_DISABLED_BY_ORDER = [
-  "managed-settings",
-  "user-settings",
-  "project-settings",
-] as const satisfies ReadonlyArray<ProviderRuntimeModeLimitReason>;
-
-/**
- * Which of Claude's permission modes its settings turn off for `cwd`, read from the settings
- * files without starting Claude. A setting cannot say what Claude decides at start-up, so a mode
- * reported available here can still be refused.
- */
-export const resolveClaudeModeAvailability = Effect.fn("ClaudeAdapterV2.resolveModeAvailability")(
-  function* (input: {
-    readonly settings: ClaudeSettings;
-    readonly homePath: string;
-    /** The SDK's user source is the host's home, so a custom one is read here. */
-    readonly customHome: boolean;
-    readonly cwd: string | null;
-    readonly fileSystem: FileSystem.FileSystem;
-    readonly path: Path.Path;
-  }) {
-    const { fileSystem, path, homePath, customHome, cwd } = input;
-    const readBypassSettings = (filePath: string) =>
-      fileSystem.readFileString(filePath).pipe(
-        Effect.flatMap(decodeClaudeBypassSettings),
-        Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed({})),
-      );
-    // resolveSettings does not initialize remote-cache eligibility in the SDK host.
-    // Keep the payload intact so the SDK also honors managedSourcesBehavior.
-    const remote = yield* readBypassSettings(path.join(homePath, "remote-settings.json"));
-    const home = customHome ? yield* readBypassSettings(path.join(homePath, "settings.json")) : {};
-    const resolved = yield* Effect.tryPromise({
-      try: () =>
-        resolveClaudeSettings({
-          ...(cwd === null ? {} : { cwd }),
-          settingSources: customHome ? ["project", "local"] : ["user", "project", "local"],
-          serverManagedSettings: claudeSdkBypassSettings(remote),
-        }),
-      catch: (cause) => queryRunnerError(cause, "resolveSettings"),
-    });
-    const launchArgSettings = yield* readClaudeLaunchArgSettings({
-      settings: input.settings,
-      cwd,
-      fileSystem,
-      path,
-    });
-    const launch = yield* decodeClaudeLaunchArgBypassSettings(launchArgSettings ?? {});
-    const sources = [resolved.effective, home, remote, launch].map(claudeBypassAvailability);
-    const autoDisabledBy = new Set<ProviderRuntimeModeLimitReason>();
-    if (claudeBypassAvailability(remote).autoDisabled) autoDisabledBy.add("managed-settings");
-    // Liverary's own launch arguments and a custom Claude home are the person's, like user settings.
-    if ([home, launch].some((source) => claudeBypassAvailability(source).autoDisabled)) {
-      autoDisabledBy.add("user-settings");
-    }
-    for (const { source, settings } of resolved.sources) {
-      if (!claudeBypassAvailability(settings).autoDisabled) continue;
-      autoDisabledBy.add(
-        source === "managed"
-          ? "managed-settings"
-          : source === "user"
-            ? "user-settings"
-            : source === "project" || source === "local"
-              ? "project-settings"
-              : "settings",
-      );
-    }
-    const autoDisabled = sources.some((source) => source.autoDisabled);
-    return {
-      bypassDisabled: sources.some((source) => source.bypassDisabled),
-      autoDisabled,
-      ...(autoDisabled
-        ? {
-            autoDisabledBy:
-              CLAUDE_AUTO_DISABLED_BY_ORDER.find((reason) => autoDisabledBy.has(reason)) ??
-              ("settings" as const),
-          }
-        : {}),
-    } satisfies ClaudeBypassAvailability;
-  },
-);
 
 /**
  * What a thread shows when it was asked for Auto and Claude is not running in it. The row shows
@@ -1002,12 +819,15 @@ export function claudeEffectiveQueryPolicyKey(
     readonly allowedTools?: ReadonlyArray<string>;
     readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
     readonly sdkSettings?: ClaudeSdkSettings;
+    /** `runtimePolicyEnvironmentKey`: a process keeps the variables it started with. */
+    readonly environmentKey?: string;
   },
   // Folders are fixed when a query starts, so a changed list needs a new one.
-  workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"],
+  workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"],
 ): string {
   return JSON.stringify({
     workspace,
+    environment: mcpOverrides.environmentKey ?? "[]",
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
       ...(mcpOverrides.allowedTools === undefined

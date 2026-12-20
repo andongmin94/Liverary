@@ -1,3 +1,5 @@
+import type { delegatedDeliveryStartRetry } from "./RestartBackgroundNote.ts";
+type RetryPlan = ReturnType<typeof delegatedDeliveryStartRetry>;
 import type {
   MessageId,
   NodeId,
@@ -214,7 +216,7 @@ export function delegatedTaskEvents(
 
 type DeliveryOutcome =
   | { readonly type: "accepted"; readonly messageId: MessageId; readonly now: DateTime.Utc }
-  | { readonly type: "ended"; readonly run: OrchestrationV2Run };
+  | { readonly type: "ended"; readonly run: OrchestrationV2Run; readonly retryPlan?: RetryPlan };
 
 export function makeDelegatedCompletionPlanner<E>(
   allocateMessageId: (threadId: ThreadId) => Effect.Effect<MessageId, E>,
@@ -293,6 +295,7 @@ export function makeDelegatedCompletionPlanner<E>(
     taskIds: ReadonlySet<NodeId>,
     state: "accepted" | "cancelled" | "ended" | "reopened",
     now: DateTime.Utc,
+    retryPlan?: RetryPlan,
   ) {
     const canReserve =
       cohort.delivery == null &&
@@ -302,6 +305,7 @@ export function makeDelegatedCompletionPlanner<E>(
     const pending: NodeId[] = [];
     const events: UnallocatedDomainEvent[] = [];
     let reopened = false;
+    let retryDelayMs: number | undefined;
     for (const task of projection.subagents) {
       const owned = task.origin === "app_owned" && task.runId === parentRun.id;
       const selected =
@@ -309,7 +313,9 @@ export function makeDelegatedCompletionPlanner<E>(
         (state === "accepted" || owned) &&
         task.completionDelivery?.state === (state === "reopened" ? "delivered" : "claimed");
       if (selected && state === "reopened") reopened = true;
-      const retry = selected && (state === "cancelled" || state === "reopened");
+      const retryTask = selected && retryPlan?.retryTaskIds.has(task.id) === true;
+      if (retryTask) retryDelayMs = retryPlan.delayMs;
+      const retry = selected && (state === "cancelled" || state === "reopened" || retryTask);
       // Acceptance can arrive mid-turn. A terminal wake also releases settled-only siblings.
       const reserveTask =
         canReserve &&
@@ -344,7 +350,7 @@ export function makeDelegatedCompletionPlanner<E>(
           }
         : completionParentEvent(updated, now),
     );
-    return { events, parentRunId: parentRun.id, offer: pending.length > 0 };
+    return { retryDelayMs, events, parentRunId: parentRun.id, offer: pending.length > 0 };
   });
 
   const settleDelegatedDelivery = Effect.fn("Orchestrator.settleDelegatedDelivery")(function* (
@@ -379,6 +385,7 @@ export function makeDelegatedCompletionPlanner<E>(
           ? "cancelled"
           : "ended",
       now,
+      outcome.type === "ended" ? outcome.retryPlan : undefined,
     );
   });
   return { planDelegatedCompletionDelivery, settleDelegatedDelivery, settleTasks };

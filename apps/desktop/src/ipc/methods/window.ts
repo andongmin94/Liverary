@@ -171,7 +171,9 @@ export const getWindowFullscreenState = DesktopIpc.makeSyncIpcMethod({
 export const getLocalEnvironmentBootstraps = DesktopIpc.makeSyncIpcMethod({
   channel: IpcChannels.GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL,
   result: Schema.Array(DesktopEnvironmentBootstrapSchema),
-  handler: Effect.fn("desktop.ipc.window.getLocalEnvironmentBootstraps")(function* () {
+  // The renderer polls this even while idle. Skip tracing the call and its backend reads.
+  trace: false,
+  handler: Effect.fnUntraced(function* () {
     const pool = yield* DesktopBackendPool.DesktopBackendPool;
     const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
     const instances = yield* pool.list;
@@ -270,7 +272,7 @@ export const pickFolder = DesktopIpc.makeIpcMethod({
       return null;
     }
     const targetId = options?.targetEnvironmentId;
-    const wslDistro =
+    const wslDistroFromTarget =
       targetId !== undefined && targetId.startsWith(DesktopWslBackend.WSL_INSTANCE_ID_PREFIX)
         ? extractWslDistroFromEnvironmentId(targetId)
         : null;
@@ -278,6 +280,12 @@ export const pickFolder = DesktopIpc.makeIpcMethod({
       targetId !== undefined &&
       targetId !== PRIMARY_LOCAL_ENVIRONMENT_ID &&
       targetId.startsWith(DesktopWslBackend.WSL_INSTANCE_ID_PREFIX);
+    // Match the orchestrator's persisted distro fallback for wsl:default.
+    const wslDistro = useWsl ? (wslDistroFromTarget ?? settings.wslDistro) : null;
+    // The target can outlive WSL itself; without WSL the lookups below run its install stub.
+    if (useWsl && !(yield* wslEnvironment.recheckAvailability)) {
+      return null;
+    }
     const defaultPath = useWsl
       ? Option.fromNullishOr(
           resolveWslPickFolderDefaultPath(

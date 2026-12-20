@@ -1,3 +1,4 @@
+import { m } from "~/i18n/messages";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
@@ -17,8 +18,7 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import { msg, useMessages } from "gt-react";
-import * as Option from "effect/Option";
+import { getMessages, mSource, msg, useMessages } from "gt-react";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 
@@ -27,7 +27,7 @@ import {
   type ProviderInstanceEntry,
   providerInstanceEntriesFor,
 } from "./providerInstances";
-import { m, type MessageResolver } from "./i18n/messages";
+import type { MessageResolver } from "./i18n/messages";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { formatEnvironmentQueryError } from "./state/query";
 import { serverEnvironment } from "./state/server";
@@ -64,7 +64,7 @@ export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
 
 export function textGeneratorDisplayName(
   config: TextGeneratorConfig,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   if (config.label) return config.label;
   const preset = TEXT_GENERATOR_PRESETS.find(
@@ -122,60 +122,61 @@ export function nextTextGeneratorId(
 
 const isTextGeneratorError = Schema.is(TextGeneratorError);
 
-function formatGeneratorError(cause: Cause.Cause<unknown>): string {
+function formatGeneratorError(cause: Cause.Cause<unknown>, resolve: MessageResolver = m): string {
   const error = Cause.squash(cause);
-  if (!isTextGeneratorError(error)) return formatEnvironmentQueryError(cause);
+  if (!isTextGeneratorError(error)) return formatEnvironmentQueryError(cause, resolve);
   if (error.http) {
     const { label, status, providerMessage } = error.http;
     const reason =
       status === 401 || status === 403
-        ? m(msg("Rejected the API key"))
+        ? resolve(msg("Rejected the API key"))
         : status === 404
-          ? m(msg("Could not find that model or endpoint"))
+          ? resolve(msg("Could not find that model or endpoint"))
           : status === 429
-            ? m(msg("Rate-limiting requests"))
-            : m(msg`Returned HTTP ${{ value0: String(status) }}`);
-    return m(
+            ? resolve(msg("Rate-limiting requests"))
+            : resolve(msg`Returned HTTP ${{ value0: String(status) }}`);
+    return resolve(
       msg`${{ value0: label }}: ${{ reason }}${{ value2: providerMessage ? `: ${providerMessage}` : "." }}`,
     );
   }
   const text = error.detail;
   switch (text) {
     case "Couldn't read this environment's settings.":
-      return m(msg("Couldn't read this environment's settings."));
+      return resolve(msg("Couldn't read this environment's settings."));
     case "Your organization's provider policy turns off text generators.":
-      return m(msg("Your organization's provider policy turns off text generators."));
+      return resolve(msg("Your organization's provider policy turns off text generators."));
     case "That text generator no longer exists.":
-      return m(msg("That text generator no longer exists."));
+      return resolve(msg("That text generator no longer exists."));
   }
   const generatorOff = /^(.+) is off\. Turn it on in Settings → Providers\.$/.exec(text);
   if (generatorOff)
-    return m(
+    return resolve(
       msg`${{ value0: String(generatorOff[1]) }} is off. Turn it on in Settings → Providers.`,
     );
   const generatorModels = /^(.+) lists no models to test with\.$/.exec(text);
   if (generatorModels)
-    return m(msg`${{ value0: String(generatorModels[1]) }} lists no models to test with.`);
+    return resolve(msg`${{ value0: String(generatorModels[1]) }} lists no models to test with.`);
   const generatorReach = /^Couldn't reach (.+)\. Check the base URL and your connection\.$/.exec(
     text,
   );
   if (generatorReach)
-    return m(
+    return resolve(
       msg`Could not reach ${{ value0: String(generatorReach[1]) }}. Check the base URL and your connection.`,
     );
   const generatorReply = /^(.+) returned a reply Liverary couldn't read\.$/.exec(text);
   if (generatorReply)
-    return m(
+    return resolve(
       msg`${{ value0: String(generatorReply[1]) }} returned a reply Liverary could not read.`,
     );
   const generatorTimeout = /^(.+) took too long to respond\.$/.exec(text);
   if (generatorTimeout)
-    return m(msg`${{ value0: String(generatorTimeout[1]) }} took too long to respond.`);
+    return resolve(msg`${{ value0: String(generatorTimeout[1]) }} took too long to respond.`);
   const generatorLimit = /^(.+) reached its output limit\.$/.exec(text);
   if (generatorLimit)
-    return m(msg`${{ value0: String(generatorLimit[1]) }} reached its output limit.`);
+    return resolve(msg`${{ value0: String(generatorLimit[1]) }} reached its output limit.`);
   const generatorEmpty = /^(.+) returned no text\.$/.exec(text);
-  if (generatorEmpty) return m(msg`${{ value0: String(generatorEmpty[1]) }} returned no text.`);
+  if (generatorEmpty)
+    return resolve(msg`${{ value0: String(generatorEmpty[1]) }} returned no text.`);
   return text;
 }
 
@@ -238,7 +239,7 @@ export async function refreshTextGeneratorModels(
   rereadTextGeneratorModels(environmentId, id);
   return result._tag === "Success"
     ? { count: result.value.models.length }
-    : { error: formatGeneratorError(result.cause) };
+    : { error: formatGeneratorError(result.cause, await getMessages()) };
 }
 
 /** Lists the models unsaved settings reach, to check them before saving. */
@@ -255,7 +256,7 @@ export async function checkTextGeneratorConfig(
   );
   return result._tag === "Success"
     ? { models: result.value.models }
-    : { error: formatGeneratorError(result.cause) };
+    : { error: formatGeneratorError(result.cause, await getMessages()) };
 }
 
 /**
@@ -273,7 +274,7 @@ export async function testTextGeneratorModel(
     { environmentId, input: { id, test: true, model } },
     { reportFailure: false },
   );
-  return result._tag === "Success" ? null : formatGeneratorError(result.cause);
+  return result._tag === "Success" ? null : formatGeneratorError(result.cause, await getMessages());
 }
 
 /** A saved text generator's model list, shared with the pickers. */
@@ -281,7 +282,7 @@ export function useTextGeneratorModels(
   environmentId: EnvironmentId,
   id: ProviderInstanceId,
   config: TextGeneratorConfig,
-): AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, string> {
+): AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, unknown> {
   return useAtomValue(
     textGeneratorModelsAtom(
       JSON.stringify([
@@ -303,7 +304,7 @@ function toProviderModel(model: TextGeneratorModel): ServerProviderModel {
 function textGeneratorSnapshot(
   id: ProviderInstanceId,
   config: TextGeneratorConfig,
-  result: AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, string>,
+  result: AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, unknown>,
   selectedModels: ReadonlyArray<string>,
   resolve: MessageResolver,
 ): ServerProvider {
@@ -316,7 +317,8 @@ function textGeneratorSnapshot(
       isCustom: false,
       capabilities: null,
     }));
-  const failure = Option.getOrUndefined(AsyncResult.error(result));
+  const failure =
+    result._tag === "Failure" ? formatEnvironmentQueryError(result.cause, resolve) : undefined;
   return {
     instanceId: id,
     driver: textGeneratorBrand(config),

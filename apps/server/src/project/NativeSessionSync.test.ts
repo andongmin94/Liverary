@@ -326,6 +326,7 @@ const makeHarness = Effect.fn("NativeSessionSync.test.makeHarness")(function* (
               "runs",
               "attempts",
               "nodes",
+              "providerTurns",
               "runtimeRequests",
               "subagents",
             ]);

@@ -169,9 +169,22 @@ export function planPullRequestWatchSync(
       entry.watch !== null &&
       pullRequestSnapshotEndsWatch(link?.snapshot ?? null, entry.startedAt),
   );
+  // A push or rerun during the read makes its news on checks and conflicts the replaced head's,
+  // and an idle thread would start it at once. The read after the push reports it instead.
+  const raced = entries.some(
+    ({ entry, link }) =>
+      entry.watch !== null &&
+      entry.includesRemarks !== true &&
+      entry.checksPendingBefore !== undefined &&
+      link?.watch?.checksPending === undefined,
+  );
   if (
-    entries.some(({ entry, link }) => link?.watch?.startedAt !== entry.startedAt) ||
-    (wake && inactive) ||
+    entries.some(
+      ({ entry, link }) =>
+        link?.watch?.startedAt !== entry.startedAt ||
+        (entry.watch !== null && entry.pushedAtBefore !== link.watch.pushedAt),
+    ) ||
+    (wake && (inactive || raced)) ||
     // One wake cannot drop the news of just some of its pull requests; the sender splits it.
     (entries.length > 1 && outdated.some(Boolean))
   ) {

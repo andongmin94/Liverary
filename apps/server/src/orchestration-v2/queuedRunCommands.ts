@@ -107,7 +107,7 @@ export const makeQueuedRunCommands = Effect.fn("Orchestrator.makeQueuedRunComman
     },
   ) {
     const policy = yield* runtimePolicy
-      .resolve({ thread, modelSelection })
+      .resolve({ thread, modelSelection, includeWorkspace: false })
       .pipe(mapDispatchError(command));
     return yield* checkpointService
       .prepareRootRunScope({
@@ -195,7 +195,7 @@ export const makeQueuedRunCommands = Effect.fn("Orchestrator.makeQueuedRunComman
       yield* disposeDelegatedCompletionCohort({
         command,
         events,
-        projection: { ...projection, messages: target.messages },
+        projection,
         parentRunId: completion.parentRunId,
         disposition: "disposed",
         now,
@@ -239,7 +239,7 @@ export const makeQueuedRunCommands = Effect.fn("Orchestrator.makeQueuedRunComman
             : `Thread ${command.threadId} is archived.`,
       });
     }
-    const run = projection.runs.find((candidate) => candidate.id === command.runId);
+    const run = projection.runs[0];
     if (run?.outputSchema === undefined) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,

@@ -9,7 +9,9 @@ import {
   listLoginShellCandidates,
   mergePathValues,
   readUserLoginShell,
+  readWindowsRegistryPath,
   setWindowsPath,
+  WindowsPathRegistry,
 } from "@t3tools/shared/shell";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -133,8 +135,14 @@ const LOGIN_SHELL_ENV_NAMES = [
   "PNPM_HOME",
   "GH_CONFIG_DIR",
   "GLAB_CONFIG_DIR",
+  "DO_NOT_TRACK",
 ] as const;
-const WINDOWS_PROFILE_ENV_NAMES = ["PATH", "FNM_DIR", "FNM_MULTISHELL_PATH"] as const;
+const WINDOWS_PROFILE_ENV_NAMES = [
+  "PATH",
+  "FNM_DIR",
+  "FNM_MULTISHELL_PATH",
+  "DO_NOT_TRACK",
+] as const;
 const LOCALE_ENV_NAMES = ["LANG", "LC_ALL", "LC_CTYPE"] as const;
 const ANDROID_SDK_ENV_NAMES = ["ANDROID_HOME", "ANDROID_SDK_ROOT"] as const;
 const FALLBACK_LC_CTYPE = "en_US.UTF-8";
@@ -375,6 +383,10 @@ const readWindowsEnvironment = Effect.fn("desktop.shellEnvironment.readWindowsEn
     ChildProcessSpawner.ChildProcessSpawner
   > {
     if (names.length === 0) return { environment: {}, fromFallback: false };
+    if (!options.loadProfile && names.length === 1 && names[0] === "PATH") {
+      const PATH = yield* readWindowsRegistryPath(env);
+      if (PATH !== undefined) return { environment: { PATH }, fromFallback: false };
+    }
 
     const args = [
       "-NoLogo",
@@ -452,6 +464,8 @@ const installWindowsEnvironment = Effect.fn("desktop.shellEnvironment.installWin
     if (!config.env.FNM_MULTISHELL_PATH && profile.FNM_MULTISHELL_PATH) {
       config.env.FNM_MULTISHELL_PATH = profile.FNM_MULTISHELL_PATH;
     }
+    if (!config.env.DO_NOT_TRACK && profile.DO_NOT_TRACK)
+      config.env.DO_NOT_TRACK = profile.DO_NOT_TRACK;
     const prepared = Boolean(noProfile.PATH && profile.PATH);
     return { prepared, fromUserShell: prepared && !fromFallback };
   },
@@ -553,6 +567,7 @@ const installPosixEnvironment = Effect.fn("desktop.shellEnvironment.installPosix
       // Source-control CLIs read their login and defaults from these.
       "GH_CONFIG_DIR",
       "GLAB_CONFIG_DIR",
+      "DO_NOT_TRACK",
       "LIVERARY_FEATURE_FLAGS",
       "LIVERARY_RELEASE_BASE_URL",
     ] as const) {
@@ -674,6 +689,7 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const windowsPath = yield* WindowsPathRegistry;
   const scope = yield* Scope.Scope;
   const env = process.env;
   const stripAppImagePaths = (target: NodeJS.ProcessEnv) => {
@@ -788,6 +804,7 @@ export const make = Effect.gen(function* () {
     },
     Effect.provideService(FileSystem.FileSystem, fileSystem),
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    Effect.provideService(WindowsPathRegistry, windowsPath),
   );
   const refresh = probe(STARTUP_PROBE).pipe(
     Effect.onExit((exit) => Deferred.done(discovered, exit)),

@@ -327,9 +327,9 @@ export function probeSourceControlProvider(input: {
     ...item,
     auth: providerAuth({ status: "unknown", guidance: item.installHint }),
   });
-  // A CLI that is not installed is never spawned. Version and auth run together so a slow version
-  // command cannot hold the whole answer. A spec whose executable name another CLI may share
-  // waits for the version probe before running auth.
+  // A CLI that is not installed is never spawned. Version and auth run together because a slow
+  // version command would otherwise hold the whole answer. A `gt` on PATH may be Graphite, so
+  // its auth waits until the version probe says which CLI it is.
   return isExecutableOnPath(spec.executable).pipe(
     Effect.flatMap((found): Effect.Effect<SourceControlProviderDiscoveryItem> => {
       if (!found) {
@@ -476,6 +476,8 @@ function refineWithSpec(input: {
         ? Effect.fail(new UnknownRemoteUnanswered())
         : Effect.succeed(provider);
     }),
+    Effect.when(isExecutableOnPath(spec.executable)),
+    Effect.map(Option.getOrNull),
   );
 }
 

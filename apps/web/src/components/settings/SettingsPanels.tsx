@@ -1,3 +1,7 @@
+import {
+  DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
+  useResizeImageAttachments,
+} from "../../hooks/useResizeImageAttachments";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { NotificationSettings } from "./NotificationSettings";
@@ -43,6 +47,7 @@ import {
   getDesktopUpdateInstallConfirmationMessage,
   isDesktopUpdateButtonDisabled,
   resolveDesktopUpdateButtonAction,
+  getDesktopUpdateIdleTooltip,
 } from "../../components/desktopUpdate.logic";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
@@ -305,17 +310,21 @@ function AboutVersionSection() {
   const latestAppVersion =
     (nativeCheckFailed ? null : updateState?.availableVersion) ??
     (upstream.error ? undefined : upstream.data?.published.tag);
-  const nativeUpdateStatus = nativeCheckFailed
-    ? (updateState.message ?? gt`Update check failed.`)
-    : updateState?.status === "up-to-date"
-      ? gt`There is no new update to install for this app.`
-      : action === "download"
-        ? gt`A newer Liverary is available to download.`
-        : action === "install"
-          ? gt`The update is downloaded. Installing it restarts the app.`
-          : updateState?.manualDownload && isNewerThanThisApp(latestAppVersion)
+  const nativeUpdateStatus =
+    updateState?.status === "manual"
+      ? (updateState.message ??
+        getDesktopUpdateIdleTooltip(updateState, updatesDenial, messages)?.detail)
+      : nativeCheckFailed
+        ? (updateState.message ?? gt`Update check failed.`)
+        : updateState?.status === "up-to-date"
+          ? gt`There is no new update to install for this app.`
+          : action === "download"
             ? gt`A newer Liverary is available to download.`
-            : null;
+            : action === "install"
+              ? gt`The update is downloaded. Installing it restarts the app.`
+              : updateState?.manualDownload && isNewerThanThisApp(latestAppVersion)
+                ? gt`A newer Liverary is available to download.`
+                : null;
   const upstreamUpToDate = upstream.isSuccess && upstream.data?.status === "up-to-date";
   const upstreamStatus = !checkEnvironment
     ? gt`No execution environment is connected to check releases.`
@@ -328,7 +337,7 @@ function AboutVersionSection() {
           : upstream.data?.status === "pending"
             ? gt`Source integration and release work is not finished. The agent will continue checking.`
             : upstream.data
-              ? gt`T3 Code ${{ tag: String(upstream.data.upstream.tag) }} can be integrated into the Liverary source.`
+              ? gt`${{ release: `T3 Code ${upstream.data.upstream.tag}` }} can be integrated into the Liverary source.`
               : null;
   const upstreamVersion = !checkEnvironment ? (
     <span>{gt`No execution environment is connected to check releases.`}</span>
@@ -466,6 +475,7 @@ function AboutVersionSection() {
 export function useSettingsRestore(onRestored?: () => void) {
   const messages = useMessages();
   const gt = useGT();
+  const [resizeImageAttachments, setResizeImageAttachments] = useResizeImageAttachments();
   const [hiddenNavigationEntries, setHiddenNavigationEntries] = useHiddenNavigationEntries();
   const {
     theme,
@@ -580,6 +590,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.composerRichTextEnabled !== DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled
       ? [gt`Rich text composer`]
+      : []),
+    ...(resizeImageAttachments !== DEFAULT_RESIZE_IMAGE_ATTACHMENTS
+      ? [gt`Resize image attachments`]
       : []),
     ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? [gt`Send shortcut`] : []),
     ...(settings.followUpBehavior !== DEFAULT_UNIFIED_SETTINGS.followUpBehavior
@@ -702,6 +715,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       notifyThemeRestoreFailure();
       return;
     }
+    setResizeImageAttachments(DEFAULT_RESIZE_IMAGE_ATTACHMENTS);
     updateSettings({
       appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
       diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
@@ -1216,6 +1230,7 @@ export function GeneralSettingsPanel() {
 export function ChatSettingsPanel() {
   const setting = useSearchableSetting();
   const gt = useGT();
+  const [resizeImageAttachments, setResizeImageAttachments] = useResizeImageAttachments();
   const modifierLabel = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
   const sendShortcutOptions = [
     { value: "enter", label: "Enter" },
@@ -1301,6 +1316,26 @@ export function ChatSettingsPanel() {
                 ))}
               </SelectPopup>
             </Select>
+          }
+        />
+        <SettingsRow
+          {...setting("resize-image-attachments")}
+          devicePreference
+          description={gt`Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads. Saved on this device.`}
+          resetAction={
+            resizeImageAttachments !== DEFAULT_RESIZE_IMAGE_ATTACHMENTS ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset image attachment resizing to default`}
+                onClick={() => setResizeImageAttachments(DEFAULT_RESIZE_IMAGE_ATTACHMENTS)}
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={resizeImageAttachments}
+              onCheckedChange={(checked) => setResizeImageAttachments(Boolean(checked))}
+              aria-label={gt`Resize image attachments`}
+            />
           }
         />
         <AdvancedSettings targetIds={[setting("skills-in-slash-menu").id]}>

@@ -31,6 +31,7 @@ const KNOWN_SHARED_DIRECTORIES = [
   "mcp-oauth-locks",
   "thread-writer-locks",
 ] as const;
+const KNOWN_SHARED_DIRECTORY_NAMES: ReadonlySet<string> = new Set(KNOWN_SHARED_DIRECTORIES);
 
 // auth.lock guards the shadow home's private auth.json.
 const PRIVATE_ENTRY_NAMES = new Set(["auth.json", "auth.lock", "models_cache.json"]);
@@ -480,18 +481,35 @@ export const materializeCodexShadowHome = Effect.fn("materializeCodexShadowHome"
     { discard: true },
   );
 
+  const isWindows = yield* HostProcess.isWindows;
   yield* Effect.forEach(
     entries,
     (entryName) => {
       if (isPrivateEntryName(entryName)) {
         return Effect.void;
       }
-      return ensureSymlink({
+      const linked = ensureSymlink({
         fileSystem,
         sharedHomePath: layout.sharedHomePath,
         effectiveHomePath,
         entryName,
       });
+      // Without Developer Mode, Windows refuses to symlink a file, and Codex then creates its own
+      // copy in the shadow home. Either way the entry stays local instead of disabling the provider.
+      return isWindows && !KNOWN_SHARED_DIRECTORY_NAMES.has(entryName)
+        ? linked.pipe(
+            Effect.catchIf(
+              (error) =>
+                error._tag === "CodexShadowHomeEntryConflictError" ||
+                (error._tag === "CodexShadowHomeFileSystemError" && error.operation === "symlink"),
+              (error) =>
+                Effect.logDebug("Codex shadow home entry is not shared.", {
+                  entryName,
+                  detail: error.message,
+                }),
+            ),
+          )
+        : linked;
     },
     { discard: true },
   );

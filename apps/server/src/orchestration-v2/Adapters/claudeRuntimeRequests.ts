@@ -13,7 +13,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import { CLAUDE_PROVIDER } from "./claudeSessionEvents.ts";
+import { CLAUDE_PROVIDER } from "./ClaudeAdapterSupport.ts";
 
 interface RequestSource<Context> {
   readonly context: Context;
@@ -36,16 +36,16 @@ type ClaudeApprovalResponse = {
   readonly feedback?: string;
 };
 
-type ResponseInput = ProviderAdapter.ProviderAdapterV2RuntimeRequestResponseInput;
+type ResponseInput = ProviderAdapter.ProviderAdapterRuntimeRequestResponseInput;
 
 export function makeClaudeRuntimeRequests<
   Context extends {
-    readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
+    readonly input: ProviderAdapter.ProviderAdapterTurnInput;
     readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
   },
 >(
   idAllocator: IdAllocator.IdAllocatorV2["Service"],
-  emitProviderEvent: (event: ProviderAdapter.ProviderAdapterV2Event) => Effect.Effect<void>,
+  emitProviderEvent: (event: ProviderAdapter.ProviderAdapterEvent) => Effect.Effect<void>,
   resolveItemOrdinal: (context: Context, nativeItemId: string) => Effect.Effect<number>,
 ) {
   const pending = new Map<
@@ -143,7 +143,7 @@ export function makeClaudeRuntimeRequests<
   });
 
   // SDK hooks can withdraw a card before anyone answers. Finish all three records.
-  const withdraw = Effect.fn("ClaudeAdapterV2.withdrawRequest")(function* ({
+  const withdraw = Effect.fn("ClaudeAdapter.withdrawRequest")(function* ({
     node,
     request,
     turnItem,
@@ -264,7 +264,7 @@ export function makeClaudeRuntimeRequests<
     return value;
   });
 
-  const respondToRuntimeRequest = Effect.fn("ClaudeAdapterV2.respondToRuntimeRequest")(
+  const respondToRuntimeRequest = Effect.fn("ClaudeAdapter.respondToRuntimeRequest")(
     function* (input: ResponseInput) {
       const respond = pending.get(input.requestId);
       if (respond === undefined) {

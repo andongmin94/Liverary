@@ -42,7 +42,7 @@ export function fromInstances(
   };
 }
 
-type DriverImport = () => Promise<{ readonly driver: SourceControlDriver }>;
+type DriverImport = () => Promise<{ readonly driver: Pick<SourceControlDriver, "make"> }>;
 
 // Each driver is a large module graph, and most servers only ever talk to one host.
 const DRIVERS: Readonly<Record<string, DriverImport>> = {

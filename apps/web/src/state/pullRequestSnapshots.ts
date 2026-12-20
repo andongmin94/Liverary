@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import {
   mergePullRequestLists,
   type MergedPullRequestList,
-} from "../components/pullRequest/pullRequestList.logic";
+} from "@t3tools/client-runtime/pull-request-list-merge";
 import type { EnvironmentQueryTarget } from "./pullRequests";
 
 // Reading localStorage throws where the browser blocks storage; that must not break the page.

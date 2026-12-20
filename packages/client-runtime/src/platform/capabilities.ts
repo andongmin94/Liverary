@@ -22,6 +22,11 @@ export interface ProvisionedSshEnvironment extends PreparedSshEnvironment {
   readonly label: string;
 }
 
+export class TimelineHistoryGaps extends Context.Reference<boolean>(
+  "@t3tools/client-runtime/platform/capabilities/TimelineHistoryGaps",
+  { defaultValue: () => false },
+) {}
+
 export class ClientPresentation extends Context.Service<
   ClientPresentation,
   {

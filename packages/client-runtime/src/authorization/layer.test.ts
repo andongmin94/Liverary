@@ -1,3 +1,4 @@
+import { makeFakePlatform } from "../../testkit/FakePlatform.ts";
 import {
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_VERSION,
@@ -14,9 +15,7 @@ import * as RpcHttp from "../rpc/http.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as RemoteEnvironmentAuthorization from "./service.ts";
 import { BearerConnectionCredential, BearerConnectionProfile } from "../connection/catalog.ts";
-import * as ConnectionCredentialStore from "../connection/credentialStore.ts";
 import { BearerConnectionTarget } from "../connection/model.ts";
-import * as ConnectionProfileStore from "../connection/profileStore.ts";
 import * as ConnectionResolver from "../connection/resolver.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
@@ -63,13 +62,13 @@ function makeDirectHarness(input: {
   const authLayer =
     input.directWebSocketHeaders === true
       ? RemoteEnvironmentAuthorization.layerWithOptions({ directWebSocketHeaders: true })
-      : RemoteEnvironmentAuthorization.layer;
+      : RemoteEnvironmentAuthorization.layerWithOptions();
   const layer = authLayer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         RpcHttp.layerRemoteHttpClient(fetch.fetchFn),
         Layer.succeed(ClientCapabilities.ClientPresentation, {
-          metadata: { label: "T3 Code Test", deviceType: "mobile", os: "test" },
+          metadata: { label: "Liverary Test", deviceType: "mobile", os: "test" },
         }),
       ),
     ),
@@ -105,31 +104,13 @@ const prepareDirectBearer = Effect.fn("TestRemoteAuthorization.prepareDirectBear
     ),
     enabled: true,
   };
-  const unused = () => Effect.die("unused");
+  const platform = yield* makeFakePlatform();
+  platform.storage.credentials.set(
+    target.connectionId,
+    new BearerConnectionCredential({ token: "bearer-token" }),
+  );
   const layer = ConnectionResolver.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        harness.layer,
-        Layer.succeed(ConnectionProfileStore.ConnectionProfileStore, {
-          get: unused,
-          put: unused,
-          remove: unused,
-        }),
-        Layer.succeed(ConnectionCredentialStore.ConnectionCredentialStore, {
-          get: () => Effect.succeedSome(new BearerConnectionCredential({ token: "bearer-token" })),
-          put: unused,
-          remove: unused,
-        }),
-        Layer.succeed(ClientCapabilities.PrimaryEnvironmentAuth, {
-          bearerToken: Effect.succeedNone,
-        }),
-        Layer.succeed(ClientCapabilities.SshEnvironmentGateway, {
-          provision: unused,
-          prepare: unused,
-          disconnect: unused,
-        }),
-      ),
-    ),
+    Layer.provide(Layer.merge(platform.makeLayer(), harness.layer)),
   );
   const resolver = yield* ConnectionResolver.ConnectionResolver.pipe(Effect.provide(layer));
   return yield* Effect.forEach(Array.from({ length: times }), () =>

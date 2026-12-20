@@ -20,8 +20,11 @@ import {
   listContinuationForEnter,
   listIndentForTab,
   listOutdentForTab,
-} from "../../composer-list-continuation";
+} from "@t3tools/client-runtime/composer-editor/list-continuation";
 import type { Dispatch, RefObject, SetStateAction } from "react";
+
+const continueListForEnter = (value: string, start: number, end: number) =>
+  start === end ? listContinuationForEnter(value, start) : null;
 
 /**
  * The composer's key handling inside the editor: send shortcuts, the slash/mention menu,
@@ -192,7 +195,7 @@ export function composerCommandKeyHandler(input: {
     if (!composerRichTextEnabled || isLiteralPendingAnswer || event.isComposing) return false;
     const selection = composerEditorRef.current?.readSelectionRange();
     const snapshot = readComposerSnapshot();
-    if (!selection || selection.start !== selection.end || snapshot.value !== promptRef.current) {
+    if (!selection || snapshot.value !== promptRef.current) {
       return false;
     }
     const edit = listEdit(snapshot.value, selection.start, selection.end);
@@ -205,11 +208,14 @@ export function composerCommandKeyHandler(input: {
   };
 
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem = false) => {
-    if (key === "Escape" && cancelHeldSend && !event.isComposing) {
-      cancelHeldSend();
-      return true;
-    }
     const submissionIntent = readSubmissionIntent(event);
+    if (
+      key === "Tab" &&
+      submissionIntent === null &&
+      (event.ctrlKey || event.metaKey || event.altKey)
+    ) {
+      return false;
+    }
     if (key === "Tab" && event.shiftKey && submissionIntent === null) {
       return applyListEdit(event, listOutdentForTab);
     }
@@ -227,6 +233,10 @@ export function composerCommandKeyHandler(input: {
     const menuIsActive = trigger !== null;
     if (key === "Escape") {
       if (event.isComposing || event.keyCode === 229) return false;
+      if (cancelHeldSend) {
+        cancelHeldSend();
+        return true;
+      }
       if (!menuIsActive && promptSuggestion !== null && promptRef.current.length === 0) {
         dismissPromptSuggestion();
         return true;
@@ -282,7 +292,7 @@ export function composerCommandKeyHandler(input: {
     }
     if (key === "Enter" && isTaskItem) return false;
     if (key === "Enter" || (key === "Tab" && !event.shiftKey)) {
-      return applyListEdit(event, key === "Enter" ? listContinuationForEnter : listIndentForTab);
+      return applyListEdit(event, key === "Enter" ? continueListForEnter : listIndentForTab);
     }
     return false;
   };

@@ -1,11 +1,10 @@
-import { useMessages } from "gt-react";
 import {
   useKnownTerminalSessions,
   useThreadRunningTerminalIds,
 } from "../../state/terminalSessions";
-import { msg } from "gt-react";
+import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -87,6 +86,7 @@ interface ChatTerminalActionsInput {
  * code blocks, which run in a reused or new drawer terminal.
  */
 export function useChatTerminalActions(input: ChatTerminalActionsInput) {
+  const m = useMessages();
   const view = useOwnerWindow();
   const {
     environmentId,

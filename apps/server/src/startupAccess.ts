@@ -10,6 +10,7 @@ import * as NodeOS from "node:os";
 
 import {
   formatHostForUrl,
+  isBenchmarkingAddressHost,
   isSharedAddressSpaceHost,
   isWildcardHost,
 } from "@t3tools/shared/hostClassification";
@@ -24,7 +25,9 @@ import * as NetAddress from "effect/net/NetAddress";
 
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
+import { hostShellWord } from "./cli/invocation.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
+import { resolveBaseDir } from "./os-jank.ts";
 
 export interface HeadlessServeAccessInfo {
   readonly connectionString: string;
@@ -129,7 +132,7 @@ const resolveHeadlessConnectionHost = (
     .flatMap(([name, entries]) =>
       privateNetworkOnly && isVirtualInterface(name, platform) ? [] : (entries ?? []),
     );
-  const externalIpv4Entries = interfaceEntries.filter(
+  const eligibleIpv4Entries = interfaceEntries.filter(
     (entry) =>
       !entry.internal &&
       isIpv4Family(entry.family) &&
@@ -137,6 +140,13 @@ const resolveHeadlessConnectionHost = (
         (isPrivateNetworkAddress(entry.address) &&
           !(platform === "win32" && WINDOWS_HOST_ADAPTER_MAC.test(entry.mac)))),
   );
+  // Proxy TUN adapters use 198.18.0.0/15 for fake-IP routing; use one only when nothing else is
+  // external, since falling back to loopback would point the scanning device at itself.
+  const routableIpv4Entries = eligibleIpv4Entries.filter(
+    (entry) => !isBenchmarkingAddressHost(entry.address),
+  );
+  const externalIpv4Entries =
+    routableIpv4Entries.length > 0 ? routableIpv4Entries : eligibleIpv4Entries;
   // A tailnet or other CGNAT address reaches fewer devices than the LAN one.
   const externalIpv4 = privateNetworkOnly
     ? (externalIpv4Entries.find((entry) => !isSharedAddressSpaceHost(entry.address)) ??
@@ -308,10 +318,15 @@ export const headlessServeOutput = Effect.fn("headlessServeOutput")(function* (o
       ),
     );
   }
+  const { baseDir } = yield* ServerConfig.ServerConfig;
+  const pairCommand =
+    baseDir === (yield* resolveBaseDir(undefined))
+      ? "liverary pair"
+      : `liverary pair --base-dir ${hostShellWord(yield* HostProcess.Platform, baseDir)}`;
   return [
     "Liverary server is ready.",
     `Connection string: ${yield* resolveServeConnectionString}`,
-    "Run `liverary pair` on this machine to connect a device.",
+    `Run \`${pairCommand}\` on this machine to connect a device.`,
     "",
   ].join("\n");
 });

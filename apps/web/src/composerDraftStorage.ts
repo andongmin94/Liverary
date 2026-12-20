@@ -1,3 +1,4 @@
+import type { ComposerDraftStoreState, ComposerThreadDraftState } from "./composerDraftStore";
 import {
   EnvironmentContextRecord,
   EnvironmentId,
@@ -149,18 +150,21 @@ interface ComposerDraftWrite {
   /** This tab's own state as of the write; entries it still matches were not edited here. */
   readonly local: PersistedComposerDraftStoreState;
   readonly merged: PersistedComposerDraftStoreState;
+  readonly cleared: ReadonlySet<string>;
 }
-
 function mergeDraftRecord<V>(
   stored: Readonly<Record<string, V>> | undefined,
   local: Readonly<Record<string, V>>,
   baseline: Readonly<Record<string, V>>,
+  mergeChanged?: (value: V, previous: V, stored: V | undefined, key: string) => V,
 ): Record<string, V> {
   const merged = { ...stored };
   for (const key of new Set([...Object.keys(local), ...Object.keys(baseline)])) {
     if (Equal.equals(local[key], baseline[key])) continue;
     const value = local[key];
     if (value === undefined) delete merged[key];
+    else if (mergeChanged && baseline[key] !== undefined)
+      merged[key] = mergeChanged(value, baseline[key], stored?.[key], key);
     else merged[key] = value;
   }
   return merged;
@@ -171,6 +175,7 @@ function mergeComposerDraftStates(
   stored: PersistedComposerDraftStoreState,
   local: PersistedComposerDraftStoreState,
   baseline: PersistedComposerDraftStoreState,
+  cleared: ReadonlySet<string>,
 ): PersistedComposerDraftStoreState {
   const pick = <K extends keyof PersistedComposerDraftStoreState>(key: K) => {
     const value = Equal.equals(local[key], baseline[key]) ? stored[key] : local[key];
@@ -181,6 +186,15 @@ function mergeComposerDraftStates(
       stored.draftsByThreadKey,
       local.draftsByThreadKey,
       baseline.draftsByThreadKey,
+      // An edit that leaves this tab's images alone keeps the ones another tab added, replaced or
+      // removed. A message typed after a send has no images of its own and must not gain any.
+      (draft, previous, saved, key) =>
+        (draft.attachments.length > 0 || !cleared.has(key)) &&
+        persistedComposerDraftHasUserContent(previous) &&
+        persistedComposerDraftHasUserContent(draft) &&
+        Equal.equals(draft.attachments, previous.attachments)
+          ? { ...draft, attachments: saved?.attachments ?? [] }
+          : draft,
     ),
     draftThreadsByThreadKey: mergeDraftRecord(
       stored.draftThreadsByThreadKey,
@@ -198,7 +212,24 @@ function mergeComposerDraftStates(
   };
 }
 
-export function readPersistedAttachmentIdsFromStorage(threadKey: string): string[] {
+export function persistedComposerDraftHasUserContent(
+  draft: PersistedComposerThreadDraftState,
+): boolean {
+  return (
+    draft.prompt.trim().length > 0 ||
+    draft.attachments.length > 0 ||
+    (draft.files?.length ?? 0) > 0 ||
+    (draft.terminalContexts?.length ?? 0) > 0 ||
+    (draft.previewAnnotations?.length ?? 0) > 0 ||
+    (draft.reviewComments?.length ?? 0) > 0 ||
+    (draft.threadContexts?.length ?? 0) > 0 ||
+    (draft.environmentContexts?.length ?? 0) > 0 ||
+    draft.replyTo !== undefined
+  );
+}
+export function readPersistedAttachmentsFromStorage(
+  threadKey: string,
+): ReadonlyArray<PersistedComposerImageAttachment> {
   if (threadKey.length === 0) {
     return [];
   }
@@ -210,25 +241,36 @@ export function readPersistedAttachmentIdsFromStorage(threadKey: string): string
     if (!persisted || persisted.version !== COMPOSER_DRAFT_STORAGE_VERSION) {
       return [];
     }
-    return (persisted.state.draftsByThreadKey[threadKey]?.attachments ?? []).map(
-      (attachment) => attachment.id,
-    );
+    return persisted.state.draftsByThreadKey[threadKey]?.attachments ?? [];
   } catch {
     return [];
   }
 }
 
 /** Keep the captured store intact until the debounced write actually needs its snapshot. */
-export function createComposerDraftStorage<State>(
-  partialize: (state: State) => PersistedComposerDraftStoreState,
+export function createComposerDraftStorage(
+  partializeComposerDraftStoreState: (
+    state: ComposerDraftStoreState,
+    baseline?: PersistedComposerDraftStoreState | null,
+    stored?: PersistedComposerDraftStoreState | null,
+  ) => PersistedComposerDraftStoreState,
+  composerDraftHasUserContent: (draft: ComposerThreadDraftState | undefined) => boolean,
+  confirmWrittenAttachments: (written: PersistedComposerDraftStoreState) => void,
 ) {
-  type ComposerPersistState = { capturedState: State } | PersistedComposerDraftStoreState;
+  type ComposerPersistState =
+    | { capturedState: ComposerDraftStoreState }
+    | PersistedComposerDraftStoreState;
 
   const composerDraftBaseStorage =
     typeof localStorage !== "undefined" ? localStorage : createMemoryStorage();
+
   let composerDraftLoadedState: PersistedComposerDraftStoreState | null = null;
   let composerDraftLastWrite: ComposerDraftWrite | null = null;
   let composerDraftPendingWrite: ComposerDraftWrite | null = null;
+  // Drafts sent or cleared here since the last save. What is typed next is a new message,
+  // so it must not take over images another tab saved for the old one. A draft restored
+  // unchanged (undo, failed send) equals the last save and is skipped like any unedited draft.
+  const composerDraftClearedKeys = new Set<string>();
 
   function readStoredComposerDraftState(): PersistedComposerDraftStoreState | null {
     const text = composerDraftBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
@@ -242,31 +284,66 @@ export function createComposerDraftStorage<State>(
     }
   }
 
-  function serializeComposerDraftState(value: StorageValue<ComposerPersistState>): string {
+  function serializeComposerDraftState(value: StorageValue<ComposerPersistState>): string | null {
     if (!("capturedState" in value.state)) {
       return JSON.stringify({ state: value.state, version: value.version });
     }
-    const local = partialize(value.state.capturedState);
     const baseline = composerDraftLastWrite?.local ?? composerDraftLoadedState;
-    const stored = baseline ? readStoredComposerDraftState() : null;
-    const merged = stored && baseline ? mergeComposerDraftStates(stored, local, baseline) : local;
+    let stored;
+    try {
+      stored = baseline ? readStoredComposerDraftState() : null;
+    } catch {
+      // A failed read can hide drafts saved by other tabs. Retry the merge on the next flush.
+      return null;
+    }
+    const local = partializeComposerDraftStoreState(value.state.capturedState, baseline, stored);
+    const { draftsByThreadKey, sendingDraftsByThreadKey } = value.state.capturedState;
+    // While only the uploading message is saved, its clear stays pending for what replaces it.
+    const cleared = new Set(
+      [...composerDraftClearedKeys].filter(
+        (key) =>
+          sendingDraftsByThreadKey[key] === undefined ||
+          composerDraftHasUserContent(draftsByThreadKey[key]),
+      ),
+    );
+    const merged =
+      stored && baseline ? mergeComposerDraftStates(stored, local, baseline, cleared) : local;
     const text = JSON.stringify({ state: merged, version: value.version });
-    composerDraftPendingWrite = { text, local, merged };
+    composerDraftPendingWrite = { text, local, merged, cleared };
     return text;
   }
 
   const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPersistState>>(
     {
-      getItem: (name) => composerDraftBaseStorage.getItem(name),
+      getItem: (name) => {
+        try {
+          return composerDraftBaseStorage.getItem(name);
+        } catch {
+          return null;
+        }
+      },
       setItem: (name, text) => {
-        composerDraftBaseStorage.setItem(name, text);
-        if (composerDraftPendingWrite?.text === text)
-          composerDraftLastWrite = composerDraftPendingWrite;
+        try {
+          composerDraftBaseStorage.setItem(name, text);
+          if (composerDraftPendingWrite?.text === text) {
+            composerDraftLastWrite = composerDraftPendingWrite;
+            for (const key of composerDraftPendingWrite.cleared)
+              composerDraftClearedKeys.delete(key);
+            confirmWrittenAttachments(composerDraftLastWrite.merged);
+          }
+        } catch {
+          // Leave composerDraftLastWrite unchanged so attachment verification detects failed writes.
+        }
       },
       removeItem: (name) => {
-        composerDraftBaseStorage.removeItem(name);
+        try {
+          composerDraftBaseStorage.removeItem(name);
+        } catch {
+          // Ignore storage removal errors.
+        }
         composerDraftLoadedState = null;
         composerDraftLastWrite = null;
+        composerDraftClearedKeys.clear();
       },
     },
     serializeComposerDraftState,
@@ -292,14 +369,17 @@ export function createComposerDraftStorage<State>(
   }
 
   return {
+    markCleared: (key: string) => composerDraftClearedKeys.add(key),
     options: {
       name: COMPOSER_DRAFT_STORAGE_KEY,
       version: COMPOSER_DRAFT_STORAGE_VERSION,
       storage: composerPersistStorage,
-      partialize: (state: State): ComposerPersistState => ({ capturedState: state }),
+      partialize: (state: ComposerDraftStoreState): ComposerPersistState => ({
+        capturedState: state,
+      }),
     },
-    captureBaseline(state: State) {
-      composerDraftLoadedState = partialize(state);
+    captureBaseline(state: ComposerDraftStoreState) {
+      composerDraftLoadedState = partializeComposerDraftStoreState(state);
     },
     flush: composerDebouncedStorage.flush,
   };

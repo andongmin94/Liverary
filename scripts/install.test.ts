@@ -24,7 +24,7 @@ describe.skipIf(!installsFromScript)("installer home", () => {
     "installs stable versions only into a relative home: %s",
     async (version) => {
       const temporaryRoot = await NodeFSP.realpath(
-        await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-home-")),
+        await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-home-")),
       );
       const root = NodePath.join(temporaryRoot, "cwd\n");
       const homeName = "-custom home\\home\n";
@@ -85,7 +85,7 @@ describe.skipIf(!installsFromScript)("installer release lookup", () => {
   it.each(["1.2.3", "1.2.4-rc.1"])(
     "accepts only stable tags from the latest release: %s",
     async (version) => {
-      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-index-"));
+      const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-index-"));
       const target = NodePath.join(root, "home/runtime/versions", version);
       let retryFirstRequest = version === "1.2.3";
       const server = NodeHttp.createServer((request, response) => {
@@ -159,7 +159,7 @@ describe.skipIf(!installsFromScript)("installer release lookup", () => {
 
 describe.skipIf(!installsFromScript)("installer archive download", () => {
   it("names the archive when it returns 404", async () => {
-    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-archive-"));
+    const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-install-archive-"));
     const arch = "x64";
     const archive = `liverary-1.2.3-linux-${arch}.tar.gz`;
     const server = NodeHttp.createServer((request, response) => {
@@ -560,7 +560,9 @@ describe.skipIf(!installsFromScript)("installer checksum", () => {
       );
       expect(availableTools.length).toBeGreaterThan(0);
       for (const checksumTool of availableTools) {
-        const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-checksum-"));
+        const root = await NodeFSP.mkdtemp(
+          NodePath.join(NodeOS.tmpdir(), "liverary-install-checksum-"),
+        );
         const home = NodePath.join(root, homeName);
         const version = "1.2.3";
         const stem = `liverary-${version}-linux-${HostProcess.Architecture.defaultValue()}`;

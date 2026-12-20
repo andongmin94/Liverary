@@ -23,7 +23,7 @@ const electronApp = vi.hoisted(() => {
     "electron",
   );
   const resourcesPath = NodeHoistedFS.mkdtempSync(
-    NodePath.join(NodeOs.tmpdir(), "t3-deb-resources-"),
+    NodePath.join(NodeOs.tmpdir(), "liverary-deb-resources-"),
   );
   NodeHoistedFS.writeFileSync(NodePath.join(resourcesPath, "package-type"), "deb");
   Object.assign(process, { resourcesPath });
@@ -59,7 +59,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const dir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-deb-install-" });
+        const dir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "liverary-deb-install-" });
         const bin = path.join(dir, "bin");
         const startedPath = path.join(dir, "started");
         const releasedPath = path.join(dir, "released");

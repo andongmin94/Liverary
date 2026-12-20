@@ -1,3 +1,5 @@
+import { makeInMemoryStorage } from "../../testkit/FakePlatform.ts";
+import * as EnvironmentServers from "./environmentServers.ts";
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
@@ -32,7 +34,6 @@ import {
 } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
-import * as Persistence from "../platform/persistence.ts";
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { EnvironmentQueryStore } from "./queryPersistence.ts";
@@ -161,25 +162,16 @@ const makeHarness = Effect.fn("ServerUsageTest.makeHarness")(function* (
     followStream: (_environmentId, stream) =>
       Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
   } as EnvironmentRegistry.EnvironmentRegistry["Service"]);
-  const cache = Persistence.EnvironmentCacheStore.of({
-    loadShell: () => Effect.succeedNone,
-    saveShell: () => Effect.void,
-    loadThread: () => Effect.succeedNone,
-    saveThread: () => Effect.void,
-    removeThread: () => Effect.void,
-    loadServerConfig: () => Effect.succeedNone,
-    saveServerConfig: () => Effect.void,
-    loadVcsRefs: () => Effect.succeedNone,
-    saveVcsRefs: () => Effect.void,
-    removeVcsRefs: () => Effect.void,
-    clearVcsRefs: () => Effect.void,
-    clear: () => Effect.void,
-  });
+
   const runtime = Atom.runtime(
-    Layer.mergeAll(
-      Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environments),
-      Layer.succeed(Persistence.EnvironmentCacheStore, cache),
-      Layer.succeed(EnvironmentQueryStore, queryStore),
+    EnvironmentServers.layer().pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environments),
+          makeInMemoryStorage().makeLayer(),
+          Layer.succeed(EnvironmentQueryStore, queryStore),
+        ),
+      ),
     ),
   );
   const initialConfigValueAtom = Atom.make(CONFIG);

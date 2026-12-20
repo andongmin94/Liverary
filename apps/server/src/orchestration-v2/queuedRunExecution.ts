@@ -93,6 +93,7 @@ export function queuedProviderThreadFor({
   contextBoundary,
   derive,
   driver,
+  retiredByCompaction,
   now,
 }: {
   readonly projection: Pick<
@@ -104,6 +105,7 @@ export function queuedProviderThreadFor({
   readonly contextBoundary: number;
   readonly derive: IdAllocatorV2["Service"]["derive"];
   readonly driver: OrchestrationV2ProviderThread["driver"];
+  readonly retiredByCompaction: ReadonlySet<ProviderThreadId>;
   readonly now: DateTime.Utc;
 }): OrchestrationV2ProviderThread {
   const { queuedMessage, queuedRun, storedProviderThread } = execution;
@@ -127,13 +129,18 @@ export function queuedProviderThreadFor({
     const followsLatestContext =
       followsCurrentConversation(queuedMessage) ||
       !sameProvider ||
+      retiredByCompaction.has(storedProviderThread.id) ||
       providerThreadPredatesBoundary(storedProviderThread, contextBoundary) ||
       (storedProviderThread.nativeThreadRef === null &&
         active !== undefined &&
         active.nativeThreadRef !== null);
     if (!followsLatestContext) return storedProviderThread;
     if (active && !providerThreadPredatesBoundary(active, contextBoundary)) return active;
-    const latest = rootProviderThreadsForProvider(projection, providerInstanceId)[0];
+    const latest = rootProviderThreadsForProvider(
+      projection,
+      providerInstanceId,
+      retiredByCompaction,
+    )[0];
     if (latest) return latest;
   }
 
@@ -169,7 +176,11 @@ export const prepareQueuedExecution = Effect.fn("Orchestrator.prepareQueuedExecu
   const cwd =
     storedCheckpointScope !== undefined && storedCheckpointScope.cwd === thread.worktreePath
       ? storedCheckpointScope.cwd
-      : ((yield* runtimePolicy.resolve({ thread, modelSelection: queuedRun.modelSelection })).cwd ??
+      : ((yield* runtimePolicy.resolve({
+          includeWorkspace: false,
+          thread,
+          modelSelection: queuedRun.modelSelection,
+        })).cwd ??
         thread.worktreePath ??
         process.cwd());
   const reusable = storedCheckpointScope?.cwd === cwd ? storedCheckpointScope : undefined;

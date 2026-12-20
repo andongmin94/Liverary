@@ -67,13 +67,14 @@ export interface SteeringInput {
 
 type SteeringDependencies = Pick<
   ReturnType<typeof makeProviderHandoff>,
-  "readHandoffItems" | "providerSessionIdFor"
+  "readHandoffItems" | "readProviderThreadsRetiredByCompaction" | "providerSessionIdFor"
 > &
   Pick<Effect.Success<ReturnType<typeof makeMessageDelivery>>, "stopReachedRun">;
 
 export const makeSteeringPlan = Effect.fn("Orchestrator.makeSteeringPlan")(function* ({
   stopReachedRun,
   readHandoffItems,
+  readProviderThreadsRetiredByCompaction,
   providerSessionIdFor,
 }: SteeringDependencies) {
   const providerSessions = yield* ProviderSessionManagerV2;
@@ -250,6 +251,7 @@ export const makeSteeringPlan = Effect.fn("Orchestrator.makeSteeringPlan")(funct
       const existingTargetProviderThread = rootProviderThreadsForProvider(
         input.projection,
         input.modelSelection.instanceId,
+        yield* readProviderThreadsRetiredByCompaction(input.projection),
       ).find((candidate) => candidate.id !== providerThread.id);
       const targetProviderSessionId =
         existingTargetProviderThread?.providerSessionId ??
@@ -408,19 +410,23 @@ export const makeSteeringPlan = Effect.fn("Orchestrator.makeSteeringPlan")(funct
       handoff: restartHandoff,
       transfer: restartTransfer,
     } = yield* restartThread(input, target, selection, attemptOrdinal);
-    const resolvedRuntimePolicy = yield* runtimePolicy
-      .resolve({ thread: input.projection.thread, modelSelection: input.modelSelection })
-      .pipe(mapDispatchError(input.command));
+    const checkpointCwd = yield* runtimePolicy
+      .resolve({
+        includeWorkspace: false,
+        thread: input.projection.thread,
+        modelSelection: input.modelSelection,
+      })
+      .pipe(
+        Effect.map((policy) => policy.cwd),
+        mapDispatchError(input.command),
+      );
     const checkpointScope = yield* checkpointService
       .prepareRootRunScope({
         threadId: input.command.threadId,
         runId: targetRun.id,
         rootNodeId: nextRootNodeId,
         providerThreadId: restartProviderThread.id,
-        cwd:
-          resolvedRuntimePolicy.cwd ??
-          input.projection.thread.worktreePath ??
-          session.providerSession.cwd,
+        cwd: checkpointCwd ?? input.projection.thread.worktreePath ?? session.providerSession.cwd,
         createdAt: now,
       })
       .pipe(mapDispatchError(input.command));

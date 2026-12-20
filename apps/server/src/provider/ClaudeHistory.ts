@@ -9,7 +9,12 @@ import * as ChildProcess from "effect/process/ChildProcess";
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 export const runClaudeHistoryOperation = Effect.fn("runClaudeWorker")(function* (input: {
-  readonly method: "listSessions" | "getSessionMessages" | "deleteSession" | "forkSession";
+  readonly method:
+    | "listSessions"
+    | "getSubagentMessages"
+    | "getSessionMessages"
+    | "deleteSession"
+    | "forkSession";
   readonly sessionId?: string;
   readonly options?: object;
   readonly environment: NodeJS.ProcessEnv;

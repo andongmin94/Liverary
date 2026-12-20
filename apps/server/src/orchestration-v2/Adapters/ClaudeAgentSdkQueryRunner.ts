@@ -1,3 +1,16 @@
+import type { Settings as ClaudeSdkSettings } from "@anthropic-ai/claude-agent-sdk";
+import { type ClaudeFlagSettings, CLAUDE_LIVERARY_MCP_SERVER } from "./ClaudeAdapterSupport.ts";
+import {
+  ClaudeAgentSdkQueryRunner,
+  ClaudeAgentSdkQueryRunnerError,
+  type ClaudeAgentSdkQueryRunnerShape,
+  type ClaudeAgentSdkQuerySession,
+  type ClaudeAgentSdkQueryOpenInput,
+  type ClaudeAgentSdkQueryOptions,
+  type ClaudeAgentSdkSessionForkInput,
+  type ClaudeAgentSdkSubagentLookupInput,
+  type ClaudeQueryRunnerLayerEnv,
+} from "./ClaudeAdapterSupport.ts";
 import { field, text } from "../unknownField.ts";
 import { claudeTaskListId } from "./claudeTasks.ts";
 import {
@@ -6,9 +19,7 @@ import {
   type ForkSessionResult,
   getSessionMessages,
   getSubagentMessages,
-  type McpServerStatus as ClaudeMcpServerStatus,
   query,
-  type Options as ClaudeQueryOptions,
   type PermissionMode,
   type Query as ClaudeQuery,
   type SDKMessage,
@@ -18,10 +29,10 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { type OrchestrationV2ProviderSession, type ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Predicate from "effect/Predicate";
-import * as Context from "effect/Context";
+
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
+
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
@@ -36,7 +47,7 @@ import {
 } from "../../provider/EventNdjsonLogger.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { providerProcessExitGuidance } from "@t3tools/provider-core/server/failure";
-import { CLAUDE_PROVIDER } from "./claudeSessionEvents.ts";
+import { CLAUDE_PROVIDER } from "./ClaudeAdapterSupport.ts";
 import { makeClaudeProcessLauncher } from "./claudeProcess.ts";
 
 const CLAUDE_AGENT_SDK_QUERY_PROTOCOL = "claude-agent-sdk.query" as const;
@@ -48,108 +59,6 @@ const CLAUDE_ROOT_REFUSAL =
   "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons";
 // Claude Code's answer to a --resume whose session store is gone, as a result error and on stderr.
 const CLAUDE_CONVERSATION_NOT_FOUND = "No conversation found with session ID:";
-
-export type ClaudeAgentSdkThreadIdentity =
-  | {
-      readonly sessionId: string;
-      readonly resume?: never;
-    }
-  | {
-      readonly sessionId?: never;
-      readonly resume: string;
-    };
-
-export type ClaudeAgentSdkQueryOptions = Omit<
-  ClaudeQueryOptions,
-  "maxTurns" | "model" | "permissionMode" | "resume" | "sessionId" | "tools"
-> & {
-  readonly model: string;
-  readonly tools: NonNullable<ClaudeQueryOptions["tools"]>;
-  readonly permissionMode: NonNullable<ClaudeQueryOptions["permissionMode"]>;
-} & ClaudeAgentSdkThreadIdentity;
-
-export interface ClaudeAgentSdkQueryOpenInput {
-  readonly resume?: true;
-  readonly options: ClaudeAgentSdkQueryOptions;
-  readonly threadId: ThreadId;
-  /** A helper process beside the thread's agent: Force stop and OOM reports keep the agent's. */
-  readonly untracked?: true;
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
-  /** Reports the step the CLI is on before the turn can start, such as `mcp`; `undefined` ends it. */
-  readonly onStartupPhase?: (phase: string | undefined) => Effect.Effect<void>;
-}
-
-export interface ClaudeAgentSdkQuerySession {
-  readonly messages: Stream.Stream<SDKMessage, ClaudeAgentSdkQueryRunnerError>;
-  /** Where Claude auto-compacts this session, or undefined with auto-compaction off. */
-  readonly autoCompactThreshold?: Effect.Effect<number | undefined, ClaudeAgentSdkQueryRunnerError>;
-  /** Completes once the CLI process has exited, after its last transcript write. */
-  readonly exited?: Effect.Effect<void>;
-  readonly offer: (
-    message: SDKUserMessage,
-    onQueued?: () => void,
-  ) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  readonly setModel: (model: string) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  readonly applyFlagSettings: (
-    settings: ClaudeFlagSettings,
-  ) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  readonly setPermissionMode: (
-    mode: PermissionMode,
-  ) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  readonly renameSession: (title: string) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  readonly stopTask: (taskId: string) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  readonly backgroundTasks: (
-    toolUseId: string,
-  ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
-  readonly mcpServerStatus: Effect.Effect<
-    ReadonlyArray<ClaudeMcpServerStatus>,
-    ClaudeAgentSdkQueryRunnerError
-  >;
-  readonly readMcpResource: (input: {
-    readonly server: string;
-    readonly uri: string;
-  }) => Effect.Effect<
-    { readonly contents: ReadonlyArray<unknown> },
-    ClaudeAgentSdkQueryRunnerError
-  >;
-  /** Starts an MCP server's sign-in. The CLI never opens a browser; null means none is needed. */
-  readonly mcpAuthenticate: (
-    server: string,
-  ) => Effect.Effect<string | null, ClaudeAgentSdkQueryRunnerError>;
-  /** Finishes it with the address the browser was sent to; the CLI checks its state. */
-  readonly mcpSubmitOAuthCallbackUrl: (input: {
-    readonly server: string;
-    readonly callbackUrl: string;
-  }) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  readonly reconnectMcpServer: (
-    server: string,
-  ) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  /** Runs an MCP tool without a model turn and returns the server's raw `CallToolResult`. */
-  readonly callMcpTool: (input: {
-    readonly tool: string;
-    readonly arguments: Record<string, unknown>;
-  }) => Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
-  readonly listPermissionRules: Effect.Effect<
-    ReadonlyArray<ClaudePermissionRule>,
-    ClaudeAgentSdkQueryRunnerError
-  >;
-  readonly interrupt: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-  readonly close: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-}
-
-export type ClaudeFlagSettings = Parameters<ClaudeQuery["applyFlagSettings"]>[0];
-
-export class ClaudeAgentSdkQueryRunnerError extends Schema.TaggedError<
-  ClaudeAgentSdkQueryRunnerError,
-  { readonly brand: unique symbol }
->()("ClaudeAgentSdkQueryRunnerError", {
-  method: Schema.String,
-  cause: Schema.Defect(),
-}) {
-  override get message(): string {
-    return "Claude Agent SDK query failed.";
-  }
-}
 
 export class ClaudeCodeRootRefusalError extends Schema.TaggedError<
   ClaudeCodeRootRefusalError,
@@ -197,48 +106,6 @@ class ClaudeMcpRegistrationTimeoutError extends Schema.TaggedError<
       ? "Claude timed out while starting up. Retry the turn; if it keeps failing, check Claude and the server logs."
       : "Claude timed out while registering its MCP tools. Retry the turn; if it keeps failing, check Claude and the server logs.";
   }
-}
-
-export interface ClaudeAgentSdkQueryRunnerShape {
-  readonly allocateSessionId: Effect.Effect<string, ClaudeAgentSdkQueryRunnerError>;
-  readonly open: (
-    input: ClaudeAgentSdkQueryOpenInput,
-  ) => Effect.Effect<ClaudeAgentSdkQuerySession, ClaudeAgentSdkQueryRunnerError>;
-  readonly forkSession: (
-    input: ClaudeAgentSdkSessionForkInput,
-  ) => Effect.Effect<
-    ForkSessionResult & { readonly headMessageId?: string },
-    ClaudeAgentSdkQueryRunnerError
-  >;
-  readonly subagentLaunchToolUseId: (
-    input: ClaudeAgentSdkSubagentLookupInput,
-  ) => Effect.Effect<string | null, ClaudeAgentSdkQueryRunnerError>;
-  /** The model a subagent's transcript says it ran on. */
-  readonly subagentModel: (
-    input: ClaudeAgentSdkSubagentLookupInput,
-  ) => Effect.Effect<string | null, ClaudeAgentSdkQueryRunnerError>;
-  readonly assertComplete: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
-}
-
-export class ClaudeAgentSdkQueryRunner extends Context.Service<
-  ClaudeAgentSdkQueryRunner,
-  ClaudeAgentSdkQueryRunnerShape
->()("liverary-server/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner") {}
-
-export interface ClaudeAgentSdkSessionForkInput {
-  readonly sessionId: string;
-  readonly options: ForkSessionOptions;
-  readonly environment: NodeJS.ProcessEnv;
-  readonly threadId: ThreadId;
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
-}
-
-export interface ClaudeAgentSdkSubagentLookupInput {
-  readonly sessionId: string;
-  readonly agentId: string;
-  readonly dir: string | null;
-  readonly threadId: ThreadId;
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
 }
 
 const isClaudeAgentSdkQueryRunnerError = Schema.is(ClaudeAgentSdkQueryRunnerError);
@@ -333,7 +200,6 @@ const ClaudePermissionRules = Schema.Struct({
     errors: Schema.optional(Schema.Array(Schema.Unknown)),
   }),
 });
-export type ClaudePermissionRule = (typeof ClaudePermissionRules.Type)["state"]["rules"][number];
 const decodeClaudePermissionRules = Schema.decodeUnknownEffect(ClaudePermissionRules);
 
 // Iterate Query itself: the raw generator's return() queues behind a pending CLI read and deadlocks interruption.
@@ -563,6 +429,17 @@ const decodeClaudeHistoryMessages = Schema.decodeUnknownEffect(
   ),
 );
 
+const decodeClaudeSubagentMessages = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({
+        type: Schema.String,
+        parent_tool_use_id: Schema.NullOr(Schema.String),
+        message: Schema.Unknown,
+      }),
+    ),
+  ),
+);
 export interface ClaudeHistoryMessage {
   readonly type: string;
   readonly uuid: string;
@@ -646,6 +523,18 @@ const claudeConfigDirOf = (
   homeDirectory: string,
 ) => path.resolve(environment.CLAUDE_CONFIG_DIR ?? path.join(homeDirectory, ".claude"));
 
+// The SDK reads CLAUDE_CONFIG_DIR from process.env. Read other Claude homes in the history
+// worker so concurrent providers keep the server's environment.
+const sharesServerClaudeHome = Effect.fnUntraced(function* (
+  path: Path.Path,
+  environment: NodeJS.ProcessEnv,
+) {
+  const homeDirectory = yield* HostProcess.HomeDirectory;
+  return (
+    claudeConfigDirOf(path, environment, homeDirectory) ===
+    claudeConfigDirOf(path, yield* HostProcess.Environment, homeDirectory)
+  );
+});
 const forkClaudeSessionInWorker = Effect.fn("forkClaudeSessionInWorker")(function* (
   input: ClaudeAgentSdkSessionForkInput,
 ) {
@@ -674,18 +563,19 @@ function withoutClaudeCanUseToolShadowedWarning<A>(run: () => A): A {
   }
 }
 
-export const layerQueryRunner: Layer.Layer<
-  ClaudeAgentSdkQueryRunner,
-  never,
-  | ChildProcessSpawner.ChildProcessSpawner
-  | FileSystem.FileSystem
-  | SecureRandom.SecureRandom
-  | Path.Path
-  | PortScanner.PortDiscovery
-  | ProviderEventLoggers.ProviderEventLoggers
-> = Layer.effect(
-  ClaudeAgentSdkQueryRunner,
-  Effect.gen(function* () {
+export interface ClaudeAgentSdkBindings {
+  readonly query?: typeof query;
+  readonly forkSession?: typeof forkClaudeSession;
+  readonly getSessionMessages?: typeof getSessionMessages;
+}
+
+export const makeClaudeQueryRunner = (
+  sdk: ClaudeAgentSdkBindings = {},
+): Effect.Effect<ClaudeAgentSdkQueryRunnerShape, never, ClaudeQueryRunnerLayerEnv> => {
+  const sdkQuery = sdk.query ?? query;
+  const sdkForkSession = sdk.forkSession ?? forkClaudeSession;
+  const sdkGetSessionMessages = sdk.getSessionMessages ?? getSessionMessages;
+  return Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const path = yield* Path.Path;
@@ -760,7 +650,7 @@ export const layerQueryRunner: Layer.Layer<
         Effect.try({
           try: () =>
             withoutClaudeCanUseToolShadowedWarning(() =>
-              query({
+              sdkQuery({
                 prompt,
                 options: cli.options,
               }),
@@ -1072,6 +962,29 @@ export const layerQueryRunner: Layer.Layer<
             catch: (cause) => queryRunnerError(cause, "callMcpTool"),
           }),
         exited: cli.exited,
+        // getSettings exists at runtime but is missing from the SDK's Query type. Only let
+        // Liverary prepare a paid summary after disabling Claude's own precompute for this query.
+        claimBackgroundCompaction: yield* Effect.cached(
+          Effect.tryPromise({
+            try: async () => {
+              const { getSettings } = queryRuntime as {
+                getSettings?: () => Promise<{ effective: ClaudeSdkSettings }>;
+              };
+              if (!getSettings) return false;
+              const { effective } = await getSettings.call(queryRuntime);
+              if (effective.precomputeCompactionEnabled === false) return false;
+              await queryRuntime.applyFlagSettings({ precomputeCompactionEnabled: false });
+              return (
+                (await getSettings.call(queryRuntime)).effective.precomputeCompactionEnabled ===
+                false
+              );
+            },
+            catch: (cause) => queryRunnerError(cause, "getSettings"),
+          }).pipe(
+            Effect.timeout("5 seconds"),
+            Effect.orElseSucceed(() => false),
+          ),
+        ),
         // The summary answers from the last response and local estimates, without API calls.
         autoCompactThreshold: Effect.tryPromise({
           try: () => queryRuntime.getContextUsage({ detail: "summary" }),
@@ -1125,6 +1038,33 @@ export const layerQueryRunner: Layer.Layer<
       } satisfies ClaudeAgentSdkQuerySession;
     });
 
+    const readSubagentMessages = Effect.fnUntraced(function* (
+      input: ClaudeAgentSdkSubagentLookupInput,
+      limit?: number,
+    ) {
+      const options = {
+        ...(input.dir === null ? {} : { dir: input.dir }),
+        ...(limit === undefined ? {} : { limit }),
+      };
+      if (yield* sharesServerClaudeHome(path, input.environment)) {
+        return yield* Effect.tryPromise({
+          try: () => getSubagentMessages(input.sessionId, input.agentId, options),
+          catch: (cause) => queryRunnerError(cause, "getSubagentMessages"),
+        });
+      }
+      return yield* runClaudeHistoryOperation({
+        method: "getSubagentMessages",
+        sessionId: input.sessionId,
+        options: { ...options, agentId: input.agentId },
+        environment: input.environment,
+      }).pipe(
+        Effect.flatMap(decodeClaudeSubagentMessages),
+        Effect.mapError((cause) => queryRunnerError(cause, "getSubagentMessages")),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(Path.Path, path),
+      );
+    });
+
     return ClaudeAgentSdkQueryRunner.of({
       allocateSessionId: random.uuidV4(),
       open: Effect.fn("ClaudeAgentSdkQueryRunner.open")(function* (
@@ -1132,15 +1072,45 @@ export const layerQueryRunner: Layer.Layer<
       ) {
         // A fresh ID may already have a transcript, so a fresh session retries under a new ID;
         // the adapter adopts it from the init message, as it does after /clear.
+        const reopen = Effect.fnUntraced(function* (retry: ClaudeAgentSdkQueryOpenInput) {
+          const { resume, ...options } = retry.options;
+          if (resume !== undefined) return yield* openQuery(retry);
+          const sessionId = yield* random.uuidV4();
+          return yield* openQuery({ ...retry, options: { ...options, sessionId } });
+        });
+        const servers = input.options.mcpServers ?? {};
+        const userServers = Object.keys(servers).filter(
+          (name) => name !== CLAUDE_LIVERARY_MCP_SERVER,
+        );
+        // Claude answers no request while it retries one server's connect, so which server
+        // held registration twice is unknown; the last reopen keeps only Liverary's own server.
+        const withoutUserServers = reopen({
+          ...input,
+          options: {
+            ...input.options,
+            mcpServers: Object.fromEntries(
+              Object.entries(servers).filter(([name]) => name === CLAUDE_LIVERARY_MCP_SERVER),
+            ),
+          },
+        }).pipe(
+          Effect.map((session): ClaudeAgentSdkQuerySession => ({
+            ...session,
+            unavailableMcpServers: userServers,
+          })),
+        );
         return yield* openQuery(input).pipe(
           Effect.catchIf(
             (error) => isClaudeMcpRegistrationTimeoutError(error.cause),
-            Effect.fnUntraced(function* () {
-              const { resume, ...options } = input.options;
-              if (resume !== undefined) return yield* openQuery(input);
-              const sessionId = yield* random.uuidV4();
-              return yield* openQuery({ ...input, options: { ...options, sessionId } });
-            }),
+            () =>
+              reopen(input).pipe(
+                Effect.catchIf(
+                  (error) =>
+                    userServers.length > 0 &&
+                    isClaudeMcpRegistrationTimeoutError(error.cause) &&
+                    error.cause.phase === "setMcpServers",
+                  () => withoutUserServers,
+                ),
+              ),
           ),
         );
       }),
@@ -1163,26 +1133,17 @@ export const layerQueryRunner: Layer.Layer<
             options: input.options,
           },
         });
-        const hostEnvironment = yield* HostProcess.Environment;
-        const homeDirectory = yield* HostProcess.HomeDirectory;
-        const usesHostConfig =
-          claudeConfigDirOf(path, input.environment, homeDirectory) ===
-          claudeConfigDirOf(path, hostEnvironment, homeDirectory);
-        const fork: Effect.Effect<
-          ForkSessionResult & { readonly headMessageId?: string },
-          unknown
-        > = usesHostConfig
-          ? Effect.tryPromise({
-              try: () => forkClaudeSession(input.sessionId, input.options),
+        const usesHostConfig = yield* sharesServerClaudeHome(path, input.environment);
+        const result: ForkSessionResult & { readonly headMessageId?: string } = usesHostConfig
+          ? yield* Effect.tryPromise({
+              try: () => sdkForkSession(input.sessionId, input.options),
               catch: (cause) => queryRunnerError(cause, "forkSession"),
             })
-          : forkClaudeSessionInWorker(input).pipe(
+          : yield* forkClaudeSessionInWorker(input).pipe(
               Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
               Effect.provideService(Path.Path, path),
+              Effect.mapError((cause) => queryRunnerError(cause, "forkSession")),
             );
-        const result = yield* fork.pipe(
-          Effect.mapError((cause) => queryRunnerError(cause, "forkSession")),
-        );
         yield* logProtocolEvent({
           direction: "incoming",
           stage: "decoded",
@@ -1196,7 +1157,7 @@ export const layerQueryRunner: Layer.Layer<
         const headMessageId = usesHostConfig
           ? yield* Effect.tryPromise({
               try: () =>
-                getSessionMessages(
+                sdkGetSessionMessages(
                   result.sessionId,
                   input.options.dir === undefined ? {} : { dir: input.options.dir },
                 ),
@@ -1226,14 +1187,7 @@ export const layerQueryRunner: Layer.Layer<
               agentId: input.agentId,
             },
           });
-          const messages = yield* Effect.tryPromise({
-            try: () =>
-              getSubagentMessages(input.sessionId, input.agentId, {
-                ...(input.dir === null ? {} : { dir: input.dir }),
-                limit: 1,
-              }),
-            catch: (cause) => queryRunnerError(cause, "getSubagentMessages"),
-          });
+          const messages = yield* readSubagentMessages(input, 1);
           const toolUseId = messages[0]?.parent_tool_use_id ?? null;
           yield* logProtocolEvent({
             direction: "incoming",
@@ -1246,15 +1200,7 @@ export const layerQueryRunner: Layer.Layer<
       subagentModel: Effect.fn("ClaudeAgentSdkQueryRunner.subagentModel")(function* (
         input: ClaudeAgentSdkSubagentLookupInput,
       ) {
-        const messages = yield* Effect.tryPromise({
-          try: () =>
-            getSubagentMessages(
-              input.sessionId,
-              input.agentId,
-              input.dir === null ? {} : { dir: input.dir },
-            ),
-          catch: (cause) => queryRunnerError(cause, "getSubagentMessages"),
-        });
+        const messages = yield* readSubagentMessages(input);
         return (
           messages
             .toReversed()
@@ -1266,5 +1212,8 @@ export const layerQueryRunner: Layer.Layer<
       }),
       assertComplete: Effect.void,
     });
-  }),
-);
+  });
+};
+
+export const makeLayerQueryRunner = (sdk: ClaudeAgentSdkBindings = {}) =>
+  Layer.effect(ClaudeAgentSdkQueryRunner, makeClaudeQueryRunner(sdk));

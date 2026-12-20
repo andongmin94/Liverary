@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import * as PosixProcessTree from "@t3tools/provider-acp/server/posixProcessTree";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -40,7 +40,9 @@ const readRecord = (recordPath: string) => {
 export const ProviderProcesses = Context.Reference<{
   readonly register?: (pid: number) => () => void;
   readonly hasOtherLiveOwner: boolean;
-}>("t3/process/ProviderProcesses", { defaultValue: () => ({ hasOtherLiveOwner: false }) });
+}>("liverary-server/process/ProviderProcesses", {
+  defaultValue: () => ({ hasOtherLiveOwner: false }),
+});
 
 const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
@@ -51,11 +53,10 @@ const make = Effect.gen(function* () {
   const directory = NodePath.join(stateDir, "provider-processes");
   const hostname = NodeOS.hostname();
   const boot = NodeFS.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
-  const controller = AcpSessionRuntime.makePosixProcessTreeController(platform);
+  const controller = PosixProcessTree.makePosixProcessTreeController(platform);
   const identity = (pid: number) => {
     const observed = controller.identity(pid);
-    if (observed === undefined || AcpSessionRuntime.posixProcessIsZombie(observed))
-      return undefined;
+    if (observed === undefined || PosixProcessTree.posixProcessIsZombie(observed)) return undefined;
     return { ...observed, startTime: `${boot}:${observed.startTime}` };
   };
   const matches = (expected: typeof ProcessIdentity.Type) =>

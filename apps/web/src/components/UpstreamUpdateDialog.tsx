@@ -288,7 +288,7 @@ function UpstreamUpdateContent({
                   ? gt`The latest stable T3 Code release is already included in the latest published Liverary.`
                   : result.status === "pending"
                     ? gt`Source integration and release work is not finished. The agent will continue checking.`
-                    : gt`T3 Code ${{ tag: String(result.upstream.tag) }} can be integrated into the Liverary source.`}
+                    : gt`${{ release: `T3 Code ${result.upstream.tag}` }} can be integrated into the Liverary source.`}
               </p>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-muted-foreground">{gt`Latest stable T3 Code release`}</dt>

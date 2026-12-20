@@ -6,7 +6,7 @@ import {
   codexFeedbackNotice,
   type CodexFeedbackSubmission,
 } from "@t3tools/client-runtime/state/threads";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { newMessageId } from "~/lib/utils";
@@ -14,7 +14,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -22,7 +22,7 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 function feedbackBannerItem(
   submission: CodexFeedbackSubmission,
   onDismiss: () => void,
-  resolve: MessageResolver,
+  resolve: MessageResolver = mSource,
 ): ComposerBannerStackItem | null {
   const notice = codexFeedbackNotice(submission, resolve);
   if (!notice) return null;
@@ -47,8 +47,9 @@ function feedbackBannerItem(
             }).catch((error: unknown) => {
               toastManager.add({
                 type: "error",
-                title: m(msg("Could not copy thread ID")),
-                description: error instanceof Error ? error.message : m(msg("An error occurred.")),
+                title: resolve(msg("Could not copy thread ID")),
+                description:
+                  error instanceof Error ? error.message : resolve(msg("An error occurred.")),
               });
             });
           }}

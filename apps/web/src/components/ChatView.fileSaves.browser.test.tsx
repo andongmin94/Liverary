@@ -11,7 +11,6 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
-import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -34,11 +33,6 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   ]);
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
-
-vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
-  ...(await original()),
-  trackRpcRequestSent: () => {},
-}));
 
 // The app's shell subscription outlives a test, so these projects need their own file.
 it("settles the original project's file save without clearing another project's pending edit", async () => {

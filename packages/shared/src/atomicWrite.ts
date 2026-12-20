@@ -22,6 +22,8 @@ const LOCKED_RENAME_RETRIES = 20;
 const waitForRenameLock = Clock.Clock.defaultValue().sleep(Duration.millis(100));
 const CHUNK_WRITE_LENGTH = 1 << 20;
 
+export const ATOMIC_WRITE_TEMP_PREFIX = "liverary-write-";
+
 // Saves keep the replaced file's mode and create new files owner-only; chmod, since the umask narrows an open mode.
 const replacedMode = (fs: FileSystem.FileSystem, targetPath: string) =>
   fs.stat(targetPath).pipe(
@@ -59,7 +61,7 @@ export const writeFileStringAtomicallyAtResolvedPath = Effect.fn(
     fs.makeTempDirectory({
       directory: targetDirectory,
       // A fixed prefix keeps the temp name short enough for targets near the filename limit.
-      prefix: "liverary-write-",
+      prefix: ATOMIC_WRITE_TEMP_PREFIX,
     }),
     (directory) => fs.remove(directory, { recursive: true }).pipe(Effect.ignore({ log: true })),
   );

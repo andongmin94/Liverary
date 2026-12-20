@@ -48,7 +48,7 @@ export function findInlinedExternalPackages(modulePaths: Iterable<string>): {
     moduleCount += 1;
     for (const candidate of modulePath.replaceAll("\\", "/").matchAll(packagePattern)) {
       const name = candidate[1];
-      if (name === undefined || name === ".pnpm") continue;
+      if (name === undefined || name === ".pnpm" || inlinedPackages.has(name)) continue;
       inlinedPackages.add(name);
       if (isRuntimeExternalCliDependency(name)) inlined.add(name);
     }

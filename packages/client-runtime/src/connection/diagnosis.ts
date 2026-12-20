@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
-import { mFallback, msg } from "gt-i18n";
+import { presentConnectionState } from "./presentation.ts";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { ConnectionHop, SupervisorConnectionState } from "./model.ts";
@@ -14,6 +15,7 @@ export interface ConnectionDiagnosisHop {
 
 export interface ConnectionDiagnosis {
   readonly headline: string;
+  readonly retryAttempt: number | null;
   readonly hops: ReadonlyArray<ConnectionDiagnosisHop>;
   readonly steps: ReadonlyArray<string>;
   readonly facts: ReadonlyArray<readonly [label: string, value: string]>;
@@ -94,7 +96,7 @@ function connectionGuidance(
 /** Describes a failure on this device or the environment it connects to. */
 export function presentConnectionDiagnosis(
   input: ConnectionDiagnosisInput,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): ConnectionDiagnosis | null {
   const { hostLabel: host, state } = input;
   const failure = state.lastFailure;
@@ -170,7 +172,14 @@ export function presentConnectionDiagnosis(
   add(resolve(msg("Host version")), input.serverVersion);
   add(resolve(msg({ context: "diagnostics field label" })`Error`), failure?.detail);
   add(resolve(msg("Trace ID")), failure?.traceId);
-  return { headline, hops, steps, facts };
+  return {
+    headline,
+    retryAttempt:
+      presentConnectionState(input.state).phase === "reconnecting" ? input.state.attempt : null,
+    hops,
+    steps,
+    facts,
+  };
 }
 
 const HOP_MARK = { ok: "ok", failed: "FAILED", unchecked: "not checked" } as const;

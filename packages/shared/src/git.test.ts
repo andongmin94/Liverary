@@ -20,35 +20,38 @@ import {
 
 describe("normalizeGitRemoteUrl", () => {
   it("canonicalizes equivalent GitHub remotes across protocol variants", () => {
-    expect(normalizeGitRemoteUrl("git@github.com:T3Tools/T3Code.git")).toBe(
-      "github.com/t3tools/t3code",
+    expect(normalizeGitRemoteUrl("git@github.com:LiveraryTools/Liverary.git")).toBe(
+      "github.com/liverarytools/liverary",
     );
-    expect(normalizeGitRemoteUrl("https://github.com/T3Tools/T3Code.git")).toBe(
-      "github.com/t3tools/t3code",
+    expect(normalizeGitRemoteUrl("https://github.com/LiveraryTools/Liverary.git")).toBe(
+      "github.com/liverarytools/liverary",
     );
-    expect(normalizeGitRemoteUrl("ssh://git@github.com/T3Tools/T3Code")).toBe(
-      "github.com/t3tools/t3code",
+    expect(normalizeGitRemoteUrl("ssh://git@github.com/LiveraryTools/Liverary")).toBe(
+      "github.com/liverarytools/liverary",
     );
-    expect(normalizeGitRemoteUrl("https://github.com/T3Tools/T3Code.git?view=compact")).toBe(
-      "github.com/t3tools/t3code",
-    );
-    expect(normalizeGitRemoteUrl("https://github.com/T3Tools/T3Code.git#section")).toBe(
-      "github.com/t3tools/t3code",
+    expect(
+      normalizeGitRemoteUrl("https://github.com/LiveraryTools/Liverary.git?view=compact"),
+    ).toBe("github.com/liverarytools/liverary");
+    expect(normalizeGitRemoteUrl("https://github.com/LiveraryTools/Liverary.git#section")).toBe(
+      "github.com/liverarytools/liverary",
     );
     expect(normalizeGitRemoteUrl("https://code.example.test/team/%C3%84pp.git")).toBe(
       normalizeGitRemoteUrl("git@code.example.test:team/Äpp.git"),
     );
+    for (const remote of ["git@gitlab.bücher.de:grp/proj.git", "ssh://gitlab.bücher.de/grp/proj"]) {
+      expect(normalizeGitRemoteUrl(remote)).toBe("gitlab.xn--bcher-kva.de/grp/proj");
+    }
     expect(normalizeGitRemoteUrl("ssh://git@code.example.test/owner/repo.git.git")).toBe(
       normalizeGitRemoteUrl("git@code.example.test:owner/repo.git.git"),
     );
   });
 
   it("preserves nested group paths for providers like GitLab", () => {
-    expect(normalizeGitRemoteUrl("git@gitlab.com:T3Tools/platform/T3Code.git")).toBe(
-      "gitlab.com/t3tools/platform/t3code",
+    expect(normalizeGitRemoteUrl("git@gitlab.com:LiveraryTools/platform/Liverary.git")).toBe(
+      "gitlab.com/liverarytools/platform/liverary",
     );
-    expect(normalizeGitRemoteUrl("https://gitlab.com/T3Tools/platform/T3Code.git")).toBe(
-      "gitlab.com/t3tools/platform/t3code",
+    expect(normalizeGitRemoteUrl("https://gitlab.com/LiveraryTools/platform/Liverary.git")).toBe(
+      "gitlab.com/liverarytools/platform/liverary",
     );
   });
 
@@ -162,6 +165,35 @@ describe("parseOriginUrlFromGitConfig", () => {
       "\tremote = origin",
     ].join("\n");
     expect(parseOriginUrlFromGitConfig(config)).toBe("git@github.com:pingdotgg/t3code.git");
+  });
+
+  it("forgets only the remote whose URL list Git resets", () => {
+    const config = [
+      '[remote "origin"]',
+      "url = https://example.com/acme/old.git",
+      '[remote "upstream"]',
+      "url = https://example.com/acme/upstream.git",
+      '[remote "origin"]',
+      "url =",
+    ].join("\n");
+    expect(parseOriginUrlFromGitConfig(config)).toBe("https://example.com/acme/upstream.git");
+    const moved = [
+      config,
+      "url = https://example.com/acme/new.git",
+      "url = https://example.com/acme/mirror.git",
+    ].join("\n");
+    expect(parseOriginUrlFromGitConfig(moved)).toBe("https://example.com/acme/new.git");
+    expect(parseOriginUrlFromGitConfig(`${moved}\nurl = " " # keep`)).toBe(
+      "https://example.com/acme/new.git",
+    );
+    expect(parseOriginUrlFromGitConfig(`${moved}\nurl = "" # clear`)).toBe(
+      "https://example.com/acme/upstream.git",
+    );
+  });
+
+  it("reads a remote header that follows a UTF-8 BOM", () => {
+    const config = '\uFEFF[remote "origin"]\n\turl = https://github.com/acme/repo.git';
+    expect(parseOriginUrlFromGitConfig(config)).toBe("https://github.com/acme/repo.git");
   });
 
   it.each(["upstream"])(
@@ -328,7 +360,7 @@ describe("formatGeneratedBranchName", () => {
     expect(
       formatGeneratedBranchName("feat/Add Search", {
         mode: "semantic",
-        prefix: "t3code",
+        prefix: "liverary",
         instructions: "",
       }),
     ).toBe("feat/add-search");

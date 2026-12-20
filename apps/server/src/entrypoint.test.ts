@@ -15,7 +15,7 @@ const binPath = NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url));
 const isLinux = HostProcess.Platform.defaultValue() === "linux";
 
 const makeTempDir = () =>
-  NodeFS.mkdtempDisposableSync(NodePath.join(NodeOS.tmpdir(), "t3-entrypoint-test-"));
+  NodeFS.mkdtempDisposableSync(NodePath.join(NodeOS.tmpdir(), "liverary-entrypoint-test-"));
 
 describe("isEntrypoint", () => {
   it("matches the entrypoint path when the runtime has no import.meta.main", () => {

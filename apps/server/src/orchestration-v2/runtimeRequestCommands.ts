@@ -1,3 +1,4 @@
+import { type ModelSelection } from "@t3tools/contracts";
 import {
   MessageId,
   OrchestrationV2Command,
@@ -187,18 +188,24 @@ export const makeRuntimeRequestCommands = Effect.fn("Orchestrator.makeRuntimeReq
           runtimeRequest,
           context.item,
         );
+        let answerModel: ModelSelection | undefined;
         let replyText: string | undefined;
         if (messageCard !== null) {
-          const thread = yield* projectionStore
-            .getThread(command.threadId)
+          const { thread, runs } = yield* projectionStore
+            .getThreadRecords(command.threadId, ["runs"], {
+              runStatuses: command.modelSelection
+                ? ["preparing", "starting", "running", "waiting", "queued"]
+                : [],
+            })
             .pipe(mapDispatchError(command));
           yield* refuseMovedThread(command, thread.handoff);
+          if (runs.length === 0) answerModel = command.modelSelection;
           const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
           if (
             !resolveProjectProviderInstanceEnabled(
               settings,
               thread.projectId,
-              thread.providerInstanceId,
+              answerModel?.instanceId ?? thread.providerInstanceId,
             )
           ) {
             return yield* new OrchestratorDispatchError({
@@ -264,6 +271,7 @@ export const makeRuntimeRequestCommands = Effect.fn("Orchestrator.makeRuntimeReq
             attachments: Object.values(command.attachmentsByQuestionId ?? {}).flat(),
             createdBy: "user" as const,
             creationSource: "server" as const,
+            ...(answerModel === undefined ? {} : { modelSelection: answerModel }),
             dispatchMode,
           };
           yield* dispatchMessage(answer, events, effects);

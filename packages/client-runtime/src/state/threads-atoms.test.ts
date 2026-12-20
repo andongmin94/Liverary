@@ -1,3 +1,9 @@
+import * as Context from "effect/Context";
+import { makeFakePlatform } from "../../testkit/FakePlatform.ts";
+import * as ConnectionLayer from "../connection/layer.ts";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Socket from "effect/socket/Socket";
+import * as EnvironmentThreads from "./environmentThreads.ts";
 import {
   EnvironmentId,
   EventId,
@@ -20,12 +26,10 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
-import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
   PrimaryConnectionTarget,
-  type NetworkStatus,
   type PreparedConnection,
 } from "../connection/model.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -126,23 +130,22 @@ const makeHarness = Effect.fn("TestThreadAtoms.makeHarness")(function* (options?
     disconnect: Effect.void,
     retryNow: Effect.void,
   });
-  const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
-    entries: yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(
-      new Map(),
+  const platform = yield* makeFakePlatform();
+  const registryLayer = ConnectionLayer.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        platform.makeLayer(),
+        FetchHttpClient.layer,
+        Socket.layerWebSocketConstructorGlobal,
+      ),
     ),
-    networkStatus: yield* SubscriptionRef.make<NetworkStatus>("online"),
-    start: Effect.void,
-    register: () => Effect.die("Unexpected environment registration"),
-    assertKnownAddress: () => Effect.die("Unexpected address check"),
-    reconcilePlatform: () => Effect.die("Unexpected environment reconciliation"),
-    remove: () => Effect.die("Unexpected environment removal"),
-    removeRoute: () => Effect.die("Unexpected route removal"),
-    reorderRoutes: () => Effect.die("Unexpected route reorder"),
-    followServerLabel: () => Effect.succeedNone,
-    retryNow: () => Effect.void,
-    setEnabled: () => Effect.die("Unexpected environment toggle"),
-    setPinned: () => Effect.die("Unexpected environment pin"),
-    setCompatibility: () => Effect.die("Unexpected compatibility update"),
+  );
+  const baseRegistry = Context.get(
+    yield* Layer.build(registryLayer),
+    EnvironmentRegistry.EnvironmentRegistry,
+  );
+  const environmentRegistry = EnvironmentRegistry.EnvironmentRegistry.of({
+    ...baseRegistry,
     state: () => SubscriptionRef.get(supervisor.state),
     stateChanges: () => SubscriptionRef.changes(supervisor.state),
     run: (_environmentId, effect) =>
@@ -166,52 +169,56 @@ const makeHarness = Effect.fn("TestThreadAtoms.makeHarness")(function* (options?
     }).pipe(Effect.scoped),
   );
   const runtime = Atom.runtime(
-    Layer.mergeAll(
-      Layer.succeed(ThreadHistoryController.ThreadHistoryController, historyController),
-      Layer.succeed(HttpClient.HttpClient, historyHttpClient),
-      Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
-      Layer.succeed(
-        Persistence.EnvironmentCacheStore,
-        Persistence.EnvironmentCacheStore.of({
-          loadShell: () => Effect.succeedNone,
-          saveShell: () => Effect.void,
-          loadThread: () =>
-            Effect.sync(() => {
-              diskLoads += 1;
-              return Option.none();
+    EnvironmentThreads.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Layer.succeed(ThreadHistoryController.ThreadHistoryController, historyController),
+          Layer.succeed(HttpClient.HttpClient, historyHttpClient),
+          Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+          Layer.succeed(
+            Persistence.EnvironmentCacheStore,
+            Persistence.EnvironmentCacheStore.of({
+              loadShell: () => Effect.succeedNone,
+              saveShell: () => Effect.void,
+              loadThread: () =>
+                Effect.sync(() => {
+                  diskLoads += 1;
+                  return Option.none();
+                }),
+              saveThread: () => Effect.void,
+              removeThread: () => Effect.void,
+              loadServerConfig: () => Effect.succeedNone,
+              saveServerConfig: () => Effect.void,
+              loadVcsRefs: () => Effect.succeedNone,
+              saveVcsRefs: () => Effect.void,
+              removeVcsRefs: () => Effect.void,
+              clearVcsRefs: () => Effect.void,
+              clear: () => Effect.void,
             }),
-          saveThread: () => Effect.void,
-          removeThread: () => Effect.void,
-          loadServerConfig: () => Effect.succeedNone,
-          saveServerConfig: () => Effect.void,
-          loadVcsRefs: () => Effect.succeedNone,
-          saveVcsRefs: () => Effect.void,
-          removeVcsRefs: () => Effect.void,
-          clearVcsRefs: () => Effect.void,
-          clear: () => Effect.void,
-        }),
-      ),
-      Layer.succeed(
-        ThreadSnapshotLoader.ThreadSnapshotLoader,
-        ThreadSnapshotLoader.ThreadSnapshotLoader.of({
-          load: () =>
-            Effect.sync(() => {
-              httpLoads += 1;
-              return {
-                _tag: "present" as const,
-                snapshot,
-                ...(snapshot.historyCursor === undefined
-                  ? {}
-                  : {
-                      history: {
-                        historyCursor: snapshot.historyCursor,
-                        hasMoreHistory: snapshot.hasMoreHistory ?? false,
-                        latestLocalTurnOrdinal: snapshot.latestLocalTurnOrdinal ?? null,
-                      },
-                    }),
-              };
+          ),
+          Layer.succeed(
+            ThreadSnapshotLoader.ThreadSnapshotLoader,
+            ThreadSnapshotLoader.ThreadSnapshotLoader.of({
+              load: () =>
+                Effect.sync(() => {
+                  httpLoads += 1;
+                  return {
+                    _tag: "present" as const,
+                    snapshot,
+                    ...(snapshot.historyCursor === undefined
+                      ? {}
+                      : {
+                          history: {
+                            historyCursor: snapshot.historyCursor,
+                            hasMoreHistory: snapshot.hasMoreHistory ?? false,
+                            latestLocalTurnOrdinal: snapshot.latestLocalTurnOrdinal ?? null,
+                          },
+                        }),
+                  };
+                }),
             }),
-        }),
+          ),
+        ),
       ),
     ),
   );

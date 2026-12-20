@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
+import type * as Redacted from "effect/Redacted";
 import type * as Scope from "effect/Scope";
 import type * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 
@@ -69,6 +70,9 @@ export interface SourceControlDriverInstance {
     Scope.Scope
   >;
   readonly signIn?: SourceControlSignIn;
+  readonly agentEnvironment?: (
+    cwd: string,
+  ) => Effect.Effect<Readonly<Record<string, Redacted.Redacted<string>>>>;
 }
 
 /** What the server gives every driver. A driver builds anything else it needs itself. */

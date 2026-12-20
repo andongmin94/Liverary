@@ -6,7 +6,7 @@ import {
   resolveLocalFilePath,
 } from "./folderDrop";
 import { extendReplacementRangeForTrailingSpace } from "../../composer-logic";
-import { leadingBoundary } from "~/lib/composerContextReferences";
+import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { resolveBackendPath } from "./useComposerFolders";
@@ -51,6 +51,11 @@ export function useComposerLocalFileFallback({
   const isCurrentDraft = (key: string) =>
     composerMountedRef.current && attachmentTargetKeyRef.current === key;
 
+  const requiresSelections =
+    activePendingProgress?.activeQuestion?.multiSelect === true &&
+    activePendingProgress.activeQuestion.required === true &&
+    activePendingProgress.activeQuestion.minSelections !== undefined;
+
   const canUseLocalFileFallback = (target: FolderDropTarget = resolveFolderTarget()) =>
     canFallbackLocalFileToPath({
       runtimeMode,
@@ -60,11 +65,7 @@ export function useComposerLocalFileFallback({
       canInsertComposerText:
         canInsertComposerText &&
         (activePendingProgress?.selectedOptionValues.length ?? 0) === 0 &&
-        !(
-          activePendingProgress?.activeQuestion?.multiSelect === true &&
-          activePendingProgress.activeQuestion.required === true &&
-          activePendingProgress.activeQuestion.minSelections !== undefined
-        ),
+        !requiresSelections,
       target,
     });
 

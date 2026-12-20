@@ -1,11 +1,9 @@
+import { pullRequestReferenceHostTarget } from "@t3tools/client-runtime/change-request-links";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ProjectId, type ScopedThreadRef } from "@t3tools/contracts";
 import { AsyncResult, type AtomRegistry } from "effect/reactivity";
 
-import {
-  pullRequestReferenceHostTarget,
-  resolvePullRequestReferenceHost,
-} from "../components/pullRequest/pullRequestDetail.logic";
+import { resolvePullRequestReferenceHost } from "../components/pullRequest/pullRequestDetail.logic";
 import { readPullRequestDetailSnapshot, snapshotStorage } from "../state/pullRequestSnapshots";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";

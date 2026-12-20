@@ -1,4 +1,4 @@
-import { mFallback, msg, plural, part } from "gt-i18n";
+import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 import type { LiveraryMcpToolSummaryAction } from "@t3tools/shared/liveraryMcpToolPresentation";
 
@@ -74,7 +74,7 @@ export function liveraryToolResultIndicatesFailure(output: unknown): boolean {
 export function liveraryToolOutcomeLabel(
   action: LiveraryMcpToolSummaryAction,
   call: LiveraryToolSummaryCall,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | undefined {
   if (
     action !== "create-pr" &&
@@ -130,7 +130,7 @@ function pullRequestCount(
 export function summarizeLiveraryToolCalls(
   action: LiveraryMcpToolSummaryAction,
   calls: ReadonlyArray<LiveraryToolSummaryCall>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): { label: string; failedCount: number } {
   const results = calls.map((call) => {
     const result = readResult(call.output);
@@ -1154,6 +1154,29 @@ export function summarizeLiveraryToolCalls(
               {
                 one: part`Tried to send ${{ count }} message`,
                 other: part`Tried to send ${{ count }} messages`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "tool-search": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Searched Liverary tools ${{ count }} time`,
+                other: part`Searched Liverary tools ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to search Liverary tools ${{ count }} time`,
+                other: part`Tried to search Liverary tools ${{ count }} times`,
               },
             )}`,
           );

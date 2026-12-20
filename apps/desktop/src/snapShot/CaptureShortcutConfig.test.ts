@@ -21,7 +21,7 @@ const appId = "io.github.andongmin94.liverary";
 const install = { operation: "install", chooseFile: false } as const;
 const target = () => ({ desktop: "niri" as const, path, appId });
 beforeEach(async () => {
-  directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-capture-config-"));
+  directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "liverary-capture-config-"));
   path = NodePath.join(directory, "config.kdl");
   await NodeFSP.writeFile(path, "binds {\n    Mod+Q { quit; }\n}\n", { mode: 0o640 });
   tools.validateNiri.mockReset().mockResolvedValue(undefined);
@@ -64,6 +64,15 @@ it("preserves symlink-managed dotfiles and identifies their actual target", asyn
   await setup.apply(preview.id, "niri");
   expect((await NodeFSP.lstat(link)).isSymbolicLink()).toBe(true);
   expect(await NodeFSP.readFile(link, "utf8")).toBe(preview.after);
+});
+it("applies a config selected through a symlink to its directory", async () => {
+  const alias = NodePath.join(directory, "config-directory");
+  await NodeFSP.symlink(directory, alias);
+  const selected = { ...target(), path: NodePath.join(alias, "config.kdl") };
+  const preview = await setup.preview(selected, install);
+  await setup.apply(preview.id, "niri");
+  expect(await NodeFSP.readFile(path, "utf8")).toBe(preview.after);
+  expect(tools.validateNiri).toHaveBeenCalledOnce();
 });
 it("does not apply invalid Niri configs", async () => {
   const preview = await setup.preview(target(), install);

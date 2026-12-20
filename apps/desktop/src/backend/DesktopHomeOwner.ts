@@ -223,14 +223,26 @@ export const awaitHomeAvailable = Effect.fn("DesktopHomeOwner.awaitHomeAvailable
   return true;
 });
 
-export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
-  Option.match(owner, {
-    onNone: () =>
-      m(
+/**
+ * For a home whose owner is unknown. `baseDir` is the Liverary home itself (not its `userdata`), or null
+ * when the backend's home is not known here, as for a WSL distro without an absolute LIVERARY_HOME.
+ */
+export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
+  baseDir === null
+    ? m(
         msg(
           "Another Liverary server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `liverary update`. If the older launcher cannot update, run `liverary service uninstall` and optionally reinstall with `liverary service install` from a current CLI. Install the current Liverary CLI from https://github.com/andongmin94/Liverary/releases/latest if `liverary` is missing or outdated, and pass `--base-dir` with the service's Liverary data directory to each command. Then reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server.",
         ),
-      ),
+      )
+    : m(
+        msg`Another Liverary server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`liverary update\`. If the older launcher cannot update, run \`liverary service uninstall\` and optionally reinstall with \`liverary service install\` from a current CLI. Install the current Liverary CLI from https://github.com/andongmin94/Liverary/releases/latest if \`liverary\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server.`,
+      );
+
+/** `baseDir` is the Liverary home itself, not its `userdata` state directory. */
+export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
+  const uninstallCommand = `liverary service uninstall --base-dir "${baseDir}"`;
+  return Option.match(owner, {
+    onNone: () => unknownHomeOwnerMessage(baseDir),
     onSome: (owner) => {
       const variables = {
         pid: String(owner.pid),
@@ -240,10 +252,10 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(
-              msg`The Liverary background service is using this Liverary data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`liverary service uninstall\`, passing \`--base-dir\` with this Liverary data directory, and reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server.`,
+              msg`The Liverary background service is using this Liverary data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server.`,
             )
           : m(
-              msg`The Liverary background service is using this Liverary data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`liverary service uninstall\`, passing \`--base-dir\` with this Liverary data directory, and reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server.`,
+              msg`The Liverary background service is using this Liverary data directory (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server.`,
             );
       }
       return owner.serverVersion
@@ -255,3 +267,4 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
           );
     },
   });
+};

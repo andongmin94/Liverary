@@ -94,10 +94,15 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
     planTurnSessions,
     readProviderHistory,
     providerSessionIdFor,
+    readProviderThreadsRetiredByCompaction,
     prepareMessageContext,
   }: Pick<
     Effect.Success<typeof makeMessageContext>,
-    "planTurnSessions" | "readProviderHistory" | "providerSessionIdFor" | "prepareMessageContext"
+    | "readProviderThreadsRetiredByCompaction"
+    | "planTurnSessions"
+    | "readProviderHistory"
+    | "providerSessionIdFor"
+    | "prepareMessageContext"
   >,
   {
     prepareMessageCheckpoint,
@@ -172,7 +177,11 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       ? undefined
       : modelSelection.instanceId === queueProviderThread.providerInstanceId
         ? queueProviderThread
-        : rootProviderThreadsForProvider(projection, modelSelection.instanceId)[0];
+        : rootProviderThreadsForProvider(
+            projection,
+            modelSelection.instanceId,
+            yield* readProviderThreadsRetiredByCompaction(projection),
+          )[0];
     const queuedAdapter = yield* providerAdapters
       .get(modelSelection.instanceId)
       .pipe(mapDispatchError(command));
@@ -195,6 +204,7 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       }),
     );
     const queuedProviderThread =
+      // Queue delivery can re-derive this reservation after an upgrade or downgrade.
       targetProviderThread ??
       pendingProviderThread(idAllocator.derive, {
         driver: queuedAdapter.driver,
@@ -393,7 +403,11 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
 
     const targetProviderThread =
       isProviderSwitch && !canResumeAcrossInstances
-        ? rootProviderThreadsForProvider(projection, modelSelection.instanceId)[0]
+        ? rootProviderThreadsForProvider(
+            projection,
+            modelSelection.instanceId,
+            yield* readProviderThreadsRetiredByCompaction(projection),
+          )[0]
         : activeProviderThread;
     const requiresFullProviderSwitchContext =
       isProviderSwitch && pendingMergeBackTransfer !== undefined;
@@ -693,7 +707,11 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       steerWhenReadyRunId === undefined &&
       queuedRunStop === undefined
     ) {
-      modelSelection = queueTailModelSelection(projection);
+      const tail = queueTailModelSelection(projection);
+      // A queued run can name an instance removed from settings since; it fails when it starts.
+      modelSelection = (yield* providerAdapters.list()).includes(tail.instanceId)
+        ? tail
+        : projection.thread.modelSelection;
     }
     yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
     // Client messages resume held queues; server continuations and scheduled tasks do not.
@@ -721,11 +739,15 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
         });
       }
     }
-    // A run the thread queues for itself continues the task of the run that sent it.
+    // Ordinary steers follow their target. A delegated wake belongs to the task that
+    // spawned the work, which delegatedTaskRuns traces through its delivery message.
+    const taskSourceRunId =
+      command.restartContinuationOfRunId ??
+      (command.delegatedCompletion === undefined ? command.steerFollowUpOfRunId : undefined);
     const continuedTaskId = projection.runs.find((run) =>
-      command.restartContinuationOfRunId === undefined
+      taskSourceRunId === undefined
         ? command.senderThreadId === command.threadId && isActiveRun(run)
-        : run.id === command.restartContinuationOfRunId,
+        : run.id === taskSourceRunId,
     )?.delegatedTaskId;
     const dispatch = {
       command,

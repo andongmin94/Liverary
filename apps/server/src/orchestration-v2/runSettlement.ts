@@ -472,6 +472,12 @@ export const makeRunSettlement = Effect.fn("Orchestrator.makeRunSettlement")(fun
         } satisfies PendingOrchestrationEffectV2,
       ]);
     }
+    // A provider that never sent a terminal event may never answer its steers either.
+    // Retire them with the interrupted run so its checkpoint and the next send can start.
+    return {
+      effectTypes: ["provider-turn.steer"],
+      reason: `Run ${run.id} was interrupted during steer delivery.`,
+    } as const;
   });
 
   const dispatchInterruptUnresponsive = Effect.fn("Orchestrator.dispatchInterruptUnresponsive")(
@@ -628,6 +634,7 @@ export const makeRunSettlement = Effect.fn("Orchestrator.makeRunSettlement")(fun
       )
         return;
       const now = yield* DateTime.now;
+      let cancellation;
       if (stoppedRun.status === "running") {
         const settlement = yield* loadProjectionForCommand(
           command,
@@ -640,7 +647,7 @@ export const makeRunSettlement = Effect.fn("Orchestrator.makeRunSettlement")(fun
             runtimeRequestStatuses: ["pending"],
           },
         );
-        yield* settleInterruptedRun({
+        cancellation = yield* settleInterruptedRun({
           command,
           projection: { ...projection, ...settlement, runs, attempts },
           providerTurn,
@@ -666,6 +673,7 @@ export const makeRunSettlement = Effect.fn("Orchestrator.makeRunSettlement")(fun
         throughRunOrdinal: stoppedRun.ordinal,
         now,
       });
+      return cancellation;
     },
   );
 

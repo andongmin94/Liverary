@@ -1,3 +1,7 @@
+import type { DelegatedChildControls } from "./delegatedTaskRecords.ts";
+import { isUnreadSteer } from "./runReactions.ts";
+import { continuationStartRetryDelayMs } from "./RestartBackgroundNote.ts";
+import { QUEUED_TURN_START_GRACE_MS } from "./threadMutationGuards.ts";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
@@ -157,12 +161,49 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
   const awaitsRestartContinuation = (run: OrchestrationV2Run) =>
     getRestartContinuation(run).pipe(Effect.map(Option.exists(isPendingRestartContinuation)));
 
-  const childAwaitsRestartContinuation = (
+  const readContinuationStartRetry = Effect.fnUntraced(function* (
+    threadId: ThreadId,
+    runId: RunId,
+  ) {
+    const projection = yield* projectionStore.getThreadRecords(
+      threadId,
+      ["runs", "providerTurns", "turnItems"],
+      { turnItemTypes: ["error"], turnItemRunIds: [runId] },
+    );
+    const run = projection.runs.find((candidate) => candidate.id === runId);
+    if (run === undefined) return;
+    const delayMs = continuationStartRetryDelayMs(run, projection);
+    if (delayMs !== undefined) return { run, delayMs };
+  });
+  const restartBlocksAutoSettlement = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
+    const continuation = yield* getRestartContinuation(run);
+    if (Option.isSome(continuation)) return isPendingRestartContinuation(continuation.value);
+    // A failed start and its retry are committed separately. Give the failure reaction
+    // the same grace as queued work, without keeping an abandoned failure open forever.
+    return (
+      run.status === "failed" &&
+      run.restartContinuationOfRunId !== undefined &&
+      run.completedAt !== null &&
+      Math.abs(
+        DateTime.toEpochMillis(yield* DateTime.now) - DateTime.toEpochMillis(run.completedAt),
+      ) < QUEUED_TURN_START_GRACE_MS &&
+      !(yield* projectionStore.hasRunInterruptRequest(run.threadId, run.id)) &&
+      (yield* readContinuationStartRetry(run.threadId, run.id)) !== undefined
+    );
+  });
+
+  const childAwaitsFollowUp = (
+    child: Pick<DelegatedChildControls, "turnItems">,
     runs: ReadonlyArray<OrchestrationV2Run>,
     resultRun: OrchestrationV2Run,
     settledContinuationOf?: RunId,
-  ) =>
-    Effect.forEach(
+  ) => {
+    // A background task can settle before the terminal reaction has queued an unread steer.
+    // The same snapshot must show either the pending steer or its follow-up run.
+    if (child.turnItems.some((item) => item.runId === resultRun.id && isUnreadSteer(item))) {
+      return Effect.succeed(true);
+    }
+    return Effect.forEach(
       runs.filter(
         (run) =>
           run.id !== settledContinuationOf &&
@@ -170,6 +211,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
       ),
       awaitsRestartContinuation,
     ).pipe(Effect.map((pending) => pending.includes(true)));
+  };
 
   const markStoppedRun = Effect.fnUntraced(function* (input: {
     readonly command: Extract<
@@ -228,6 +270,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
       readonly parentRunId: RunId;
       readonly now: DateTime.Utc;
       readonly interruptedWakeTaskIds?: ReadonlyArray<NodeId>;
+      readonly retryDelayMs?: number;
     }) {
       const { projection, parentRunId, command, events } = input;
       const parentRun =
@@ -380,6 +423,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
     }
     const pullRequests = thread.pullRequests ?? [];
     if (pullRequests.some((link) => link.watch !== undefined)) {
+      const stoppedAt = DateTime.formatIso(input.now);
       yield* emitEvent({
         type: "thread.pull-request-synced",
         threadId: thread.id,
@@ -387,7 +431,11 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
         occurredAt: input.now,
         payload: {
           ...thread,
-          pullRequests: pullRequests.map(endPullRequestWatch),
+          pullRequests: pullRequests.map((link) =>
+            link.watch === undefined
+              ? link
+              : endPullRequestWatch({ ...link, watch: { ...link.watch, stoppedAt } }),
+          ),
         },
       });
     }
@@ -819,13 +867,14 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
       const settlementRun = projection.attempts.find(
         (candidate) => candidate.id === providerTurn.runAttemptId,
       );
+      let cancellation;
       if (settlementRun !== undefined) {
         const settlement = yield* loadProjectionForCommand(command, ["nodes", "messages"], {
           nodeRunId: settlementRun.runId,
           messageRunIds: [settlementRun.runId],
           omitSettledLeafNodes: true,
         });
-        yield* settleInterruptedRun({
+        cancellation = yield* settleInterruptedRun({
           command,
           projection: { ...projection, nodes: settlement.nodes, messages: settlement.messages },
           providerTurn,
@@ -846,7 +895,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
         now,
       });
       yield* Ref.update(effects, (existing) => [...existing, ...otherProviderInterrupts]);
-      return undefined;
+      return cancellation;
     }
     if (providerThread.providerSessionId === null) {
       return yield* new OrchestratorDispatchError({
@@ -1175,6 +1224,8 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
     cancelIdleOrphans,
     getRestartContinuation,
     awaitsRestartContinuation,
-    childAwaitsRestartContinuation,
+    childAwaitsFollowUp,
+    restartBlocksAutoSettlement,
+    readContinuationStartRetry,
   };
 });

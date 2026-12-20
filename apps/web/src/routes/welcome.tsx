@@ -32,9 +32,11 @@ function WelcomeRouteView() {
   const { setup: setupInstanceId } = Route.useSearch();
   // A chat banner's Set up carries the computer it was opened for.
   const resumeAgents = hash.startsWith("agents:");
-  const resumeEnvironmentId = resumeAgents
-    ? Option.getOrUndefined(decodeEnvironmentId(hash.slice(hash.indexOf(":") + 1)))
-    : undefined;
+  const reviewProjects = hash.startsWith("projects:");
+  const resumeEnvironmentId =
+    resumeAgents || reviewProjects
+      ? Option.getOrUndefined(decodeEnvironmentId(hash.slice(hash.indexOf(":") + 1)))
+      : undefined;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments, isReady } = useEnvironments();
   // Trust the id only once the catalog has it.
@@ -43,7 +45,9 @@ function WelcomeRouteView() {
   const resumeKnown =
     resumeEnvironmentId !== undefined &&
     environments.some((environment) => environment.environmentId === resumeEnvironmentId);
-  const environmentId = (resumeKnown ? resumeEnvironmentId : undefined) ?? primaryEnvironmentId;
+  const environmentId =
+    (resumeKnown ? resumeEnvironmentId : undefined) ??
+    (reviewProjects ? null : primaryEnvironmentId);
   // A Set up asked for one computer never starts on another.
   const setupForEnvironment = resumeAgents && !resumeKnown ? undefined : setupInstanceId;
   // The root can remount this pending outlet after navigation; do not reopen setup.
@@ -56,6 +60,11 @@ function WelcomeRouteView() {
       key={environmentId}
       environmentId={environmentId}
       setupInstanceId={setupForEnvironment}
+      onCancel={
+        reviewProjects
+          ? () => void navigate({ to: "/settings/projects", replace: true })
+          : undefined
+      }
       onDone={async () => {
         setDismissed(true);
         await navigate({ to: "/", replace: true });

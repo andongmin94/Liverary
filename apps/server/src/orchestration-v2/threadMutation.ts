@@ -118,7 +118,9 @@ export function planThreadMutation(
           ? { ...thread.limitRecovery, autoResume: false, snooze: false }
           : thread.limitRecovery,
         pullRequests: thread.pullRequests?.map(endPullRequestWatch),
-        unsettledAt: null,
+        // A settled group origin keeps anchoring its group by its reopen time, unless a later
+        // drag placed it instead: then the reopen time would lift the group above that drop.
+        unsettledAt: thread.activeOrderKey == null ? (thread.unsettledAt ?? null) : null,
         pinnedAt: null,
         pinOrderKey: null,
         activeOrderKey: null,
@@ -386,7 +388,11 @@ export function planThreadMutation(
         thread.titleRegeneration?.requestId === command.requestId
           ? {
               ...thread,
-              ...(command.title === undefined ? {} : { title: command.title, titleRenamed: false }),
+              ...(command.title === undefined
+                ? thread.titleRenamed === true
+                  ? {}
+                  : { titleRenamed: false }
+                : { title: command.title, titleRenamed: false }),
               ...(command.outcome === undefined
                 ? {}
                 : {

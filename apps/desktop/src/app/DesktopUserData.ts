@@ -29,6 +29,7 @@ export class DesktopDataMigrationError extends Schema.TaggedError<DesktopDataMig
 interface UserDataPathInput {
   readonly appDataDirectory: string;
   readonly isDevelopment: boolean;
+  readonly userDataDirectoryOverride?: string | undefined;
   readonly platform: NodeJS.Platform;
 }
 
@@ -36,6 +37,9 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
   input: UserDataPathInput,
 ) {
   const path = yield* Path.Path;
+  if (input.isDevelopment && input.userDataDirectoryOverride !== undefined) {
+    return path.resolve(input.userDataDirectoryOverride);
+  }
   return path.join(input.appDataDirectory, "liverary");
 });
 
@@ -44,6 +48,7 @@ const findLegacyProfile = Effect.fn("desktop.userData.findLegacyProfile")(functi
   canonical: string,
 ) {
   const path = yield* Path.Path;
+  if (input.isDevelopment && input.userDataDirectoryOverride !== undefined) return undefined;
   const candidates = ["liverary-dev"].map((name) => path.join(input.appDataDirectory, name));
   return yield* Effect.try({
     try: () => {
@@ -105,7 +110,7 @@ export const prepareUserDataProfile = Effect.fn("desktop.userData.prepareUserDat
     const legacy = yield* findLegacyProfile(input, canonical);
     const lock = Effect.fn("desktop.userData.lockProfile")(function* (profile: string) {
       yield* electronApp.setPath("userData", profile);
-      if (!(yield* electronApp.requestSingleInstanceLock)) {
+      if (!(yield* electronApp.requestSingleInstanceLock({}))) {
         yield* electronApp.quit;
         return yield* Effect.interrupt;
       }

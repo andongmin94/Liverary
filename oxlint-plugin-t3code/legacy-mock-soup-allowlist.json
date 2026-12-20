@@ -1,6 +1,8 @@
 [
   "apps/desktop/gnome-extension/captureFeedback.test.js",
   "apps/desktop/src/app/DesktopApp.test.ts",
+  "apps/desktop/src/app/DesktopCustomFrontend.test.ts",
+  "apps/desktop/src/app/DesktopLifecycle.test.ts",
   "apps/desktop/src/app/DesktopPreReadyPlatform.test.ts",
   "apps/desktop/src/app/DesktopRendererStorage.test.ts",
   "apps/desktop/src/app/DesktopTray.test.ts",

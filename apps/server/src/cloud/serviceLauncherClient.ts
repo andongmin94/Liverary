@@ -98,7 +98,7 @@ interface ServiceLauncherProcess {
 }
 
 export const ServiceLauncherHostProcess = Context.Reference<ServiceLauncherProcess>(
-  "t3/cloud/serviceLauncherHostProcess",
+  "liverary-server/cloud/serviceLauncherHostProcess",
   {
     defaultValue: () => ({
       connected: process.connected && process.send !== undefined,
@@ -169,6 +169,9 @@ const repointWindowsShims = Effect.fn("cloud.service_launcher_client.repoint_win
     const path = yield* Path.Path;
     const environment = yield* HostProcess.Environment;
     const versionsDir = pinnedRuntimeVersionsDir(path, input.baseDir);
+    const realVersionsDir = yield* fs
+      .realPath(versionsDir)
+      .pipe(Effect.orElseSucceed(() => versionsDir));
     const target = pinnedRuntimePaths(path, input.baseDir, input.targetVersion, "win32");
     const installBinDir =
       environment["LIVERARY_INSTALL_BIN_DIR"] ||
@@ -198,7 +201,17 @@ const repointWindowsShims = Effect.fn("cloud.service_launcher_client.repoint_win
         const contents = yield* fs.readFileString(shim).pipe(Effect.option);
         if (Option.isNone(contents)) return;
         const current = generatedWindowsShimTarget(contents.value);
-        if (current === undefined || !isVersionExecutable(path, versionsDir, current)) return;
+        if (current === undefined) return;
+        // The installer may have reached the same Liverary home through a junction.
+        if (
+          !isVersionExecutable(path, versionsDir, current) &&
+          !isVersionExecutable(
+            path,
+            realVersionsDir,
+            yield* fs.realPath(current).pipe(Effect.orElseSucceed(() => current)),
+          )
+        )
+          return;
         yield* fs.writeFileString(shim, windowsShimScript(target.entryPath));
       }).pipe(
         Effect.catchCause((cause) =>

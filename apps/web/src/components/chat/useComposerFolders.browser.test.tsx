@@ -20,6 +20,7 @@ const environmentId = EnvironmentId.make("saved-connection");
 
 function AttachmentControl() {
   const { pickComposerFolder } = useComposerFolders({
+    freezesEditor: false,
     environmentId,
     primaryEnvironmentId: null,
     gitCwd: null,

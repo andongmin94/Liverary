@@ -5,7 +5,7 @@ import {
   makeComposerMentionDragHandlers,
 } from "./composerMentionDrag";
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
-import { formatInlineContextReference } from "~/lib/composerContextReferences";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { reviewCommentContextReference } from "~/lib/composerContextRecords";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
 import { toastManager } from "../ui/toast";

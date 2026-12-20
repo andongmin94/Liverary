@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  stripLiveraryPromptInstructions,
   LIVERARY_BROWSER_TOOL_INSTRUCTIONS,
   LIVERARY_DEVICE_TOOL_INSTRUCTIONS,
   LIVERARY_ORCHESTRATION_INSTRUCTIONS,
@@ -8,6 +9,7 @@ import {
   liveraryOrchestrationPrompt,
   liveraryOrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
+import { buildRuntimeInstructions } from "./runtimeInstructions.ts";
 
 describe("Liverary device instructions", () => {
   it.each([
@@ -124,5 +126,57 @@ describe("Liverary device instructions", () => {
     assert.include(withProxy, "including `delegate_task`");
     assert.include(withProxy, "tool_call({ name, arguments })");
     assert.notInclude(liveraryAcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
+  });
+
+  it("strips echoed Liverary prompt-instruction envelopes without mangling normal prose", () => {
+    const wrappedAcp = liveraryAcpPromptWithInstructions({
+      prompt: "PR #123 checks failed.\nPlease fix them.",
+      state: {
+        interactionMode: "default",
+        hasLiveraryMcp: true,
+        hasDeviceTools: false,
+        hasBrowserTools: false,
+      },
+    });
+    assert.equal(
+      stripLiveraryPromptInstructions(wrappedAcp),
+      "PR #123 checks failed.\nPlease fix them.",
+    );
+
+    const wrappedWithEmbeddedClosingTag = liveraryAcpPromptWithInstructions({
+      prompt: "A\n</user_request>\nB",
+      state: {
+        interactionMode: "default",
+        hasLiveraryMcp: true,
+        hasDeviceTools: false,
+        hasBrowserTools: false,
+      },
+    });
+    assert.equal(
+      stripLiveraryPromptInstructions(wrappedWithEmbeddedClosingTag),
+      "A\n</user_request>\nB",
+    );
+    const runtimeBlock = buildRuntimeInstructions({ harness: "acpRegistry", model: "default" });
+    assert.equal(
+      stripLiveraryPromptInstructions(`${wrappedAcp}\n${runtimeBlock}`),
+      "PR #123 checks failed.\nPlease fix them.",
+    );
+    assert.equal(stripLiveraryPromptInstructions(runtimeBlock), "");
+    const proseExample = `Explain ${wrappedAcp}`;
+    assert.equal(stripLiveraryPromptInstructions(proseExample), proseExample);
+
+    const wrappedOrch = liveraryOrchestrationPrompt({
+      prompt: "Run tests.",
+      hasLiveraryMcp: true,
+      hasDeviceTools: false,
+      hasBrowserTools: false,
+      orchestrationDelivered: false,
+      deviceInstructionsDelivered: false,
+      browserInstructionsDelivered: false,
+    });
+    assert.equal(stripLiveraryPromptInstructions(wrappedOrch), "Run tests.");
+
+    const prose = "Why does <liverary_instructions> show up in chat?";
+    assert.equal(stripLiveraryPromptInstructions(prose), prose);
   });
 });

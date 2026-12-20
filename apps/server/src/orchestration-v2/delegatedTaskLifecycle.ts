@@ -1,3 +1,6 @@
+import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
+
+import { MessageId } from "@t3tools/contracts";
 import {
   CommandId,
   isOrchestrationV2RunLive as isLiveRun,
@@ -80,15 +83,15 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
     >,
     {
       writeSystemEvents,
-      childAwaitsRestartContinuation,
+      childAwaitsFollowUp,
       sessionHasBackgroundWork,
       dispatchWithReceipt,
       dispatchWithReceiptEffect,
     }: {
       readonly writeSystemEvents: Effect.Success<typeof makeCommandRecords>["writeSystemEvents"];
-      readonly childAwaitsRestartContinuation: Effect.Success<
+      readonly childAwaitsFollowUp: Effect.Success<
         ReturnType<typeof makeRunStopCommands>
-      >["childAwaitsRestartContinuation"];
+      >["childAwaitsFollowUp"];
       readonly sessionHasBackgroundWork: Effect.Success<
         typeof makeMessageContext
       >["sessionHasBackgroundWork"];
@@ -102,6 +105,7 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
   ) {
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const projectionStore = yield* ProjectionStoreV2;
+    const backgroundCompactions = yield* BackgroundCompactions;
     const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
 
     // A finished delegate otherwise keeps its provider process until the idle timeout. Callers hold
@@ -139,6 +143,14 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
               // A native subagent that Claude resumed for its own finished background task is in
               // no roster; closing now kills it mid-turn. The idle timer releases the process later.
               if (yield* sessionHasBackgroundWork(session, child.providerThreads)) continue;
+              // A follow-up needs this process for its fork or installed summary. Idle expiry still applies.
+              if (
+                yield* backgroundCompactions.forFollowUp(
+                  session.id,
+                  child.thread.activeProviderThreadId,
+                )
+              )
+                continue;
               yield* dispatchWithReceiptEffect({
                 type: "provider-session.detach",
                 commandId: CommandId.make(
@@ -258,7 +270,8 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
         )
           return;
         if (
-          yield* childAwaitsRestartContinuation(
+          yield* childAwaitsFollowUp(
+            childControls,
             taskRuns.length === 0 ? childControls.runs : taskRuns,
             childRun,
             options?.settledContinuationOf,
@@ -475,7 +488,8 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
       const status = delegatedTaskTerminalStatus(runOutcome(resultRun));
       if (status !== "interrupted" && status !== "cancelled" && !taskCancelled) return;
       if (
-        yield* childAwaitsRestartContinuation(
+        yield* childAwaitsFollowUp(
+          childControls,
           childControls.runs,
           resultRun,
           options?.settledContinuationOf,
@@ -549,6 +563,51 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
           : finalize,
       );
     });
+    // The thread that sent a steer was told "steered" and moved on, so it hears when the run ended
+    // without confirming it read the steer. Ids derive from the message, so a repeated reaction
+    // sends one notice.
+    const notifyDroppedSteerSenders = Effect.fn("Orchestrator.notifyDroppedSteerSenders")(
+      function* (threadId: ThreadId, runId: RunId) {
+        const { turnItems } = yield* projectionStore.getThreadRecords(threadId, ["turnItems"], {
+          turnItemTypes: ["user_message"],
+          turnItemStatuses: ["cancelled"],
+          turnItemRunIds: [runId],
+        });
+        const dropped = turnItems.flatMap((item) =>
+          item.type === "user_message" &&
+          (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer")
+            ? [item.messageId]
+            : [],
+        );
+        if (dropped.length === 0) return;
+        const { messages } = yield* projectionStore.getThreadRecords(threadId, ["messages"], {
+          messageIds: dropped,
+        });
+        for (const message of messages) {
+          const senderThreadId = message.senderThreadId;
+          if (senderThreadId === undefined || senderThreadId === threadId) continue;
+          const sender = yield* projectionStore.getThreadShell(senderThreadId);
+          if (sender === null || sender.archivedAt !== null) continue;
+          const key = `${threadId}:${message.id}`;
+          yield* dispatchWithReceipt({
+            type: "message.dispatch",
+            commandId: CommandId.make(`server:dropped-steer:${key}`),
+            threadId: senderThreadId,
+            messageId: MessageId.make(`message:dropped-steer:${key}`),
+            text: `Your steer to thread ${threadId} may not have been delivered: Stop ended its turn before the agent confirmed reading it, though the agent may already have acted on it. Read that thread with liverary_thread_read before you send it again with liverary_thread_send: "${message.text}"`,
+            notification: {
+              source: { kind: "system" },
+              outcome: "unknown",
+              summary: "Steer delivery not confirmed",
+            },
+            attachments: [],
+            dispatchMode: { type: "queue_after_active" },
+            createdBy: "agent",
+            creationSource: "server",
+          });
+        }
+      },
+    );
     // Only these reactions tell a parent about its child before a restart; a dropped one leaves its task running.
     const updateDelegatedParentTask = Effect.fn("Orchestrator.updateDelegatedParentTask")(
       function* (childThreadId: ThreadId, syncRunId?: RunId) {
@@ -652,6 +711,11 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
       );
     });
 
-    return { updateDelegatedParentTask, finalizeAppOwnedSubagent, cancelDelegatedTask };
+    return {
+      notifyDroppedSteerSenders,
+      updateDelegatedParentTask,
+      finalizeAppOwnedSubagent,
+      cancelDelegatedTask,
+    };
   },
 );

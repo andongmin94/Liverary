@@ -1,3 +1,5 @@
+import { parseGoalCommand } from "@t3tools/contracts";
+import { unattendedSteerAllowed } from "./CommandPolicy.ts";
 import {
   isCompactionCommandMessage,
   isOrchestrationV2RunLive as isLiveRun,
@@ -68,8 +70,12 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
   >,
   {
     readHandoffItems,
+    readProviderThreadsRetiredByCompaction,
     providerSessionIdFor,
-  }: Pick<Effect.Success<typeof makeMessageContext>, "readHandoffItems" | "providerSessionIdFor">,
+  }: Pick<
+    Effect.Success<typeof makeMessageContext>,
+    "readHandoffItems" | "readProviderThreadsRetiredByCompaction" | "providerSessionIdFor"
+  >,
   {
     notificationTasks,
     refuseAboveDispatchModeLimit,
@@ -98,6 +104,7 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
   const providerAdapters = yield* ProviderAdapterRegistryV2;
   const planSteering = yield* makeSteeringPlan({
     readHandoffItems,
+    readProviderThreadsRetiredByCompaction,
     providerSessionIdFor,
     stopReachedRun,
   });
@@ -415,6 +422,25 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
     const targetMessage = projection.messages.find(
       (message) => message.id === target?.userMessageId,
     );
+    const unattendedRefusal = new OrchestratorDispatchError({
+      commandId: command.commandId,
+      commandType: command.type,
+      cause: "The current turn can't take this message as is, so it stays queued.",
+    });
+    // Unlike Send now, a scheduled task's promotion never skips, stops, reorders or restarts.
+    if (
+      command.unattended === true &&
+      (parseGoalCommand(queuedMessage) !== null ||
+        isSlashCommand(queuedMessage) ||
+        !unattendedSteerAllowed(
+          projection,
+          command.targetRunId,
+          modelSelection,
+          queuedMessage.attachments.length > 0,
+        ))
+    ) {
+      return yield* unattendedRefusal;
+    }
     // A compacting turn cannot take steering input, so steering skips the compaction instead.
     if (
       target !== undefined &&
@@ -481,6 +507,7 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
           )
         : false;
     if (isCommand || needsOwnTurn) {
+      if (command.unattended === true) return yield* unattendedRefusal;
       if (goalCommand !== null) {
         yield* ensureGoalCommandSupported(command, queuedMessage, modelSelection.instanceId);
       }

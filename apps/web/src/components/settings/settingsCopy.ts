@@ -1,4 +1,4 @@
-import { mFallback, msg, type Msg } from "gt-react";
+import { mSource, msg, type Msg } from "gt-react";
 import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-labels";
 import { m } from "../../i18n/messages";
 import type { ScheduledTask, SourceControlProviderAuth } from "@t3tools/contracts";
@@ -91,7 +91,7 @@ const settingsMessages = [
 ];
 
 export function localizeSettingsText(text: string): string {
-  const known = settingsMessages.find((entry) => mFallback(entry) === text);
+  const known = settingsMessages.find((entry) => mSource(entry) === text);
   if (known !== undefined) return m(known);
   const speechModelDescription = /^(.+) speech-to-text\.$/.exec(text);
   if (speechModelDescription)
@@ -110,7 +110,7 @@ const signInLabels = [
 
 /** Sign-in methods and fields that Liverary names itself; a provider's own names stay as sent. */
 export function localizeSignInLabel(text: string): string {
-  const known = signInLabels.find((entry) => mFallback(entry) === text);
+  const known = signInLabels.find((entry) => mSource(entry) === text);
   return known === undefined ? text : m(known);
 }
 
@@ -144,7 +144,7 @@ export function localizeSourceControlGuidance(
   source: SourceControlProviderAuth["detailSource"],
 ): string {
   if (source !== "app") return text;
-  const known = sourceControlGuidance.find((entry) => mFallback(entry) === text);
+  const known = sourceControlGuidance.find((entry) => mSource(entry) === text);
   if (known !== undefined) return m(known);
   const signedIn = /^Signed in with (.+)\.$/.exec(text);
   if (signedIn) return m(msg`Signed in with ${{ appName: signedIn[1]! }}.`);

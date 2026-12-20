@@ -14,6 +14,7 @@ import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import {
+  commandDescription,
   dynamicToolTitle,
   formatReadToolLabel,
   formatSearchToolLabel,
@@ -26,11 +27,13 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
-import { CLAUDE_PROVIDER } from "./claudeSessionEvents.ts";
+import { CLAUDE_PROVIDER } from "./ClaudeAdapterSupport.ts";
 import {
   type ClaudeNativeToolOutput,
   NO_CLAUDE_NATIVE_TOOL_OUTPUT,
   claudeCommandOutputText,
+  claudeFileOperation,
+  claudeWebFetchOutputText,
   claudeFileChangeText,
   claudeNativeToolOutputText,
   claudeNativeToolOutputValue,
@@ -68,6 +71,7 @@ const CLAUDE_KNOWN_TOOL_CLASSIFICATIONS: Record<
   monitor: { itemType: "dynamic_tool", requestKind: "command" },
   multiedit: { itemType: "file_change", requestKind: "file-change" },
   notebookedit: { itemType: "file_change", requestKind: "file-change" },
+  powershell: { itemType: "command_execution", requestKind: "command" },
   read: { itemType: "dynamic_tool", requestKind: "file-read" },
   sendmessage: { itemType: "dynamic_tool", requestKind: "command" },
   task: { itemType: "dynamic_tool", requestKind: "command" },
@@ -210,6 +214,7 @@ interface ToolCallTarget {
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"] | null;
 }
 export interface ActiveClaudeToolCall extends ToolCallTarget {
+  backgrounded?: boolean;
   readonly nativeItemId: string;
   readonly toolName: string;
   readonly input: ClaudeNativeToolInput;
@@ -247,6 +252,7 @@ function webSearchData(
   input: ClaudeNativeToolInput,
   output: ClaudeNativeToolOutput,
   isFetch: boolean,
+  failed: boolean,
 ) {
   const value = claudeNativeToolOutputValue(output);
   const search = isClaudeWebSearchOutput(value) ? value : undefined;
@@ -257,8 +263,8 @@ function webSearchData(
     search?.results.flatMap((result) =>
       typeof result === "string" ? [] : result.content.map(({ title, url }) => ({ title, url })),
     ) ?? [];
-  if (results.length === 0 && isFetch) {
-    const text = claudeNativeToolOutputText(output);
+  if (results.length === 0 && (isFetch || failed)) {
+    const text = isFetch ? claudeWebFetchOutputText(output) : claudeNativeToolOutputText(output);
     if (text.trim().length > 0) {
       const url = firstStringInputField(input, ["url"]);
       results.push({
@@ -272,7 +278,7 @@ function webSearchData(
 
 export function makeClaudeToolCalls(
   idAllocator: IdAllocator.IdAllocatorV2["Service"],
-  emitProviderEvent: (event: ProviderAdapter.ProviderAdapterV2Event) => Effect.Effect<void>,
+  emitProviderEvent: (event: ProviderAdapter.ProviderAdapterEvent) => Effect.Effect<void>,
   sessionScope: Scope.Scope,
 ) {
   const taskOutputTails = new Map<
@@ -342,6 +348,7 @@ export function makeClaudeToolCalls(
           type: "command_execution",
           input: commandInputFromClaudeTool(call.toolName, call.input),
           ...(text.length === 0 ? {} : { output: text }),
+          ...commandDescription(call.input.value),
         };
         break;
       }
@@ -351,6 +358,7 @@ export function makeClaudeToolCalls(
           ...itemBase,
           type: "file_change",
           fileName: fileNameFromClaudeTool(call.toolName, call.input),
+          operation: claudeFileOperation(call.classification.normalizedName, output),
           ...(diff.length === 0 ? {} : { diffStr: diff }),
         };
         break;
@@ -362,7 +370,8 @@ export function makeClaudeToolCalls(
           ...webSearchData(
             call.input,
             output,
-            call.classification.normalizedName === "webfetch" || status === "failed",
+            call.classification.normalizedName === "webfetch",
+            status === "failed",
           ),
         };
         break;

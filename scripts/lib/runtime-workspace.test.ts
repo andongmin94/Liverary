@@ -76,6 +76,7 @@ it.layer(NodeServices.layer)("runtime workspace", (it) => {
         assert.deepEqual(config.patchedDependencies, { "@scope/runtime@1.0.0": patch });
         assert.equal(yield* fs.readFileString(path.join(stageDir, patch)), "runtime patch");
         assert.equal(config.nodeLinker, entry.target === "desktop" ? undefined : "hoisted");
+        assert.equal(config.enableGlobalVirtualStore, false);
         assert.equal(config.packageExtensions !== undefined, entry.target !== "cli");
         assert.deepEqual(
           config.overrides,

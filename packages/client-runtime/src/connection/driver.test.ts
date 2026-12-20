@@ -156,17 +156,16 @@ describe("ConnectionDriver", () => {
                   ready: Effect.fail(transportFailure),
                 } as unknown as RpcSession.RpcSession),
             }),
-            Layer.succeed(RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization, {
-              authorizeBearer: () => Effect.die("unused"),
-              verifyDirectEndpoint: () => Effect.die("unused"),
-              rememberCheckedDescriptor: () => Effect.void,
-            }),
-            FetchHttpClient.layer.pipe(
-              Layer.provide(
-                Layer.succeed(FetchHttpClient.Fetch, (url) => {
-                  fetchCalls.push(String(url));
-                  return input.fetchResponse();
-                }),
+            RemoteEnvironmentAuthorization.layerWithOptions().pipe(
+              Layer.provideMerge(
+                FetchHttpClient.layer.pipe(
+                  Layer.provide(
+                    Layer.succeed(FetchHttpClient.Fetch, (url) => {
+                      fetchCalls.push(String(url));
+                      return input.fetchResponse();
+                    }),
+                  ),
+                ),
               ),
             ),
           ),

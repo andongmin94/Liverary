@@ -44,7 +44,7 @@ const layerHtmlRender = (
       ),
     ),
     Layer.provideMerge(McpProviderSessions.layer),
-    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-html-render-" })),
+    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "liverary-html-render-" })),
     Layer.provideMerge(NodeServices.layer),
   );
 const layerTest = layerHtmlRender();
@@ -57,7 +57,9 @@ describe("HtmlRender", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const htmlRender = yield* HtmlRender.HtmlRender;
-      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-images-" });
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-html-images-",
+      });
       const png = path.join(directory, "private.png");
       yield* fileSystem.writeFile(png, PNG_BYTES);
 
@@ -74,7 +76,9 @@ describe("HtmlRender", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const htmlRender = yield* HtmlRender.HtmlRender;
-      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-images-" });
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-html-images-",
+      });
       const png = path.join(directory, "shot.png");
       const ampersandPng = path.join(directory, "a&b.png");
       const copyPng = path.join(directory, "a&copy.png");
@@ -219,7 +223,9 @@ describe("HtmlRender", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const htmlRender = yield* HtmlRender.HtmlRender;
-      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-images-" });
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-html-images-",
+      });
       const folder = path.join(directory, "folder.png");
       yield* fileSystem.makeDirectory(folder);
       const missing = path.join(directory, "missing.jpg");
@@ -355,7 +361,9 @@ describe("HtmlRender", () => {
       const htmlRender = yield* HtmlRender.HtmlRender;
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
       const threadId = ThreadId.make("thread-html-path");
-      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-page-" });
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-html-page-",
+      });
       const file = path.join(directory, "report.html");
       yield* fileSystem.writeFileString(file, "<!doctype html><p>First draft</p>");
       const page = { path: file, title: "Report", height: 300 };
@@ -395,7 +403,9 @@ describe("HtmlRender", () => {
       const config = yield* ServerConfig.ServerConfig;
       const htmlRender = yield* HtmlRender.HtmlRender;
       const threadId = ThreadId.make("thread-html-path-guard");
-      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-page-" });
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-html-page-",
+      });
       const secret = path.join(directory, "id_rsa");
       yield* fileSystem.writeFileString(secret, "PRIVATE KEY");
       const page = path.join(directory, "page.html");
@@ -414,7 +424,6 @@ describe("HtmlRender", () => {
       for (const file of [
         "page.html",
         "//attacker/share/page.html",
-        path.join(directory, "missing.html"),
         secret,
         hardLinked,
         renamed,
@@ -433,6 +442,32 @@ describe("HtmlRender", () => {
         .publish({ localImages: true, threadId, path: huge, title: "X", height: 200 })
         .pipe(Effect.flip);
       expect(tooLarge).toBeInstanceOf(HtmlRender.HtmlRenderFileTooLargeError);
+      expect(tooLarge.message).toBe(`${huge} is 25.1 MiB; a page must be at most 25.0 MiB.`);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("tells a missing page apart from a page that is not a full document", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const htmlRender = yield* HtmlRender.HtmlRender;
+      const threadId = ThreadId.make("thread-html-path-missing");
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-html-page-",
+      });
+      const missing = path.join(directory, "missing.html");
+      const fragment = path.join(directory, "fragment.html");
+      yield* fileSystem.writeFileString(fragment, "<p>hi</p>");
+
+      const publish = (file: string) =>
+        htmlRender
+          .publish({ localImages: true, threadId, path: file, title: "X", height: 200 })
+          .pipe(Effect.flip);
+      const missingError = yield* publish(missing);
+      const fragmentError = yield* publish(fragment);
+
+      expect(missingError.message).toMatch(/does not exist|not found/i);
+      expect(fragmentError.message).not.toMatch(/does not exist|not found/i);
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -441,7 +476,9 @@ describe("HtmlRender", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const htmlRender = yield* HtmlRender.HtmlRender;
-      const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-page-" });
+      const directory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-html-page-",
+      });
       const secret = path.join(directory, "id_rsa");
       yield* fileSystem.writeFileString(secret, "PRIVATE KEY");
       const symlinked = path.join(directory, "symlinked.html");
@@ -469,7 +506,9 @@ describe("HtmlRender", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const htmlRender = yield* HtmlRender.HtmlRender;
-        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-html-files-" });
+        const directory = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "liverary-html-files-",
+        });
         const secret = path.join(directory, "secret.js");
         yield* fileSystem.writeFileString(secret, 'window.secret = "abc123";');
         const secretUrl = NodeURL.pathToFileURL(secret).href;
@@ -541,5 +580,49 @@ describe("HtmlRender", () => {
       expect(requests).toEqual([]);
       expect(datagrams).toEqual([]);
     }),
+  );
+
+  it.effect("reads HTML files and inlines images from paths with spaces and file:/// URIs", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+      const htmlRender = yield* HtmlRender.HtmlRender;
+      const threadId = ThreadId.make("thread-html-spaces");
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "liverary-html-spaces-" });
+      const spacedDir = path.join(root, "John Doe");
+      yield* fileSystem.makeDirectory(spacedDir, { recursive: true });
+      const png = path.join(spacedDir, "my chart.png");
+      const page = path.join(spacedDir, "my report.html");
+      yield* fileSystem.writeFile(png, PNG_BYTES);
+      const pngFileUrl = NodeURL.pathToFileURL(png).href;
+      const pageFileUrl = NodeURL.pathToFileURL(page).href;
+      const html = `<!doctype html><html><head><style>.a{background:url(${png})}</style></head><body><img src="${pngFileUrl}"></body></html>`;
+      yield* fileSystem.writeFileString(page, html);
+
+      const expectedDataUri = `data:image/png;base64,${Base64.encode(PNG_BYTES)}`;
+      const longUnicodePage = path.join(spacedDir, `${"中".repeat(40)}.html`);
+      yield* fileSystem.writeFileString(longUnicodePage, html);
+      for (const pageRef of [page, pageFileUrl, NodeURL.pathToFileURL(longUnicodePage).href]) {
+        const published = yield* htmlRender.publish({
+          localImages: true,
+          threadId,
+          path: pageRef,
+          title: "Spaced Report",
+          height: 300,
+        });
+        const storedPath = resolveAttachmentPathById({
+          attachmentsDir: config.attachmentsDir,
+          attachmentId: published.attachmentId,
+        });
+        expect(storedPath).not.toBeNull();
+        const storedHtml = yield* fileSystem.readFileString(storedPath!);
+        expect(storedHtml).toContain(`background:url(${expectedDataUri})`);
+        expect(storedHtml).toContain(`<img src="${expectedDataUri}">`);
+      }
+
+      const uncHtml = `<img src="file:///\\server/share/a.png">`;
+      expect(yield* htmlRender.prepare(uncHtml, true)).toContain(uncHtml);
+    }).pipe(Effect.provide(layerTest)),
   );
 });

@@ -16,6 +16,7 @@ export function planThreadWorkCancellation(
   operation: "archive" | "delete",
   now: DateTime.Utc,
   pendingRequestItems: OrchestrationV2ThreadProjection["turnItems"] = [],
+  providerTurns: OrchestrationV2ThreadProjection["providerTurns"] = [],
 ) {
   const runEvents: UnallocatedDomainEvent[] = [];
   const workEvents: UnallocatedDomainEvent[] = [];
@@ -86,6 +87,35 @@ export function planThreadWorkCancellation(
     });
   }
 
+  if (providerTurns.length > 0) {
+    const activeRunByAttemptId = new Map(
+      projection.attempts.flatMap((attempt) => {
+        const run = cancelled.get(attempt.runId);
+        return run === undefined ? [] : [[attempt.id, run] as const];
+      }),
+    );
+    for (const providerTurn of providerTurns) {
+      const run =
+        providerTurn.runAttemptId === null
+          ? undefined
+          : activeRunByAttemptId.get(providerTurn.runAttemptId);
+      if (
+        run === undefined ||
+        (providerTurn.status !== "pending" && providerTurn.status !== "running")
+      ) {
+        continue;
+      }
+      workEvents.push({
+        type: "provider-turn.updated",
+        threadId: projection.thread.id,
+        runId: run.id,
+        nodeId: providerTurn.nodeId,
+        providerInstanceId: run.providerInstanceId,
+        occurredAt: now,
+        payload: { ...providerTurn, status: "cancelled", completedAt: now },
+      });
+    }
+  }
   const pendingRequests = projection.runtimeRequests.filter(
     (request) => request.status === "pending",
   );

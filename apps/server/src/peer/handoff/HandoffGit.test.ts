@@ -1806,7 +1806,9 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         // A developer's global core.hooksPath must not receive the hooks this test installs.
-        const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-handoff-home-" });
+        const home = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "liverary-handoff-home-",
+        });
         const globalHooks = path.join(home, "global-hooks");
         yield* fileSystem.makeDirectory(globalHooks);
         yield* fileSystem.writeFileString(

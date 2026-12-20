@@ -1,3 +1,4 @@
+import { delegatedDeliveryStartRetry } from "./RestartBackgroundNote.ts";
 import {
   CommandId,
   OrchestrationV2Command,
@@ -48,7 +49,7 @@ export const makeDelegatedCompletionDelivery = Effect.fn(
 
   const offerDelegatedCompletionDelivery =
     /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
-    Effect.fnUntraced(function* (threadId: ThreadId, parentRunId: RunId) {
+    Effect.fnUntraced(function* (threadId: ThreadId, parentRunId: RunId, delayMs?: number) {
       const controls = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
         runIds: [parentRunId],
       });
@@ -98,6 +99,7 @@ export const makeDelegatedCompletionDelivery = Effect.fn(
         driver: providerThread.driver,
         detail: null,
         delivery: "message_text",
+        ...(delayMs === undefined ? {} : { delayMs }),
         delegatedCompletion: {
           parentRunId,
           generation: delivery.generation,
@@ -174,10 +176,49 @@ export const makeDelegatedCompletionDelivery = Effect.fn(
     );
     const deliveryRun = projection.runs.find((candidate) => candidate.id === runId);
     if (!deliveryRun) return;
-    const plan = yield* settleDelegatedDelivery(projection, { type: "ended", run: deliveryRun });
+    const parentRun = projection.runs.find(
+      (run) => run.id === message.delegatedCompletion?.parentRunId,
+    );
+    const cohort = parentRun?.delegatedCompletion;
+    const delivery = cohort?.delivery;
+    if (
+      !cohort ||
+      !parentRun ||
+      !delivery ||
+      delivery.messageId !== message.id ||
+      delivery.generation !== message.delegatedCompletion.generation
+    )
+      return;
+    const retryPlan =
+      (deliveryRun.status === "failed" || deliveryRun.status === "interrupted") &&
+      cohort.disposition === "open" &&
+      projection.thread.archivedAt === null &&
+      projection.thread.deletedAt === null &&
+      !(yield* projectionStore.hasRunInterruptRequest(threadId, runId))
+        ? delegatedDeliveryStartRetry(
+            deliveryRun,
+            parentRun.id,
+            delivery.taskIds,
+            yield* projectionStore.getThreadRecords(
+              threadId,
+              ["runs", "messages", "providerTurns", "turnItems"],
+              {
+                messageRoles: ["user"],
+                turnItemTypes: ["error"],
+                turnItemRunIds: [runId],
+              },
+            ),
+          )
+        : undefined;
+    const plan = yield* settleDelegatedDelivery(projection, {
+      type: "ended",
+      run: deliveryRun,
+      retryPlan,
+    });
     if (!plan) return;
     yield* writeSystemEvents(plan.events);
-    if (plan.offer) yield* offerDelegatedCompletionDelivery(threadId, plan.parentRunId);
+    if (plan.offer)
+      yield* offerDelegatedCompletionDelivery(threadId, plan.parentRunId, plan.retryDelayMs);
   });
 
   /**

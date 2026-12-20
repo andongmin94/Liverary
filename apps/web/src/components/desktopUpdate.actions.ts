@@ -2,7 +2,11 @@ import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 import type { DesktopBridge } from "@t3tools/contracts";
 
-import { getDesktopUpdateActionError, installDesktopUpdate } from "./desktopUpdate.logic";
+import {
+  getDesktopUpdateDownloadedVersion,
+  getDesktopUpdateActionError,
+  installDesktopUpdate,
+} from "./desktopUpdate.logic";
 import { showDesktopUpdateDownloadedToast } from "./desktopUpdate.toast";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
@@ -18,21 +22,21 @@ export async function downloadLocalUpdate(
     notifyDownloaded,
     reportError = toastUpdateError,
   }: { readonly notifyDownloaded: boolean; readonly reportError?: ReportLocalUpdateError },
-): Promise<boolean> {
+): Promise<string | null> {
   try {
     const result = await bridge.downloadUpdate();
     if (result.completed && notifyDownloaded) {
-      showDesktopUpdateDownloadedToast(bridge, result.state);
+      showDesktopUpdateDownloadedToast(bridge, result.state, m);
     }
     const actionError = getDesktopUpdateActionError(result);
     if (actionError) reportError(m(msg("Could not download update")), actionError);
-    return result.completed;
+    return result.completed ? getDesktopUpdateDownloadedVersion(result.state) : null;
   } catch (error) {
     reportError(
       m(msg("Could not start update download")),
       error instanceof Error ? error.message : m(msg("An unexpected error occurred.")),
     );
-    return false;
+    return null;
   }
 }
 

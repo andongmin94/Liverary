@@ -1,5 +1,5 @@
 import { ProviderDriverKind, TextGenerationError, type ServerProvider } from "@t3tools/contracts";
-import { AcpProviderCapabilitiesV2, makeAcpAdapterV2 } from "@t3tools/provider-acp/server/adapter";
+import { AcpProviderCapabilities, makeAcpAdapter } from "@t3tools/provider-acp/server/adapter";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
   defaultProviderContinuationIdentity,
@@ -62,12 +62,12 @@ export function makeDevReplayDriver(command: string, agentPath: string) {
         supportsTextGeneration: false,
       };
       const snapshot = Effect.succeed(value);
-      const orchestrationAdapter = yield* makeAcpAdapterV2({
+      const orchestrationAdapter = yield* makeAcpAdapter({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: driverKind,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpProviderCapabilities,
           makeRuntime: (input) =>
             AcpSessionRuntime.make({
               ...input,

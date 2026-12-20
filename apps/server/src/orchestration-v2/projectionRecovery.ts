@@ -50,6 +50,7 @@ export type ProjectionRecoveryKind =
 export type ProjectionLimitRecoveryCandidate = Pick<
   OrchestrationV2ThreadShell,
   | "id"
+  | "providerInstanceId"
   | "status"
   | "lastErrorClass"
   | "latestRunId"
@@ -62,6 +63,7 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "limitRecovery"
   | "snoozedUntil"
 >;
+type LimitRecoveryRow = ProjectionLimitRecoveryCandidate & { readonly latestRunModel: string };
 
 export type ProjectionRuntimeRecoveryState = Pick<
   OrchestrationV2ThreadProjection,
@@ -85,10 +87,11 @@ export interface ProjectionRecoveryReads {
   readonly getLimitRecoveryCandidates: (options: {
     readonly threadId?: ThreadId;
     readonly includePendingResumes?: boolean;
+    readonly activeLimitsOnly?: boolean;
     readonly now: DateTime.Utc;
     readonly autoResume: boolean;
     readonly snooze: boolean;
-  }) => Effect.Effect<ReadonlyArray<ProjectionLimitRecoveryCandidate>, ProjectionStoreV2Error>;
+  }) => Effect.Effect<ReadonlyArray<LimitRecoveryRow>, ProjectionStoreV2Error>;
   /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   readonly getLimitRecoveryWakeAt: (
     now: DateTime.Utc,
@@ -110,6 +113,9 @@ export function makeProjectionRecoveryReads(
   sql: SqlClient.SqlClient,
   liveNodesIndex: Statement.Fragment,
 ): ProjectionRecoveryReads {
+  const providerThreadHasPendingBackgroundTasks = sql`CASE WHEN json_valid(payload_json)
+      THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
+      ELSE 0 END`;
   const getLimitRecoveryCandidates = Effect.fn("ProjectionStore.getLimitRecoveryCandidates")(
     function* (options: Parameters<ProjectionRecoveryReads["getLimitRecoveryCandidates"]>[0]) {
       const nowIso = DateTime.formatIso(options.now);
@@ -118,9 +124,11 @@ export function makeProjectionRecoveryReads(
         readonly run_id: string;
         readonly completed_at: string | null;
         readonly failure_payload_json: string;
+        readonly run_model: string;
         readonly last_error: string | null;
       }>`
           SELECT t.payload_json, r.run_id, r.completed_at,
+            json_extract(r.payload_json, '$.modelSelection.model') AS run_model,
             item.payload_json AS failure_payload_json,
             (
               SELECT json_extract(session.payload_json, '$.lastError')
@@ -170,12 +178,16 @@ export function makeProjectionRecoveryReads(
                   json_extract(failure.payload_json, '$.failure.class') = 'usage_limit'
                   ELSE 0 END
             )
-            AND t.archived_at IS NULL
-            AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
             AND json_valid(item.payload_json)
             AND json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
-            AND json_extract(item.payload_json, '$.failure.resetAt') IS NOT NULL
-            AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(COALESCE(r.completed_at, json_extract(t.payload_json, '$.updatedAt')))
+            AND ${
+              options.activeLimitsOnly
+                ? sql`(julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)})
+                  OR (json_extract(item.payload_json, '$.failure.resetAt') IS NULL
+                      AND julianday(r.completed_at) > julianday(${DateTime.formatIso(options.now)}, '-7 days')))`
+                : sql`julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(COALESCE(r.completed_at, json_extract(t.payload_json, '$.updatedAt')))
+            AND t.archived_at IS NULL
+            AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
             AND (
               (
                 json_extract(t.payload_json, '$.limitRecovery.runId') IS r.run_id
@@ -217,10 +229,11 @@ export function makeProjectionRecoveryReads(
             AND NOT EXISTS (
               SELECT 1 FROM orchestration_v2_projection_runtime_requests request
               WHERE request.thread_id = t.thread_id AND request.status = 'pending'
-            )
+            )`
+            }
           ORDER BY t.thread_id
         `;
-      const candidates: Array<ProjectionLimitRecoveryCandidate> = [];
+      const candidates: Array<LimitRecoveryRow> = [];
       for (const row of rows) {
         const thread = yield* decodeThreadPayload(row.payload_json);
         const item = yield* decodeTurnItemPayload(row.failure_payload_json);
@@ -231,10 +244,12 @@ export function makeProjectionRecoveryReads(
         if (summary.lastErrorClass !== "usage_limit") continue;
         candidates.push({
           id: thread.id,
+          providerInstanceId: thread.providerInstanceId,
           status: "failed",
           lastErrorClass: summary.lastErrorClass,
           usageLimitResetAt: summary.usageLimitResetAt,
           latestRunId: RunId.make(row.run_id),
+          latestRunModel: row.run_model,
           latestRunCompletedAt:
             row.completed_at === null ? null : DateTime.makeUnsafe(row.completed_at),
           updatedAt: thread.updatedAt,
@@ -263,11 +278,12 @@ export function makeProjectionRecoveryReads(
             MIN(CASE WHEN julianday(snoozed_until) > julianday(${nowIso})
               THEN (julianday(snoozed_until) - 2440587.5) * 86400000 END) AS snooze_ms
           FROM (
-            SELECT json_extract(payload_json, '$.limitRecovery.resetAt') AS reset_at,
-              json_extract(payload_json, '$.snoozedUntil') AS snoozed_until
+            SELECT
+              CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.limitRecovery.resetAt') END AS reset_at,
+              CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.snoozedUntil') END AS snoozed_until
             FROM orchestration_v2_projection_threads
             WHERE deleted_at IS NULL
-              AND json_extract(payload_json, '$.limitRecovery.autoResume') = 1
+              AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.limitRecovery.autoResume') END = 1
           )
         `;
       const wakes = [rows[0]?.reset_ms, rows[0]?.snooze_ms].filter(
@@ -278,6 +294,29 @@ export function makeProjectionRecoveryReads(
     Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
   );
 
+  // SQLite needs the full predicate of the partial index even for a single status.
+  const recoveryRuns = sql`
+    SELECT thread_id, status, payload_json FROM orchestration_v2_projection_runs
+      INDEXED BY orchestration_v2_projection_runs_recovery_idx
+    WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+  `;
+
+  // An OR here parses every idle thread's payload. Collect rowids from the two
+  // indexes so SQLite reads each matching provider thread once, in table order.
+  const pendingProviderThreads = sql`
+    SELECT provider_thread_id, thread_id, owner_node_id
+    FROM orchestration_v2_projection_provider_threads
+    WHERE rowid IN (
+      SELECT rowid FROM orchestration_v2_projection_provider_threads
+        INDEXED BY orchestration_v2_projection_provider_threads_instance_status_idx
+      WHERE status = 'active'
+      UNION ALL
+      SELECT rowid FROM orchestration_v2_projection_provider_threads
+        INDEXED BY orchestration_v2_projection_provider_threads_pending_tasks_idx
+      WHERE ${providerThreadHasPendingBackgroundTasks}
+    )
+  `;
+
   const getRecoveryThreadIds = Effect.fn("ProjectionStore.getRecoveryThreadIds")(
     function* (
       kind: ProjectionRecoveryKind,
@@ -286,23 +325,32 @@ export function makeProjectionRecoveryReads(
         readonly exclude?: ReadonlyArray<string>;
       },
     ) {
+      // The outer IN deduplicates candidates before ordering threads for recovery.
       const candidates = (() => {
         switch (kind) {
           case "queued-runs":
             return sql`
-                SELECT thread_id FROM orchestration_v2_projection_runs
+                SELECT thread_id FROM (${recoveryRuns}) AS queued
                 WHERE status = 'queued'
                   AND NOT EXISTS (
                     SELECT 1 FROM orchestration_v2_projection_runs AS active
-                    WHERE active.thread_id = orchestration_v2_projection_runs.thread_id
+                    WHERE active.thread_id = queued.thread_id
                       AND active.status IN ('preparing', 'starting', 'running', 'waiting')
                   )
               `;
           case "unread-steers":
             return sql`
-                SELECT item.thread_id FROM orchestration_v2_projection_turn_items AS item
+                SELECT item.thread_id
+                FROM orchestration_v2_projection_turn_items AS item
+                  INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
                 JOIN orchestration_v2_projection_runs AS run ON run.run_id = item.run_id
-                WHERE item.type = 'user_message' AND item.status = 'pending'
+                WHERE item.thread_id IN (
+                  -- Probe once per thread. A todo list can stay running after its run ends.
+                  SELECT DISTINCT thread_id FROM orchestration_v2_projection_turn_items
+                    INDEXED BY orchestration_v2_projection_turn_items_active_run_idx
+                  WHERE status IN ('pending', 'running', 'waiting')
+                )
+                  AND item.type = 'user_message' AND item.status = 'pending'
                   AND run.status IN ('completed', 'interrupted', 'failed', 'cancelled')
                   AND CASE WHEN json_valid(item.payload_json)
                     THEN json_extract(item.payload_json, '$.inputIntent') IN ('steer', 'promoted_queued_to_steer')
@@ -318,43 +366,58 @@ export function makeProjectionRecoveryReads(
           case "subagent-results":
             return sql`
                 SELECT child.thread_id FROM orchestration_v2_projection_threads AS child
+                  INDEXED BY orchestration_v2_projection_threads_subagent_result_idx
                 WHERE CASE WHEN json_valid(child.payload_json) THEN
                   json_extract(child.payload_json, '$.lineage.relationshipToParent') = 'subagent'
                   AND json_extract(child.payload_json, '$.lineage.parentThreadId') IS NOT NULL
                   AND json_extract(child.payload_json, '$.forkedFrom.type') = 'node'
                   ELSE 0 END
+                  -- A follow-up can still need a result after the original transfer.
                   AND (EXISTS (
                     SELECT 1 FROM orchestration_v2_projection_runs AS requested
+                      INDEXED BY orchestration_v2_projection_runs_delegated_task_idx
                     JOIN orchestration_v2_projection_subagents AS task
                       ON task.subagent_id = json_extract(requested.payload_json, '$.delegatedTaskId')
                     WHERE requested.thread_id = child.thread_id
+                      AND json_valid(requested.payload_json)
+                      AND json_extract(requested.payload_json, '$.delegatedTaskId') IS NOT NULL
                       AND requested.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
                       AND task.child_thread_id = child.thread_id
                       AND json_extract(task.payload_json, '$.origin') = 'app_owned'
                       AND json_extract(task.payload_json, '$.result') IS NULL
                   ) OR (
-                    -- The original task still waits for the latest unheld work.
-                    (SELECT status FROM orchestration_v2_projection_runs
-                     WHERE thread_id = child.thread_id
-                       AND NOT (status = 'queued' AND json_extract(payload_json, '$.queueHeld') IS 1)
-                     ORDER BY ordinal DESC LIMIT 1
+                    -- Check the transfer first so delivered tasks need no latest-run lookup.
+                    NOT EXISTS (
+                      SELECT 1 FROM orchestration_v2_projection_context_transfers
+                      WHERE source_thread_id = child.thread_id
+                        AND target_thread_id = json_extract(child.payload_json, '$.lineage.parentThreadId')
+                        AND type = 'subagent_result'
+                    )
+                    AND (SELECT status FROM orchestration_v2_projection_runs
+                         WHERE thread_id = child.thread_id
+                           AND NOT (status = 'queued' AND json_extract(payload_json, '$.queueHeld') IS 1)
+                         ORDER BY ordinal DESC LIMIT 1
                     ) IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
-                    AND NOT EXISTS (
-                    SELECT 1 FROM orchestration_v2_projection_context_transfers
-                    WHERE source_thread_id = child.thread_id
-                      AND target_thread_id = json_extract(child.payload_json, '$.lineage.parentThreadId')
-                      AND type = 'subagent_result'
-                  )))
+                  ))
               `;
           case "restart-continuations":
             return sql`
+                -- Both bound and detached sessions need the same list of open work.
+                WITH pending_work AS MATERIALIZED (
+                  SELECT thread_id FROM (${pendingProviderThreads})
+                  UNION ALL
+                  SELECT thread_id FROM orchestration_v2_projection_turn_items
+                    INDEXED BY orchestration_v2_projection_turn_items_recovery_idx
+                  WHERE type IN ('command_execution', 'dynamic_tool', 'subagent')
+                    AND status IN ('pending', 'running', 'waiting')
+                )
                 SELECT thread_id FROM (
                   SELECT bindings.thread_id
                   FROM orchestration_v2_projection_provider_sessions AS sessions
                   JOIN orchestration_v2_projection_provider_session_bindings AS bindings
                     ON bindings.provider_session_id = sessions.provider_session_id
                   WHERE sessions.status NOT IN ('stopped', 'error')
-                  UNION
+                  UNION ALL
                   SELECT thread_id FROM orchestration_v2_projection_provider_sessions AS sessions
                   WHERE status NOT IN ('stopped', 'error') AND thread_id IS NOT NULL
                     AND NOT EXISTS (
@@ -362,21 +425,9 @@ export function makeProjectionRecoveryReads(
                       WHERE bindings.provider_session_id = sessions.provider_session_id
                     )
                 )
-                -- A live session alone continues nothing: restartContinuationRun
-                -- also needs an active provider thread or open background work.
-                WHERE thread_id IN (
-                  SELECT thread_id FROM orchestration_v2_projection_provider_threads
-                  WHERE status = 'active'
-                    OR CASE WHEN json_valid(payload_json)
-                      THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
-                      ELSE 0 END
-                  UNION
-                  SELECT thread_id FROM orchestration_v2_projection_turn_items
-                  WHERE type IN ('command_execution', 'dynamic_tool', 'subagent')
-                    AND status IN ('pending', 'running', 'waiting')
-                )
-                UNION
-                SELECT thread_id FROM orchestration_v2_projection_runs
+                WHERE thread_id IN (SELECT thread_id FROM pending_work)
+                UNION ALL
+                SELECT thread_id FROM (${recoveryRuns})
                 WHERE status = 'starting'
                   AND CASE WHEN json_valid(payload_json)
                     THEN json_extract(payload_json, '$.restartContinuationOfRunId') IS NOT NULL
@@ -384,30 +435,30 @@ export function makeProjectionRecoveryReads(
               `;
           case "runtime":
             return sql`
-                WITH pending_provider_threads AS MATERIALIZED (
-                  SELECT provider_thread_id, thread_id, owner_node_id
-                  FROM orchestration_v2_projection_provider_threads
-                  WHERE status = 'active'
-                    OR CASE WHEN json_valid(payload_json)
-                      THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
-                      ELSE 0 END
+                WITH pending_provider_threads AS MATERIALIZED (${pendingProviderThreads}),
+                pending_sessions AS MATERIALIZED (
+                  SELECT provider_session_id, thread_id, status
+                  FROM orchestration_v2_projection_provider_sessions
+                  WHERE rowid IN (
+                    SELECT rowid FROM orchestration_v2_projection_provider_sessions
+                      INDEXED BY orchestration_v2_projection_provider_sessions_instance_status_idx
+                    WHERE status <> 'stopped'
+                  )
+                    AND (status <> 'error' OR CASE WHEN json_valid(payload_json)
+                      THEN json_array_length(payload_json, '$.extensionStatuses') > 0
+                      ELSE 0 END)
                 )
-                SELECT thread_id FROM orchestration_v2_projection_runs
-                WHERE status IN ('preparing', 'starting', 'running', 'waiting')
-                UNION
-                -- A held queue already went through recovery; rereading it on
-                -- every boot costs a projection read per held thread.
-                SELECT thread_id FROM orchestration_v2_projection_runs
-                WHERE status = 'queued'
-                  AND CASE WHEN json_valid(payload_json)
-                    THEN json_extract(payload_json, '$.queueHeld') IS NOT 1
-                    ELSE 1 END
-                UNION
+                SELECT thread_id FROM (${recoveryRuns})
+                -- A held queue already went through recovery.
+                WHERE status <> 'queued' OR CASE WHEN json_valid(payload_json)
+                  THEN json_extract(payload_json, '$.queueHeld') IS NOT 1
+                  ELSE 1 END
+                UNION ALL
                 SELECT thread_id FROM orchestration_v2_projection_runtime_requests
                 WHERE status = 'pending'
-                UNION
-                -- One bound thread stops a session; the other arms select the
-                -- bound threads with work, so idle threads on a shared session stay out.
+                UNION ALL
+                -- One bound thread stops the session. The other queries pick up
+                -- bound threads with work and leave idle siblings alone.
                 SELECT (
                   SELECT bindings.thread_id
                   FROM orchestration_v2_projection_provider_session_bindings AS bindings
@@ -417,50 +468,56 @@ export function makeProjectionRecoveryReads(
                     AND threads.deleted_at IS NULL
                   ORDER BY bindings.thread_id LIMIT 1
                 )
-                FROM orchestration_v2_projection_provider_sessions AS sessions
-                WHERE sessions.status NOT IN ('stopped', 'error')
-                  OR (sessions.status = 'error' AND CASE WHEN json_valid(sessions.payload_json)
-                    THEN json_array_length(sessions.payload_json, '$.extensionStatuses') > 0
-                    ELSE 0 END)
-                UNION
+                FROM pending_sessions AS sessions
+                UNION ALL
                 -- A detach drops the binding but keeps the session's status.
                 SELECT sessions.thread_id
-                FROM orchestration_v2_projection_provider_sessions AS sessions
-                WHERE sessions.status NOT IN ('stopped', 'error')
+                FROM pending_sessions AS sessions
+                WHERE sessions.status <> 'error'
                   AND sessions.thread_id IS NOT NULL
                   AND NOT EXISTS (
                     SELECT 1 FROM orchestration_v2_projection_provider_session_bindings AS bindings
                     WHERE bindings.provider_session_id = sessions.provider_session_id
                   )
-                UNION
+                UNION ALL
                 SELECT thread_id FROM pending_provider_threads
-                UNION
+                UNION ALL
                 SELECT nodes.thread_id FROM pending_provider_threads
                 CROSS JOIN orchestration_v2_projection_nodes AS nodes
                   ON nodes.node_id = pending_provider_threads.owner_node_id
-                UNION
+                UNION ALL
                 SELECT subagents.thread_id FROM pending_provider_threads
                 CROSS JOIN orchestration_v2_projection_subagents AS subagents
+                  INDEXED BY orchestration_v2_projection_subagents_provider_thread_idx
                   ON subagents.provider_thread_id = pending_provider_threads.provider_thread_id
                 -- A delegated task's provider thread belongs to its child thread.
                 WHERE subagents.origin = 'provider_native'
-                UNION
-                SELECT subagents.child_thread_id FROM orchestration_v2_projection_subagents AS subagents
-                WHERE subagents.child_thread_id IS NOT NULL
+                UNION ALL
+                -- Check child membership once per live thread before reading its root nodes.
+                SELECT live.thread_id FROM (
+                  SELECT DISTINCT thread_id FROM orchestration_v2_projection_nodes
+                    ${liveNodesIndex}
+                  WHERE status IN ('pending', 'starting', 'running', 'waiting')
+                ) AS live
+                WHERE EXISTS (
+                  SELECT 1 FROM orchestration_v2_projection_subagents AS task
+                  WHERE task.child_thread_id = live.thread_id
+                )
                   AND EXISTS (
                     SELECT 1 FROM orchestration_v2_projection_nodes AS node
                       ${liveNodesIndex}
-                    WHERE node.thread_id = subagents.child_thread_id
+                    WHERE node.thread_id = live.thread_id
                       AND node.status IN ('pending', 'starting', 'running', 'waiting')
                       AND node.run_id IS NULL
                       AND node.kind = 'root_turn'
                   )
-                UNION
+                UNION ALL
                 -- No native subagent outlives the provider process that ran it.
                 SELECT thread_id FROM orchestration_v2_projection_subagents
+                  INDEXED BY orchestration_v2_projection_subagents_settled_idx
                 WHERE origin = 'provider_native'
                   AND status IN ('pending', 'running', 'waiting')
-                UNION
+                UNION ALL
                 SELECT item.thread_id FROM orchestration_v2_projection_turn_items AS item
                 WHERE NOT EXISTS (
                     SELECT 1 FROM orchestration_v2_projection_runs AS run
@@ -468,7 +525,7 @@ export function makeProjectionRecoveryReads(
                   )
                   AND type IN ('command_execution', 'dynamic_tool', 'subagent')
                   AND status IN ('pending', 'running', 'waiting')
-                UNION
+                UNION ALL
                 SELECT thread_id FROM orchestration_v2_effect_outbox
                 WHERE status IN ('pending', 'running')
               `;
@@ -666,48 +723,54 @@ export function makeProjectionRecoveryReads(
         const queries = {
           runs: sql<PayloadRow>`
               SELECT payload_json FROM orchestration_v2_projection_runs AS run
-              WHERE run.thread_id = ${threadId}
-                AND (
-                  run.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
-                  OR run.run_id = (
-                    SELECT latest.run_id FROM orchestration_v2_projection_runs AS latest
-                    WHERE latest.thread_id = ${threadId}
-                    ORDER BY latest.ordinal DESC LIMIT 1
-                  )
-                  -- Retain the latest ended run for each provider thread with lost
-                  -- background work, including owners used before a handoff. An
-                  -- unfinished run is read above and may prove never started.
-                  OR run.run_id IN (
-                    SELECT (
-                      SELECT ended.run_id FROM orchestration_v2_projection_runs AS ended
-                      WHERE ended.thread_id = ${threadId}
-                        AND ended.provider_thread_id = roster.provider_thread_id
-                        AND ended.status NOT IN (
-                          'queued', 'preparing', 'starting', 'running', 'waiting', 'rolled_back'
-                        )
-                        -- A run that never started (see neverStarted) owns no work.
-                        AND NOT (
-                          json_type(ended.payload_json, '$.startedAt') = 'null'
-                          AND json_type(ended.payload_json, '$.restartContinuationOfRunId') IS NULL
-                        )
-                      ORDER BY ended.completed_at IS NULL DESC, ended.completed_at DESC,
-                        ended.ordinal DESC
-                      LIMIT 1
-                    )
-                    FROM orchestration_v2_projection_provider_threads AS roster
-                    WHERE roster.thread_id = ${threadId}
-                      AND CASE WHEN json_valid(roster.payload_json)
-                        THEN json_array_length(roster.payload_json, '$.pendingBackgroundTasks') > 0
-                        ELSE 0 END
-                  )
-                  OR run.run_id IN (
-                    SELECT item.run_id FROM orchestration_v2_projection_turn_items AS item
-                    WHERE item.thread_id = ${threadId}
-                      AND item.type IN ('command_execution', 'dynamic_tool', 'subagent')
-                      AND item.status IN ('pending', 'running', 'waiting')
-                      AND item.run_id IS NOT NULL
-                  )
+              WHERE run.rowid IN (
+                SELECT rowid FROM orchestration_v2_projection_runs
+                  INDEXED BY orchestration_v2_projection_runs_recovery_idx
+                WHERE thread_id = ${threadId}
+                  AND status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+                UNION
+                SELECT rowid FROM (
+                  SELECT latest.rowid FROM orchestration_v2_projection_runs AS latest
+                  WHERE latest.thread_id = ${threadId}
+                  ORDER BY latest.ordinal DESC LIMIT 1
                 )
+                UNION
+                -- Retain the latest ended run for each provider thread with lost
+                -- background work, including owners used before a handoff. An
+                -- unfinished run is read above and may prove never started.
+                SELECT (
+                  SELECT ended.rowid FROM orchestration_v2_projection_runs AS ended
+                  WHERE ended.thread_id = ${threadId}
+                    AND ended.provider_thread_id = roster.provider_thread_id
+                    AND ended.status NOT IN (
+                      'queued', 'preparing', 'starting', 'running', 'waiting', 'rolled_back'
+                    )
+                    -- A run that never started (see neverStarted) owns no work.
+                    AND NOT (
+                      json_type(ended.payload_json, '$.startedAt') = 'null'
+                      AND json_type(ended.payload_json, '$.restartContinuationOfRunId') IS NULL
+                    )
+                  ORDER BY ended.completed_at IS NULL DESC, ended.completed_at DESC,
+                    ended.ordinal DESC
+                  LIMIT 1
+                )
+                FROM orchestration_v2_projection_provider_threads AS roster
+                WHERE roster.thread_id = ${threadId}
+                  AND CASE WHEN json_valid(roster.payload_json)
+                    THEN json_array_length(roster.payload_json, '$.pendingBackgroundTasks') > 0
+                    ELSE 0 END
+                UNION
+                SELECT matched.rowid
+                FROM orchestration_v2_projection_turn_items AS item
+                  INDEXED BY orchestration_v2_projection_turn_items_recovery_idx
+                CROSS JOIN orchestration_v2_projection_runs AS matched
+                  ON matched.run_id = item.run_id
+                WHERE item.thread_id = ${threadId}
+                  AND item.type IN ('command_execution', 'dynamic_tool', 'subagent')
+                  AND item.status IN ('pending', 'running', 'waiting')
+                  AND item.run_id IS NOT NULL
+                  AND matched.thread_id = ${threadId}
+              )
               ORDER BY run.ordinal ASC
             `,
           attempts: sql<PayloadRow>`
@@ -759,8 +822,18 @@ export function makeProjectionRecoveryReads(
             `,
           subagents: sql<PayloadRow>`
               SELECT subagent.payload_json FROM orchestration_v2_projection_subagents AS subagent
-              WHERE subagent.thread_id = ${threadId}
-                AND subagent.status IN ('pending', 'starting', 'running', 'waiting')
+              WHERE subagent.rowid IN (
+                SELECT rowid FROM orchestration_v2_projection_subagents
+                  INDEXED BY orchestration_v2_projection_subagents_settled_idx
+                WHERE thread_id = ${threadId}
+                  AND status IN ('pending', 'starting', 'running', 'waiting')
+                UNION ALL
+                SELECT rowid FROM orchestration_v2_projection_subagents
+                  INDEXED BY orchestration_v2_projection_subagents_settled_idx
+                WHERE thread_id = ${threadId}
+                  AND status = 'idle'
+                  AND json_extract(payload_json, '$.parked') = 1
+              )
                 AND (
                   subagent.origin = 'provider_native'
                   OR subagent.run_id IN (
@@ -947,8 +1020,8 @@ export function makeProjectionRecoveryReads(
             ${sql.join(" UNION ALL ", false)(sections)}
             ORDER BY section, position
           `;
-        const readRows = (section: keyof typeof queries) =>
-          rows.filter((row) => row.section === section);
+        const bySection = Map.groupBy(rows, (row) => row.section);
+        const readRows = (section: keyof typeof queries) => bySection.get(section) ?? [];
         const [
           runs,
           attempts,

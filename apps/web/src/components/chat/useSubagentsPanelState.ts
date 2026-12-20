@@ -1,3 +1,4 @@
+import type { ThreadId } from "@t3tools/contracts";
 import type {
   EnvironmentThreadShell,
   EnvironmentThreadStructure,
@@ -57,14 +58,17 @@ export function useSubagentsPanelState({
         projection: serverProjection,
         shells: childSubagentShells,
       }));
-  const childSubagentPendingRequest = childSubagentShells.reduce<"approval" | "user_input" | null>(
-    (acc, shell) => {
-      if (acc === "approval") return acc;
-      const kind = subagentRequest(shell);
-      return kind === "approval" ? "approval" : (acc ?? kind);
-    },
-    null,
-  );
+  const requests = new Map<ThreadId, "approval" | "user_input">();
+  for (const shell of childSubagentShells) {
+    const request = subagentRequest(shell);
+    if (request) requests.set(shell.id, request);
+  }
+  const subagentRequests = requests.size > 0 ? requests : undefined;
+  const childSubagentPendingRequest = [...requests.values()].includes("approval")
+    ? ("approval" as const)
+    : subagentRequests
+      ? ("user_input" as const)
+      : null;
   const subagentsTabStatus =
     childSubagentPendingRequest ?? (hasActiveSubagents ? ("running" as const) : null);
   const proactiveSubagents =
@@ -75,5 +79,11 @@ export function useSubagentsPanelState({
           reopenedRemoteTaskIds: reopenedRemoteTasks,
         })
       : { key: null, activeKey: null };
-  return { subagentsSurfaceAvailable, subagentsTabStatus, hasActiveSubagents, proactiveSubagents };
+  return {
+    subagentRequests,
+    subagentsSurfaceAvailable,
+    subagentsTabStatus,
+    hasActiveSubagents,
+    proactiveSubagents,
+  };
 }

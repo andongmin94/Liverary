@@ -46,7 +46,7 @@ layer("GitLabCli.layer", (it) => {
               title: "Add MR thread creation",
               web_url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/42",
               target_branch: "main\u00a0",
-              source_branch: "feature/mr-threads",
+              source_branch: "feature/mr-threads\u00a0",
               sha: "a".repeat(40),
               state: "closed",
               closed_at: "2026-08-23T10:00:00Z",
@@ -71,7 +71,7 @@ layer("GitLabCli.layer", (it) => {
         title: "Add MR thread creation",
         url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/42",
         baseRefName: "main\u00a0",
-        headRefName: "feature/mr-threads",
+        headRefName: "feature/mr-threads\u00a0",
         headSha: "a".repeat(40),
         state: "closed",
         closedAt: "2026-08-23T10:00:00Z",
@@ -108,7 +108,9 @@ layer("GitLabCli.layer", (it) => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const bodyDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-gitlab-mr-body-" });
+      const bodyDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "liverary-gitlab-mr-body-",
+      });
       const bodyFile = path.join(bodyDir, "t3code-pr-body.md");
       yield* fileSystem.writeFileString(bodyFile, "## Summary\n\nFixes the thing.\n");
       mockedRun.mockReturnValueOnce(Effect.succeed(processOutput("{}")));
@@ -242,7 +244,7 @@ layer("GitLabCli.layer", (it) => {
   it.effect("creates same-project MRs without a repository lookup, drafts by title prefix", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
-      const bodyFile = yield* fileSystem.makeTempFileScoped({ prefix: "t3-gitlab-mr-body-" });
+      const bodyFile = yield* fileSystem.makeTempFileScoped({ prefix: "liverary-gitlab-mr-body-" });
       mockedRun.mockReturnValueOnce(Effect.succeed(processOutput("{}")));
       const glab = yield* GitLabCli.GitLabCli;
       yield* glab.createMergeRequest({

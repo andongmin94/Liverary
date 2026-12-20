@@ -1,3 +1,4 @@
+import { makeInMemoryStorage } from "../../testkit/FakePlatform.ts";
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
@@ -49,7 +50,7 @@ import {
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as Persistence from "../platform/persistence.ts";
 import * as RpcSession from "./session.ts";
-import { makeEnvironmentServerConfigState } from "../state/server.ts";
+import { makeEnvironmentServerConfigState } from "../state/environmentServers.ts";
 import { applyServerConfigProjection } from "../state/serverConfigProjection.ts";
 
 type SocketEventType = "open" | "message" | "close" | "error";
@@ -724,20 +725,9 @@ describe("RpcSessionFactory", () => {
           disconnect: Effect.void,
           retryNow: Effect.void,
         } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-        const cache = Persistence.EnvironmentCacheStore.of({
-          loadShell: () => Effect.succeedNone,
-          saveShell: () => Effect.void,
-          loadThread: () => Effect.succeedNone,
-          saveThread: () => Effect.void,
-          removeThread: () => Effect.void,
-          loadServerConfig: () => Effect.succeedNone,
-          saveServerConfig: () => Effect.void,
-          loadVcsRefs: () => Effect.succeedNone,
-          saveVcsRefs: () => Effect.void,
-          removeVcsRefs: () => Effect.void,
-          clearVcsRefs: () => Effect.void,
-          clear: () => Effect.void,
-        });
+        const cache = yield* Persistence.EnvironmentCacheStore.pipe(
+          Effect.provide(makeInMemoryStorage().makeLayer()),
+        );
         const configState = yield* makeEnvironmentServerConfigState({
           environmentThemes: true,
         }).pipe(
@@ -1784,20 +1774,9 @@ describe("RpcSessionFactory", () => {
         disconnect: Effect.void,
         retryNow: Effect.void,
       } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-      const cache = Persistence.EnvironmentCacheStore.of({
-        loadShell: () => Effect.succeedNone,
-        saveShell: () => Effect.void,
-        loadThread: () => Effect.succeedNone,
-        saveThread: () => Effect.void,
-        removeThread: () => Effect.void,
-        loadServerConfig: () => Effect.succeedNone,
-        saveServerConfig: () => Effect.void,
-        loadVcsRefs: () => Effect.succeedNone,
-        saveVcsRefs: () => Effect.void,
-        removeVcsRefs: () => Effect.void,
-        clearVcsRefs: () => Effect.void,
-        clear: () => Effect.void,
-      });
+      const cache = yield* Persistence.EnvironmentCacheStore.pipe(
+        Effect.provide(makeInMemoryStorage().makeLayer()),
+      );
       const state = yield* makeEnvironmentServerConfigState({ environmentThemes }).pipe(
         Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
         Effect.provideService(Persistence.EnvironmentCacheStore, cache),

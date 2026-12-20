@@ -139,6 +139,43 @@ export function resolveProjectPathForDispatch(
   return normalizeProjectPathForDispatch(`${base.root}${nextSegments.join(base.separator)}`);
 }
 
+/**
+ * A folder picked in a native dialog is a physical path, so trimming it can name its sibling.
+ * Project roots are stored trimmed, so POSIX paths ending in whitespace cannot be added as picked.
+ * Windows file names cannot end in whitespace, so a picked Windows path keeps its usual handling.
+ */
+export function isUnrepresentablePickedProjectPath(value: string, platform: string): boolean {
+  if (isWindowsPlatform(platform)) return false;
+  // Some pickers append a separator: `/srv/demo /` still ends at a folder named `demo `.
+  const path = value.replace(/\/+$/, "");
+  return path !== path.trim();
+}
+
+export function findProjectByPath<T extends { workspaceRoot?: string; cwd?: string }>(
+  projects: ReadonlyArray<T>,
+  candidatePath: string,
+): T | undefined {
+  const normalizedCandidate = normalizeProjectPathForComparison(candidatePath);
+  if (normalizedCandidate.length === 0) {
+    return undefined;
+  }
+  return projects.find((project) => {
+    const cwd = project.workspaceRoot ?? project.cwd;
+    return cwd ? normalizeProjectPathForComparison(cwd) === normalizedCandidate : false;
+  });
+}
+
+export function isScratchProject(
+  project: { readonly workspaceRoot: string; readonly isScratch?: true },
+  scratchWorkspaceRoot: string | null | undefined,
+): boolean {
+  return (
+    project.isScratch === true ||
+    (scratchWorkspaceRoot != null &&
+      findProjectByPath([project], scratchWorkspaceRoot) !== undefined)
+  );
+}
+
 export function inferProjectTitleFromPath(value: string): string {
   const normalized = normalizeProjectPathForDispatch(value);
   const absolutePath = splitAbsolutePath(normalized);

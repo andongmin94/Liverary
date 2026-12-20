@@ -16,7 +16,7 @@ const WORKTREE_INDEX_REFRESH_TIMEOUT_MS = Duration.toMillis(Duration.minutes(5))
 // A private refresh can be discarded. The real index must keep its shared base.
 const KEEP_SHARED_INDEX = ["-c", "splitIndex.sharedIndexExpire=never"] as const;
 
-function stamp(file: string) {
+export function indexFileStamp(file: string) {
   const { dev, ino, size, mtimeNs, ctimeNs } = NodeFS.statSync(file, { bigint: true });
   return { size, mtimeNs, key: `${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}` };
 }
@@ -25,12 +25,12 @@ function stamp(file: string) {
 function restoreCopyTime(copyPath: string, originalTime: bigint, checkoutSecond?: number) {
   const mtime = checkoutSecond ?? Number(originalTime / 1000n) / 1e6;
   NodeFS.utimesSync(copyPath, mtime, mtime);
-  const copied = stamp(copyPath);
+  const copied = indexFileStamp(copyPath);
   if (copied.mtimeNs <= originalTime) return copied;
   // Some filesystems round subsecond times up.
   const seconds = Math.floor(mtime);
   NodeFS.utimesSync(copyPath, seconds, seconds);
-  return stamp(copyPath);
+  return indexFileStamp(copyPath);
 }
 
 function swapIfUnchanged(indexPath: string, copyPath: string, originalKey: string) {
@@ -39,7 +39,7 @@ function swapIfUnchanged(indexPath: string, copyPath: string, originalKey: strin
   try {
     NodeFS.closeSync(lock);
     // Rename Git's output directly to retain its timestamp without a hard link.
-    if (stamp(indexPath).key === originalKey) NodeFS.renameSync(copyPath, indexPath);
+    if (indexFileStamp(indexPath).key === originalKey) NodeFS.renameSync(copyPath, indexPath);
   } finally {
     NodeFS.rmSync(lockPath, { force: true });
   }
@@ -72,7 +72,7 @@ export const makeGitIndexRefresh = Effect.fn("GitIndexRefresh.make")(function* (
     }).pipe(Effect.asVoid);
 
   const refreshCopy = Effect.fn("GitIndexRefresh.refreshCopy")(
-    function* (cwd: string, indexPath: string, checkoutSecond?: number) {
+    function* (cwd: string, indexPath: string, checkoutSecond?: number, env?: NodeJS.ProcessEnv) {
       const status = checkoutSecond === undefined;
       const saveFailed = (cause: unknown) =>
         new GitCommandError({
@@ -89,7 +89,7 @@ export const makeGitIndexRefresh = Effect.fn("GitIndexRefresh.make")(function* (
       const { copyPath, original } = yield* Effect.acquireRelease(
         Effect.tryPromise({
           try: async () => {
-            const original = stamp(indexPath);
+            const original = indexFileStamp(indexPath);
             const copyPath = `${indexPath}.liverary-refresh-${process.pid}-${++copies}`;
             await NodeFS.promises.copyFile(indexPath, copyPath, NodeFS.constants.COPYFILE_EXCL);
             return { copyPath, original };
@@ -125,10 +125,13 @@ export const makeGitIndexRefresh = Effect.fn("GitIndexRefresh.make")(function* (
             "--refresh",
           ],
           allowNonZeroExit: true,
-          env: { GIT_INDEX_FILE: copyPath },
+          env: { ...env, GIT_INDEX_FILE: copyPath },
         });
         // A size change can mean Git dropped an extension. Identical swaps wake watchers.
-        const refreshed = yield* Effect.try({ try: () => stamp(copyPath), catch: saveFailed });
+        const refreshed = yield* Effect.try({
+          try: () => indexFileStamp(copyPath),
+          catch: saveFailed,
+        });
         if (refreshed.key === copied.key || refreshed.size !== original.size) return;
         const [refreshedBytes, currentBytes] = yield* Effect.all(
           [fileSystem.readFile(copyPath), fileSystem.readFile(indexPath)],
@@ -189,7 +192,8 @@ export const makeGitIndexRefresh = Effect.fn("GitIndexRefresh.make")(function* (
   });
 
   return {
-    saveIndexRefresh: (cwd: string, indexPath: string) => refreshCopy(cwd, indexPath),
+    saveIndexRefresh: (cwd: string, indexPath: string, env?: NodeJS.ProcessEnv) =>
+      refreshCopy(cwd, indexPath, undefined, env),
     refreshNewWorktreeIndex,
     cancelWorktreeRefresh: (worktreePath: string) =>
       FiberMap.remove(pending, path.resolve(worktreePath)),

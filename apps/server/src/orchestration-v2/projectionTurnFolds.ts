@@ -1,9 +1,5 @@
-import {
-  ORCHESTRATION_V2_WORKSPACE_PREPARATION_INPUT,
-  TurnItemId,
-  type ThreadId,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+import { type DeferredWorkGroup } from "./threadHistoryPaging.ts";
+import { TurnItemId, type ThreadId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@t3tools/shared/turnFoldReplies";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -19,20 +15,6 @@ import {
   THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT,
   type TurnFoldCandidateRun,
 } from "./threadHistoryPaging.ts";
-
-const TURN_FOLD_LONG_TEXT_SENTINEL = "x".repeat(TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS);
-
-interface FoldRow {
-  readonly assistant_text: string | null;
-  readonly assistant_phase: string | null;
-  readonly assistant_delivery: string | null;
-  readonly assistant_streaming: number | null;
-  readonly assistant_has_attachments: number;
-  readonly is_workflow_subagent: number;
-  readonly tool_name: string | null;
-  readonly has_question_answer: number;
-  readonly is_workspace_preparation: number;
-}
 
 type AssistantMessagePhase = Extract<
   OrchestrationV2TurnItem,
@@ -56,302 +38,424 @@ type TurnFoldItemMeta = {
   readonly isWorkflowSubagent?: boolean;
 };
 
-function foldMetadata(row: FoldRow): TurnFoldItemMeta {
-  const phase = assistantPhase(row.assistant_phase);
-  return {
-    ...(row.assistant_text === null ? {} : { text: row.assistant_text }),
-    ...(phase === undefined ? {} : { phase }),
-    ...(row.assistant_delivery === "async" ? { delivery: "async" as const } : {}),
-    ...(row.assistant_streaming === null ? {} : { streaming: row.assistant_streaming === 1 }),
-    ...(row.assistant_has_attachments === 1 ? { hasAttachments: true } : {}),
-    ...(row.is_workflow_subagent === 1 ? { isWorkflowSubagent: true } : {}),
-    ...(row.tool_name === null ? {} : { toolName: row.tool_name }),
-    ...(row.has_question_answer === 1 ? { hasQuestionAnswer: true } : {}),
-    ...(row.is_workspace_preparation === 1 ? { isWorkspacePreparation: true } : {}),
-  };
-}
-
 export function makeProjectionTurnFolds(sql: SqlClient.SqlClient) {
-  const workspacePreparation = sql`item.type = 'command_execution' AND json_extract(item.payload_json, '$.input') = ${ORCHESTRATION_V2_WORKSPACE_PREPARATION_INPUT}`;
-  // Both reads classify the same fields, but only for the runs selected by each window.
-  const itemColumns = sql`
-    CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.text') END AS assistant_raw_text,
-    CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.phase') END AS assistant_phase,
-    CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.delivery') END AS assistant_delivery,
-    CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.streaming') END AS assistant_streaming,
-    CASE WHEN item.type = 'assistant_message' AND (
-      (json_type(item.payload_json, '$.attachments') = 'array'
-        AND json_array_length(item.payload_json, '$.attachments') > 0)
-      OR EXISTS (
-        SELECT 1 FROM orchestration_v2_projection_messages AS msg
-        WHERE msg.message_id = json_extract(item.payload_json, '$.messageId')
-          AND msg.thread_id = item.thread_id
-          AND json_type(msg.payload_json, '$.attachments') = 'array'
-          AND json_array_length(msg.payload_json, '$.attachments') > 0
-      )
-    ) THEN 1 ELSE 0 END AS assistant_has_attachments,
-    CASE WHEN item.type = 'subagent' AND EXISTS (
-      SELECT 1 FROM orchestration_v2_projection_subagents AS sub
-      WHERE sub.subagent_id = json_extract(item.payload_json, '$.subagentId')
-        AND sub.thread_id = item.thread_id
-        AND json_extract(sub.payload_json, '$.workflow') IS NOT NULL
-    ) THEN 1 ELSE 0 END AS is_workflow_subagent,
-    CASE WHEN item.type = 'dynamic_tool' THEN json_extract(item.payload_json, '$.toolName') END AS tool_name,
-    CASE WHEN item.type = 'user_input_request' AND json_type(item.payload_json, '$.questionAnswer') IS NOT NULL THEN 1 ELSE 0 END AS has_question_answer,
-    CASE WHEN ${workspacePreparation} THEN 1 ELSE 0 END AS is_workspace_preparation
-  `;
-  const boundedColumns = sql`
-    CASE
-      WHEN base.assistant_raw_text IS NULL THEN NULL
-      WHEN base.assistant_raw_text = '' THEN ''
-      WHEN length(base.assistant_raw_text) <= ${TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS} THEN base.assistant_raw_text
-      WHEN trim(base.assistant_raw_text, ${JAVASCRIPT_TRIM_WHITESPACE}) = '' THEN ' '
-      WHEN length(trim(base.assistant_raw_text, ${JAVASCRIPT_TRIM_WHITESPACE})) <= ${TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS}
-        THEN trim(base.assistant_raw_text, ${JAVASCRIPT_TRIM_WHITESPACE})
-      ELSE ${TURN_FOLD_LONG_TEXT_SENTINEL}
-    END AS assistant_text,
-    base.assistant_phase, base.assistant_delivery, base.assistant_streaming,
-    base.assistant_has_attachments, base.is_workflow_subagent,
-    base.tool_name, base.has_question_answer, base.is_workspace_preparation
-  `;
+  const assistantHasAttachmentsSql = (itemAlias: Statement.Fragment) => sql`
+      CASE WHEN ${itemAlias}.type = 'assistant_message' AND (
+        (json_type(${itemAlias}.payload_json, '$.attachments') = 'array'
+          AND json_array_length(${itemAlias}.payload_json, '$.attachments') > 0)
+        OR EXISTS (
+          SELECT 1 FROM orchestration_v2_projection_messages AS msg
+          WHERE msg.message_id = json_extract(${itemAlias}.payload_json, '$.messageId')
+            AND msg.thread_id = ${itemAlias}.thread_id
+            AND json_type(msg.payload_json, '$.attachments') = 'array'
+            AND json_array_length(msg.payload_json, '$.attachments') > 0
+        )
+      ) THEN 1 ELSE 0 END
+    `;
+
+  const isWorkflowSubagentSql = (itemAlias: Statement.Fragment) => sql`
+      CASE WHEN ${itemAlias}.type = 'subagent' AND EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_subagents AS sub
+        WHERE sub.subagent_id = json_extract(${itemAlias}.payload_json, '$.subagentId')
+          AND sub.thread_id = ${itemAlias}.thread_id
+          AND json_extract(sub.payload_json, '$.workflow') IS NOT NULL
+      ) THEN 1 ELSE 0 END
+    `;
 
   const readLatestStartedRunId = (threadId: ThreadId) =>
     sql<{ readonly run_id: string }>`
-      SELECT run_id FROM orchestration_v2_projection_runs
-      WHERE thread_id = ${threadId}
-        AND status <> 'rolled_back'
-        AND json_extract(payload_json, '$.startedAt') IS NOT NULL
-      ORDER BY ordinal DESC LIMIT 1
-    `.pipe(Effect.map((rows) => rows[0]?.run_id ?? null));
+        SELECT run_id FROM orchestration_v2_projection_runs
+        WHERE thread_id = ${threadId}
+          AND status <> 'rolled_back'
+          AND json_extract(payload_json, '$.startedAt') IS NOT NULL
+        ORDER BY ordinal DESC LIMIT 1
+      `.pipe(Effect.map((rows) => rows[0]?.run_id ?? null));
 
+  const TURN_FOLD_LONG_TEXT_SENTINEL = "x".repeat(TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS);
+  const boundAssistantFoldTextSql = (rawExpr: Statement.Fragment) => sql`
+      CASE
+        WHEN ${rawExpr} IS NULL THEN NULL
+        WHEN ${rawExpr} = '' THEN ''
+        WHEN length(${rawExpr}) <= ${TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS} THEN ${rawExpr}
+        WHEN trim(${rawExpr}, ${JAVASCRIPT_TRIM_WHITESPACE}) = '' THEN ' '
+        WHEN length(trim(${rawExpr}, ${JAVASCRIPT_TRIM_WHITESPACE})) <= ${TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS}
+          THEN trim(${rawExpr}, ${JAVASCRIPT_TRIM_WHITESPACE})
+        ELSE ${TURN_FOLD_LONG_TEXT_SENTINEL}
+      END
+    `;
   const readWindowFolds = Effect.fn("ProjectionStore.readWindowFolds")(function* (
     threadId: ThreadId,
-    eligible: Statement.Fragment,
-    workStart: number,
     anchorItemId: TurnItemId | undefined,
+    eligible: Statement.Fragment,
+    planTurns: boolean,
+    canFold: boolean,
+    boundedRuns: boolean,
+    workStart: number,
+    runHasItemsSince: (start: Statement.Fragment) => Statement.Fragment,
+    runsSince: (start: Statement.Fragment) => Statement.Fragment,
   ) {
-    const candidateRuns = yield* sql<{ readonly run_id: string }>`
-      ${eligible}, candidate_runs AS (
-        SELECT DISTINCT run_id
-        FROM eligible
-        WHERE ordinal >= ${workStart}
-          AND run_id IS NOT NULL
-          AND run_status = 'completed'
-      )
-      SELECT candidate.run_id
-      FROM candidate_runs AS candidate
-      WHERE EXISTS (
-        SELECT 1 FROM orchestration_v2_projection_turn_items AS anchor
-        WHERE anchor.thread_id = ${threadId}
-          AND anchor.run_id = candidate.run_id
-          AND anchor.status = 'completed'
-          AND anchor.inline_work_output = 0
-          AND anchor.type IN ${sql.in(DEFERRED_WORK_ITEM_TYPES)}
-      )
-      AND (
-        SELECT COUNT(*) FROM (
-          SELECT 1 FROM orchestration_v2_projection_turn_items AS member
-          WHERE member.thread_id = ${threadId}
-            AND member.run_id = candidate.run_id
-          LIMIT ${THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT + 1}
-        )
-      ) > ${THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT}
-    `;
-    const completedRunIds = candidateRuns.map((row) => row.run_id);
-    if (completedRunIds.length === 0) return undefined;
-    const [latestStartedRunId, anchorCutoffRows, runMetaRows] = yield* Effect.all([
-      readLatestStartedRunId(threadId),
-      anchorItemId === undefined
-        ? Effect.succeed([] as ReadonlyArray<{ readonly ordinal: number }>)
-        : sql<{ readonly ordinal: number }>`
-            SELECT ordinal FROM orchestration_v2_projection_turn_items
-            WHERE thread_id = ${threadId}
-              AND turn_item_id = ${anchorItemId}
-            LIMIT 1
-          `,
-      // Classify against full-run metadata (no anchor cutoff) so anchored snapshots
-      // and fold expansions agree on which replies are retained vs deferred.
-      sql<
-        FoldRow & {
-          readonly turn_item_id: string;
-          readonly run_id: string;
-          readonly parent_item_id: string | null;
-          readonly type: OrchestrationV2TurnItem["type"];
-          readonly status: OrchestrationV2TurnItem["status"];
-          readonly ordinal: number;
-          readonly persistent_output: number;
-          readonly attempt_id: string | null;
-          readonly attempt_status: string | null;
-          readonly input_intent: NonNullable<TimelineIndexItem["inputIntent"]> | null;
-          readonly created_by: "user" | "agent" | "system" | null;
-          readonly message_id: string | null;
-        }
-      >`
-        SELECT
-          base.turn_item_id, base.run_id, base.parent_item_id, base.type, base.status,
-          base.ordinal, base.persistent_output, base.attempt_id, base.attempt_status,
-          base.input_intent, base.created_by, base.message_id,
-          ${boundedColumns}
-        FROM (
-          SELECT item.turn_item_id, item.run_id, item.parent_item_id, item.type, item.status,
-            item.ordinal, item.inline_work_output AS persistent_output,
-            attempt.attempt_id, attempt.status AS attempt_status,
-            CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent,
-            CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.createdBy') END AS created_by,
-            CASE WHEN item.type IN ('user_message', 'assistant_message') THEN json_extract(item.payload_json, '$.messageId') END AS message_id,
-            ${itemColumns}
-          FROM json_each(${encodeIdList(completedRunIds)}) AS wanted
-          CROSS JOIN orchestration_v2_projection_turn_items AS item
-            ON item.run_id = wanted.value AND +item.thread_id = ${threadId}
-          LEFT JOIN orchestration_v2_projection_nodes AS node ON node.node_id = item.node_id
-          LEFT JOIN orchestration_v2_projection_run_attempts AS attempt ON attempt.attempt_id = (
-            SELECT attempt_id FROM orchestration_v2_projection_run_attempts
-            WHERE run_id = item.run_id AND root_node_id = COALESCE(node.root_node_id, item.node_id)
-            ORDER BY attempt_ordinal DESC LIMIT 1
+    const turnOmittedItemIds: string[] = [];
+    const turnDeferredWorkByAnchorId = new Map<
+      string,
+      NonNullable<OrchestrationV2TurnItem["deferredWork"]>
+    >();
+    let needsWorkFold = canFold;
+    if (planTurns) {
+      const candidateRuns = yield* sql<{ readonly run_id: string; readonly completed: number }>`
+          ${eligible}, candidate_runs AS (
+            SELECT counts.run_key AS run_id
+            FROM orchestration_v2_projection_turn_item_counts AS counts
+            WHERE counts.thread_id = ${threadId} AND counts.run_key <> ''
+              AND counts.item_count > ${THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT}
+              AND ${
+                boundedRuns
+                  ? runHasItemsSince(sql`${workStart}`)
+                  : sql`counts.run_key IN (${runsSince(sql`${workStart}`)})`
+              }
           )
-          WHERE NOT (
-            item.type = 'run_interrupt_result'
-            AND attempt.status = 'superseded'
-            AND NOT EXISTS (
-              SELECT 1 FROM orchestration_v2_projection_turn_items AS request
-              WHERE request.thread_id = item.thread_id
-                AND request.run_id = item.run_id
-                AND request.type = 'run_interrupt_request'
-                AND request.status <> 'cancelled'
+          SELECT candidate.run_id, run.status IS 'completed' AS completed
+          FROM candidate_runs AS candidate
+          LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = candidate.run_id
+          WHERE (run.status = 'completed' OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_run_attempts
+              WHERE run_id = candidate.run_id AND status = 'superseded'
+            ))
+            AND EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_turn_items AS anchor
+                -- The type index scans other runs again for each candidate.
+                INDEXED BY orchestration_v2_projection_turn_items_thread_run_idx
+              WHERE anchor.thread_id = ${threadId}
+                AND anchor.run_id = candidate.run_id
+                AND anchor.status = 'completed'
+                AND anchor.inline_work_output = 0
+                AND anchor.type IN ${sql.in(DEFERRED_WORK_ITEM_TYPES)}
             )
-          )
-        ) AS base
-        ORDER BY base.ordinal ASC, base.turn_item_id ASC
-      `,
-    ]);
-    const anchorCutoffOrdinal = anchorCutoffRows[0]?.ordinal;
-    const runMetaByRunId = new Map<string, Array<(typeof runMetaRows)[number]>>();
-    for (const row of runMetaRows) {
-      const list = runMetaByRunId.get(row.run_id);
-      if (list) list.push(row);
-      else runMetaByRunId.set(row.run_id, [row]);
-    }
-    const omittedIds: string[] = [];
-    const byAnchorId = new Map<string, NonNullable<OrchestrationV2TurnItem["deferredWork"]>>();
-    for (const [runId, metaRows] of runMetaByRunId) {
-      const rows = metaRows.map((row, position) => {
-        return {
-          position,
-          visibility: "local" as const,
-          sourceThreadId: threadId,
-          sourceItemId: TurnItemId.make(row.turn_item_id),
-          item: {
-            id: row.turn_item_id,
-            type: row.type,
-            runId,
-            status: row.status,
-            parentItemId: row.parent_item_id,
-            ordinal: row.ordinal,
-            runStatus: "completed",
-            attemptId: row.attempt_id,
-            attemptStatus: row.attempt_status,
-            persistentOutput: row.persistent_output === 1,
-            ...(row.input_intent === null ? {} : { inputIntent: row.input_intent }),
-            ...(row.created_by === null ? {} : { createdBy: row.created_by }),
-            ...(row.message_id === null ? {} : { messageId: row.message_id }),
-            ...foldMetadata(row),
-          },
-        };
-      });
-      const planned = planDeferredWorkGroups(rows, {
-        mode: "turn",
-        latestStartedRunId,
-      });
-      for (const group of planned) {
-        const visibleRows =
-          anchorCutoffOrdinal === undefined
-            ? group.rows
-            : group.rows.filter((row) => row.item.ordinal <= anchorCutoffOrdinal);
-        if (
-          visibleRows.length <= THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT ||
-          visibleRows[0] !== group.anchor
-        ) {
-          continue;
+        `;
+      // Only superseded attempts in unfinished runs still need SQL grouping.
+      const completedRunIds = candidateRuns
+        .filter((row) => row.completed === 1)
+        .map((row) => row.run_id);
+      needsWorkFold = completedRunIds.length !== candidateRuns.length;
+      if (completedRunIds.length > 0) {
+        const [latestStartedRunId, anchorCutoffRows, runMetaRows] = yield* Effect.all([
+          readLatestStartedRunId(threadId),
+          anchorItemId === undefined
+            ? Effect.succeed([] as ReadonlyArray<{ readonly ordinal: number }>)
+            : sql<{ readonly ordinal: number }>`
+                  SELECT ordinal FROM orchestration_v2_projection_turn_items
+                  WHERE thread_id = ${threadId}
+                    AND turn_item_id = ${anchorItemId}
+                  LIMIT 1
+                `,
+          // Classify against full-run metadata (no anchor cutoff) so anchored snapshots
+          // and fold expansions agree on which replies are retained vs deferred.
+          sql<{
+            readonly turn_item_id: string;
+            readonly run_id: string;
+            readonly parent_item_id: string | null;
+            readonly type: OrchestrationV2TurnItem["type"];
+            readonly status: OrchestrationV2TurnItem["status"];
+            readonly ordinal: number;
+            readonly persistent_output: number;
+            readonly attempt_id: string | null;
+            readonly attempt_status: string | null;
+            readonly input_intent: NonNullable<TimelineIndexItem["inputIntent"]> | null;
+            readonly assistant_text: string | null;
+            readonly assistant_phase: string | null;
+            readonly assistant_delivery: string | null;
+            readonly assistant_streaming: number | null;
+            readonly assistant_has_attachments: number;
+            readonly is_workflow_subagent: number;
+            readonly has_question_answer: number;
+          }>`
+              SELECT
+                base.turn_item_id, base.run_id, base.parent_item_id, base.type, base.status,
+                base.ordinal, base.persistent_output, base.attempt_id, base.attempt_status,
+                base.input_intent,
+                ${boundAssistantFoldTextSql(sql`base.assistant_raw_text`)} AS assistant_text,
+                base.assistant_phase, base.assistant_delivery, base.assistant_streaming,
+                base.assistant_has_attachments, base.is_workflow_subagent,
+                base.has_question_answer
+              FROM (
+                SELECT item.turn_item_id, item.run_id, item.parent_item_id, item.type, item.status,
+                  item.ordinal, item.inline_work_output AS persistent_output,
+                  attempt.attempt_id, attempt.status AS attempt_status,
+                  CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent,
+                  CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.text') END AS assistant_raw_text,
+                  CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.phase') END AS assistant_phase,
+                  CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.delivery') END AS assistant_delivery,
+                  CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.streaming') END AS assistant_streaming,
+                  ${assistantHasAttachmentsSql(sql`item`)} AS assistant_has_attachments,
+                  ${isWorkflowSubagentSql(sql`item`)} AS is_workflow_subagent,
+                  -- Work rows come from the fold index alone, so their tool output stays on disk.
+                  -- Planning reads tool details only for the few rows it asks for below.
+                  CASE WHEN item.type = 'user_input_request' AND json_type(item.payload_json, '$.questionAnswer') IS NOT NULL THEN 1 ELSE 0 END AS has_question_answer
+                FROM json_each(${encodeIdList(completedRunIds)}) AS wanted
+                CROSS JOIN orchestration_v2_projection_turn_items AS item
+                  INDEXED BY orchestration_v2_projection_turn_items_fold_run_idx
+                  ON item.run_id = wanted.value AND +item.thread_id = ${threadId}
+                    AND item.inline_work_output >= 0
+                LEFT JOIN orchestration_v2_projection_nodes AS node
+                  -- Through the primary key, each item would read its node's row for one column.
+                  INDEXED BY orchestration_v2_projection_nodes_root_idx
+                  ON node.node_id = item.node_id AND node.root_node_id IS NOT NULL
+                LEFT JOIN orchestration_v2_projection_run_attempts AS attempt ON attempt.attempt_id = (
+                  SELECT attempt_id FROM orchestration_v2_projection_run_attempts
+                  WHERE run_id = item.run_id AND root_node_id = COALESCE(node.root_node_id, item.node_id)
+                  ORDER BY attempt_ordinal DESC LIMIT 1
+                )
+                WHERE NOT (
+                  item.type = 'run_interrupt_result'
+                  AND attempt.status = 'superseded'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM orchestration_v2_projection_turn_items AS request
+                    WHERE request.thread_id = item.thread_id
+                      AND request.run_id = item.run_id
+                      AND request.type = 'run_interrupt_request'
+                      AND request.status <> 'cancelled'
+                  )
+                )
+              ) AS base
+              ORDER BY base.ordinal ASC, base.turn_item_id ASC
+            `,
+        ]);
+        const anchorCutoffOrdinal = anchorCutoffRows[0]?.ordinal;
+        const runMetaByRunId = new Map<string, Array<(typeof runMetaRows)[number]>>();
+        for (const row of runMetaRows) {
+          const list = runMetaByRunId.get(row.run_id);
+          if (list) list.push(row);
+          else runMetaByRunId.set(row.run_id, [row]);
         }
-        const anchor = group.anchor;
-        const last = visibleRows.at(-1)!;
-        const deferred = visibleRows.slice(1);
-        for (const row of deferred) omittedIds.push(String(row.sourceItemId));
-        const groupDeferredTurn = visibleRows.some(
-          (row) =>
-            row.item.type === "assistant_message" ||
-            row.item.type === "subagent" ||
-            row.item.type === "checkpoint",
-        );
-        const groupDeferredSubagents = deferred.some((row) => row.item.type === "subagent");
-        const groupHasDeferredTurnContent =
-          groupDeferredSubagents || deferred.some((row) => row.item.type === "assistant_message");
-        byAnchorId.set(String(anchor.sourceItemId), {
-          cursor: encodeThreadHistoryCursor({
-            snapshotSequence: 0,
-            sourceThreadId: threadId,
-            sourceItemId: last.sourceItemId,
-            position: last.item.ordinal,
-            inclusive: true,
-            ...(groupDeferredTurn
-              ? { deferredTurn: true, deferredSubagents: groupDeferredSubagents }
-              : {}),
-          }),
-          itemCount: visibleRows.length,
-          lastOrdinal: last.item.ordinal,
-          ...(groupHasDeferredTurnContent ? { deferredTurn: true as const } : {}),
-        });
+        // Tool names and workspace preparation live in the payload with the tool output. The
+        // fold rules consult them for few rows (before a steer, an answer, or a short last
+        // reply), so plan with them unread and read only the rows the rules ask for.
+        const workDetailsById = new Map<
+          string,
+          { readonly toolName: string | null; readonly isWorkspacePreparation: boolean }
+        >();
+        const workDetails = (row: (typeof runMetaRows)[number]) => {
+          if (row.type !== "dynamic_tool" && row.type !== "command_execution") return {};
+          const details = workDetailsById.get(row.turn_item_id);
+          if (details === undefined) return { workDetailsUnread: true };
+          return {
+            ...(details.toolName === null ? {} : { toolName: details.toolName }),
+            ...(details.isWorkspacePreparation ? { isWorkspacePreparation: true } : {}),
+          };
+        };
+        const toPlanRows = (runId: string, metaRows: ReadonlyArray<(typeof runMetaRows)[number]>) =>
+          metaRows.map((row, position) => {
+            const phase = assistantPhase(row.assistant_phase);
+            return {
+              position,
+              visibility: "local" as const,
+              sourceThreadId: threadId,
+              sourceItemId: TurnItemId.make(row.turn_item_id),
+              item: {
+                id: row.turn_item_id,
+                type: row.type,
+                runId,
+                status: row.status,
+                parentItemId: row.parent_item_id,
+                ordinal: row.ordinal,
+                runStatus: "completed",
+                attemptId: row.attempt_id,
+                attemptStatus: row.attempt_status,
+                persistentOutput: row.persistent_output === 1,
+                ...(row.input_intent === null ? {} : { inputIntent: row.input_intent }),
+                ...(row.assistant_text === null ? {} : { text: row.assistant_text }),
+                ...(phase === undefined ? {} : { phase }),
+                ...(row.assistant_delivery === "async" ? { delivery: "async" as const } : {}),
+                ...(row.assistant_streaming === null
+                  ? {}
+                  : { streaming: row.assistant_streaming === 1 }),
+                ...(row.assistant_has_attachments === 1 ? { hasAttachments: true } : {}),
+                ...(row.is_workflow_subagent === 1 ? { isWorkflowSubagent: true } : {}),
+                ...(row.has_question_answer === 1 ? { hasQuestionAnswer: true } : {}),
+                ...workDetails(row),
+              },
+            };
+          });
+        const plannedByRunId = new Map<
+          string,
+          ReadonlyArray<DeferredWorkGroup<ReturnType<typeof toPlanRows>[number]>>
+        >();
+        let runsToPlan = [...runMetaByRunId.keys()];
+        while (runsToPlan.length > 0) {
+          const unreadItemIds = new Set<string>();
+          const replan = new Set<string>();
+          for (const runId of runsToPlan) {
+            plannedByRunId.set(
+              runId,
+              planDeferredWorkGroups(toPlanRows(runId, runMetaByRunId.get(runId)!), {
+                mode: "turn",
+                latestStartedRunId,
+                onUnreadWorkRow: (row) => {
+                  unreadItemIds.add(row.sourceItemId);
+                  replan.add(runId);
+                },
+              }),
+            );
+          }
+          if (unreadItemIds.size > 0) {
+            const detailRows = yield* sql<{
+              readonly turn_item_id: string;
+              readonly tool_name: string | null;
+              readonly is_workspace_preparation: number | null;
+            }>`
+                SELECT item.turn_item_id,
+                  CASE WHEN item.type = 'dynamic_tool' AND json_valid(item.payload_json) THEN json_extract(item.payload_json, '$.toolName') END AS tool_name,
+                  CASE WHEN item.type = 'command_execution' AND json_valid(item.payload_json) THEN json_extract(item.payload_json, '$.input') = 'Preparing workspace' END AS is_workspace_preparation
+                FROM json_each(${encodeIdList([...unreadItemIds])}) AS wanted
+                -- By key only: through a thread index this reads every payload of the thread.
+                CROSS JOIN orchestration_v2_projection_turn_items AS item
+                  ON item.turn_item_id = wanted.value AND +item.thread_id = ${threadId}
+              `;
+            for (const id of unreadItemIds) {
+              workDetailsById.set(id, { toolName: null, isWorkspacePreparation: false });
+            }
+            for (const row of detailRows) {
+              workDetailsById.set(row.turn_item_id, {
+                toolName: row.tool_name,
+                isWorkspacePreparation: row.is_workspace_preparation === 1,
+              });
+            }
+          }
+          runsToPlan = [...replan];
+        }
+        for (const planned of plannedByRunId.values()) {
+          for (const group of planned) {
+            const visibleRows =
+              anchorCutoffOrdinal === undefined
+                ? group.rows
+                : group.rows.filter((row) => row.item.ordinal <= anchorCutoffOrdinal);
+            if (
+              visibleRows.length <= THREAD_HISTORY_INLINE_WORK_ITEM_LIMIT ||
+              visibleRows[0] !== group.anchor
+            ) {
+              continue;
+            }
+            const anchor = visibleRows[0]!;
+            const last = visibleRows.at(-1)!;
+            for (const deferredRow of visibleRows.slice(1)) {
+              turnOmittedItemIds.push(deferredRow.sourceItemId);
+            }
+            const groupDeferredTurn = visibleRows.some(
+              (row) =>
+                row.item.type === "assistant_message" ||
+                row.item.type === "subagent" ||
+                row.item.type === "checkpoint",
+            );
+            const groupDeferredSubagents = visibleRows
+              .slice(1)
+              .some((row) => row.item.type === "subagent");
+            const groupHasDeferredTurnContent = visibleRows
+              .slice(1)
+              .some((row) => row.item.type === "assistant_message" || row.item.type === "subagent");
+            turnDeferredWorkByAnchorId.set(String(anchor.sourceItemId), {
+              cursor: encodeThreadHistoryCursor({
+                snapshotSequence: 0,
+                sourceThreadId: threadId,
+                sourceItemId: last.sourceItemId,
+                position: last.item.ordinal,
+                inclusive: true,
+                ...(groupDeferredTurn
+                  ? { deferredTurn: true, deferredSubagents: groupDeferredSubagents }
+                  : {}),
+              }),
+              itemCount: visibleRows.length,
+              lastOrdinal: last.item.ordinal,
+              ...(groupHasDeferredTurnContent ? { deferredTurn: true as const } : {}),
+            });
+          }
+        }
       }
     }
-    return { omittedIds, byAnchorId };
-  });
 
-  // Only the selected runs need reply text. The full timeline cache never retains it.
+    return { turnOmittedItemIds, turnDeferredWorkByAnchorId, needsWorkFold };
+  });
+  /**
+   * Loads bounded turn-fold reply classification metadata for only the completed runs selected
+   * for fold planning, keeping assistant text bodies out of the timeline index and its cache.
+   */
   const readTurnFoldItemMeta = Effect.fn("ProjectionStore.readTurnFoldItemMeta")(
     function* (threadId: ThreadId, runs: ReadonlyArray<TurnFoldCandidateRun>) {
+      if (runs.length === 0) return new Map<string, ReadonlyMap<string, TurnFoldItemMeta>>();
       const encodedRuns = yield* encodeTimelineSources(
         runs.map((run) => ({ threadId: String(run.sourceThreadId), id: run.runId })),
       );
-      const rows = yield* sql<
-        FoldRow & {
-          readonly thread_id: string;
-          readonly run_id: string;
-          readonly turn_item_id: string;
-        }
-      >`
-      SELECT
-        base.thread_id,
-        base.run_id,
-        base.turn_item_id,
-        ${boundedColumns}
-      FROM (
+      const rows = yield* sql<{
+        readonly thread_id: string;
+        readonly run_id: string;
+        readonly turn_item_id: string;
+        readonly assistant_text: string | null;
+        readonly assistant_phase: string | null;
+        readonly assistant_delivery: string | null;
+        readonly assistant_streaming: number | null;
+        readonly assistant_has_attachments: number;
+        readonly is_workflow_subagent: number;
+        readonly tool_name: string | null;
+        readonly has_question_answer: number;
+        readonly is_workspace_preparation: number;
+      }>`
         SELECT
-          item.thread_id,
-          item.run_id,
-          item.turn_item_id,
-          ${itemColumns}
-        FROM json_each(${encodedRuns}) AS wanted
-        CROSS JOIN orchestration_v2_projection_turn_items AS item
-          INDEXED BY orchestration_v2_projection_turn_items_thread_run_idx
-          ON item.thread_id = json_extract(wanted.value, '$.threadId')
-            AND item.run_id = json_extract(wanted.value, '$.id')
-        WHERE item.type IN ('assistant_message', 'subagent', 'dynamic_tool', 'user_input_request')
-          OR (${workspacePreparation})
-      ) AS base
-    `;
+          base.thread_id,
+          base.run_id,
+          base.turn_item_id,
+          ${boundAssistantFoldTextSql(sql`base.assistant_raw_text`)} AS assistant_text,
+          base.assistant_phase,
+          base.assistant_delivery,
+          base.assistant_streaming,
+          base.assistant_has_attachments,
+          base.is_workflow_subagent,
+          base.tool_name,
+          base.has_question_answer,
+          base.is_workspace_preparation
+        FROM (
+          SELECT
+            item.thread_id,
+            item.run_id,
+            item.turn_item_id,
+            CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.text') END AS assistant_raw_text,
+            CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.phase') END AS assistant_phase,
+            CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.delivery') END AS assistant_delivery,
+            CASE WHEN item.type = 'assistant_message' THEN json_extract(item.payload_json, '$.streaming') END AS assistant_streaming,
+            ${assistantHasAttachmentsSql(sql`item`)} AS assistant_has_attachments,
+            ${isWorkflowSubagentSql(sql`item`)} AS is_workflow_subagent,
+            CASE WHEN item.type = 'dynamic_tool' THEN json_extract(item.payload_json, '$.toolName') END AS tool_name,
+            CASE WHEN item.type = 'user_input_request' AND json_type(item.payload_json, '$.questionAnswer') IS NOT NULL THEN 1 ELSE 0 END AS has_question_answer,
+            CASE WHEN item.type = 'command_execution' AND json_extract(item.payload_json, '$.input') = 'Preparing workspace' THEN 1 ELSE 0 END AS is_workspace_preparation
+          FROM json_each(${encodedRuns}) AS wanted
+          CROSS JOIN orchestration_v2_projection_turn_items AS item
+            INDEXED BY orchestration_v2_projection_turn_items_thread_run_idx
+            ON item.thread_id = json_extract(wanted.value, '$.threadId')
+              AND item.run_id = json_extract(wanted.value, '$.id')
+          WHERE item.type IN ('assistant_message', 'subagent', 'dynamic_tool', 'user_input_request')
+            OR (item.type = 'command_execution' AND json_extract(item.payload_json, '$.input') = 'Preparing workspace')
+        ) AS base
+      `;
       const metaByRunKey = new Map<string, Map<string, TurnFoldItemMeta>>();
       for (const run of runs) metaByRunKey.set(run.key, new Map());
       for (const row of rows) {
         const runMap = metaByRunKey.get(`${row.thread_id}:${row.run_id}`);
         if (runMap === undefined) continue;
-        runMap.set(`${row.thread_id}:${row.turn_item_id}`, foldMetadata(row));
+        const phase = assistantPhase(row.assistant_phase);
+        runMap.set(`${row.thread_id}:${row.turn_item_id}`, {
+          ...(row.assistant_text === null ? {} : { text: row.assistant_text }),
+          ...(phase === undefined ? {} : { phase }),
+          ...(row.assistant_delivery === "async" ? { delivery: "async" as const } : {}),
+          ...(row.assistant_streaming === null ? {} : { streaming: row.assistant_streaming === 1 }),
+          ...(row.assistant_has_attachments === 1 ? { hasAttachments: true } : {}),
+          ...(row.is_workflow_subagent === 1 ? { isWorkflowSubagent: true } : {}),
+          ...(row.tool_name === null ? {} : { toolName: row.tool_name }),
+          ...(row.has_question_answer === 1 ? { hasQuestionAnswer: true } : {}),
+          ...(row.is_workspace_preparation === 1 ? { isWorkspacePreparation: true } : {}),
+        });
       }
       return metaByRunKey;
     },
     (effect, threadId) =>
       effect.pipe(Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause }))),
   );
-
   function makeTurnFoldHydrator(threadId: ThreadId) {
     const loadedTurnFoldMetaByRun = new Map<string, ReadonlyMap<string, TurnFoldItemMeta>>();
     return Effect.fn("ProjectionStore.hydrateTurnFoldRuns")(function* (

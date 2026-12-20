@@ -7,6 +7,7 @@ import {
   fileAttachmentStagingLimit,
   fileAttachmentCapabilityBlockReason,
   imagesToAttachBesidePastedText,
+  normalizeComposerImageFileMimeType,
   shouldHandleComposerAttachmentPaste,
 } from "./composerAttachmentFiles";
 
@@ -75,6 +76,20 @@ describe("composer attachment files", () => {
       "file",
       "unsupported-image",
     ]);
+  });
+
+  it("sends JPEG photos with a generic MIME type as images, whatever their extension", () => {
+    for (const name of ["Photo.jpg", "Photo.jfif"]) {
+      expect(classifyComposerAttachmentFile({ name, type: "application/octet-stream" })).toBe(
+        "image",
+      );
+    }
+  });
+
+  it("sends a JPEG labelled image/jpg as image/jpeg", () => {
+    const file = new File(["jpeg"], "photo.jpg", { type: "image/jpg" });
+    expect(classifyComposerAttachmentFile(file)).toBe("image");
+    expect(normalizeComposerImageFileMimeType(file).type).toBe("image/jpeg");
   });
 
   it("attaches a pasted PDF when its filename is the only text", () => {

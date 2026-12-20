@@ -1,4 +1,14 @@
 import {
+  isAttachmentOnlyBootstrapPrompt,
+  replaceComposerContextReferences,
+} from "@t3tools/shared/composerContextReferences";
+import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { pendingThreadTitleGenerationEffect } from "./messageThreadUpdates.ts";
+import type { makeRunStopCommands } from "./runStopCommands.ts";
+import type { makeDelegatedTaskLifecycle } from "./delegatedTaskLifecycle.ts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
+import { type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import {
   CommandId,
   isOrchestrationV2RunActive as isActiveRun,
   isOrchestrationV2RunTerminal,
@@ -25,7 +35,7 @@ import type { OrchestratorV2Error } from "./OrchestratorErrors.ts";
 import { EffectOutboxV2, type PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import { EventSinkV2, type EventSinkV2Error, type UnallocatedDomainEvent } from "./EventSink.ts";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
-import { cancelledBeforeStart, continuationStartRetryDelayMs } from "./RestartBackgroundNote.ts";
+import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
 import { ThreadCommandExecutor } from "./ThreadCommandExecutor.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 
@@ -89,16 +99,13 @@ export const makeRunCapture = Effect.gen(function* () {
   // Commands decide as if the latest run were still `waiting` until its turn-end capture commits:
   // the capture keeps the thread's effect lane, and steers and queued turns must line up behind it.
   const holdRunAwaitingCapture = Effect.fn("Orchestrator.holdRunAwaitingCapture")(function* (
-    projection: OrchestrationV2ThreadProjection,
+    runs: ReadonlyArray<OrchestrationV2Run>,
   ) {
-    const latest = latestStartedRun(projection.runs);
-    if (latest === undefined || !(yield* awaitsCheckpointCapture(latest))) return projection;
-    return {
-      ...projection,
-      runs: projection.runs.map((run) =>
-        run.id === latest.id ? { ...run, status: "waiting" as const, completedAt: null } : run,
-      ),
-    };
+    const latest = latestStartedRun(runs);
+    if (latest === undefined || !(yield* awaitsCheckpointCapture(latest))) return runs;
+    return runs.map((run) =>
+      run.id === latest.id ? { ...run, status: "waiting" as const, completedAt: null } : run,
+    );
   });
 
   const awaitLatestRunCapture = Effect.fn("Orchestrator.awaitLatestRunCapture")(
@@ -113,10 +120,18 @@ export const makeRunCapture = Effect.gen(function* () {
   return { awaitsCheckpointCapture, holdRunAwaitingCapture, awaitLatestRunCapture };
 });
 
+export const isUnreadSteer = (item: OrchestrationV2TurnItem) =>
+  item.type === "user_message" &&
+  item.status === "pending" &&
+  (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer");
+
 export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(function* <
   QueueError,
   DeliveryError,
 >({
+  checkedSteers,
+  readContinuationStartRetry,
+  notifyDroppedSteerSenders,
   awaitsCheckpointCapture,
   dispatchWithReceiptEffect,
   writeSystemEvents,
@@ -124,6 +139,13 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
   finalizeDelegatedCompletionDelivery,
   updateDelegatedParentTask,
 }: {
+  readonly checkedSteers: Map<ThreadId, NonNullable<OrchestrationV2ProviderTurn["runAttemptId"]>>;
+  readonly readContinuationStartRetry: Effect.Success<
+    ReturnType<typeof makeRunStopCommands>
+  >["readContinuationStartRetry"];
+  readonly notifyDroppedSteerSenders: Effect.Success<
+    ReturnType<typeof makeDelegatedTaskLifecycle>
+  >["notifyDroppedSteerSenders"];
   readonly awaitsCheckpointCapture: Effect.Success<
     typeof makeRunCapture
   >["awaitsCheckpointCapture"];
@@ -159,19 +181,65 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
   const threadDispatch = yield* ThreadCommandExecutor;
   const providerSessions = yield* ProviderSessionManagerV2;
 
-  const readContinuationStartRetry = Effect.fnUntraced(function* (
+  // The committed child state is the recovery record (recoverDelegatedTasks).
+  // Waiting on a busy parent must not block the child's next reaction or steer.
+  const parentUpdates = yield* KeyedLock.makeRunner<ThreadId>();
+  // The title model cannot hear a voice message, so a thread opened by one is named from metadata
+  // alone. Once the first reply shows what was asked, title the thread again from the conversation.
+  const retitleVoiceThread = Effect.fn("Orchestrator.retitleVoiceThread")(function* (
     threadId: ThreadId,
-    runId: RunId,
+    run: OrchestrationV2Run,
   ) {
-    const projection = yield* projectionStore.getThreadRecords(
-      threadId,
-      ["runs", "providerTurns", "turnItems"],
-      { turnItemTypes: ["error"], turnItemRunIds: [runId] },
+    if (run.status !== "completed" || run.ordinal !== 1) return;
+    const commandId = CommandId.make(`command:voice-thread-title:${run.id}`);
+    const effect = pendingThreadTitleGenerationEffect(commandId, threadId, { type: "regenerate" });
+    if (Option.isSome(yield* effectOutbox.get(effect.id))) return;
+    const { thread, messages } = yield* projectionStore.getThreadRecords(threadId, ["messages"], {
+      messageIds: [run.userMessageId],
+    });
+    const message = messages[0];
+    if (
+      message === undefined ||
+      message.attachments.length === 0 ||
+      !message.attachments.every((attachment) => voiceMessageDuration(attachment) !== null)
+    )
+      return;
+    // The composer puts an inline chip for each recording in the text; only those count as empty.
+    const voiceIds = new Set(message.attachments.map((attachment) => attachment.id));
+    const voiceChips = new Set(
+      (message.context?.records ?? []).flatMap((record) =>
+        record.kind === "file" && "attachmentId" in record && voiceIds.has(record.attachmentId)
+          ? [record.contextId]
+          : [],
+      ),
     );
-    const run = projection.runs.find((candidate) => candidate.id === runId);
-    if (run === undefined) return;
-    const delayMs = continuationStartRetryDelayMs(run, projection);
-    if (delayMs !== undefined) return { run, delayMs };
+    const prose = replaceComposerContextReferences(message.text, (reference) =>
+      reference.kind === "file" && voiceChips.has(reference.contextId) ? "" : reference.source,
+    ).trim();
+    if (
+      (prose.length > 0 && !isAttachmentOnlyBootstrapPrompt(prose)) ||
+      // false: title generation settled the seed; a pending request: one is on its way.
+      // Anything else was chosen by the user or a launch and stays.
+      !(thread.titleRenamed === false || thread.titleRegeneration != null)
+    )
+      return;
+    const now = yield* DateTime.now;
+    yield* writeSystemEvents(
+      [
+        {
+          type: "thread.metadata-updated",
+          threadId,
+          providerInstanceId: thread.providerInstanceId,
+          occurredAt: now,
+          payload: {
+            ...thread,
+            titleRegeneration: { requestId: commandId, startedAt: now },
+            updatedAt: now,
+          },
+        },
+      ],
+      [effect],
+    );
   });
 
   // Under load a resumed provider can time out before taking the prompt; the restart still owes the turn.
@@ -297,17 +365,26 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
   });
 
   const awaitActiveSteerDelivery = Effect.fn("Orchestrator.awaitActiveSteerDelivery")(
-    function* (threadId: ThreadId) {
-      const effectIds = yield* effectOutbox.listUnsettledSteerEffectIds(threadId);
+    function* (
+      threadId: ThreadId,
+      delivery?: { readonly messageId: MessageId; readonly runId: RunId },
+    ) {
+      const effectIds = yield* effectOutbox.listUnsettledSteerEffectIds(
+        threadId,
+        delivery?.messageId,
+      );
       yield* Effect.forEach(effectIds, effectOutbox.awaitSettled, { discard: true });
+      // requeueUnreadSteers cannot move an unread prompt until its host checkpoint settles.
+      if (delivery !== undefined) {
+        yield* effectOutbox.awaitSettled(`effect:checkpoint.capture:${delivery.runId}`);
+      }
     },
     (effect) => Effect.ignore(effect),
   );
 
-  // A launch without a message prepares its worktree with no run to queue behind. A message
-
   // A steer still pending after its run ended was never read: the provider marks one it read
   // completed, and one Stop dropped cancelled. It runs next, in its place among waiting messages.
+
   const requeueUnreadSteers = Effect.fn("Orchestrator.requeueUnreadSteers")(function* (
     threadId: ThreadId,
     runIds?: ReadonlyArray<RunId>,
@@ -318,9 +395,7 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
       ...(runIds === undefined ? {} : { turnItemRunIds: runIds }),
     });
     const unread = turnItems.filter(
-      (item): item is Extract<typeof item, { type: "user_message" }> =>
-        item.type === "user_message" &&
-        (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer"),
+      (item): item is Extract<typeof item, { type: "user_message" }> => isUnreadSteer(item),
     );
     if (unread.length === 0) return;
     const messageIds = new Set(unread.map((item) => item.messageId));
@@ -331,6 +406,7 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
         messageIds: [...messageIds],
       },
     );
+    const firstSteers = yield* effectOutbox.firstSteers(threadId, [...messageIds]);
     const messagesById = new Map(messages.map((message) => [message.id, message]));
     const ownerIds = new Set(unread.map((item) => item.runId));
     const owners = new Map<RunId, OrchestrationV2Run>();
@@ -407,9 +483,7 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
       }
       // The message's first steer effect recorded which runs were queued before it was sent; a
       // queued message that was promoted also stays behind only the runs queued before its own.
-      const firstSteer = Option.getOrUndefined(
-        yield* effectOutbox.firstSteer(threadId, message.id),
-      )?.request;
+      const firstSteer = firstSteers.get(message.id)?.request;
       const steer = firstSteer?.type === "provider-turn.steer" ? firstSteer : undefined;
       const afterRunOrdinal = Math.max(
         0,
@@ -426,7 +500,7 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
         left.afterRunOrdinal - right.afterRunOrdinal || left.item.ordinal - right.item.ordinal,
     );
     for (const { run, message, steer, afterRunOrdinal } of placed) {
-      yield* dispatchWithReceiptEffect({
+      const followUp = {
         type: "message.dispatch",
         commandId: CommandId.make(`command:unread-steer:${run.id}:${message.id}`),
         threadId,
@@ -451,7 +525,18 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
           : { scheduledTaskId: message.scheduledTaskId }),
         ...(message.senderThreadId === undefined ? {} : { senderThreadId: message.senderThreadId }),
         ...(message.linkedSender === undefined ? {} : { linkedSender: message.linkedSender }),
-      }).pipe(
+      } as const;
+      yield* dispatchWithReceiptEffect(followUp).pipe(
+        // Older servers recorded planning failures permanently. Only a confirmed
+        // rejection may switch IDs, and recovery must reuse the same retry ID.
+        Effect.catchTags({
+          OrchestratorCommandPreviouslyRejectedError: () =>
+            dispatchWithReceiptEffect({
+              ...followUp,
+              commandId: CommandId.make(`command:unread-steer-retry:${run.id}:${message.id}`),
+            }),
+        }),
+        Effect.retry({ times: 1, while: (cause) => cause._tag === "OrchestratorProjectionError" }),
         Effect.catchCause((cause) =>
           Effect.logWarning("Failed to requeue an unread steer", {
             threadId,
@@ -472,6 +557,7 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
       // while writing child events, so nesting parent inside child would invert the order.
       // The keyed semaphores are neither reentrant nor deadlock-aware.
       const terminal = isOrchestrationV2RunTerminal(run.status);
+      if (terminal) checkedSteers.delete(threadId);
       const awaitingCapture = terminal && (yield* awaitsCheckpointCapture(run));
       if (awaitingCapture) yield* reactAfterFailedCapture(stored);
       if (terminal && !awaitingCapture) {
@@ -504,6 +590,15 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
               }),
             ),
           );
+        yield* threadDispatch.withLock(threadId, retitleVoiceThread(threadId, run)).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Failed to retitle a voice thread", {
+              threadId,
+              runId: run.id,
+              cause,
+            }),
+          ),
+        );
         yield* threadDispatch
           .withLock(
             threadId,
@@ -538,8 +633,14 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
               Effect.logWarning("Failed to start the next queued V2 run", { threadId, cause }),
             ),
           );
+        // Outside this thread's lock: the notice takes the sender's.
+        yield* notifyDroppedSteerSenders(threadId, run.id).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Failed to tell a sender its steer was dropped", { threadId, cause }),
+          ),
+        );
       }
-      yield* updateDelegatedParentTask(threadId, run.id);
+      yield* parentUpdates.run(threadId, updateDelegatedParentTask(threadId, run.id));
     },
     (effect, stored, _afterCaptureFailure?: boolean) =>
       effect.pipe(
@@ -604,7 +705,8 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
         Stream.filter(
           (stored) =>
             stored.event.type === "provider-turn.updated" &&
-            stored.event.payload.status === "running",
+            stored.event.payload.status === "running" &&
+            checkedSteers.get(stored.event.threadId) !== stored.event.payload.runAttemptId,
         ),
         Stream.runForEach(
           Effect.fn("Orchestrator.deliverDeferredSteers")(
@@ -612,6 +714,8 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
               if (stored.event.type !== "provider-turn.updated") return;
               const threadId = stored.event.threadId;
               const turn = stored.event.payload;
+              // An earlier check may have finished while this update waited for the lock.
+              if (checkedSteers.get(threadId) === turn.runAttemptId) return;
               // A thread with no projection, like a nested subagent's, has no queued messages.
               const projection = yield* projectionStore
                 .getThreadRecords(threadId, ["runs"], { runStatuses: ["queued", "running"] })
@@ -633,6 +737,8 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
                   (left, right) =>
                     (left.queuePosition ?? left.ordinal) - (right.queuePosition ?? right.ordinal),
                 );
+              if (pending.length === 0 && turn.runAttemptId !== null)
+                checkedSteers.set(threadId, turn.runAttemptId);
               for (const queued of pending) {
                 yield* dispatchWithReceiptEffect({
                   type: "queued-message.promote-to-steer",
@@ -709,7 +815,6 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
     listen,
     awaitActiveSteerDelivery,
     endRestartLoad,
-    readContinuationStartRetry,
     requeueUnreadSteers,
   };
 });

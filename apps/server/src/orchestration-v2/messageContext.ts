@@ -208,6 +208,7 @@ export const makeMessageContext = Effect.gen(function* () {
     readHandoffItems,
     readInheritedItems,
     readProviderHistory,
+    readProviderThreadsRetiredByCompaction,
     prepareProviderHandoff,
     providerSessionIdFor,
   } = makeProviderHandoff({ projectionStore, idAllocator, commandPolicy, contextHandoffService });
@@ -370,6 +371,7 @@ export const makeMessageContext = Effect.gen(function* () {
     sessionHasBackgroundWork,
     readHandoffItems,
     readProviderHistory,
+    readProviderThreadsRetiredByCompaction,
     prepareProviderHandoff,
     providerSessionIdFor,
     prepareMessageContext,

@@ -359,8 +359,8 @@ function SidebarUpdateControl() {
           : {}),
         ...(bridge && action !== "none" && localUpdateVersion !== null
           ? {
-              installLocal: (reportError) =>
-                installLocalUpdate(bridge, localUpdateVersion, reportError),
+              installLocal: (reportError, version) =>
+                installLocalUpdate(bridge, version, reportError),
             }
           : {}),
       }),

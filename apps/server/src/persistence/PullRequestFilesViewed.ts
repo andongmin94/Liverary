@@ -124,7 +124,7 @@ const make = Effect.gen(function* () {
                   ${input.viewedAt}
                 )
                 ON CONFLICT (provider, host, repository, number, viewer, path)
-                DO UPDATE SET revision = excluded.revision, viewed_at = excluded.viewed_at
+                DO UPDATE SET revision = COALESCE(excluded.revision, revision), viewed_at = excluded.viewed_at
               `
                 : sql`
                 DELETE FROM pull_request_files_viewed

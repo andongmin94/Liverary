@@ -32,6 +32,7 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import { buildUnavailableProviderSnapshot } from "./unavailableProviderSnapshot.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
 import type { AnyProviderDriver, ProviderInstance } from "@t3tools/provider-core/server/driver";
+import { ProviderAdapterOpenSessionError } from "@t3tools/provider-core/server/ProviderAdapter";
 
 export class ProviderInstanceRegistry extends Context.Service<
   ProviderInstanceRegistry,
@@ -57,6 +58,7 @@ interface LiveEntry {
   readonly scope: Scope.Closeable;
   readonly entry: ProviderInstanceConfig;
   readonly secrets: InstanceSecrets;
+  readonly drain: (onClosed: () => void) => Effect.Effect<boolean>;
   readonly setPresentation: (entry: ProviderInstanceConfig) => void;
 }
 
@@ -83,8 +85,24 @@ const withoutPresentation = ({
 const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(withoutPresentation(a), withoutPresentation(b));
 
+// Only a catalog edit can leave an old provider alive. Never delay a credential,
+// permission, executable, environment, disable or removal change.
+function catalogOnly(a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean {
+  const omitModels = (config: unknown) => {
+    // The first custom model turns an implicit default instance into an explicit config.
+    if (config == null) return {};
+    if (typeof config !== "object" || Array.isArray(config)) return config;
+    const { customModels: _models, ...rest } = config as Record<string, unknown>;
+    return rest;
+  };
+  return (
+    a.usageAccess === b.usageAccess &&
+    runtimeEqual({ ...a, config: omitModels(a.config) }, { ...b, config: omitModels(b.config) })
+  );
+}
+
 // Drivers stamp the presentation they were created with into every snapshot, so a renamed
-// instance kept live restamps what it reports.
+// instance kept live restamps what it reports. Clients learn `investigatesCheckout` here too.
 const withLivePresentation = (
   instance: ProviderInstance,
   created: ProviderInstanceConfig,
@@ -92,7 +110,10 @@ const withLivePresentation = (
 ) => {
   let current = created;
   const restamp = <S extends ServerProvider>(snapshot: S): S => {
-    const next: { -readonly [K in keyof S]: S[K] } = { ...snapshot };
+    const next: { -readonly [K in keyof S]: S[K] } = {
+      ...snapshot,
+      investigatesCheckout: instance.investigatesCheckout === true,
+    };
     for (const key of ["displayName", "accentColor"] as const) {
       const value = current[key];
       if (value === created[key]) continue;
@@ -275,6 +296,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
       readonly kind: "unavailable";
       readonly snapshot: ServerProvider;
       readonly secretsUnreadable?: true;
+      readonly secrets?: InstanceSecrets;
     },
   never,
   R | SecretResolver.SecretResolver
@@ -404,6 +426,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
     yield* Scope.close(childScope, Exit.void).pipe(Effect.ignore);
     return {
       kind: "unavailable" as const,
+      secrets,
       snapshot: yield* buildUnavailableProviderSnapshot({
         driverKind: entry.driver,
         instanceId,
@@ -419,10 +442,44 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   const retired = yield* Deferred.make<void>();
   yield* Scope.addFinalizer(childScope, Deferred.done(retired, Exit.void));
   const created = createResult.success;
+  const superseded = yield* Deferred.make<void>();
+  let sessions = 0;
+  let onDrained: (() => void) | undefined;
+  const lease = Effect.acquireRelease(
+    Effect.sync(() => {
+      if (onDrained) return false;
+      sessions++;
+      return true;
+    }),
+    (acquired) =>
+      Effect.suspend(() => {
+        if (!acquired) return Effect.void;
+        sessions--;
+        if (sessions !== 0 || !onDrained) return Effect.void;
+        onDrained();
+        return Scope.close(childScope, Exit.void);
+      }),
+  );
   const { instance, setPresentation } = withLivePresentation(
     {
       ...created,
-      orchestrationAdapter: { ...created.orchestrationAdapter, retired: Deferred.await(retired) },
+      orchestrationAdapter: {
+        ...created.orchestrationAdapter,
+        retired: Deferred.await(retired),
+        superseded: Deferred.await(superseded),
+        openSession: Effect.fn("ProviderInstanceRegistry.openSession")(function* (
+          input: Parameters<typeof created.orchestrationAdapter.openSession>[0],
+        ) {
+          if (!(yield* lease) || (yield* Deferred.isDone(retired))) {
+            return yield* new ProviderAdapterOpenSessionError({
+              driver: entry.driver,
+              providerSessionId: input.providerSessionId,
+              cause: "Provider configuration changed before session start.",
+            });
+          }
+          return yield* created.orchestrationAdapter.openSession(input);
+        }),
+      },
     },
     entry,
     driver.metadata.snapshotOmitsDisplayName ? undefined : driver.metadata.displayName,
@@ -433,7 +490,18 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   };
   return {
     kind: "live" as const,
-    live: { instance, scope: childScope, entry, secrets, setPresentation: setLiveEntry },
+    live: {
+      instance,
+      scope: childScope,
+      entry,
+      secrets,
+      setPresentation: setLiveEntry,
+      drain: (onClosed) =>
+        Effect.suspend(() => {
+          onDrained = onClosed;
+          return Deferred.succeed(superseded, undefined).pipe(Effect.as(sessions !== 0));
+        }),
+    },
   };
 });
 
@@ -449,6 +517,7 @@ const makeReconcile = <R>(input: {
   carried?: ReadonlyMap<ProviderInstanceId, InstanceSecrets>,
 ) => Effect.Effect<void, never, R | SecretResolver.SecretResolver>) => {
   const { state, driversById, blockedReason, parentScope } = input;
+  const draining = new Set<LiveEntry>();
   return (configMap, rebuild = new Set(), deferSecrets = false, carried = new Map()) =>
     Effect.acquireUseRelease(
       Effect.sync(() => new Set<Scope.Closeable>()),
@@ -462,9 +531,19 @@ const makeReconcile = <R>(input: {
             nextRaw.map(([raw]) => ProviderInstanceId.make(raw)),
           );
 
-          // Close changed/removed scopes before replacements to preserve one live scope per id.
+          // A failed replacement has no current entry. Compare each lease against its own config.
+          for (const live of draining) {
+            const id = live.instance.instanceId;
+            const next = configMap[id];
+            if (next && !rebuild.has(id) && catalogOnly(live.entry, next)) continue;
+            draining.delete(live);
+            yield* Scope.close(live.scope, Exit.void);
+          }
+
+          // New sessions see the replacement while open sessions finish on the old catalog.
           const removedIds: Array<ProviderInstanceId> = [];
           const replacedIds = new Set<ProviderInstanceId>();
+          const catalogChanges = new Map<ProviderInstanceId, LiveEntry>();
           for (const [instanceId, live] of previousEntries) {
             if (!nextKeys.has(instanceId)) {
               removedIds.push(instanceId);
@@ -476,9 +555,15 @@ const makeReconcile = <R>(input: {
               (nextEntry !== undefined && !runtimeEqual(live.entry, nextEntry))
             ) {
               replacedIds.add(instanceId);
+              if (nextEntry && !rebuild.has(instanceId) && catalogOnly(live.entry, nextEntry)) {
+                catalogChanges.set(instanceId, live);
+              }
             }
           }
-          const retiredIds = [...removedIds, ...replacedIds];
+          // Keep the published catalog available until its replacement is ready.
+          const retiredIds = [...removedIds, ...replacedIds].filter(
+            (id) => !catalogChanges.has(id),
+          );
           if (retiredIds.length > 0) {
             yield* Effect.gen(function* () {
               const remaining = new Map(previousEntries);
@@ -527,6 +612,7 @@ const makeReconcile = <R>(input: {
           let presentationChanged = false;
           const previousOrder = [...previousEntries.keys()];
           const nextOrder: Array<ProviderInstanceId> = [];
+          const failedSecrets = new Map<ProviderInstanceId, InstanceSecrets>();
 
           for (const [rawInstanceId, entry] of nextRaw) {
             const instanceId = ProviderInstanceId.make(rawInstanceId);
@@ -574,6 +660,7 @@ const makeReconcile = <R>(input: {
             } else {
               builtUnavailable.set(instanceId, result.snapshot);
               if (result.secretsUnreadable) builtSecretsUnreadable.set(instanceId, entry);
+              if (result.secrets) failedSecrets.set(instanceId, result.secrets);
             }
           }
 
@@ -607,6 +694,21 @@ const makeReconcile = <R>(input: {
             yield* Ref.set(state.unavailable, builtUnavailable);
             yield* Ref.set(state.secretsUnreadable, builtSecretsUnreadable);
             pendingScopes.clear();
+            // Stop admission on every old adapter before waiting for any driver's finalizers.
+            const closing: Array<Scope.Closeable> = [];
+            for (const live of catalogChanges.values()) {
+              if (yield* live.drain(() => draining.delete(live))) draining.add(live);
+              else closing.push(live.scope);
+            }
+            // A secret can rotate behind the same reference even if driver creation fails.
+            for (const live of draining) {
+              const id = live.instance.instanceId;
+              const secrets = builtEntries.get(id)?.secrets ?? failedSecrets.get(id);
+              if (!secrets || Equal.equals(live.secrets, secrets)) continue;
+              draining.delete(live);
+              closing.push(live.scope);
+            }
+            for (const scope of closing) yield* Scope.close(scope, Exit.void);
             if (entriesChanged || unavailableChanged) {
               yield* PubSub.publish(state.changes, undefined);
             }

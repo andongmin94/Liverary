@@ -1,5 +1,4 @@
 import {
-  ProviderDriverKind,
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
 } from "@t3tools/contracts";
@@ -12,7 +11,7 @@ import * as Stream from "effect/Stream";
 
 import { makeClaudeAttachmentBudget } from "./claudeAttachmentBudget.ts";
 
-export const CLAUDE_PROVIDER = ProviderDriverKind.make("claudeAgent");
+import { CLAUDE_PROVIDER } from "./ClaudeAdapterSupport.ts";
 
 export function normalizeClaudeSessionTitle(title: string | null | undefined): string | null {
   if (title === null || title === undefined) return null;
@@ -36,12 +35,12 @@ interface NativeSessionMetadata {
   appliedTitle?: string;
 }
 
-// Session allocation is already traced by ClaudeAdapterV2.openSession.
+// Session allocation is already traced by ClaudeAdapter.openSession.
 export const makeClaudeSessionEvents = Effect.fnUntraced(function* (
   session: OrchestrationV2ProviderSession,
   nextTurnLaunches: () => boolean,
 ) {
-  const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+  const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
   const lastProviderThreadByNativeThread = yield* Ref.make(
     new Map<string, OrchestrationV2ProviderThread>(),
   );
@@ -172,7 +171,7 @@ export const makeClaudeSessionEvents = Effect.fnUntraced(function* (
       );
     });
 
-  const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterV2Event) => {
+  const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterEvent) => {
     if (event.type === "provider_thread.updated") {
       const { providerThread } = event;
       const nativeThreadId = providerThread.nativeThreadRef?.nativeId ?? "";
@@ -194,7 +193,7 @@ export const makeClaudeSessionEvents = Effect.fnUntraced(function* (
     phase === undefined ? session : { ...session, startupPhase: phase };
 
   let reportedStartupPhase: string | undefined;
-  const reportStartupPhase = Effect.fn("ClaudeAdapterV2.reportStartupPhase")(function* (
+  const reportStartupPhase = Effect.fn("ClaudeAdapter.reportStartupPhase")(function* (
     requested: string | undefined,
   ) {
     const phase = startupPhase(requested);

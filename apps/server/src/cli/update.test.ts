@@ -1,7 +1,10 @@
+import packageJson from "../../package.json" with { type: "json" };
+import { vi } from "vite-plus/test";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import type { ManagedUpdatesPolicy } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -14,9 +17,6 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { afterEach, vi } from "vite-plus/test";
-
-import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "../cloud/serviceProtocol.ts";
 import {
@@ -51,7 +51,55 @@ const unrelatedLsof = ProcessRunner.ProcessRunner.of({
     }),
 });
 
-afterEach(() => vi.restoreAllMocks());
+const emptyBootServiceLayer = (input: { readonly baseDir: string; readonly logsDir: string }) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const homeDir = yield* fs.makeTempDirectoryScoped({
+        prefix: "liverary-update-service-home-",
+      });
+      const runner = ProcessRunner.ProcessRunner.of({
+        run: (command) =>
+          command.command === "busctl"
+            ? Effect.succeed({
+                stdout: "",
+                stderr: "",
+                code: ChildProcessSpawner.ExitCode(1),
+                timedOut: false,
+                stdoutTruncated: false,
+                stderrTruncated: false,
+                stdoutInvalidUtf8: false,
+                stderrInvalidUtf8: false,
+              })
+            : Effect.die(`unexpected boot service command: ${command.command}`),
+      });
+      return BootService.layer({
+        baseDir: input.baseDir,
+        logsDir: input.logsDir,
+        cliVersion: "0.0.0",
+      }).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(ProcessRunner.ProcessRunner, runner),
+            Layer.succeed(
+              HttpClient.HttpClient,
+              HttpClient.make(() => Effect.die("unexpected boot service http request")),
+            ),
+            Layer.succeed(HostProcess.Platform, "linux"),
+            Layer.succeed(HostProcess.UserId, 1000),
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: homeDir } })),
+          ),
+        ),
+      );
+    }),
+  );
+
+const unusedProcessRunnerLayer = Layer.succeed(
+  ProcessRunner.ProcessRunner,
+  ProcessRunner.ProcessRunner.of({
+    run: () => Effect.die("unexpected process run"),
+  }),
+);
 
 it.effect("authenticates each release page until a published stable release is found", () =>
   Effect.gen(function* () {
@@ -63,7 +111,7 @@ it.effect("authenticates each release page until a published stable release is f
       assert.equal(request.headers.accept, "application/vnd.github+json");
       assert.equal(request.headers.authorization, "Bearer gh-token");
       const page = url.searchParams.get("page") ?? "";
-      pages.push(page);
+      pages.push(`${page}/${url.searchParams.get("per_page")}`);
       const release =
         page === "1" ? { tag_name: "v1.2.4", prerelease: true } : { tag_name: "v1.2.3" };
       return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json([release])));
@@ -73,7 +121,7 @@ it.effect("authenticates each release page until a published stable release is f
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
     assert.equal(version, "1.2.3");
-    assert.deepStrictEqual(pages, ["1", "2"]);
+    assert.deepStrictEqual(pages, ["1/20", "1/100", "2/100"]);
   }),
 );
 
@@ -82,7 +130,7 @@ it.effect("reads the newest version from the update feed file a mirror publishes
     const requested: string[] = [];
     const mirror = {
       organization: "Example Corp",
-      feedUrl: "https://updates.example.com/t3code/?token=abc",
+      feedUrl: "https://updates.example.com/liverary/?token=abc",
     };
     const resolve = (platform: NodeJS.Platform, arch: string, feed: string) =>
       resolveMirrorVersion(mirror).pipe(
@@ -101,9 +149,11 @@ it.effect("reads the newest version from the update feed file a mirror publishes
 
     assert.equal(yield* resolve("darwin", "arm64", "version: 1.4.0\nfiles: []\n"), "1.4.0");
     assert.equal(yield* resolve("linux", "arm64", "version: '1.5.0'\n"), "1.5.0");
+    assert.equal(yield* resolve("win32", "x64", "'version': '1.4.0'\nfiles: []\n"), "1.4.0");
     assert.deepStrictEqual(requested, [
-      "https://updates.example.com/t3code/latest-mac.yml?token=abc",
-      "https://updates.example.com/t3code/latest-linux-arm64.yml?token=abc",
+      "https://updates.example.com/liverary/latest-mac.yml?token=abc",
+      "https://updates.example.com/liverary/latest-linux-arm64.yml?token=abc",
+      "https://updates.example.com/liverary/latest.yml?token=abc",
     ]);
     assert.include(
       yield* resolve("win32", "x64", "version: 1.5.0-beta.1\n"),
@@ -136,8 +186,8 @@ it.layer(NodeServices.layer)("liverary update under a managed policy", (it) => {
             limits: { updates },
           }),
           // Refusals happen before the update touches the network, the service, or a process.
-          Layer.mock(BootService.BootService, {}),
-          Layer.mock(ProcessRunner.ProcessRunner, {}),
+          emptyBootServiceLayer({ baseDir: "/unused", logsDir: "/unused" }),
+          unusedProcessRunnerLayer,
           Layer.succeed(HttpClient.HttpClient, httpClient),
         ),
       ),
@@ -154,7 +204,7 @@ it.layer(NodeServices.layer)("liverary update under a managed policy", (it) => {
     Effect.gen(function* () {
       const requested: string[] = [];
       const error = yield* runWithPolicy(
-        { mode: "auto", feedUrl: "https://updates.example.com/t3code" },
+        { mode: "auto", feedUrl: "https://updates.example.com/liverary" },
         {},
         HttpClient.make((request) => {
           requested.push(new URL(request.url).origin);
@@ -348,6 +398,36 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
 
         assert.equal(Option.getOrUndefined(repointed), shim);
         assert.equal(yield* fs.readFileString(shim), windowsShimScript(targetEntryPath));
+      }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
+  );
+
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "repoints a Windows launcher that names the home through a link",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+        const physicalHome = path.join(root, "physical");
+        const linkedHome = path.join(root, "linked");
+        const physicalVersions = path.join(physicalHome, "runtime", "versions");
+        yield* fs.makeDirectory(path.join(physicalVersions, "1.0.0"), { recursive: true });
+        yield* fs.writeFileString(path.join(physicalVersions, "1.0.0", "liverary.exe"), "");
+        yield* fs.symlink(physicalHome, linkedHome);
+        const launchedAs = path.join(linkedHome, "runtime", "versions", "1.0.0", "liverary.exe");
+        const targetEntryPath = path.join(physicalVersions, "2.0.0", "liverary.exe");
+        const shim = path.join(root, "bin", "liverary.cmd");
+        yield* fs.makeDirectory(path.dirname(shim), { recursive: true });
+        yield* fs.writeFileString(shim, `@echo off\r\n"${launchedAs}" %*`);
+
+        const repointed = yield* repointLauncher({
+          launchedAs,
+          baseDir: physicalHome,
+          targetEntryPath,
+        }).pipe(Effect.provideService(HostProcess.Environment, { PATH: path.dirname(shim) }));
+
+        assert.equal(Option.getOrUndefined(repointed), shim);
+        assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${targetEntryPath}" %*`);
       }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
   );
 
@@ -681,7 +761,8 @@ it.layer(NodeServices.layer)("liverary update checks the database before switchi
     stdoutInvalidUtf8: false,
     stderrInvalidUtf8: false,
   });
-  const blockedReason = "This database has migrations that t3@0.1.8 does not know: 79_example.";
+  const blockedReason =
+    "This database has migrations that liverary@0.1.8 does not know: 79_example.";
 
   it.effect.each([
     {
@@ -744,18 +825,22 @@ it.layer(NodeServices.layer)("liverary update checks the database before switchi
       yield* fs.makeDirectory(runtime.versionDir, { recursive: true });
       yield* fs.writeFileString(runtime.entryPath, "");
       yield* fs.writeFileString(runtime.sentinelPath, `${targetVersion}\n`);
-      const service = Layer.mock(BootService.BootService, {
-        status: Effect.succeed<BootService.BootServiceStatus>({
-          supported: true,
-          installed: installedVersion !== undefined,
-          current: false,
-          ...(installedVersion === undefined
-            ? {}
-            : { installedVersion, installedBaseDir: baseDir }),
-          unitPath: path.join(baseDir, "liverary.service"),
-          logPath: path.join(baseDir, "boot-service.log"),
-        }),
-      });
+      const service =
+        installedVersion === undefined
+          ? emptyBootServiceLayer({ baseDir, logsDir: baseDir })
+          : Layer.mock(BootService.BootService, {
+              status: Effect.succeed<BootService.BootServiceStatus>({
+                supported: true,
+                installed: installedVersion !== undefined,
+                current: false,
+                ...(installedVersion === undefined
+                  ? {}
+                  : { installedVersion, installedBaseDir: baseDir }),
+                unitPath: path.join(baseDir, "liverary.service"),
+                logPath: path.join(baseDir, "boot-service.log"),
+              }),
+            });
+
       const preflightArgs: Array<ReadonlyArray<string>> = [];
       const runner = ProcessRunner.ProcessRunner.of({
         run: (input) => {
@@ -765,7 +850,7 @@ it.layer(NodeServices.layer)("liverary update checks the database before switchi
           }
           // A target's --version always answers, whatever its database support.
           return input.args?.includes("--version") === true
-            ? Effect.succeed(preflightOutput(`t3 v${targetVersion}\n`))
+            ? Effect.succeed(preflightOutput(`liverary v${targetVersion}\n`))
             : unrelatedLsof.run(input);
         },
       });

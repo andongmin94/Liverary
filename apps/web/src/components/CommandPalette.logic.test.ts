@@ -1,3 +1,4 @@
+import { m } from "../i18n/messages";
 import { describe, expect, it } from "vite-plus/test";
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import type { Thread } from "../types";
@@ -93,15 +94,18 @@ describe("buildThreadActionItems", () => {
       runThread: async () => undefined,
     });
     const labels = (query: string) =>
-      filterCommandPaletteGroups({
-        activeGroups: [
-          { value: "actions", label: "Actions", items: [action("action:upload", "Upload file")] },
-        ],
-        query,
-        isInSubmenu: false,
-        projectSearchItems: [],
-        threadSearchItems,
-      }).map((group) => group.label);
+      filterCommandPaletteGroups(
+        {
+          activeGroups: [
+            { value: "actions", label: "Actions", items: [action("action:upload", "Upload file")] },
+          ],
+          query,
+          isInSubmenu: false,
+          projectSearchItems: [],
+          threadSearchItems,
+        },
+        m,
+      ).map((group) => group.label);
 
     expect(labels("upgrade")).toEqual(["스레드"]);
     expect(labels("upl")).toEqual(["Actions"]);
@@ -135,6 +139,19 @@ describe("buildThreadActionItems", () => {
     ]);
     expect(labels("up")).toEqual(["Actions", "스레드"]);
     expect(labels("pnpm up")).toEqual(["스레드"]);
+  });
+
+  it("reuses a thread's search subject across builds", () => {
+    const threads = [makeThread({ title: "Upgrade to pnpm 12" })];
+    const build = () =>
+      buildThreadActionItems({
+        threads,
+        projectByKey: new Map(),
+        icon: null,
+        runThread: async () => undefined,
+      })[0]?.threadSearch;
+
+    expect(build()).toBe(build());
   });
 
   it("hides subagent threads and delegated tasks but keeps forks", () => {

@@ -198,7 +198,7 @@ it.effect(
           },
         ],
       });
-      const event: ProviderAdapter.ProviderAdapterV2Event = {
+      const event: ProviderAdapter.ProviderAdapterEvent = {
         type: "user_message.bound",
         driver: CODEX_DRIVER,
         threadId,
@@ -246,3 +246,117 @@ it.effect(
       assert.deepEqual((yield* projection.getThreadRecords(threadId, ["messages"])).messages, []);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
+
+import { describe } from "@effect/vitest";
+import {
+  NodeId,
+  PlanId,
+  ProjectId,
+  ProviderSessionId,
+  ThreadId,
+  type OrchestrationV2PlanArtifact,
+} from "@t3tools/contracts";
+
+const threadId = ThreadId.make("thread:ingest-plan");
+const instanceId = ProviderInstanceId.make("acp");
+const originRunId = RunId.make("run:ingest-plan:origin");
+const laterRunId = RunId.make("run:ingest-plan:later");
+
+const plan: OrchestrationV2PlanArtifact = {
+  id: PlanId.make("plan:ingest-plan"),
+  threadId,
+  runId: originRunId,
+  nodeId: NodeId.make("node:ingest-plan"),
+  status: "active",
+  kind: "todo_list",
+  steps: [{ id: "1", text: "Count to three", status: "running" }],
+};
+
+const layer = (() => {
+  const database = SqlitePersistence.layerMemory;
+  const stores = Layer.merge(
+    EventStore.layer,
+    ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer)),
+  ).pipe(Layer.provide(database));
+  const git = GitVcsDriver.layer.pipe(
+    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "ingest-plan-" })),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  );
+  return ProviderEventIngestor.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        stores,
+        EventSink.layer.pipe(Layer.provide(Layer.mergeAll(stores, database))),
+        IdAllocator.layer,
+        ThreadCommandExecutor.layer,
+        ProviderInstanceRegistry.layerEmpty,
+      ).pipe(Layer.provideMerge(git)),
+    ),
+  );
+})();
+
+const reportedBy = (runId: RunId) =>
+  Effect.gen(function* () {
+    const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+    const [event] = yield* ingestor.normalize({
+      providerSessionId: ProviderSessionId.make("provider-session:ingest-plan"),
+      providerInstanceId: instanceId,
+      threadId,
+      runId,
+      event: { type: "plan.updated", driver: ProviderDriverKind.make("acp"), plan },
+    });
+    assert(event?.type === "plan.updated" && event.payload.kind === "todo_list");
+    assert.equal(event.payload.runId, originRunId);
+    return event.payload.reportedByRunId;
+  });
+
+const createThread = Effect.gen(function* () {
+  const now = yield* DateTime.now;
+  const idAllocator = yield* IdAllocator.IdAllocatorV2;
+  const eventSink = yield* EventSink.EventSinkV2;
+  yield* eventSink.write({
+    events: [
+      {
+        id: yield* idAllocator.allocate.event({ threadId }),
+        type: "thread.created",
+        threadId,
+        occurredAt: now,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: threadId,
+          projectId: ProjectId.make("project:ingest-plan"),
+          title: "Plan",
+          providerInstanceId: instanceId,
+          modelSelection: { instanceId, model: "test" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          branchPullRequest: null,
+          activeOrderKey: null,
+          activeProviderThreadId: null,
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      },
+    ],
+  });
+});
+
+describe("ProviderEventIngestor plan updates", () => {
+  it.effect("records the run that reported each todo list update", () =>
+    Effect.gen(function* () {
+      yield* createThread;
+      assert.equal(yield* reportedBy(laterRunId), laterRunId);
+      assert.equal(yield* reportedBy(originRunId), originRunId);
+    }).pipe(Effect.provide(layer)),
+  );
+});

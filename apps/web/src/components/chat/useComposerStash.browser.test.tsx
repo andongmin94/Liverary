@@ -108,6 +108,7 @@ it("keeps a stash intact until its images finish saving, then restores the lates
 
     await act(() => {
       stashStore.finalizeEntryImages(entry.id, {
+        sourceImageIds: ["saved-image"],
         attachments: [
           {
             id: "saved-image",

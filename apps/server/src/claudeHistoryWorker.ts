@@ -1,3 +1,4 @@
+import { getSubagentMessages } from "@anthropic-ai/claude-agent-sdk";
 import {
   deleteSession,
   forkSession,
@@ -18,6 +19,7 @@ const decodeHistoryOptions = Schema.decodeSync(
       includeWorktrees: Schema.optionalKey(Schema.Boolean),
       includeProgrammatic: Schema.optionalKey(Schema.Boolean),
       title: Schema.optionalKey(Schema.String),
+      agentId: Schema.optionalKey(Schema.String),
     }),
   ),
 );
@@ -27,7 +29,7 @@ export async function runClaudeHistoryWorker(
   sessionId: string | undefined,
   rawOptions: string | undefined,
 ): Promise<void> {
-  const options = decodeHistoryOptions(rawOptions ?? "{}");
+  const { agentId, ...options } = decodeHistoryOptions(rawOptions ?? "{}");
   if (method === "listSessions") {
     process.stdout.write(JSON.stringify(await listSessions(options)));
     return;
@@ -45,8 +47,10 @@ export async function runClaudeHistoryWorker(
                 .catch(() => undefined);
               return headMessageId === undefined ? forked : { ...forked, headMessageId };
             })
-          : (() => {
-              throw new Error("Unknown Claude history operation.");
-            })();
+          : method === "getSubagentMessages" && agentId !== undefined
+            ? await getSubagentMessages(sessionId, agentId, options)
+            : (() => {
+                throw new Error("Unknown Claude history operation.");
+              })();
   process.stdout.write(JSON.stringify(result));
 }

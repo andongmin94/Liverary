@@ -1,3 +1,5 @@
+import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
+import { isDelegatedAppThread, isProviderNativeSubagentThread } from "@t3tools/contracts";
 import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2DomainEvent,
@@ -31,10 +33,7 @@ import {
 
 export const makeThreadMutationCommands = Effect.fn("Orchestrator.makeThreadMutationCommands")(
   function* (
-    {
-      loadProjectionForCommand,
-      emit,
-    }: Pick<Effect.Success<typeof makeCommandRecords>, "loadProjectionForCommand" | "emit">,
+    { emit }: Pick<Effect.Success<typeof makeCommandRecords>, "emit">,
     {
       prepareThreadMutation,
       dispatchMessage,
@@ -59,6 +58,7 @@ export const makeThreadMutationCommands = Effect.fn("Orchestrator.makeThreadMuta
   ) {
     const projectionStore = yield* ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManagerV2;
+    const backgroundCompactions = yield* BackgroundCompactions;
 
     // Recheck under the lock after reading the host. Record the watch first so wake events carry it.
     const dispatchPullRequestWatchSync = Effect.fn("orchestrationV2.dispatch.pullRequestWatchSync")(
@@ -82,7 +82,8 @@ export const makeThreadMutationCommands = Effect.fn("Orchestrator.makeThreadMuta
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
             commandType: command.type,
-            cause: "The pull request watch ended or its thread settled while it was read.",
+            cause:
+              "The pull request watch ended, its thread settled or a push replaced its head while it was read.",
           });
         }
         for (const mutation of plan.mutations) {
@@ -96,8 +97,9 @@ export const makeThreadMutationCommands = Effect.fn("Orchestrator.makeThreadMuta
       command: ThreadMutationCommand,
       events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
       effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+      origin: "direct" | "side-chat" | "auto-settle" = "direct",
     ) {
-      const prepared = yield* prepareThreadMutation(command);
+      const prepared = yield* prepareThreadMutation(command, origin);
       if (!prepared) return;
       const { thread, archiveRecords, mutation, sessionPlan, settlement, now } = prepared;
       if (settlement !== null) {
@@ -210,27 +212,14 @@ export const makeThreadMutationCommands = Effect.fn("Orchestrator.makeThreadMuta
 
       if (archiveRecords) {
         const emitEvent = emit(events, command);
-        const pendingRequestItems =
-          archiveRecords.runtimeRequests.length === 0
-            ? []
-            : (yield* loadProjectionForCommand(command, ["turnItems"], {
-                turnItemTypes: ["approval_request", "user_input_request"],
-                turnItemRequestIds: archiveRecords.runtimeRequests.map((request) => request.id),
-              })).turnItems;
         const cancellation = planThreadWorkCancellation(
           archiveRecords,
           "archive",
           now,
-          pendingRequestItems,
+          archiveRecords.turnItems,
         );
         const preparingRuns = archiveRecords.runs.filter((run) => run.status === "preparing");
-        const preparationItems =
-          preparingRuns.length === 0
-            ? []
-            : (yield* loadProjectionForCommand(command, ["turnItems"], {
-                turnItemTypes: ["command_execution"],
-                turnItemRunIds: preparingRuns.map((run) => run.id),
-              })).turnItems;
+        const preparationItems = archiveRecords.turnItems;
         for (const event of cancellation.runEvents) yield* emitEvent(event);
         for (const run of preparingRuns) {
           const preparationItem = PreparedRun.findPreparationItem(
@@ -264,6 +253,13 @@ export const makeThreadMutationCommands = Effect.fn("Orchestrator.makeThreadMuta
 
       if (sessionPlan !== null) {
         for (const session of sessionPlan.liveSessions) {
+          if (
+            origin === "auto-settle" &&
+            isDelegatedAppThread(thread) &&
+            !isProviderNativeSubagentThread(thread) &&
+            (yield* backgroundCompactions.forFollowUp(session.id, thread.activeProviderThreadId))
+          )
+            continue;
           const { event, effect } = planSessionDetach({
             command,
             session,

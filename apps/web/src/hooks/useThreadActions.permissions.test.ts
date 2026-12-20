@@ -63,11 +63,9 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("gt-react", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("gt-react")>();
-  const { m } = await import("~/i18n/messages");
-  return { ...actual, useGT: () => m };
+  const gt = await importOriginal<typeof import("gt-react")>();
+  return { ...gt, useMessages: () => gt.mSource };
 });
-
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useCallback: (callback: unknown) => callback,

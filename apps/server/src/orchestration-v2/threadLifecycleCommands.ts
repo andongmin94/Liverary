@@ -95,7 +95,19 @@ export const makeThreadLifecycleCommands = Effect.fn("Orchestrator.makeThreadLif
         ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
         ...(group === undefined ? {} : { group }),
         activeProviderThreadId: null,
-        pullRequests: [],
+        pullRequests:
+          command.reviewPullRequest === undefined
+            ? []
+            : [
+                {
+                  ...command.reviewPullRequest,
+                  source: "agent",
+                  reviewTarget: true,
+                  linkedAt: DateTime.formatIso(now),
+                  snapshot: null,
+                  stack: null,
+                },
+              ],
         ...(command.linkOrigin === undefined ? {} : { linkOrigin: command.linkOrigin }),
         // Only stamped work names a remote parent, so a client cannot claim one.
         ...(command.linkOrigin === undefined || command.delegatedFrom === undefined

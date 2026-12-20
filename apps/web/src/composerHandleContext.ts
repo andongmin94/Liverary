@@ -20,6 +20,7 @@ import type { ReviewCommentContext } from "./reviewCommentContext";
 
 export interface ChatComposerHandle {
   focusAtEnd: () => void;
+  readonly acceptsNewAttachments: boolean;
   addDroppedFiles: (files: File[]) => void;
   /**
    * Stages files only when this composer belongs to `threadRef`: null for another thread, else
@@ -28,7 +29,7 @@ export interface ChatComposerHandle {
   attachFilesToThread: (
     threadRef: ScopedThreadRef,
     files: File[],
-    options?: { readonly focus?: boolean },
+    options?: { readonly focus?: boolean; readonly reservedDraftKey?: string },
   ) => Promise<boolean> | null;
   getAttachmentTargetKey: () => string;
   /** The largest such file `threadRef`'s composer stages, or why it can't; null for another thread. */
@@ -48,7 +49,11 @@ export interface ChatComposerHandle {
   hasPendingAttachments: () => boolean;
   insertTextAtEnd: (
     text: string,
-    options?: { ensureLeadingBoundary?: boolean; clipboardPaste?: PastedComposerClipboard },
+    options?: {
+      ensureLeadingBoundary?: boolean;
+      reservedDraftKey?: string;
+      clipboardPaste?: PastedComposerClipboard;
+    },
   ) => boolean;
   pasteTextAtEnd: (
     clipboardData: DataTransfer,
@@ -64,6 +69,7 @@ export interface ChatComposerHandle {
   openControl: (command: KeybindingCommand) => void;
   isModelPickerOpen: () => boolean;
   isVoiceInputActive: () => boolean;
+  requestStop: () => boolean;
   isCaretAtStart: () => boolean;
   resetCursorState: (options?: {
     cursor?: number;
