@@ -28,7 +28,7 @@ const adapter = {
 export class Offers extends Context.Service<
   Offers,
   Ref.Ref<ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>>
->()("t3/orchestration-v2/testkit/DelegatedTaskHarness/Offers") {}
+>()("liverary-server/orchestration-v2/testkit/DelegatedTaskHarness/Offers") {}
 const layerOffers = Layer.effect(
   Offers,
   Ref.make<ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>>([]),

@@ -113,7 +113,7 @@ export class UpstreamUpdateService extends Context.Service<
       input: UpstreamUpdateLaunchInput,
     ) => Effect.Effect<UpstreamUpdateLaunchResult, UpstreamUpdateError>;
   }
->()("t3/upstreamUpdate/UpstreamUpdateService") {}
+>()("liverary-server/upstreamUpdate/UpstreamUpdateService") {}
 
 const make = Effect.gen(function* () {
   const http = yield* HttpClient.HttpClient;

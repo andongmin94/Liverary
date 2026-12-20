@@ -38,7 +38,7 @@ export class LiveraryProjectFileLoader extends Context.Service<
     /** Never fails; missing/unreadable/invalid files return none, with warnings for invalid files. */
     readonly load: (workspaceRoot: string) => Effect.Effect<Option.Option<LiveraryProjectFile>>;
   }
->()("t3/project/LiveraryProjectFileLoader") {}
+>()("liverary-server/project/LiveraryProjectFileLoader") {}
 
 const logLiveraryProjectFileLoadError = (error: LiveraryProjectFileLoadError) =>
   Effect.logWarning(error).pipe(

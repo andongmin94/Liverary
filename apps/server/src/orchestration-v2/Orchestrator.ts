@@ -355,7 +355,7 @@ export interface OrchestratorV2Shape {
 }
 
 export class OrchestratorV2 extends Context.Service<OrchestratorV2, OrchestratorV2Shape>()(
-  "t3/orchestration-v2/Orchestrator/OrchestratorV2",
+  "liverary-server/orchestration-v2/Orchestrator/OrchestratorV2",
 ) {}
 
 export { QUEUED_TURN_START_GRACE_MS } from "./threadMutationGuards.ts";

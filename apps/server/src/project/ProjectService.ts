@@ -207,7 +207,7 @@ export class ProjectService extends Context.Service<
     /** Monotonic counter bumped whenever projects or their workspace/tracked folders change. */
     readonly topologyRevision: Effect.Effect<number>;
   }
->()("t3/project/ProjectService") {}
+>()("liverary-server/project/ProjectService") {}
 
 const FOLDER_SYNC_INTERVAL_MS = 30_000;
 

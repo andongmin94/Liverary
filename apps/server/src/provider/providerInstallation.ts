@@ -57,7 +57,7 @@ export class ProviderInstallation extends Context.Service<
       input: ProviderSetupInput,
     ) => Effect.Effect<ProviderInstallState, ProviderSetupError>;
   }
->()("t3/provider/providerInstallation") {}
+>()("liverary-server/provider/providerInstallation") {}
 
 type InstallationError =
   | AntigravityInstallation.AntigravityInstallationError

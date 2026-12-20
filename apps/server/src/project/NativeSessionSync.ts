@@ -1199,5 +1199,5 @@ const make = Effect.gen(function* () {
 export class NativeSessionSync extends Context.Service<
   NativeSessionSync,
   Effect.Success<typeof make>
->()("t3/project/NativeSessionSync") {}
+>()("liverary-server/project/NativeSessionSync") {}
 export const layer = Layer.effect(NativeSessionSync, make);

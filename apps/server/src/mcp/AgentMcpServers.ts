@@ -263,7 +263,7 @@ export class AgentMcpServers extends Context.Service<
      */
     readonly list: Effect.Effect<{ readonly servers: ReadonlyArray<AgentMcpServer> }>;
   }
->()("t3/mcp/AgentMcpServers") {}
+>()("liverary-server/mcp/AgentMcpServers") {}
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -281,9 +281,14 @@ const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
   fs: FileSystem.FileSystem,
   icons: Option.Option<McpServerIcons.McpServerIcons["Service"]>,
 ) {
-  const home = yield* HostProcess.HomeDirectory;
-  const tilde = (file: string) =>
-    file === home || file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
+  const { sep } = yield* Path.Path;
+  const home = (yield* HostProcess.HomeDirectory).replaceAll(sep, "/");
+  const tilde = (file: string) => {
+    const normalized = file.replaceAll(sep, "/");
+    return normalized === home || normalized.startsWith(`${home}/`)
+      ? `~${normalized.slice(home.length)}`
+      : file;
+  };
   const merged = new Map<
     string,
     {

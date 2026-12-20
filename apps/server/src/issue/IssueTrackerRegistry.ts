@@ -12,7 +12,7 @@ export class IssueTrackerRegistry extends Context.Service<
     /** Null for a kind with no implementation, which the service reports as unsupported. */
     readonly get: (kind: IssueTrackerKind) => Effect.Effect<IssueTrackerApi | null>;
   }
->()("t3/issue/IssueTrackerRegistry") {}
+>()("liverary-server/issue/IssueTrackerRegistry") {}
 
 /** Exported for tests, which stand a registry up from trackers they supply themselves. */
 export function fromTrackers(

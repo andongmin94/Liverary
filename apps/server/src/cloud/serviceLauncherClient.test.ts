@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { assert, expect, it } from "@effect/vitest";
+import { renameWithLockRetry } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -56,6 +57,12 @@ class FakeLauncherProcess {
   }
 }
 
+// The client simulates Linux, but Windows can briefly lock a launcher being replaced.
+const withHostRenames = Effect.updateService(FileSystem.FileSystem, (fs) => ({
+  ...fs,
+  rename: (from, to) => renameWithLockRetry(fs, HostProcess.Platform.defaultValue(), from, to),
+}));
+
 const makeClient = (host: FakeLauncherProcess, currentVersion: string) =>
   ServiceLauncherClient.make({ currentVersion }).pipe(
     Effect.provideService(ServiceLauncherClient.ServiceLauncherHostProcess, host),
@@ -70,6 +77,7 @@ const makeClient = (host: FakeLauncherProcess, currentVersion: string) =>
           return ChildProcessSpawner.ExitCode(0);
         }),
     })),
+    withHostRenames,
     Effect.provide(ProcessRunner.layer.pipe(Layer.provideMerge(NodeServices.layer))),
   );
 
@@ -264,6 +272,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
         yield* fs.symlink(exe("1.0.0"), onPath);
 
         yield* ServiceLauncherClient.repointLaunchers({ baseDir, targetVersion: "2.0.0" }).pipe(
+          withHostRenames,
           Effect.provideService(HostProcess.Environment, {
             HOME: root,
             LIVERARY_INSTALL_BIN_DIR: path.dirname(installed),

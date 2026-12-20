@@ -109,7 +109,7 @@ export class ComputerService extends Context.Service<
     /** Keeps the person's approval of one app for this thread until the server restarts. */
     readonly approveApp: (threadId: ThreadId, app: string) => Effect.Effect<void>;
   }
->()("t3/computer/ComputerService") {}
+>()("liverary-server/computer/ComputerService") {}
 
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;

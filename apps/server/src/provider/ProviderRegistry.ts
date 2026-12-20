@@ -161,7 +161,7 @@ export class ProviderRegistry extends Context.Service<
       readonly error: string | null;
     }) => Effect.Effect<void>;
   }
->()("t3/provider/ProviderRegistry") {}
+>()("liverary-server/provider/ProviderRegistry") {}
 
 const loadProviders = (
   providerSources: ReadonlyArray<ProviderSnapshotSource>,

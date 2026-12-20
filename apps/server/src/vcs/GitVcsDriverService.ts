@@ -580,4 +580,4 @@ export class GitVcsDriver extends Context.Service<
     readonly invalidateRefs: (cwd: string) => Effect.Effect<void>;
     readonly listLocalBranchNames: (cwd: string) => Effect.Effect<string[], GitCommandError>;
   }
->()("t3/vcs/GitVcsDriverService/GitVcsDriver") {}
+>()("liverary-server/vcs/GitVcsDriverService/GitVcsDriver") {}

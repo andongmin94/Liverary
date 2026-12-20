@@ -948,7 +948,7 @@ export interface ProjectionStoreV2Shape extends ProjectionRecoveryReads {
 }
 
 export class ProjectionStoreV2 extends Context.Service<ProjectionStoreV2, ProjectionStoreV2Shape>()(
-  "t3/orchestration-v2/ProjectionStore/ProjectionStoreV2",
+  "liverary-server/orchestration-v2/ProjectionStore/ProjectionStoreV2",
 ) {}
 
 export { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "./projectionPayloads.ts";
