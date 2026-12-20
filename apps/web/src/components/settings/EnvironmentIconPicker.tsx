@@ -6,7 +6,8 @@ import {
   type EnvironmentId,
   type ServerConfig,
 } from "@t3tools/contracts";
-import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
@@ -27,7 +28,7 @@ function resolveEnvironmentIconPickerLock(
     readonly serverConfig: Pick<ServerConfig, "environment"> | null;
     readonly operateAccess: "granted" | "denied" | "pending";
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   if (input.serverConfig === null) {
     return resolve(msg("Connect to this environment to change its icon."));

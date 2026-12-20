@@ -11,7 +11,8 @@ import {
 } from "@t3tools/contracts";
 import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -37,7 +38,7 @@ interface SecretProviderUse {
 export function secretProviderUses(
   settings: SecretUseSettings,
   providerId: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ReadonlyArray<SecretProviderUse> {
   const uses = (
     definition: SettingsFormDefinition,

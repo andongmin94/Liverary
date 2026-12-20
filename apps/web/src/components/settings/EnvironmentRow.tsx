@@ -6,7 +6,8 @@ import {
 } from "@t3tools/client-runtime/connection";
 import type { DesktopSshEnvironmentTarget, EnvironmentMachineKind } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { mSource, msg, useMessages } from "gt-react";
+import { msg, useMessages } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -27,7 +28,7 @@ export function formatDesktopSshTarget(target: DesktopSshEnvironmentTarget): str
 export function environmentTransportLabel(
   environment: EnvironmentPresentation,
   activeTarget: ConnectionTarget | null = null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   const { entry } = environment;
   if (entry.target._tag === "PrimaryConnectionTarget") return resolve(msg("This machine"));

@@ -1,4 +1,5 @@
-import { mSource, msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { BookmarkIcon, FileIcon, FileTextIcon } from "lucide-react";
 import { memo, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
@@ -56,7 +57,10 @@ function missingImageCount(entry: PromptStashEntry): number {
   return entry.droppedImageNames.length + (entry.unreadableImageNames?.length ?? 0);
 }
 
-function stashEntrySnippet(entry: PromptStashEntry, resolve: MessageResolver = mSource): string {
+function stashEntrySnippet(
+  entry: PromptStashEntry,
+  resolve: MessageResolver = koreanMessages,
+): string {
   const trimmed = assistantCitationsToPlainText(
     composerFileLinksToPlainText(
       replaceComposerContextReferences(entry.prompt, (reference) => reference.label),

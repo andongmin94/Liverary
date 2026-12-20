@@ -75,12 +75,12 @@ it("keeps custom model drafts until they save, so a failed save can be retried",
 
 it("names the custom model field and links its error for screen readers", async () => {
   await using screen = await render(section({}));
-  await userEvent.click(screen.getByRole("button", { name: "Add custom model" }));
-  const input = screen.getByRole("textbox", { name: "Model ID" });
+  await userEvent.click(screen.getByRole("button", { name: "사용자 지정 모델 추가" }));
+  const input = screen.getByRole("textbox", { name: "모델 ID" });
   await expect.element(input).not.toHaveAttribute("aria-invalid", "true");
 
   await userEvent.type(input, "{Enter}");
-  await expect.element(screen.getByRole("alert")).toHaveTextContent("Enter a model slug.");
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("모델 슬러그를 입력하세요.");
   await expect.element(input).toHaveAttribute("aria-invalid", "true");
-  await expect.element(input).toHaveAccessibleDescription("Enter a model slug.");
+  await expect.element(input).toHaveAccessibleDescription("모델 슬러그를 입력하세요.");
 });

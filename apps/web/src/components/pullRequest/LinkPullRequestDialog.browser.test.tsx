@@ -86,9 +86,7 @@ it.each([{ isComposing: true }, { keyCode: 229 }, { repeat: true }])(
     await using dialog = await openDialog();
 
     await act(() => dialog.input.element().dispatchEvent(enterEvent(ignoredEnter)));
-    await expect
-      .element(page.getByText("풀 리퀘스트 URL을 붙여 넣거나 123 / #123을 입력하세요."))
-      .not.toBeInTheDocument();
+    expect(dialog.container.ownerDocument.querySelector("p.text-destructive")).toBeNull();
     expect(linking.changeLink).not.toHaveBeenCalled();
 
     await dialog.input.fill(PR_URL);

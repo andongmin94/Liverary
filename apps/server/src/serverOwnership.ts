@@ -286,7 +286,7 @@ export const isServerOwnershipHeld = (statePath: string): boolean => {
 
 /** Whether a server other than the one on `stateDir` runs on `baseDir`; mirrors the state directories `deriveServerPaths` picks. */
 export const isOtherServerOnBaseDir = (baseDir: string, stateDir: string): boolean =>
-  ["userdata", "dev"].some((name) => {
+  ["data", "dev"].some((name) => {
     const candidate = NodePath.resolve(baseDir, name);
     return (
       candidate !== NodePath.resolve(stateDir) &&

@@ -7,7 +7,8 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { memo, useRef, useState, useSyncExternalStore } from "react";
 import { InfoIcon, XIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
@@ -122,7 +123,7 @@ export function welcomeSetupFor(status: ServerProvider): "install" | "signIn" | 
 /** Components pass `useMessages()` so the message follows a language switch. */
 export function getProviderStatusMessage(
   status: ServerProvider,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   if (
     status.auth.status !== "unauthenticated" &&

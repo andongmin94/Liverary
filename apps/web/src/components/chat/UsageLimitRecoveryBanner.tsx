@@ -1,4 +1,5 @@
-import { mSource, useMessages, T, msg, useGT } from "gt-react";
+import { useMessages, T, msg, useGT } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { MessageResolver } from "~/i18n/messages";
 import {
@@ -87,7 +88,7 @@ export function useUsageLimitRecoveryBannerItem(
 
 function usageLimitRecoveryBannerItem(
   props: RecoveryProps,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ComposerBannerStackItem {
   const { runId, errorCode, resetAt, timestampFormat } = props;
   const { canSchedule, resumes, displayAt } = limitRecoveryScheduleState(props);

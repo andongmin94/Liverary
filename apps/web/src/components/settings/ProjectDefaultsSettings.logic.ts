@@ -1,6 +1,7 @@
 import type { ModelSelection, ProjectId, ServerProvider } from "@t3tools/contracts";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import { resolveEffectiveDefaultModelSelection } from "../../modelSelection";
 import {
@@ -23,7 +24,7 @@ export function resolveDefaultModelSettingsPresentation(
     readonly settings: UnifiedSettings;
     readonly projectId: ProjectId | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): DefaultModelSettingsPresentation {
   const saved = input.settings.defaultModelSelection;
   if (saved === null) {

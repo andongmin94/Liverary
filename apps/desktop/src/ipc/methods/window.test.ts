@@ -377,6 +377,7 @@ describe("pickFolder", () => {
                 wslDistro: "Debian",
               }),
               DesktopWslEnvironment.layerTest({
+                isAvailable: true,
                 distros: [
                   { name: "Ubuntu", isDefault: true, version: 2 },
                   { name: "default", isDefault: false, version: 2 },
@@ -431,6 +432,7 @@ describe("pickProjectFavicon", () => {
               {
                 name: "이미지",
                 extensions: [
+                  "apng",
                   "avif",
                   "bmp",
                   "gif",

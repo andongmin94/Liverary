@@ -169,7 +169,7 @@ it("keeps a held side popup in place when its trigger moves as the pointer enter
   await page.viewport(1024, 768);
   await using screen = await render(
     <SharedTooltipProvider>
-      <div className="flex w-64 justify-end p-2">
+      <div className="group flex w-64 justify-end p-2">
         {/* Start with space for the row actions. The badge moves as the pointer leaves for the popup.
             The badge moves less than half its width, so the pointer stays on it and off the popup. */}
         <SharedTooltipTrigger

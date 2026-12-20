@@ -7,7 +7,8 @@ import type {
 } from "@t3tools/contracts";
 import { summarizeChangedFiles } from "@t3tools/shared/changedFileKind";
 import { isTemporaryWorktreeBranch } from "@t3tools/shared/git";
-import { mSource, msg, select } from "gt-react";
+import { msg, select } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../i18n/messages";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import type { ChangeRequestTerminology } from "@t3tools/client-runtime/source-control-clients";
@@ -75,7 +76,7 @@ export function resolveGitActionProgressPresentation(
     readonly phaseStartedAtMs: number | null;
     readonly hookStartedAtMs: number | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): GitActionProgressPresentation | null {
   if (
     !input.isRunning ||
@@ -105,7 +106,7 @@ export function resolveGitActionProgressPresentation(
 export function formatGitActionElapsed(
   startedAtMs: number | null,
   nowMs: number,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   if (startedAtMs === null) {
     return null;
@@ -125,7 +126,7 @@ export function buildMenuItems(
   gitStatus: VcsStatusResult | null,
   isBusy: boolean,
   hasPrimaryRemote = true,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): GitActionMenuItem[] {
   if (!gitStatus) return [];
   const terminology = changeRequestTerminologyFor(gitStatus);
@@ -212,7 +213,7 @@ export function getMenuActionDisabledReason(
     isBusy: boolean;
     hasPrimaryRemote: boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   if (!item.disabled) return null;
   if (isBusy) return resolve(msg("Git action in progress."));
@@ -325,7 +326,7 @@ export function resolveQuickAction(
   isBusy: boolean,
   isDefaultRef = false,
   hasPrimaryRemote = true,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): GitQuickAction {
   if (isBusy) {
     return {
@@ -540,7 +541,7 @@ export function resolveDefaultBranchActionDialogCopy(
     includesCommit: boolean;
     terminology: ChangeRequestTerminology;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): DefaultBranchActionDialogCopy {
   const branch = input.branchName;
   const term = changeRequestTermKind(input.terminology);
@@ -611,7 +612,7 @@ export function resolveFeatureBranchUnavailableReason(
     branchName: string;
     hasWorkingTreeChanges: boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   if (!input.hasWorkingTreeChanges) {
     return resolve(

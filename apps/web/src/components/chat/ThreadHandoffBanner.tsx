@@ -11,7 +11,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { Navigate, useNavigate } from "@tanstack/react-router";
-import { mSource, msg, useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { ArrowUpRightIcon, MonitorUpIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -39,7 +40,7 @@ type HandoffShell = Pick<EnvironmentThreadShell, "environmentId" | "id" | "hando
 /** Why the composer is closed while a thread moves away, or null when it is open. */
 export function threadHandoffSendBlockReason(
   shell: Pick<EnvironmentThreadShell, "handoff"> | null | undefined,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   const handoff = shell?.handoff;
   if (!threadHandoffClosesComposer(handoff)) return null;

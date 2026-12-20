@@ -64,7 +64,7 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
           .transcribe(provider, pcm, {
             ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
             speechLanguage: "en",
-            speechCustomWords: ["T3 Code", ...words].map((term) => ({ term, aliases: [] })),
+            speechCustomWords: ["Liverary", ...words].map((term) => ({ term, aliases: [] })),
             speechHints: ["Server", "Liverary", rejected],
           })
           .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));

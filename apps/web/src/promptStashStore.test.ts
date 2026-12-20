@@ -381,7 +381,7 @@ describe("promptStashStore", () => {
         await vi.advanceTimersByTimeAsync(1_000);
         await stopped;
         expect(seenByB("closed-tab")?.unreadableImageNames).toEqual([
-          "image 1 (not saved before reload)",
+          "이미지 1 (새로고침 전에 저장되지 않음)",
         ]);
       } finally {
         vi.useRealTimers();

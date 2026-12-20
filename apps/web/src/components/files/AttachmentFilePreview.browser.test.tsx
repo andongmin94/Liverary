@@ -322,7 +322,7 @@ describe("bounded binary previews", () => {
       await screen.getByRole("button", { name: "Contents" }).click();
       await screen.getByRole("button", { name: "Info.plist" }).click();
       await vi.waitFor(() => expect(heldNetworkId).toBeDefined());
-      await screen.getByRole("button", { name: "Back to archive" }).click();
+      await screen.getByRole("button", { name: "압축 파일로 돌아가기" }).click();
       await vi.waitFor(() =>
         expect(failed).toHaveBeenCalledWith(
           expect.objectContaining({ requestId: heldNetworkId, canceled: true }),
@@ -704,10 +704,10 @@ it("stays in HTML source mode when the file cannot be decoded", async () => {
       file={file}
     />,
   );
-  await screen.getByRole("button", { name: "Show HTML source" }).click();
-  await expect.element(screen.getByText("No preview for this file")).toBeVisible();
+  await screen.getByRole("button", { name: "HTML 소스 표시" }).click();
+  await expect.element(screen.getByText("이 파일은 미리 볼 수 없습니다")).toBeVisible();
   expect(screen.container.querySelector("iframe")).toBeNull();
-  await screen.getByRole("button", { name: "Show rendered page" }).click();
+  await screen.getByRole("button", { name: "렌더링된 페이지 표시" }).click();
   await vi.waitFor(() => expect(screen.container.querySelector("iframe")).not.toBeNull());
 });
 
@@ -721,9 +721,9 @@ it.each([
   await using screen = await render(
     <AttachmentFilePreview name={name} mimeType={mimeType} sizeBytes={file.size} file={file} />,
   );
-  await expect.element(screen.getByText("No preview for this file")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Copy contents" }).query()).toBeNull();
-  expect(screen.getByRole("button", { name: "Try again" }).query()).toBeNull();
+  await expect.element(screen.getByText("이 파일은 미리 볼 수 없습니다")).toBeVisible();
+  expect(screen.getByRole("button", { name: "내용 복사" }).query()).toBeNull();
+  expect(screen.getByRole("button", { name: "다시 시도" }).query()).toBeNull();
 });
 
 it.each(["draft", "thread"] as const)(
@@ -788,7 +788,7 @@ it("refreshes authorization and retries a failed streamed attachment", async () 
     await expect
       .element(screen.getByText("첨부 파일을 사용할 수 없습니다.", { exact: true }))
       .toBeVisible();
-    expect(screen.container.querySelector('button[aria-label="Copy contents"]')).toBeNull();
+    expect(screen.container.querySelector('button[aria-label="내용 복사"]')).toBeNull();
 
     await screen.getByRole("button", { name: "다시 시도" }).click();
     // A cold large-text worker can take longer than waitFor's default to boot on CI.
@@ -881,7 +881,7 @@ it.each([
   const status = () => screen.container.querySelector('[role="status"]')?.textContent ?? "";
   // A cold large-text worker can take longer than waitFor's default to boot on CI.
   await vi.waitFor(() => expect(status()).toMatch(/ [KM]?B$/), { timeout: 10_000 });
-  expect(status()).toContain("2 rows · 2 columns ·");
+  expect(status()).toContain("2행 · 2열 ·");
 });
 
 it.each(["archive"] as const)("reauthorizes and retries a failed %s attachment", async (kind) => {
@@ -955,7 +955,6 @@ it("toggles a Mermaid attachment between diagram and source through the lazy pre
       { timeout: 10_000 },
     );
   await screen.getByRole("button", { name: m(msg("Expand diagram")) }).click();
-  await screen.getByRole("button", { name: "Expand diagram" }).click();
   await vi.waitFor(() => {
     const image = document.querySelector<HTMLImageElement>('[role="dialog"] img');
     expect(image?.alt).toBe(m(msg("Mermaid diagram")));

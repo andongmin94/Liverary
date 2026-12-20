@@ -3,7 +3,8 @@ import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { normalizeSearchText } from "@t3tools/shared/searchRanking";
 import { type CxOptions, cx } from "class-variance-authority";
 import * as Hex from "effect/encoding/Hex";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { extendTailwindMerge } from "tailwind-merge";
 import { DraftId } from "./draftId";
 import type { MessageResolver } from "../i18n/messages";
@@ -29,7 +30,7 @@ export function isWindowsPlatform(platform: string): boolean {
 
 export function getLocalFileManagerName(
   platform: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   if (isMacPlatform(platform)) {
     return "Finder";

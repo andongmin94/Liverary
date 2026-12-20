@@ -278,7 +278,7 @@ const SERVICE_UNIT_PROGRAMS = [
   /(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/])(?:liverary|t3)(?=\.exe" "__service-launcher")/,
 ] as const;
 const SERVICE_UNIT_LAUNCHER_COPY =
-  /[\\/]runtime[\\/]launcher[\\/]t3<\/string>\s*<string>__service-launcher<\/string>/;
+  /[\\/]runtime[\\/]launcher[\\/](?:liverary|t3)<\/string>\s*<string>__service-launcher<\/string>/;
 
 export function repointServiceUnit(
   contents: string,
@@ -303,17 +303,21 @@ export function repointServiceUnit(
  * any other unit. TCC keys the agent's privacy grants to that path, so a versioned program
  * moves there once instead of changing with every update.
  */
-function launcherCopyServiceUnit(contents: string, version: string): string | undefined {
+function launcherCopyServiceUnit(
+  contents: string,
+  version: string,
+  executableName: string,
+): string | undefined {
   const program = SERVICE_UNIT_PROGRAMS[1];
   const match = program.exec(contents);
   if (match === null) return SERVICE_UNIT_LAUNCHER_COPY.test(contents) ? contents : undefined;
-  const [, prefix = "", current = "", suffix = ""] = match;
+  const [, prefix = "", current = "", separator = ""] = match;
   if (isExactServiceVersion(current) && compareExactServiceVersions(current, version) > 0) {
     return undefined;
   }
   return contents.replace(
     program,
-    () => `${prefix.replace(/versions[\\/]$/, "launcher")}${suffix}`,
+    () => `${prefix.replace(/versions[\\/]$/, "launcher")}${separator}${executableName}`,
   );
 }
 
@@ -834,6 +838,8 @@ async function backupDatabaseOnce(
   await NodeFSP.mkdir(stagingDir, { recursive: true, mode: 0o700 });
   try {
     const dbPath = await sqliteFilePath(pending.dbPath);
+    // Surface the missing file path and OS error before SQLite returns a generic open failure.
+    await NodeFSP.access(dbPath);
     const snapshot = await openDatabaseSnapshot(dbPath);
     try {
       for (const suffix of DB_FILE_SUFFIXES) {
@@ -1274,8 +1280,8 @@ export const serviceLauncherLockPath = (baseDir: string) =>
   NodePath.join(baseDir, "runtime", SERVICE_LAUNCHER_LOCK_FILE);
 
 /** The launch agent's program lives here, not in a versioned directory, so its path never changes. */
-export const serviceLauncherDir = (baseDir: string) =>
-  NodePath.join(baseDir, "runtime", "launcher");
+export const serviceLauncherDir = (baseDir: string, join = NodePath.join) =>
+  join(baseDir, "runtime", "launcher");
 
 /**
  * Copies `entryPath` into `launcherDir` as the program for `version`. Each file is renamed over its
@@ -2005,10 +2011,10 @@ export class Launcher {
           return;
         }
         const executable = runtimePaths(this.#baseDir, version).entryPath;
-        const launchAgent = launcherCopyServiceUnit(contents, version);
+        const executableName = NodePath.parse(executable).name;
+        const launchAgent = launcherCopyServiceUnit(contents, version, executableName);
         if (launchAgent !== undefined) await refreshServiceLauncher(this.#baseDir, version);
-        const repointed =
-          launchAgent ?? repointServiceUnit(contents, version, NodePath.parse(executable).name);
+        const repointed = launchAgent ?? repointServiceUnit(contents, version, executableName);
         if (repointed !== contents) {
           await replaceFileDurably(
             unit.path,

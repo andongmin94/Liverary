@@ -45,7 +45,7 @@ const writeFakeClaudeCli = Effect.fn("ClaudeCapabilitiesProbe.test.writeFakeClau
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const scriptPath = path.join(workspace, `${name}.mjs`);
+  const scriptPath = path.join(workspace, name + ".js");
   yield* fileSystem.writeFileString(scriptPath, source);
   yield* fileSystem.chmod(scriptPath, 0o755);
   return scriptPath;
@@ -61,6 +61,9 @@ function makeFakeClaudeCliSource(options: {
   return [
     "#!/usr/bin/env node",
     'import * as fs from "node:fs";',
+    'import * as os from "node:os";',
+    // Release the workspace before the SDK finishes closing its pipes on Windows.
+    'if (process.platform === "win32") process.chdir(os.tmpdir());',
     'import * as readline from "node:readline";',
     `const config = ${JSON.stringify(options)};`,
     "if (config.capturePath) {",

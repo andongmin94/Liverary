@@ -1,6 +1,7 @@
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
-import { mSource, msg, useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { MicIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, type PointerEvent } from "react";
 
@@ -28,7 +29,7 @@ const keepFocus = (event: PointerEvent) => event.preventDefault();
 export function resolveSpeechPresentation(
   state: VoiceInputState,
   progress: DownloadProgress,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): { status: string | null; active: boolean } {
   switch (state.phase) {
     case "idle":

@@ -956,6 +956,7 @@ describe("project overrides at environment scope", () => {
       {
         environmentId: laptop,
         label: laptop,
+        serverVersion: "999.0.0",
         previous: expect.anything(),
         patch: {
           projectSettingsOverrideKeysToClear: {

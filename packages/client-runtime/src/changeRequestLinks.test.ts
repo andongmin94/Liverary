@@ -169,7 +169,7 @@ describe("projectChangeRequestUrl", () => {
 });
 
 describe("pullRequestReferenceHostTarget", () => {
-  // regression: a Source PR in a GitHub checkout offered "Open on GitHub" at a GitHub URL
+  // An MR on GitLab must keep its own host in a GitHub checkout.
   it("opens a reference on its own host, not the project's", () => {
     const github = {
       canonicalKey: "github.com/pingdotgg/t3code",
@@ -181,9 +181,9 @@ describe("pullRequestReferenceHostTarget", () => {
       provider: SourceControlProviderKind.make("github"),
     } as const;
     const pr = { repository: "pingdotgg/t3code", number: 49038 };
-    expect(pullRequestReferenceHostTarget({ ...pr, host: "source.tanstack.com" }, github)).toEqual({
-      provider: "tanstack-source",
-      url: "https://source.tanstack.com/@pingdotgg/t3code/pull/49038",
+    expect(pullRequestReferenceHostTarget({ ...pr, host: "gitlab.com" }, github)).toEqual({
+      provider: "gitlab",
+      url: "https://gitlab.com/pingdotgg/t3code/-/merge_requests/49038",
     });
     expect(pullRequestReferenceHostTarget(pr, github)).toEqual({
       provider: "github",

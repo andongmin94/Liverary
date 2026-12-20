@@ -1,7 +1,8 @@
 import type { EnvironmentId, ManagedPolicySummary, ProviderDriverKind } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../i18n/messages";
 
@@ -61,7 +62,7 @@ export interface ManagedInstanceLocks {
 export function managedInstanceLocks(
   policy: ManagedPolicySummary | undefined,
   driver: ProviderDriverKind,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ManagedInstanceLocks | undefined {
   const paths = policy?.limits?.providers?.lockedInstanceFields?.[driver];
   if (policy === undefined || paths === undefined || paths.length === 0) return undefined;

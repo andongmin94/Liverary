@@ -40,7 +40,8 @@ import {
 } from "@t3tools/contracts";
 import { filterFilesystemBrowseEntries } from "@t3tools/client-runtime/state/filesystem";
 import { type ReactNode } from "react";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../i18n/messages";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import { type Project, type SidebarThreadSummary, type Thread } from "../types";
@@ -55,7 +56,7 @@ export function buildLinkedThreadActionItems(
     icon: ReactNode;
     runThread: (thread: Pick<SidebarThreadSummary, "environmentId" | "id">) => Promise<void>;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): CommandPaletteActionItem[] {
   return input.threads.map((thread) => ({
     kind: "action",
@@ -397,7 +398,7 @@ export function buildCommandPaletteProjectMetadata(
     readonly projects: ReadonlyArray<Pick<Project, "environmentId" | "title" | "workspaceRoot">>;
     readonly locationByEnvironmentId: ReadonlyMap<EnvironmentId, { readonly label: string }>;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   const searchTerms: string[] = [];
   const environmentLabels = new Set<string>();
@@ -494,7 +495,7 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
     /** Makes the environment searchable; pass it only with two or more environments. */
     environmentLabelOf?: (thread: TThread) => string | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): CommandPaletteActionItem[] {
   // Callers order these: recents by last use, search results by rank.
   const visibleThreads = filterSearchableThreads(input.threads);
@@ -621,7 +622,7 @@ export function filterCommandPaletteGroups(
     threadMessageItems?: ReadonlyArray<CommandPaletteActionItem>;
     now?: number;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): CommandPaletteGroup[] {
   if (input.allOptions && input.isInSubmenu) {
     const { allOptions, ...submenuInput } = input;
@@ -802,7 +803,7 @@ export function buildBrowseGroups(
     browseUp: () => void | Promise<void>;
     browseTo: (name: string) => void | Promise<void>;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): CommandPaletteGroup[] {
   const items: CommandPaletteActionItem[] = [];
 
@@ -876,7 +877,7 @@ export function buildRootGroups(
     actionItems: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
     recentThreadItems: ReadonlyArray<CommandPaletteActionItem>;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): CommandPaletteGroup[] {
   const groups: CommandPaletteGroup[] = [];
   if (input.actionItems.length > 0) {
@@ -894,7 +895,7 @@ export function buildRootGroups(
 
 export function getCommandPaletteInputPlaceholder(
   mode: CommandPaletteMode,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   switch (mode) {
     case "root":
@@ -948,7 +949,7 @@ export type AddProjectCloneFlow =
 
 export function remoteProjectInputPlaceholder(
   flow: AddProjectCloneFlow | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   if (!flow) return null;
   if (flow.step === "confirm") return null;
@@ -962,12 +963,12 @@ export function remoteProjectInputPlaceholder(
 
 export function buildPaletteRemoteSourceReadiness(
   discovery: SourceControlDiscoveryResult | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): AddProjectRemoteSourceReadiness {
   return buildAddProjectRemoteSourceReadiness(discovery, resolve);
 }
 
-export function errorMessage(error: unknown, resolve: MessageResolver = mSource): string {
+export function errorMessage(error: unknown, resolve: MessageResolver = koreanMessages): string {
   return (
     (error instanceof Error ? errorDisplayMessage(error, resolve) : null) ??
     resolve(msg("An error occurred."))

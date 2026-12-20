@@ -902,7 +902,7 @@ it.effect.each([
             return "opener" in testCase ? testCase.opener : "failed";
           },
           spawnResult: (command) => {
-            if (command.command === "C:\\Windows\\System32\\tasklist.exe") {
+            if (command.command === systemRoot + "\\System32\\tasklist.exe") {
               const session = "session" in testCase ? testCase.session : 1;
               return { stdout: `"node.exe","4724","Services","${session}","60,464 K"\r\n` };
             }
@@ -920,7 +920,7 @@ it.effect.each([
     assert.deepEqual(
       spawned.map((command) => command.command),
       [
-        "C:\\Windows\\System32\\tasklist.exe",
+        systemRoot + "\\System32\\tasklist.exe",
         ...Array(
           testCase.reveal === "no-desktop" ? 0 : "lookups" in testCase ? testCase.lookups : 3,
         ).fill(systemRoot + "\\System32\\reg.exe"),

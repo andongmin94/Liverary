@@ -346,7 +346,9 @@ it("settles provider-only rows independently and keeps pending server work visib
     { status: "updated", driver: ProviderDriverKind.make("codex") },
     { status: "interrupted" },
   ]);
-  expect(machineProviderFailure([{ status: "interrupted" }])).toBe("Provider update interrupted");
+  expect(machineProviderFailure([{ status: "interrupted" }])).toBe(
+    "제공자 업데이트가 중단되었습니다",
+  );
   expect(finishMachineProviders(row, failure)).toMatchObject({
     result: "failed",
     failure: "offline",

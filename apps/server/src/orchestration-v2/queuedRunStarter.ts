@@ -489,6 +489,13 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
           !freshContext &&
           resumeFrom === undefined &&
           history.latestHandoffRun?.providerInstanceId !== queuedRun.providerInstanceId,
+        inheritedFrom:
+          !freshContext &&
+          resumeFrom === undefined &&
+          activeProviderThread?.providerInstanceId !== queuedRun.providerInstanceId &&
+          pendingForkTransferForThread(projection) === undefined
+            ? activeProviderThread
+            : undefined,
       });
       const legacyImportRecoveryHandoff =
         !history.hasCompletedRun &&

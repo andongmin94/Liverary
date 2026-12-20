@@ -1,6 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-labels";
-import { mSource, msg, T, useGT, useMessages, Var, select } from "gt-react";
+import { msg, T, useGT, useMessages, Var, select } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../i18n/messages";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import { useDiffTotalFormat } from "./chat/DiffStatLabel";
@@ -253,7 +254,7 @@ function getPublishProviderReadiness(
     provider: SourceControlProviderKind;
     sourceControlProviders: ReadonlyArray<SourceControlProviderDiscoveryItem>;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): { readonly ready: boolean; readonly hint: string | null } {
   const discovered = input.sourceControlProviders.find(
     (provider) => provider.kind === input.provider,

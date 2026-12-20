@@ -95,7 +95,6 @@ const unitTestProject = {
       "../../packages/shared/src/testing/longTempDir.ts",
       "../../packages/shared/src/testing/providerEnv.ts",
       "../../packages/shared/src/testing/gitEnv.ts",
-      "./test/i18nSetup.ts",
     ],
   },
 } satisfies TestProjectInlineConfiguration;
@@ -159,7 +158,7 @@ const browserTestProject = {
     include: ["src/**/*.browser.test.{ts,tsx}"],
     hookTimeout: 15_000,
     testTimeout: 15_000,
-    setupFiles: ["./test/browserSetup.ts", "./test/i18nSetup.ts"],
+    setupFiles: ["./test/browserSetup.ts"],
     // Windows can reserve ports in the dynamic range, so let the OS choose an available one.
     api: { port: 0, strictPort: false },
     browser: {

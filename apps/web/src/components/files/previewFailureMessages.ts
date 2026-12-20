@@ -1,7 +1,8 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { isZipError } from "@t3tools/client-runtime/zip/error";
 import { ZIP_ERROR_MESSAGES } from "@t3tools/client-runtime/zip/error-messages";
-import { type M, mSource, msg } from "gt-react";
+import { type M, msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "~/i18n/messages";
 
@@ -146,7 +147,7 @@ export type PreviewFailureCode = keyof typeof PREVIEW_FAILURE_MESSAGES;
 
 export function previewFailureText(
   failure: PreviewFailure,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   return failure.code ? resolve(PREVIEW_FAILURE_MESSAGES[failure.code]) : failure.message;
 }

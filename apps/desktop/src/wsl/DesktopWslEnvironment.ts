@@ -312,12 +312,18 @@ export const buildWslRuntimeInstallScript = (
     '    [ -n "$recorded_entry_digest" ] &&',
     '    [ "$recorded_entry_digest" = "$(runtime_server_entry_digest "$runtime_root")" ]',
     "}",
+    "select_runtime() {",
+    `  touch "$runtime_root/${WSL_RUNTIME_SELECTED_MARKER}"`,
+    // A failed link only leaves the liverary command on the runtime before; startup goes on.
+    `  ln -sfn ${shellQuote(safeRuntimeId)} "$runtime_parent/.current.tmp.$$" &&`,
+    `    mv -Tf "$runtime_parent/.current.tmp.$$" "$runtime_parent/${WSL_RUNTIME_CURRENT_LINK}" || true`,
+    "}",
   ];
   if (linuxArchivePath === null) {
     return [
       ...readyCheck,
       "if runtime_is_ready; then",
-      `  touch "$runtime_root/${WSL_RUNTIME_SELECTED_MARKER}"`,
+      "  select_runtime",
       `  printf 'runtimeRoot:%s\\n' "$runtime_root"`,
       "  exit 0",
       "fi",

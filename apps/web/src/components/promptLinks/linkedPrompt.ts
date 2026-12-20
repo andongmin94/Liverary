@@ -1,5 +1,6 @@
 import type { LinkedPrompt } from "@t3tools/shared/promptLinks";
-import { type M, mSource, msg, plural, part } from "gt-react";
+import { type M, msg, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import {
   composerDraftHasUserContent,
@@ -35,7 +36,7 @@ export function placeLinkedPrompt(
   target: ComposerThreadTarget,
   prompt: LinkedPrompt,
   notes: ReadonlyArray<string> = [],
-  m: M = mSource,
+  m: M = koreanMessages,
 ): void {
   warnAboutHiddenCharacters(prompt, m);
   const place = () => {

@@ -360,20 +360,20 @@ describe("Open VSX themes", () => {
     packagedManifest.contributes.themes[2]!.path = "./themes/missing.json";
     await rebuildPackage();
     await expect(importOpenVsxThemeExtension(extension)).rejects.toThrow(
-      "안전하게 가져올 수 없습니다",
+      "One or more color themes in that extension could not be imported safely.",
     );
     packagedManifest.contributes.themes[2]!.path = "./themes/demo.json";
 
     packagedManifest.license = "Proprietary";
     await rebuildPackage();
     await expect(importOpenVsxThemeExtension(extension)).rejects.toThrow(
-      "명시된 라이선스와 일치하지 않습니다",
+      "That extension package does not match its advertised license.",
     );
 
     Reflect.deleteProperty(packagedManifest, "license");
     await rebuildPackage();
     await expect(importOpenVsxThemeExtension(extension)).rejects.toThrow(
-      "명시된 라이선스와 일치하지 않습니다",
+      "That extension package does not match its advertised license.",
     );
   });
 
@@ -409,11 +409,13 @@ describe("Open VSX themes", () => {
       }),
     );
 
-    await expect(importOpenVsxThemeExtension(extension)).rejects.toThrow("무결성 검사");
+    await expect(importOpenVsxThemeExtension(extension)).rejects.toThrow(
+      "That Open VSX theme failed its integrity check.",
+    );
 
     checksum = [...sha256(packageBytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
     await expect(importOpenVsxThemeExtension(extension)).rejects.toThrow(
-      "해당 확장 패키지에 ZIP 디렉터리가 없습니다.",
+      "That extension package has no ZIP directory.",
     );
   });
 });

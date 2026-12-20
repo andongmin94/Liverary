@@ -1,5 +1,6 @@
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
 import {
@@ -39,7 +40,7 @@ export function hasAvailableCompactionProvider(input: {
 
 export function formatContextWindowCompactionMessage(
   autoCompactThreshold?: number | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
   locale: string = "ko-KR",
 ): string {
   if (typeof autoCompactThreshold === "number" && autoCompactThreshold > 0) {

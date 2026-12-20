@@ -52,7 +52,7 @@ describe("ExpandedImageDialog", () => {
       );
       const firstRequest = await requests[0]!.promise;
       expect(requestCount).toBe(1);
-      await userEvent.click(page.getByRole("button", { name: "Next media" }));
+      await userEvent.click(page.getByRole("button", { name: "다음 미디어" }));
       await cancellation(firstRequest).promise;
       const secondRequest = await requests[1]!.promise;
       await screen.unmount();
@@ -272,7 +272,7 @@ describe("ExpandedImageDialog", () => {
 
     const drawButton = await vi.waitFor(() => {
       const button = popoutWindow.document.querySelector<HTMLButtonElement>(
-        'button[aria-label="Draw on image"]:not(:disabled)',
+        'button[aria-label="이미지에 그리기"]:not(:disabled)',
       );
       if (button === null) throw new Error("waiting for enabled Draw on image button");
       return button;
@@ -283,7 +283,7 @@ describe("ExpandedImageDialog", () => {
 
     const overlay = await vi.waitFor(() => {
       const svg = popoutWindow.document.querySelector<SVGSVGElement>(
-        'svg[aria-label="Draw on shot.png"]',
+        'svg[aria-label="shot.png에 그리기"]',
       );
       if (svg === null) throw new Error("waiting for annotation overlay");
       return svg;
@@ -300,7 +300,7 @@ describe("ExpandedImageDialog", () => {
 
     // Tool shortcut `t` switches to Text tool in the pop-out.
     const textTool = popoutWindow.document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Add a text label (T)"]',
+      'button[aria-label="텍스트 라벨 추가 (T)"]',
     );
     if (textTool === null) throw new Error("expected Text tool button");
     expect(textTool.getAttribute("aria-pressed")).toBe("false");
@@ -323,13 +323,13 @@ describe("ExpandedImageDialog", () => {
       );
     });
     const labelInput = popoutWindow.document.querySelector<HTMLInputElement>(
-      'input[aria-label="Text label"]',
+      'input[aria-label="텍스트 라벨"]',
     );
     if (labelInput === null) throw new Error("expected text label input");
     await press("Escape");
-    expect(popoutWindow.document.querySelector('input[aria-label="Text label"]')).toBeNull();
+    expect(popoutWindow.document.querySelector('input[aria-label="텍스트 라벨"]')).toBeNull();
     expect(
-      popoutWindow.document.querySelector('svg[aria-label="Draw on shot.png"]'),
+      popoutWindow.document.querySelector('svg[aria-label="shot.png에 그리기"]'),
     ).not.toBeNull();
 
     // Committing a text label and pressing Mod+Z undoes it in the pop-out.
@@ -353,7 +353,7 @@ describe("ExpandedImageDialog", () => {
       );
     });
     const secondInput = popoutWindow.document.querySelector<HTMLInputElement>(
-      'input[aria-label="Text label"]',
+      'input[aria-label="텍스트 라벨"]',
     );
     if (secondInput === null) throw new Error("expected second text label input");
     await act(async () => {

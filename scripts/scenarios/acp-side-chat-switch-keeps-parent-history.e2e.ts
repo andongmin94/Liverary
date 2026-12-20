@@ -128,7 +128,7 @@ test(
     const project = await t3.project("demo");
     const forkScript = NodePath.join(project, "fork-acp.mjs");
     const targetScript = NodePath.join(project, "target-acp.mjs");
-    const settingsPath = NodePath.join(LIVERARY_HOME, "userdata/settings.json");
+    const settingsPath = NodePath.join(LIVERARY_HOME, "data/settings.json");
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     await NodeFSP.writeFile(forkScript, FORK_ACP);

@@ -73,6 +73,7 @@ export function mergePullRequestLists(
       viewers[`${environmentId} ${host}`] = login;
     }
     for (const provider of answer.providers) {
+      if (!sourceControlClients.find(provider.kind)) continue;
       for (const id of provider.projectIds ?? [])
         refinedProjectKeys.add(pullRequestProjectRefKey(environmentId, id));
       const held = providers.get(provider.host);
@@ -89,6 +90,7 @@ export function mergePullRequestLists(
       );
     }
     for (const entry of answer.entries) {
+      if (!sourceControlClients.find(entry.provider)) continue;
       const held = entries.get(entry.url);
       if (
         held === undefined ||

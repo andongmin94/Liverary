@@ -252,7 +252,7 @@ it.effect.each([
         Effect.fail(
           new WorktreeRecreateError({
             worktreePath: "/worktrees/gone",
-            branch: "t3/gone",
+            branch: "liverary/gone",
             cause: new Error("branch_checked_out_in_worktree"),
           }),
         ),
@@ -273,7 +273,7 @@ it.effect.each([
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
-      branch: "t3/gone",
+      branch: "liverary/gone",
       worktreePath: "/worktrees/gone",
       createdBy: "user",
       creationSource: "web",
@@ -421,124 +421,6 @@ it.effect(
       const subagent = parentAfterDelegate.subagents[0]!;
       const childId = subagent.childThreadId!;
 
-      it.effect.each([
-        "already pending",
-        "pending after wait starts",
-        "next continuation",
-      ] as const)(
-        "waitForThread returns the run once its continuation is declined: %s",
-        (scenario) => {
-          const scheduler = new Scheduler.MixedScheduler("sync");
-          const dispatcher = scheduler.makeDispatcher();
-          return Effect.gen(function* () {
-            const projectId = ProjectId.make("project:thread-management:wait-declined");
-            const threadId = ThreadId.make("thread:thread-management:wait-declined");
-            const runId = RunId.make("run:thread-management:wait-declined");
-            const continuationId = RunId.make("run:thread-management:wait-declined:2");
-            const userMessageId = MessageId.make("message:thread-management:wait-declined");
-            const subscribed = yield* Deferred.make<void>();
-            const declined = yield* Deferred.make<void>();
-            const nextDeclined = yield* Deferred.make<void>();
-            const events = yield* Queue.unbounded<OrchestrationV2StoredEvent>();
-            const continuation = { id: continuationId, restartContinuationOfRunId: runId };
-            let runs: Array<{
-              id: RunId;
-              userMessageId?: MessageId;
-              status: OrchestrationV2Run["status"];
-              restartContinuationOfRunId?: RunId;
-            }> = [
-              { id: runId, userMessageId, status: "cancelled" },
-              ...(scenario === "pending after wait starts"
-                ? [{ ...continuation, status: "starting" as const }]
-                : []),
-            ];
-            let pendingRunId: RunId | undefined =
-              scenario === "pending after wait starts" ? undefined : runId;
-            const stored = (sequence: number, run: (typeof runs)[number]) =>
-              ({
-                sequence,
-                event: { threadId, type: "run.updated", payload: run },
-              }) as unknown as OrchestrationV2StoredEvent;
-            const layerTest = ThreadManagementService.layer.pipe(
-              Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
-              Layer.provide(
-                Layer.mock(Orchestrator.OrchestratorV2)({
-                  getThreadEventSequence: () => Effect.succeed(0),
-                  restartContinuationPending: (run) => Effect.sync(() => run.id === pendingRunId),
-                  awaitRestartContinuation: (run) =>
-                    Deferred.await(run.id === runId ? declined : nextDeclined),
-                  streamStoredEventsFrom: (input) =>
-                    input?.eventType === "run.updated"
-                      ? Stream.fromEffect(Deferred.succeed(subscribed, undefined)).pipe(
-                          Stream.drain,
-                          Stream.concat(Stream.fromQueue(events)),
-                        )
-                      : Stream.never,
-                  getThreadRecords: () =>
-                    Effect.sync(
-                      () =>
-                        ({
-                          thread: { id: threadId, projectId, deletedAt: null },
-                          runs,
-                          messages: [{ id: userMessageId, runId }],
-                        }) as unknown as OrchestrationV2ThreadProjection,
-                    ),
-                }),
-              ),
-              Layer.provide(ServerSettings.layerTest()),
-              Layer.provide(
-                CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
-              ),
-            );
-            const service = yield* ThreadManagementService.ThreadManagementService.pipe(
-              Effect.provide(layerTest),
-            );
-            const fiber = yield* service
-              .waitForThread({ projectId, threadId, runId, timeoutMs: 60 * 60 * 1_000 })
-              .pipe(Effect.forkChild({ startImmediately: true }));
-            dispatcher.flush();
-            expect(yield* Deferred.isDone(subscribed)).toBe(true);
-            if (scenario === "next continuation") {
-              runs = [runs[0]!, { ...continuation, status: "starting" }];
-              pendingRunId = undefined;
-              yield* Queue.offer(events, stored(1, runs[1]!));
-              yield* Deferred.succeed(declined, undefined);
-              dispatcher.flush();
-              expect(fiber.pollUnsafe()).toBeUndefined();
-            }
-            if (scenario !== "already pending") {
-              runs = [runs[0]!, { ...continuation, status: "failed" }];
-              pendingRunId = continuationId;
-              yield* Queue.offer(events, stored(2, runs[1]!));
-              dispatcher.flush();
-            }
-            expect(fiber.pollUnsafe()).toBeUndefined();
-            pendingRunId = undefined;
-            yield* Deferred.succeed(
-              scenario === "already pending" ? declined : nextDeclined,
-              undefined,
-            );
-            dispatcher.flush();
-            expect(fiber.pollUnsafe()).toBeDefined();
-            const result = yield* Fiber.join(fiber);
-
-            expect(result).toMatchObject({
-              timedOut: false,
-              run:
-                scenario === "already pending"
-                  ? { id: runId, status: "cancelled" }
-                  : { id: continuationId, status: "failed" },
-            });
-          }).pipe(
-            Effect.provideService(Scheduler.Scheduler, {
-              executionMode: scheduler.executionMode,
-              makeDispatcher: () => dispatcher,
-              shouldYield: (fiber) => scheduler.shouldYield(fiber),
-            }),
-          );
-        },
-      );
-
       // Parent's first run completes while its delegated child is still running.
       yield* eventSink.write({
         events: [
@@ -605,6 +487,115 @@ it.effect(
       expect(waited.run?.id).toBe(firstRun.id);
       expect(waited.run?.status).toBe("completed");
     }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect.each(["already pending", "pending after wait starts", "next continuation"] as const)(
+  "waitForThread returns the run once its continuation is declined: %s",
+  (scenario) => {
+    const scheduler = new Scheduler.MixedScheduler("sync");
+    const dispatcher = scheduler.makeDispatcher();
+    return Effect.gen(function* () {
+      const projectId = ProjectId.make("project:thread-management:wait-declined");
+      const threadId = ThreadId.make("thread:thread-management:wait-declined");
+      const runId = RunId.make("run:thread-management:wait-declined");
+      const continuationId = RunId.make("run:thread-management:wait-declined:2");
+      const userMessageId = MessageId.make("message:thread-management:wait-declined");
+      const subscribed = yield* Deferred.make<void>();
+      const declined = yield* Deferred.make<void>();
+      const nextDeclined = yield* Deferred.make<void>();
+      const events = yield* Queue.unbounded<OrchestrationV2StoredEvent>();
+      const continuation = { id: continuationId, restartContinuationOfRunId: runId };
+      let runs: Array<{
+        id: RunId;
+        userMessageId?: MessageId;
+        status: OrchestrationV2Run["status"];
+        restartContinuationOfRunId?: RunId;
+      }> = [
+        { id: runId, userMessageId, status: "cancelled" },
+        ...(scenario === "pending after wait starts"
+          ? [{ ...continuation, status: "starting" as const }]
+          : []),
+      ];
+      let pendingRunId: RunId | undefined =
+        scenario === "pending after wait starts" ? undefined : runId;
+      const stored = (sequence: number, run: (typeof runs)[number]) =>
+        ({
+          sequence,
+          event: { threadId, type: "run.updated", payload: run },
+        }) as unknown as OrchestrationV2StoredEvent;
+      const layerTest = ThreadManagementService.layer.pipe(
+        Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+        Layer.provide(
+          Layer.mock(Orchestrator.OrchestratorV2)({
+            getThreadEventSequence: () => Effect.succeed(0),
+            restartContinuationPending: (run) => Effect.sync(() => run.id === pendingRunId),
+            awaitRestartContinuation: (run) =>
+              Deferred.await(run.id === runId ? declined : nextDeclined),
+            streamStoredEventsFrom: (input) =>
+              input?.eventType === "run.updated"
+                ? Stream.fromEffect(Deferred.succeed(subscribed, undefined)).pipe(
+                    Stream.drain,
+                    Stream.concat(Stream.fromQueue(events)),
+                  )
+                : Stream.never,
+            getThreadRecords: () =>
+              Effect.sync(
+                () =>
+                  ({
+                    thread: { id: threadId, projectId, deletedAt: null },
+                    runs,
+                    messages: [{ id: userMessageId, runId }],
+                  }) as unknown as OrchestrationV2ThreadProjection,
+              ),
+          }),
+        ),
+        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
+      );
+      const service = yield* ThreadManagementService.ThreadManagementService.pipe(
+        Effect.provide(layerTest),
+      );
+      const fiber = yield* service
+        .waitForThread({ projectId, threadId, runId, timeoutMs: 60 * 60 * 1_000 })
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      dispatcher.flush();
+      expect(yield* Deferred.isDone(subscribed)).toBe(true);
+      if (scenario === "next continuation") {
+        runs = [runs[0]!, { ...continuation, status: "starting" }];
+        pendingRunId = undefined;
+        yield* Queue.offer(events, stored(1, runs[1]!));
+        yield* Deferred.succeed(declined, undefined);
+        dispatcher.flush();
+        expect(fiber.pollUnsafe()).toBeUndefined();
+      }
+      if (scenario !== "already pending") {
+        runs = [runs[0]!, { ...continuation, status: "failed" }];
+        pendingRunId = continuationId;
+        yield* Queue.offer(events, stored(2, runs[1]!));
+        dispatcher.flush();
+      }
+      expect(fiber.pollUnsafe()).toBeUndefined();
+      pendingRunId = undefined;
+      yield* Deferred.succeed(scenario === "already pending" ? declined : nextDeclined, undefined);
+      dispatcher.flush();
+      expect(fiber.pollUnsafe()).toBeDefined();
+      const result = yield* Fiber.join(fiber);
+
+      expect(result).toMatchObject({
+        timedOut: false,
+        run:
+          scenario === "already pending"
+            ? { id: runId, status: "cancelled" }
+            : { id: continuationId, status: "failed" },
+      });
+    }).pipe(
+      Effect.provideService(Scheduler.Scheduler, {
+        executionMode: scheduler.executionMode,
+        makeDispatcher: () => dispatcher,
+        shouldYield: (fiber) => scheduler.shouldYield(fiber),
+      }),
+    );
   },
 );
 

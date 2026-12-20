@@ -198,16 +198,14 @@ describe("server ownership", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-owner-base-" });
-      const userdata = path.join(baseDir, "userdata");
+      const data = path.join(baseDir, "data");
       const dev = path.join(baseDir, "dev");
       assert.isFalse(ServerOwnership.isOtherServerOnBaseDir(baseDir, dev));
       yield* Effect.scoped(
         Effect.gen(function* () {
-          yield* ServerOwnership.holdServerOwnershipLock(
-            path.join(userdata, "server-runtime.json"),
-          );
+          yield* ServerOwnership.holdServerOwnershipLock(path.join(data, "server-runtime.json"));
           assert.isTrue(ServerOwnership.isOtherServerOnBaseDir(baseDir, dev));
-          assert.isFalse(ServerOwnership.isOtherServerOnBaseDir(baseDir, userdata));
+          assert.isFalse(ServerOwnership.isOtherServerOnBaseDir(baseDir, data));
         }),
       );
       assert.isFalse(ServerOwnership.isOtherServerOnBaseDir(baseDir, dev));

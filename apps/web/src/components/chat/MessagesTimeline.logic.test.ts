@@ -394,7 +394,7 @@ describe("deriveMessagesTimelineRows", () => {
       supportsConversationRollback: false,
     });
     expect(rows.find((row) => row.kind === "context-compaction")).toMatchObject({
-      label: "Context compacted 45,6K → 12,5K tokens",
+      label: "컨텍스트 압축됨: 토큰 45,6K → 12,5K",
       tokenCounts: { before: "45,6K", after: "12,5K" },
     });
   });
@@ -2916,7 +2916,7 @@ describe("linked timeline resources", () => {
       ],
     });
     expect(rows.find((row) => row.kind === "thinking")).toMatchObject({
-      label: "Waiting on 2 subagents",
+      label: "서브에이전트 2개 대기 중",
     });
     expect(rows.find((row) => row.kind === "working")).toMatchObject({
       agents: { running: 2 },
@@ -3143,7 +3143,8 @@ it.each([false, true])(
       expect(ids).not.toContain("wake-b");
       expect(ids).toContain("summary");
       expect(rows.find((row) => row.id === "turn-fold:initial")).toMatchObject({
-        label: "44초 동안 작업함",
+        // Count the three active spans (4s + 5s + 5s), excluding the time between them.
+        label: "14초 동안 작업함",
       });
       const intervening = answer("question", "other", 30);
       const separated = present([

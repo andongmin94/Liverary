@@ -2,7 +2,8 @@ import type { RunId, ScreenReaderAnnouncements } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { workEntryFileAction } from "@t3tools/client-runtime/work-log/presentation";
 import { searchToolLabelParts } from "@t3tools/shared/toolActivity";
-import { type M, mSource, msg } from "gt-react";
+import { type M, msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { TimelineEntry, WorkLogEntry } from "../../session-logic";
 import {
@@ -122,7 +123,7 @@ export function turnDetail(
   workspaceRoot: string | undefined,
   knownTailId: string | null,
   windowsHost = false,
-  m: M = mSource,
+  m: M = koreanMessages,
 ): TurnDetail {
   const messages: TurnMessage[] = [];
   // Runs and attempts the agent kept working in after the entry being looked at.
@@ -210,7 +211,7 @@ const MESSAGE_AUTHOR = "Liverary";
 export function nextTurnDetailAnnouncement(
   previous: TurnDetailMemory | null,
   next: TurnDetailSnapshot,
-  m: M = mSource,
+  m: M = koreanMessages,
 ): {
   readonly memory: TurnDetailMemory;
   readonly messages: ReadonlyArray<string>;

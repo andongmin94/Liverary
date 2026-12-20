@@ -12,7 +12,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { type M, mSource, msg } from "gt-react";
+import { type M, msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import { APP_BASE_NAME, APP_VERSION } from "~/branding";
 import { environmentCatalog } from "~/connection/catalog";
@@ -85,7 +86,7 @@ export function retryFailedUpdateRunServers(
     options: { readonly quiet: boolean },
   ) => Promise<ServerUpdateOutcome>,
   restored: ReadonlyMap<EnvironmentId, RestoredRetry> = new Map(),
-  m: M = mSource,
+  m: M = koreanMessages,
 ): void {
   const failed = (appAtomRegistry.get(updateEverythingRunAtom)?.machines ?? []).flatMap(
     (machine) => {
@@ -415,7 +416,7 @@ function followHandedOffServers(servers: ReadonlyArray<HandedOffServer>, m: M): 
 }
 
 /** Reports, once per launch, how the update run that restarted the app ended. */
-export function startDesktopUpdateLaunchNotice(m: M = mSource): () => void {
+export function startDesktopUpdateLaunchNotice(m: M = koreanMessages): () => void {
   const saved = takeSavedUpdateEverythingResult();
   if (saved) {
     const handedOff = saved.handedOff ?? [];

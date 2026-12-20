@@ -211,7 +211,7 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       const response = yield* Effect.promise(() =>
         handler(
           new Request(
-            `http://t3.test/api/device-hub/api/devices?wsTicket=${encodeURIComponent(Redacted.value(ticket))}`,
+            `http://liverary.test/api/device-hub/api/devices?wsTicket=${encodeURIComponent(Redacted.value(ticket))}`,
           ),
         ),
       );
@@ -236,9 +236,12 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       const session = yield* issueBearer([AuthOrchestrationReadScope]);
       const response = yield* Effect.promise(() =>
         handler(
-          new Request("http://t3.test/api/device-hub/vendor/serve-sim/helper/device/stream.avcc", {
-            headers: { authorization: `Bearer ${session.token}` },
-          }),
+          new Request(
+            "http://liverary.test/api/device-hub/vendor/serve-sim/helper/device/stream.avcc",
+            {
+              headers: { authorization: `Bearer ${session.token}` },
+            },
+          ),
         ),
       );
       expect(response.status).toBe(200);
@@ -259,7 +262,7 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       const session = yield* issueBearer([AuthOrchestrationReadScope]);
       const response = yield* Effect.promise(() =>
         handler(
-          new Request("http://t3.test/api/device-hub/vendor/serve-sim/helper/ws", {
+          new Request("http://liverary.test/api/device-hub/vendor/serve-sim/helper/ws", {
             headers: {
               upgrade: "websocket",
               authorization: `Bearer ${session.token}`,
@@ -277,7 +280,7 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       const { handler, issueBearer } = yield* makeProxyFixture();
       const readOnly = yield* issueBearer([AuthOrchestrationReadScope]);
       const operator = yield* issueBearer([AuthOrchestrationOperateScope]);
-      const path = "http://t3.test/api/device-hub/vendor/serve-emu/api/stream-settings";
+      const path = "http://liverary.test/api/device-hub/vendor/serve-emu/api/stream-settings";
       const rejected = yield* Effect.promise(() =>
         handler(
           new Request(path, {
@@ -306,14 +309,17 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       const session = yield* issueBearer([AuthOrchestrationReadScope]);
       const offer = yield* Effect.promise(() =>
         handler(
-          new Request("http://t3.test/api/device-hub/vendor/serve-sim/helper/udid-1/webrtc/offer", {
-            method: "POST",
-            headers: {
-              authorization: `Bearer ${session.token}`,
-              "content-type": "application/json",
+          new Request(
+            "http://liverary.test/api/device-hub/vendor/serve-sim/helper/udid-1/webrtc/offer",
+            {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${session.token}`,
+                "content-type": "application/json",
+              },
+              body: '{"type":"offer"}',
             },
-            body: '{"type":"offer"}',
-          }),
+          ),
         ),
       );
       expect(offer.status).toBe(200);
@@ -330,7 +336,7 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
         const { handler, issueBearer, requests } = yield* makeProxyFixture();
         const session = yield* issueBearer([AuthOrchestrationReadScope]);
         const authHeader = { authorization: `Bearer ${session.token}` };
-        const hub = "http://t3.test/api/device-hub/vendor/serve-emu";
+        const hub = "http://liverary.test/api/device-hub/vendor/serve-emu";
         const api = yield* Effect.promise(() =>
           handler(new Request(`${hub}/api?device=session-1`, { headers: authHeader })),
         );
@@ -385,7 +391,7 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       const routed = yield* Effect.promise(() =>
         handler(
           new Request(
-            "http://t3.test/api/device-hub/vendor/serve-sim/api?device=udid-1&hostId=eas",
+            "http://liverary.test/api/device-hub/vendor/serve-sim/api?device=udid-1&hostId=eas",
             { headers: { authorization: `Bearer ${session.token}` } },
           ),
         ),
@@ -397,9 +403,12 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       expect(headers[0]?.authorization).toBe("Bearer session-token");
       const unrouted = yield* Effect.promise(() =>
         handler(
-          new Request("http://t3.test/api/device-hub/vendor/serve-sim/helper/udid-2/stream.mjpeg", {
-            headers: { authorization: `Bearer ${session.token}` },
-          }),
+          new Request(
+            "http://liverary.test/api/device-hub/vendor/serve-sim/helper/udid-2/stream.mjpeg",
+            {
+              headers: { authorization: `Bearer ${session.token}` },
+            },
+          ),
         ),
       );
       expect(unrouted.status).toBe(404);
@@ -413,7 +422,7 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       const session = yield* issueBearer([AuthOrchestrationOperateScope]);
       const response = yield* Effect.promise(() =>
         handler(
-          new Request("http://t3.test/api/device-hub/vendor/serve-sim/exec", {
+          new Request("http://liverary.test/api/device-hub/vendor/serve-sim/exec", {
             method: "POST",
             headers: { authorization: `Bearer ${session.token}` },
           }),
@@ -433,7 +442,7 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
       const response = yield* Effect.promise(() =>
         handler(
           new Request(
-            "http://t3.test/api/device-hub/vendor/serve-sim/api/screenshot?device=udid-1&hostId=pool",
+            "http://liverary.test/api/device-hub/vendor/serve-sim/api/screenshot?device=udid-1&hostId=pool",
             {
               method: "POST",
               headers: { authorization: `Bearer ${session.token}` },
@@ -455,7 +464,7 @@ it.layer(makeAuthLayer("liverary-device-hub-proxy-"))("device hub proxy", (it) =
     Effect.gen(function* () {
       const { handler, requests } = yield* makeProxyFixture();
       const response = yield* Effect.promise(() =>
-        handler(new Request("http://t3.test/api/device-hub/api/devices")),
+        handler(new Request("http://liverary.test/api/device-hub/api/devices")),
       );
       expect(response.status).toBe(401);
       expect(requests).toEqual([]);
@@ -473,7 +482,7 @@ it.effect(
       yield* sql`DROP TABLE auth_sessions`;
       const response = yield* Effect.promise(() =>
         handler(
-          new Request("http://t3.test/api/device-hub/api/devices", {
+          new Request("http://liverary.test/api/device-hub/api/devices", {
             headers: { authorization: `Bearer ${session.token}` },
           }),
         ),

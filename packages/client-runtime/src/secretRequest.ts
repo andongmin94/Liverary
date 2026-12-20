@@ -314,8 +314,8 @@ export function secretRequestAnswerInput(
   }
   const entries: Array<readonly [string, string]> = [];
   for (const input of secretRequestInputs(item)) {
-    const value = secretRequestValue(answer.values, input.key).trim();
-    if (value.length > 0) entries.push([input.key, value]);
+    const value = secretRequestValue(answer.values, input.key);
+    if (value.trim().length > 0) entries.push([input.key, value]);
     else if (!input.optional) return null;
   }
   if (entries.length === 0) return null;
@@ -373,12 +373,12 @@ const PASTED_KEY_SHAPES: ReadonlyArray<PastedKeyShape> = [
   {
     name: "OPENAI_API_KEY",
     pattern:
-      /^(sk-(?:proj|svcacct|admin)-)(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})LiveraryBlbkFJ(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})$/,
+      /^(sk-(?:proj|svcacct|admin)-)(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})T3BlbkFJ(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})$/,
     body: "alnum",
   },
   {
     name: "OPENAI_API_KEY",
-    pattern: /^(sk-)[A-Za-z0-9]{20}LiveraryBlbkFJ[A-Za-z0-9]{20}$/,
+    pattern: /^(sk-)[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}$/,
     body: "alnum",
   },
   { name: "GITHUB_TOKEN", pattern: /^(gh[pousr]_)[A-Za-z0-9]{36}$/, body: "alnum" },

@@ -3,7 +3,8 @@ import type {
   ServerProviderVersionAdvisory,
   ServerProviderCompatibilityAdvisory,
 } from "@t3tools/contracts";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { welcomeAgentState } from "../../onboarding/welcomePage.logic";
@@ -32,7 +33,7 @@ export type ProviderStatusKey = keyof typeof PROVIDER_STATUS_STYLES;
 /** The server names a custom endpoint in English; other auth labels are product or plan names. */
 export function providerAuthLabel(
   auth: Pick<ServerProvider["auth"], "label" | "type">,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | undefined {
   if (auth.type === "customEndpoint") return resolve(msg("Custom API endpoint"));
   return auth.label ?? auth.type;
@@ -66,7 +67,7 @@ export function getProviderMessageDetail(provider: ServerProvider) {
 
 export function getProviderSummary(
   provider: ServerProvider | undefined,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   if (!provider) {
     return {
@@ -161,7 +162,7 @@ export function getProviderVersionAdvisoryPresentation(
   advisory: ServerProviderVersionAdvisory | undefined,
   compatibility?: ServerProviderCompatibilityAdvisory | undefined,
   showCompatibility = true,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): {
   readonly title: string;
   readonly detail: string;

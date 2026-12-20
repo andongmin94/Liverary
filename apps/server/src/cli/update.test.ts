@@ -696,7 +696,10 @@ it.layer(NodeServices.layer)("liverary update with a background service", (it) =
           install: () =>
             Effect.succeed({ program: [runtime.entryPath], baseDir, unitPath, logPath }),
         });
-        vi.spyOn(BootService, "layer").mockReturnValue(service);
+        yield* Effect.acquireRelease(
+          Effect.sync(() => vi.spyOn(BootService, "layer").mockReturnValue(service)),
+          (spy) => Effect.sync(() => spy.mockRestore()),
+        );
         const runner = ProcessRunner.ProcessRunner.of({
           run: (input) =>
             input.args?.includes("__service-preflight") === true

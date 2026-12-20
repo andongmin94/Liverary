@@ -67,7 +67,7 @@ describe("device host changes across environments", () => {
         false,
         shared,
       ),
-    ).toThrow("이 기기 호스트는 더 이상 존재하지 않습니다.");
+    ).toThrow("This device host no longer exists.");
     expect(deviceHostRemoved([[local], []], shared)).toBe(true);
     expect(deviceHostRemoved([], shared)).toBe(false);
   });

@@ -1,7 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { Fragment, useState, type ReactNode } from "react";
-import { type M, mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../../i18n/messages";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
@@ -121,7 +122,7 @@ type Editing =
 function hostStatus(
   state: DeviceServiceState | undefined,
   hostId: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): SourceStatus | undefined {
   if (!state) return { tone: "pending", label: resolve(msg("Loading")) };
   const status = state.hostStatuses[hostId];

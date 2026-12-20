@@ -4,7 +4,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { getMessages, mSource, msg, plural, part, type Msg } from "gt-react";
+import { getMessages, msg, plural, part, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { create } from "zustand";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -131,7 +132,7 @@ function threadUndoNoticeSummary(
 /** Components pass `useMessages()` so the label follows a language switch. */
 export function threadUndoLabel(
   keybindings: Parameters<typeof shortcutLabelForCommand>[0],
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   const shortcut = shortcutLabelForCommand(keybindings, "thread.undo");
   return shortcut ? resolve(msg`${{ shortcut }} to undo`) : resolve(msg("Undo"));

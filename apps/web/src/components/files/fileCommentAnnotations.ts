@@ -1,5 +1,6 @@
 import type { LineAnnotation, SelectedLineRange } from "@pierre/diffs";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "~/i18n/messages";
 
 export interface FileCommentAnnotationEntry {
@@ -36,7 +37,7 @@ export function normalizeFileCommentRange(range: SelectedLineRange): {
 export function formatFileCommentRange(
   startLine: number,
   endLine: number,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   return startLine === endLine
     ? `L${startLine}`

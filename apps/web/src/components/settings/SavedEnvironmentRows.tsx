@@ -20,7 +20,8 @@ import {
   connectionStatusText,
   environmentMcpUrl,
 } from "@t3tools/client-runtime/connection";
-import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../../i18n/messages";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -71,7 +72,7 @@ type SavedBackendListRowProps = {
 
 export function savedBackendStatus(
   environment: EnvironmentPresentation,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): {
   readonly text: string;
   readonly tone: "muted" | "error";

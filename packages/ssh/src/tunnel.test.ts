@@ -111,7 +111,7 @@ const ARCHIVE = { archiveVersion: "1.2.3" } as const;
 const launchStateKey = (command: ChildProcess.Command) =>
   /exec sh -s -- ([^"]+)"/u.exec(commandArgs(command).join(" "))?.[1];
 
-// Emulates `t3 serve`: it takes the home owner lock at startup, then binds
+// Emulates `liverary serve`: it takes the home owner lock at startup, then binds
 // once a second server has tried the same home (or after 2s), so a concurrent
 // launch always sees the home still unclaimed. Like the real server, it
 // publishes server-runtime.json after it starts answering HTTP, if at all.
@@ -272,12 +272,12 @@ describe("ssh tunnel scripts", () => {
         runner,
         SshTunnel.buildRemoteLiveraryRunnerScript({
           ...ARCHIVE,
-          releaseBaseUrl: "https://mirror-user:mirror-secret@mirror.example/t3",
+          releaseBaseUrl: "https://mirror-user:mirror-secret@mirror.example/liverary",
         }),
       );
       const result = runArchive(root, runner, "--version");
       assert.notEqual(result.status, 0);
-      assert.include(result.stderr, "mirror.example/t3");
+      assert.include(result.stderr, "mirror.example/liverary");
       assert.notInclude(result.stderr, "mirror-secret");
     } finally {
       NodeFS.rmSync(root, { recursive: true, force: true });
@@ -1585,7 +1585,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
 
 // Reuse decisions live in generated shell, so drive the real launch script in
 // a temporary HOME. Each archive version gets a pre-installed fake runtime
-// whose server writes the default runtime file the way `t3 serve` does.
+// whose server writes the default runtime file the way `liverary serve` does.
 describe("archive launch script", () => {
   const windowsHost = HostProcess.Platform.defaultValue() === "win32";
   const FAKE_LIVERARY = `const fs = require("node:fs");
@@ -1640,7 +1640,7 @@ const canBind = (port) =>
   } else if (helper === "wait-ready") {
     const timeout = path.join(process.env.HOME, "migration-timeouts");
     if (fs.existsSync(timeout)) {
-      const log = path.join(process.env.HOME, ".liverary/ssh-launch/test-state/server.log");
+      const log = path.join(process.env.HOME, ".cache/liverary/ssh-launch/test-state/server.log");
       fs.appendFileSync(log, "${DATABASE_MIGRATION_PROGRESS_MESSAGE} (4 of 14, long step)\\n");
       const remaining = Number(fs.readFileSync(timeout, "utf8")) - 1;
       if (remaining > 0) fs.writeFileSync(timeout, String(remaining));

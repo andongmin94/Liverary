@@ -224,7 +224,7 @@ export const awaitHomeAvailable = Effect.fn("DesktopHomeOwner.awaitHomeAvailable
 });
 
 /**
- * For a home whose owner is unknown. `baseDir` is the Liverary home itself (not its `userdata`), or null
+ * For a home whose owner is unknown. `baseDir` is the Liverary home itself (not its `data`), or null
  * when the backend's home is not known here, as for a WSL distro without an absolute LIVERARY_HOME.
  */
 export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
@@ -238,7 +238,7 @@ export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
         msg`Another Liverary server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try \`liverary update\`. If the older launcher cannot update, run \`liverary service uninstall\` and optionally reinstall with \`liverary service install\` from a current CLI. Install the current Liverary CLI from https://github.com/andongmin94/Liverary/releases/latest if \`liverary\` is missing or outdated, and pass \`${{ flag: `--base-dir "${baseDir}"` }}\` to each command. Then reopen Liverary. You can also set a separate LIVERARY_HOME and pair with the running server.`,
       );
 
-/** `baseDir` is the Liverary home itself, not its `userdata` state directory. */
+/** `baseDir` is the Liverary home itself, not its `data` state directory. */
 export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
   const uninstallCommand = `liverary service uninstall --base-dir "${baseDir}"`;
   return Option.match(owner, {

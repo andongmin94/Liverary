@@ -1,4 +1,5 @@
-import { mSource, msg, select } from "gt-react";
+import { msg, select } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "~/i18n/messages";
 
@@ -9,7 +10,7 @@ export function describePullRequestDiffError(
   error: string,
   providerName: string,
   term: ChangeRequestTermKind,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   if (/\brate limit\b|\brate[-_]limited\b|\btoo many requests\b/i.test(error)) {
     return {

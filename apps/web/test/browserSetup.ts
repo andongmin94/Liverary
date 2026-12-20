@@ -1,9 +1,11 @@
-import { beforeAll, beforeEach } from "vite-plus/test";
+import { setLocale } from "gt-react";
+import { beforeEach } from "vite-plus/test";
 import { commands } from "vite-plus/test/browser";
 
 import { initializeI18n } from "../src/i18n/initializeI18n";
 
-beforeAll(initializeI18n);
+await initializeI18n();
+await setLocale("ko");
 
 declare module "vite-plus/test/browser" {
   interface BrowserCommands {

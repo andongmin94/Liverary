@@ -194,11 +194,12 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
         if (openConfirmed && watermarkConfirmed) return;
         if (opened && openAdvanced(currentShell, openedAtBefore) && markedUnread(currentShell))
           return;
-        if (lastDispatchedUpdatedAt !== visitedAt) return;
+        // A newer visit can advance the watermark without recording this open.
         if (opened && !openConfirmed) {
           openPending = true;
           pendingOpenConfirmation = baseline;
         }
+        if (lastDispatchedUpdatedAt !== visitedAt) return;
         retryPending = true;
         onShell(currentShell);
       },

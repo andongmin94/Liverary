@@ -1,4 +1,5 @@
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
@@ -26,7 +27,7 @@ export function buildToolCallExpandedBody(
   workspaceRoot: string | undefined,
   visibleLabel: string,
   viewedImagePath: string | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   const blocks: string[] = [];
   const seen = new Set<string>([visibleLabel.trim()]);

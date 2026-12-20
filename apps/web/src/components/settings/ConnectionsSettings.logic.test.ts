@@ -67,8 +67,8 @@ describe("resolveCurrentOriginPairingUrl", () => {
   it.each([
     ["t3code://app/settings/connections", null],
     ["http://127.0.0.1:3774/settings", null],
-    ["http://t3.localhost:3773/settings/connections", null],
-    ["http://t3.localhost.:3773/settings", null],
+    ["http://liverary.localhost:3773/settings/connections", null],
+    ["http://liverary.localhost.:3773/settings", null],
     ["https://host.example.ts.net/settings", "https://host.example.ts.net/pair#token=abc"],
   ])("from %s", (href, expected) => {
     expect(resolveCurrentOriginPairingUrl("abc", href)).toBe(expected);
@@ -137,9 +137,9 @@ describe("resolveLocalVersionStatusLabel", () => {
   };
 
   it.each([
-    { errorContext: "check", availableVersion: null, expected: "Could not check for updates" },
-    { errorContext: "download", availableVersion: null, expected: "Update failed" },
-    { errorContext: "download", availableVersion: "0.1.17", expected: "Update 0.1.17 available" },
+    { errorContext: "check", availableVersion: null, expected: "업데이트를 확인할 수 없습니다" },
+    { errorContext: "download", availableVersion: null, expected: "업데이트 실패" },
+    { errorContext: "download", availableVersion: "0.1.17", expected: "업데이트 0.1.17 사용 가능" },
   ] as const)("labels a failed $errorContext with $availableVersion", (row) => {
     expect(
       resolveLocalVersionStatusLabel({

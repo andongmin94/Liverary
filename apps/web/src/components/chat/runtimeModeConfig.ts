@@ -7,7 +7,8 @@ import type {
   ProviderRuntimeModeLimit,
   RuntimeMode,
 } from "@t3tools/contracts";
-import { mSource, msg, type Msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "~/i18n/messages";
 import {
   type LucideIcon,
@@ -100,7 +101,7 @@ export function draftRuntimeModeLimitsInstance<InstanceId extends string>(
 
 export function resolveRuntimeModeOption(
   mode: RuntimeMode,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): {
   mode: RuntimeMode;
   label: string;
@@ -121,7 +122,7 @@ export function resolveRuntimeModeOption(
 export function runtimeModeDenial(
   managedPolicy: ManagedPolicySummary | undefined,
   mode: RuntimeMode,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   const ceiling = managedPolicy?.limits?.maxRuntimeMode;
   if (ceiling === undefined || managedRuntimeModeDenial(managedPolicy, mode) === undefined) {
@@ -139,7 +140,7 @@ export function runtimeModeDenial(
 export function resolveRuntimeModeOptions(
   modes: ReadonlyArray<RuntimeMode>,
   managedPolicy: ManagedPolicySummary | undefined,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
   limits?: ReadonlyArray<ProviderRuntimeModeLimit>,
 ) {
   return modes.map((mode) => {

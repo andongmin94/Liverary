@@ -246,11 +246,15 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
           activeTurnBlocks !== undefined &&
           (yield* loadProjectionForCommand(command, ["runs"], {
             runStatuses: ["starting", "running"],
-          })).runs.length > 0
+          })).runs.some(
+            (run) =>
+              command.type !== "thread.runtime-mode.set" ||
+              liveSessions.some((session) => session.providerInstanceId === run.providerInstanceId),
+          )
         ) {
           return yield* rejectThreadMutation(
             command,
-            `Thread ${command.threadId} has an active turn. Stop the current turn to switch worktrees.`,
+            `Thread ${command.threadId} has an active turn. Stop the current turn to ${activeTurnBlocks}.`,
           );
         }
         // The provider context holds only the active and target provider threads; a session kept

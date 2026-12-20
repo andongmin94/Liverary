@@ -104,6 +104,7 @@ function Chat(props: {
         return true;
       },
       isVoiceInputActive: () => props.dictating === true,
+      requestStop: () => false,
       isCaretAtStart: () => props.caretAtStart !== false,
       isModelPickerOpen: () => false,
       toggleModelPicker: () => void props.toggles?.push("main"),
@@ -682,13 +683,13 @@ it("steps an open find before the branch picker even after focus leaves the inpu
     <ChatWithFindBar branchOpens={branchOpens} steps={steps} />,
     options,
   );
-  await userEvent.click(screen.getByRole("searchbox", { name: "Find in thread" }));
+  await userEvent.click(screen.getByRole("searchbox", { name: "스레드에서 찾기" }));
   await userEvent.keyboard("{Control>}g{/Control}");
   await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
   expect(steps).toEqual([1, -1]);
   expect(branchOpens).toEqual([]);
 
-  await userEvent.click(screen.getByRole("button", { name: "Previous match" }));
+  await userEvent.click(screen.getByRole("button", { name: "이전 일치 항목" }));
   steps.length = 0;
   await userEvent.keyboard("{Control>}{Shift>}G{/Shift}{/Control}");
   expect(steps).toEqual([-1]);

@@ -1,4 +1,5 @@
-import { mSource, getMessages, msg, type Msg } from "gt-react";
+import { getMessages, msg, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -199,7 +200,7 @@ const failUpload = (job: UploadJob, reasonMessage: string | Msg, attachmentId?: 
     setUploadState(job.image.id, {
       status: "failed",
       environmentId: job.environmentId,
-      reason: mSource(reasonMessage),
+      reason: koreanMessages(reasonMessage),
       reasonMessage,
       ...(attachmentId ? { attachmentId } : {}),
       ...(job.previous ? { previous: job.previous } : {}),

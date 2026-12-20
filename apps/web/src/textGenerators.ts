@@ -18,7 +18,8 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import { getMessages, mSource, msg, useMessages } from "gt-react";
+import { getMessages, msg, useMessages } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 
@@ -64,7 +65,7 @@ export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
 
 export function textGeneratorDisplayName(
   config: TextGeneratorConfig,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   if (config.label) return config.label;
   const preset = TEXT_GENERATOR_PRESETS.find(

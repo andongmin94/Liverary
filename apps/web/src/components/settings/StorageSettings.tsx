@@ -23,7 +23,8 @@ import { useDebouncedValue } from "../../state/queries";
 import { AnimatedHeight } from "../AnimatedHeight";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
-import { getMessages, mSource, msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { getMessages, msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -313,7 +314,7 @@ const KEEP_WHEN_LABELS = {
 function lastRunSummary(
   entries: readonly { readonly label: string; readonly counts: string }[],
   machineCount: number,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   const first = entries[0];
   if (!first) return "";

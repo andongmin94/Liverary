@@ -1,4 +1,5 @@
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "~/i18n/messages";
 import {
@@ -48,7 +49,7 @@ function modelAlias(target: UsagePriceTarget, model: string) {
 export function usageAliasCell(
   targets: readonly UsagePriceTarget[],
   model: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): UsagePriceCell {
   if (targets.some((target) => target.aliases === null))
     return { state: "unavailable", value: "", placeholder: resolve(msg("Unavailable")) };
@@ -62,7 +63,7 @@ export function usagePriceCell(
   targets: readonly UsagePriceTarget[],
   model: string,
   field: UsagePriceField,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): UsagePriceCell {
   const optional = USAGE_PRICE_FIELDS.find((entry) => entry.key === field)!.optional;
   const values = targets.map((target) =>
@@ -95,7 +96,7 @@ export function matchesSavedUsagePriceCell(
 export function usagePriceTableChanges(
   target: UsagePriceTarget,
   drafts: readonly UsagePriceDraft[],
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   const changes: UsagePriceChange[] = [];
   const errors = new Map<string, string>();
@@ -186,7 +187,7 @@ export function usagePriceTableChanges(
 export function usagePriceTableErrors(
   targets: readonly UsagePriceTarget[],
   drafts: readonly UsagePriceDraft[],
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   return new Map(
     targets

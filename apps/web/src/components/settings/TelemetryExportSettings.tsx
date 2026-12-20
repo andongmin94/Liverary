@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { OtlpEndpointCheckResult, OtlpSignal, ServerObservability } from "@t3tools/contracts";
 import { useEffect, useEffectEvent, useState } from "react";
-import { mSource, msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../../i18n/messages";
 
 import { serverEnvironment } from "../../state/server";
@@ -50,7 +51,7 @@ const OVERRIDE_LABELS = {
 function runningOverride(
   running: ServerObservability | undefined,
   { key, sourceKey, variableKey }: SignalDescriptor,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   const url = running?.[key];
   const source = running?.[sourceKey];
@@ -65,7 +66,7 @@ const isHttpUrl = (url: string) => /^https?:\/\/./i.test(url);
 function endpointStatus(
   url: string,
   check: EndpointCheck | undefined,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   if (url === "") {
     return {

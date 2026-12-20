@@ -6238,7 +6238,7 @@ describe("CodexAdapter subagents, rollback, fork & unconfirmed Stop", () => {
       name: "to thread start keeps imported history",
       initialNativeTurns: ["imported-turn", "first-liverary-turn"],
       target: "thread_start" as const,
-      turns: [{ id: "first-t3", ordinal: 1, nativeId: "first-liverary-turn" }],
+      turns: [{ id: "first-liverary", ordinal: 1, nativeId: "first-liverary-turn" }],
       expected: ["imported-turn"],
     },
     {

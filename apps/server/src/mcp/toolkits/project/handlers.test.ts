@@ -825,7 +825,7 @@ it.effect("a launch into a new worktree creates nothing when its base ref has no
         checkWorktreeBase: ({ projectId, workspaceStrategy }) =>
           workspaceStrategy.type !== "worktree"
             ? Effect.void
-            : workspaceStrategy.baseRef === "t3/renamed"
+            : workspaceStrategy.baseRef === "liverary/renamed"
               ? Effect.fail(
                   new ThreadLaunch.ThreadLaunchBaseRefError({
                     projectId,
@@ -856,11 +856,11 @@ it.effect("a launch into a new worktree creates nothing when its base ref has no
           },
         });
 
-      const refused = (yield* launchFrom("t3/renamed")).at(-1)?.result;
+      const refused = (yield* launchFrom("liverary/renamed")).at(-1)?.result;
       expect(refused).toMatchObject({
         code: "invalid_request",
         message: expect.stringContaining(
-          'Base ref "t3/renamed" does not resolve to a commit in project "Client target" (/projects/client-target). No thread was created. Pass a branch, tag, or commit that exists there',
+          'Base ref "liverary/renamed" does not resolve to a commit in project "Client target" (/projects/client-target). No thread was created. Pass a branch, tag, or commit that exists there',
         ),
       });
       expect((yield* launchFrom("main", "feature/taken")).at(-1)?.result).toMatchObject({

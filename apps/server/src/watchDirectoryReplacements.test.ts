@@ -62,7 +62,7 @@ it.effect.each([
       const plain = yield* fs.stat(yield* fs.makeTempDirectoryScoped());
       const other = yield* fs.stat(yield* fs.makeTempDirectoryScoped());
       const root = path.resolve("/silent-watch", folder);
-      const entry = path.join(root, "userdata", "themes");
+      const entry = path.join(root, "data", "themes");
       const target = path.join(root, folder, "themes");
       const owns = (file: string) =>
         file === root || file.startsWith(`${root}/`) || file.startsWith(`${root}\\`);

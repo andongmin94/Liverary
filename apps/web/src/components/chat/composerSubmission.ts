@@ -2,7 +2,8 @@ import type { ComposerSubmissionIntent } from "../../composer-logic";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
-import { mSource, getLocale, msg, plural, part } from "gt-react";
+import { getLocale, msg, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -16,7 +17,7 @@ type ComposerSubmissionInput = {
 
 export function getComposerPromptLengthValidationMessage(
   prompt: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
   locale: string = getLocale(),
 ): string | null {
   const normalizedPrompt = prompt.trim();
@@ -40,7 +41,7 @@ export function getComposerPromptLengthValidationMessage(
 
 export function getComposerSubmissionValidationMessage(
   options: ComposerSubmissionInput,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   return options.submissionTarget === "provider-turn"
     ? getComposerPromptLengthValidationMessage(options.providerInput ?? options.prompt, resolve)

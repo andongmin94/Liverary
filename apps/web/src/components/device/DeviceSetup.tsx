@@ -3,7 +3,8 @@ import type { DevicePlatform, DeviceServiceState, EnvironmentId } from "@t3tools
 import { Check, CircleAlert } from "lucide-react";
 import { AuthSettingsWriteScope } from "@t3tools/contracts";
 import { useAtomMount } from "@effect/atom-react";
-import { mSource, msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -94,7 +95,7 @@ function DeviceHostDiagnostics(props: {
 export function platformSetupStatus(
   state: DeviceServiceState,
   platform: DevicePlatform,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   const hasDevices = state.devices.some((device) => device.platform === platform);
   if (platform === "android" && !hasDevices && isAndroidDiscoveryUncertain(state)) {

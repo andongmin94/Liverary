@@ -18,7 +18,8 @@ import {
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
-import { mSource, getMessages, msg, select } from "gt-react";
+import { getMessages, msg, select } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import { changeRequestTermKind } from "../components/pullRequest/changeRequestTerm";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -189,7 +190,7 @@ function filePathCopyTarget(
  */
 export function resolveActiveReferenceCopyTarget(
   input: ResolveActiveReferenceCopyTargetInput,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ActiveReferenceCopyTarget | null {
   const { activeSurface } = input;
   if (activeSurface !== null) {

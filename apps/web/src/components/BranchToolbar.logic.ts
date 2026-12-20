@@ -8,7 +8,8 @@ import {
 import { gitCommandErrorDetail, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
-import { type M, mSource, msg } from "gt-react";
+import { type M, msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { refSearchMatches, sanitizeNewRefName } from "@t3tools/shared/git";
 import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
@@ -52,7 +53,7 @@ export function resolveEnvironmentOptionLabel(
     runtimeLabel?: string | null;
     savedLabel?: string | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   const runtimeLabel = normalizeDisplayLabel(input.runtimeLabel);
   const savedLabel = normalizeDisplayLabel(input.savedLabel);
@@ -114,7 +115,10 @@ export function resolveContextStripLabelsCompact(input: {
     : input.neededWidth > input.availableWidth;
 }
 
-export function resolveEnvModeLabel(mode: EnvMode, resolve: MessageResolver = mSource): string {
+export function resolveEnvModeLabel(
+  mode: EnvMode,
+  resolve: MessageResolver = koreanMessages,
+): string {
   return mode === "worktree" ? resolve(msg("New worktree")) : resolve(msg("Current checkout"));
 }
 
@@ -126,7 +130,7 @@ export const WORKTREE_SUBMODULES_LABELS: Record<WorktreeSubmodules, string> = {
 
 export function resolveCurrentWorkspaceLabel(
   activeWorktreePath: string | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   return activeWorktreePath
     ? resolve(msg("Current worktree"))
@@ -136,7 +140,7 @@ export function resolveCurrentWorkspaceLabel(
 export function resolveLockedWorkspaceLabel(
   activeWorktreePath: string | null,
   effectiveEnvMode: EnvMode,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   if (activeWorktreePath)
     return activeWorktreePath.split(/[\\/]/).findLast(Boolean) ?? resolve(msg("Worktree"));
@@ -185,7 +189,7 @@ export function resolvePreviousWorktreeSeed(input: {
 
 export function resolvePreviousWorktreeLabel(
   seed: PreviousWorktreeSeed,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   return seed.branch
     ? resolve(msg`Previous worktree (${{ branch: seed.branch }})`)
@@ -296,7 +300,7 @@ export function resolveBranchTriggerLabel(
     resolvedActiveBranchIsRemote: boolean | null;
     startFromOrigin: boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   const {
     activeWorktreePath,

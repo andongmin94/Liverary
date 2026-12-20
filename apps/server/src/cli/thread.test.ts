@@ -141,7 +141,7 @@ it.effect("list --json lists every pull request linked to a thread, not the 5-en
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-thread-list-prs-" });
     yield* persistServerRuntimeState({
-      path: path.join(baseDir, "userdata", "server-runtime.json"),
+      path: path.join(baseDir, "data", "server-runtime.json"),
       state: yield* makePersistedServerRuntimeState({
         config: { host: "127.0.0.1", devUrl: undefined },
         port: 3_773,
@@ -250,7 +250,7 @@ it.effect("list shows that a thread is waiting for an answer, not only that it i
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-thread-list-" });
     yield* persistServerRuntimeState({
-      path: path.join(baseDir, "userdata", "server-runtime.json"),
+      path: path.join(baseDir, "data", "server-runtime.json"),
       state: yield* makePersistedServerRuntimeState({
         config: { host: "127.0.0.1", devUrl: undefined },
         port: 3_773,
@@ -332,7 +332,7 @@ it.effect("send answers the question a thread waits on instead of queuing behind
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-thread-send-" });
     yield* persistServerRuntimeState({
-      path: path.join(baseDir, "userdata", "server-runtime.json"),
+      path: path.join(baseDir, "data", "server-runtime.json"),
       state: yield* makePersistedServerRuntimeState({
         config: { host: "127.0.0.1", devUrl: undefined },
         port: 3_773,
@@ -451,7 +451,7 @@ it.effect("list resolves external tracked folders without overriding registered 
     yield* fs.makeDirectory(cwd, { recursive: true });
     yield* fs.makeDirectory(unrelated);
     yield* persistServerRuntimeState({
-      path: path.join(baseDir, "userdata", "server-runtime.json"),
+      path: path.join(baseDir, "data", "server-runtime.json"),
       state: yield* makePersistedServerRuntimeState({
         config: { host: "127.0.0.1", devUrl: undefined },
         port: 3_773,
@@ -862,7 +862,7 @@ it.effect("configure sets the model, then prints what the thread now uses", () =
     const path = yield* Path.Path;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-thread-configure-" });
     yield* persistServerRuntimeState({
-      path: path.join(baseDir, "userdata", "server-runtime.json"),
+      path: path.join(baseDir, "data", "server-runtime.json"),
       state: yield* makePersistedServerRuntimeState({
         config: { host: "127.0.0.1", devUrl: undefined },
         port: 3_773,

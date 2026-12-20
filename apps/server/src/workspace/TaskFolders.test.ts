@@ -2,10 +2,6 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- a clone needs a remote that never answers.
 import * as NodeHttp from "node:http";
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- the hook signals through a FIFO.
-import * as NodeChildProcess from "node:child_process";
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- the hook signals through a FIFO.
-import * as NodeFSP from "node:fs/promises";
 import type * as NodeNet from "node:net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, it } from "@effect/vitest";
@@ -25,6 +21,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 
 import { makeThread, threadCreatedEvent } from "../../testkit/PersistenceFixtures.ts";
 import * as ServerConfig from "../config.ts";
@@ -1110,23 +1107,20 @@ it.live("deletes the branch it made when cancelled during a checkout hook", () =
       // Unlocked, the registration no longer carries createWorktree's reason, so it cannot be
       // released and the branch cannot be deleted while the checkout still holds it.
       const started = path.join(tmp, "hook-started");
-      yield* Effect.promise(
-        () =>
-          new Promise<void>((resolve, reject) =>
-            NodeChildProcess.execFile("mkfifo", [started], (error) =>
-              error ? reject(error) : resolve(),
-            ),
-          ),
-      );
       const hook = path.join(app, ".git", "hooks", "post-checkout");
       yield* fileSystem.writeFileString(
         hook,
-        `#!/bin/sh\ngit worktree unlock "$PWD"\necho started > "${started}"\nsleep 2\n`,
+        `#!/bin/sh\ngit worktree unlock "$PWD"\necho started > "${started.replaceAll("\\", "/")}"\nsleep 2\n`,
       );
       yield* fileSystem.chmod(hook, 0o755);
 
+      const hookStarted = yield* fileSystem.watch(tmp).pipe(
+        Stream.filter((event) => path.basename(event.path) === path.basename(started)),
+        Stream.runHead,
+        Effect.forkChild({ startImmediately: true }),
+      );
       const fiber = yield* create("feature", [{ path: api }, { path: app }]).pipe(Effect.forkChild);
-      yield* Effect.promise(() => NodeFSP.readFile(started, "utf8"));
+      assert.isTrue(Option.isSome(yield* Fiber.join(hookStarted)));
       yield* Fiber.interrupt(fiber);
 
       assert.equal(yield* run(app, "branch", "--list", "feature"), "");

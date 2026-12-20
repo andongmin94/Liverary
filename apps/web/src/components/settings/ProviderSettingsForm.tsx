@@ -13,7 +13,8 @@ import {
   type SecretReference,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { mSource, msg, T, useGT, useMessages, type Msg } from "gt-react";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { XIcon } from "lucide-react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -216,7 +217,7 @@ function hasConfiguredValue(config: unknown, key: string): boolean {
 export function deriveProviderSettingsFields(
   definition: SettingsFormDefinition,
   value?: unknown,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ReadonlyArray<ProviderSettingsFieldModel> {
   const schemaAnnotation = readProviderSettingsFormSchemaAnnotation(definition);
   const orderedKeys = new Map(

@@ -744,17 +744,13 @@ describe("handoff delivery", () => {
         status: "completed" as const,
       };
       const latest = message("item:three", "assistant", "Latest result");
+      const next = { ...message("item:four", "user", "Continue"), runId: RunId.make("run:next") };
       const extra = {
         ...handoff,
         id: ContextHandoffId.make("handoff:two"),
         history: {
           ...handoff.history!,
-          messages: [
-            messages[0]!,
-            completed,
-            latest,
-            { ...message("item:four", "user", "Continue"), runId: RunId.make("run:next") },
-          ],
+          messages: [messages[0]!, completed, latest, next],
         },
       };
       let delivered: ProviderAdapter.ProviderAdapterHistoricalContext | undefined;
@@ -774,7 +770,7 @@ describe("handoff delivery", () => {
             persisted.push(value);
           }),
       });
-      assert.deepEqual(delivered?.messages, [completed, latest]);
+      assert.deepEqual(delivered?.messages, [completed, latest, next]);
       const serialized = yield* encodeJson(
         historyResponseItems(delivered!.messages, delivered!.context),
       );
@@ -787,7 +783,7 @@ describe("handoff delivery", () => {
         persisted
           .filter((entry) => entry.delivery?.status === "injected")
           .map((entry) => entry.delivery?.itemIds),
-        [[completed.itemId], [completed.itemId, latest.itemId]],
+        [[completed.itemId], [completed.itemId, latest.itemId, next.itemId]],
       );
       assert.equal(serialized.split("run=run:source").length - 1, 1);
       assert.include(serialized, "item=item:three");

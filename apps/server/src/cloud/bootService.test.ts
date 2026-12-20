@@ -273,7 +273,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     cliVersion = "1.2.3",
     serviceBaseDir = baseDir,
     insideService: boolean | string = false,
-    hostExecPath = "/usr/bin/t3",
+    hostExecPath = "/usr/bin/liverary",
     underSudo = false,
   ) =>
     Effect.gen(function* () {
@@ -352,9 +352,12 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     Effect.gen(function* () {
       const { service, fs, baseDir, statePath, commands } = yield* makeHarness();
       yield* service.install();
+      commands.length = 0;
       const state = yield* fs.readFileString(statePath);
       const path = yield* Path.Path;
-      const db = new NodeSqlite.DatabaseSync(path.join(baseDir, "userdata", "statev2.sqlite"));
+      const dbPath = path.join(baseDir, "data", "statev2.sqlite");
+      yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
+      const db = new NodeSqlite.DatabaseSync(dbPath);
       db.exec(
         "CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT); INSERT INTO effect_sql_migrations VALUES (9999, 'FutureLayout')",
       );
@@ -1110,7 +1113,11 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       const path = yield* Path.Path;
       const plan = yield* service.install();
       const program = BootService.bootServiceProgramOf(yield* fs.readFileString(plan.unitPath));
-      const running = yield* fs.open(program ?? "", { flag: "r" });
+      const windows = (yield* HostProcess.Platform) === "win32";
+      // Windows locks an open destination. A hard link keeps the old inode visible after replacement.
+      const runningPath = windows ? path.join(plan.baseDir, "running-launcher") : (program ?? "");
+      if (windows) yield* fs.link(program ?? "", runningPath);
+      const running = yield* fs.open(runningPath, { flag: "r" });
 
       const newer = yield* makeService(undefined, "1.2.4");
       const newerEntry = path.join(plan.baseDir, "runtime", "versions", "1.2.4", "liverary");
@@ -1121,7 +1128,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         program,
       );
       expect(yield* fs.readFileString(program ?? "")).toBe("#!/bin/sh\n# 1.2.4\n");
-      expect((yield* fs.stat(program ?? "")).mode & 0o111).toBe(0o111);
+      if (!windows) expect((yield* fs.stat(program ?? "")).mode & 0o111).toBe(0o111);
       // A running launcher keeps its own copy instead of being written into.
       const buffer = new Uint8Array(64);
       const read = yield* running.read(buffer);

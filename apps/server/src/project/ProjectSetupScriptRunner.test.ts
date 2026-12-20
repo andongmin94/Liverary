@@ -554,12 +554,17 @@ const runObservedSetup = Effect.fnUntraced(function* (
               "-NoProfile",
               "-NonInteractive",
               "-Command",
-              shellInput.replaceAll("\r", "\n"),
+              "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
+                shellInput.replaceAll("\r", "\n"),
             ]
           : ["--noprofile", "--norc", "-c", shellInput.replaceAll("\r", "\n")],
         {
           cwd,
-          env: { PATH: env.PATH },
+          env: {
+            PATH: env.PATH ?? env.Path,
+            PATHEXT: env.PATHEXT,
+            SystemRoot: env.SystemRoot ?? env.SYSTEMROOT,
+          },
         },
       ),
     );

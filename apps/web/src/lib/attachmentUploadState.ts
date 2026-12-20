@@ -1,6 +1,7 @@
 import { wholeUploadPercent } from "@t3tools/client-runtime/upload-progress";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { mSource, msg, type Msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../i18n/messages";
 
@@ -42,7 +43,7 @@ export function attachmentUploadBlockReason(
     readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
     readonly environmentId: EnvironmentId;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   let pending = 0;
 

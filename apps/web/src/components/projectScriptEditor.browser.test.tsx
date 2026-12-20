@@ -113,23 +113,23 @@ describe("project action editor icon picker", () => {
     setup();
     await using screen = await render(null);
     await open(screen, { scriptId: null, initial: EMPTY_PROJECT_SCRIPT_INPUT });
-    const trigger = page.getByRole("button", { name: "Choose icon" });
+    const trigger = page.getByRole("button", { name: "아이콘 선택" });
 
     await trigger.click();
     await expect
-      .element(page.getByRole("button", { name: "Play", exact: true }))
+      .element(page.getByRole("button", { name: "재생", exact: true }))
       .toHaveAttribute("aria-pressed", "true");
     await expect
-      .element(page.getByRole("button", { name: "Build", exact: true }))
+      .element(page.getByRole("button", { name: "빌드", exact: true }))
       .toHaveAttribute("aria-pressed", "false");
-    await page.getByRole("button", { name: "Build", exact: true }).click();
+    await page.getByRole("button", { name: "빌드", exact: true }).click();
 
     await trigger.click();
     await expect
-      .element(page.getByRole("button", { name: "Build", exact: true }))
+      .element(page.getByRole("button", { name: "빌드", exact: true }))
       .toHaveAttribute("aria-pressed", "true");
     await expect
-      .element(page.getByRole("button", { name: "Play", exact: true }))
+      .element(page.getByRole("button", { name: "재생", exact: true }))
       .toHaveAttribute("aria-pressed", "false");
   });
 });

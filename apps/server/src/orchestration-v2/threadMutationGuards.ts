@@ -284,8 +284,7 @@ export const prepareAutomaticSettlement = Effect.fn("Orchestrator.prepareAutomat
     const { thread, runs, runtimeRequests } = yield* store
       .getThreadRecords(threadId, ["runs", "runtimeRequests"], {
         runtimeRequestStatuses: ["pending"],
-        runStatuses: ["queued"],
-        includeLatestExecutedRun: true,
+        // A cancelled continuation can still own a pending restart effect.
       })
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
     if (

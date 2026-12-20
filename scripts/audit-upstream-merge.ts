@@ -332,6 +332,13 @@ const RUNTIME_NAME_READERS =
   /^(?:apps\/server\/src\/(?:cloud\/service(?:Protocol|Protection)|provider\/antigravityAuthSupport|provider\/Drivers\/ClaudeHome|persistence\/Migrations\/(?:081|098)_\w+|scheduledTasks\/webhookTemplate|storageCleanup|vcs\/VcsDriver)|packages\/shared\/src\/(?:assistantCitations|composerContextReferences|liveraryMcpToolPresentation|htmlRender|markdownHast|mcpApp|threadLinks)|packages\/provider-acp\/src\/server\/sessionConfig)(?:\.test)?\.ts$|^scripts\/audit-upstream-merge(?:\.test)?\.ts$/;
 
 function requiresBrandingFix({ path, text }: AddedLine): boolean {
+  // The bundled Ghostty WASM imports this exact callback from the JavaScript host.
+  if (
+    path === "packages/terminal-ghostty/src/runtime.ts" &&
+    text.trim() ===
+      "t3_write_pty: (_terminal: number, userdata: number, pointer: number, length: number) => {"
+  )
+    return false;
   if (!RUNTIME_NAME_READERS.test(path) && RUNTIME_NAMES.some((pattern) => pattern.test(text)))
     return true;
   const declaration = PRODUCT_DECLARATION.exec(text)?.[1];

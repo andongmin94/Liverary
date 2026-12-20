@@ -3,7 +3,8 @@ import {
   type EasDeviceHostConfig as EasDeviceHostConfigType,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { mSource, msg, plural, part } from "gt-react";
+import { msg, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -11,7 +12,7 @@ export const parseEasDeviceHostDraft = Schema.decodeUnknownOption(EasDeviceHostC
 
 export const newEasDeviceHost = (
   id: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): EasDeviceHostConfigType => ({
   kind: "eas",
   id,
@@ -51,7 +52,7 @@ export function easDeviceHostRemoved(
 
 export function easSessionLimits(
   host: EasDeviceHostConfigType,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   return resolve(
     msg`Up to ${plural(

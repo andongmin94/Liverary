@@ -1,6 +1,6 @@
 import { sha256 } from "@noble/hashes/sha2";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { getMessages, setLocale } from "gt-react";
+import { m } from "~/i18n/messages";
 import JSZip from "jszip";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -92,16 +92,11 @@ describe("Open VSX themes", () => {
 });
 
 it("shows a failed search in the language on screen when it fails", async () => {
-  await setLocale("en");
-  await using _english = { [Symbol.asyncDispose]: () => setLocale("en") };
   using _fetch = vi.spyOn(window, "fetch").mockImplementation(async () => {
-    await setLocale("de");
     return new Response(null, { status: 503 });
   });
 
   const failure = await searchOpenVsxThemes("dark").catch((cause: unknown) => cause);
 
-  expect(thrownErrorMessage(failure, await getMessages())).toBe(
-    "Die Open-VSX-Suche ist gerade nicht verfügbar.",
-  );
+  expect(thrownErrorMessage(failure, m)).toBe("지금은 Open VSX 검색을 사용할 수 없습니다.");
 });

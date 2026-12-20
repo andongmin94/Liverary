@@ -21,7 +21,8 @@ import {
 import { childThreadInputsTitle } from "@t3tools/client-runtime/state/threads";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import * as DateTime from "effect/DateTime";
-import { mSource, msg, T, Var } from "gt-react";
+import { msg, T, Var } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import {
   CircleDashedIcon,
   CircleStopIcon,
@@ -68,7 +69,7 @@ export function childInputNowItem(
       intent?: SideThreadOpenIntent,
     ) => void;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): (ThreadNowItem & { readonly waitingLabel: string }) | null {
   const { childThreadInputs, onOpenThread } = input;
   const first = childThreadInputs[0];
@@ -131,7 +132,7 @@ export function goalNowItem(
     readonly isWorking: boolean;
     readonly onSendCommand: (text: string, failureMessage: string) => Promise<void>;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ThreadNowItem {
   const { isWorking, onSendCommand } = input;
   const presentation = presentProviderGoal(input.goal, isWorking, resolve);
@@ -230,7 +231,7 @@ export function runStopNowItem(input: {
  */
 export function backgroundWorkNowItems(
   input: BackgroundWorkNowInput,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): { readonly userAction: ThreadNowItem | null; readonly background: ThreadNowItem | null } {
   const forUser = input.tasks.filter((task) => task.needsUserAction === true);
   const background = input.tasks.filter((task) => task.needsUserAction !== true);
@@ -398,7 +399,7 @@ export function branchMismatchBannerItem(
     readonly onRestore: () => void;
     readonly onDismiss: () => void;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ComposerBannerStackItem {
   const { mismatch } = input;
   const branchTooltip = (

@@ -110,9 +110,9 @@ it("keeps environment-wide keybindings read-only while a project is selected", a
   try {
     await using screen = await render(<KeybindingsSettingsPanel />);
 
-    await expect.element(screen.getByRole("button", { name: "Add keybinding" })).toBeDisabled();
+    await expect.element(screen.getByRole("button", { name: "단축키 추가" })).toBeDisabled();
     await expect
-      .element(screen.getByText("Environment-wide setting. Select an environment to change it."))
+      .element(screen.getByText("환경 전체 설정입니다. 변경하려면 환경을 선택하세요."))
       .toBeVisible();
   } finally {
     settingsScope.kind = "environment";
@@ -126,12 +126,12 @@ it("finds a command with no shortcut in search and assigns one", async () => {
     async () => {
       await using screen = await render(<KeybindingsSettingsPanel />);
 
-      await userEvent.type(screen.getByRole("searchbox", { name: "Search keybindings" }), "cite");
+      await userEvent.type(screen.getByRole("searchbox", { name: "단축키 검색" }), "cite");
       await screen
-        .getByRole("button", { name: "Edit shortcut for Chat: Cite Selection: Unassigned" })
+        .getByRole("button", { name: "채팅: 선택 영역 인용 단축키 편집: 할당되지 않음" })
         .click();
       await userEvent.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
-      await screen.getByRole("button", { name: "Save" }).click();
+      await screen.getByRole("button", { name: "저장" }).click();
       expect(mutate).toHaveBeenLastCalledWith({
         environmentId: "env",
         input: { command: "chat.citeSelection", key: expect.any(String) },

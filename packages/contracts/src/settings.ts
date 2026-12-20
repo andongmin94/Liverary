@@ -2098,6 +2098,7 @@ export const resolveReportedProviderEnabled = (
   projectId: ProjectId | null,
   provider: ReportedProvider,
 ): boolean => {
+  if (provider.driver === "grok" && !reportedLegacyGrokStillRuns(provider)) return false;
   if (!reportedLegacyGrokStillRuns(provider)) {
     return resolveProjectProviderInstanceEnabled(settings, projectId, provider.instanceId);
   }

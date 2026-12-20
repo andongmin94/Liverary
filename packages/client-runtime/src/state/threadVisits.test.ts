@@ -22,7 +22,6 @@ import { expect, it, vi } from "vite-plus/test";
 
 import type { VisitThreadInput } from "../operations/commands.ts";
 import * as Runtime from "./runtime.ts";
-import { claimThreadOpen } from "./threadSearch.ts";
 import { recordRpcStream } from "../../testkit/story/Runner.ts";
 import * as Story from "../../testkit/story/Story.ts";
 import * as EnvironmentShells from "./environmentShells.ts";
@@ -154,7 +153,7 @@ it("sends an unseen completion without waiting for the throttle", () => {
 
 it("does not resend the open a palette pick already sent", () => {
   using t = setup("thread-palette", { updatedAt: at(10), lastVisitedAt: at(0), latestRun: null });
-  claimThreadOpen(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1));
+  expect(t.threadOpens.claim(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1))).toBe(true);
   t.mount();
   expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10) }]);
 });
@@ -224,7 +223,7 @@ it("sends the open when the shell arrives and retains it after a failed visit", 
     const retry = Deferred.makeUnsafe<void, string>();
     t.responses.push(Deferred.await(first));
     t.mount();
-    expect(claimThreadOpen(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1))).toBe(false);
+    expect(t.threadOpens.claim(environmentId, t.ref.threadId, Date.UTC(2026, 0, 1))).toBe(false);
     expect(t.visits).toEqual([]);
 
     t.update({ updatedAt: at(10), lastVisitedAt: at(0), latestRun: null });

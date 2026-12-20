@@ -11,7 +11,7 @@ import {
 import { environmentCatalog } from "../../connection/catalog";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { environmentProjects } from "../../state/projects";
-import { environmentPresentations } from "../../state/presentation";
+import { serverEnvironment } from "../../state/server";
 import type { Project } from "../../types";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -64,16 +64,15 @@ function permissionsFixture(props: Parameters<typeof ContextPermissions>[0] = {}
             displayName: "repo",
           },
   });
+  const config = vi
+    .spyOn(serverEnvironment, "configValueAtom")
+    .mockReturnValue(Atom.make({ managedPolicy } as ServerConfig));
   const registry = AtomRegistry.make({
     initialValues: [
       Atom.initialValue(
         environmentCatalog.catalogAtom,
         AsyncResult.success({ isReady: true, entries: new Map() }),
         { skipInitialRun: true },
-      ),
-      Atom.initialValue(
-        environmentPresentations.serverConfigsAtom,
-        new Map([[EnvironmentId.make("managed"), { managedPolicy } as ServerConfig]]),
       ),
       Atom.initialValue(environmentProjects.projectsAtom, [
         project("solo"),
@@ -88,6 +87,7 @@ function permissionsFixture(props: Parameters<typeof ContextPermissions>[0] = {}
   const unmount = registry.mount(environmentProjects.projectsAtom);
   return {
     [Symbol.dispose]() {
+      config.mockRestore();
       unmount();
       registry.dispose();
     },
@@ -232,7 +232,6 @@ it("focuses the checked permission and navigates with Left and Right arrows in a
       </OwnerWindowContext>,
       popoutWindow.document.body,
     ),
-    { router: false },
   );
 
   const trigger = popoutWindow.document.querySelector<HTMLButtonElement>("button");
@@ -243,7 +242,7 @@ it("focuses the checked permission and navigates with Left and Right arrows in a
   });
 
   await vi.waitFor(() => {
-    expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("Full access");
+    expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("전체 액세스");
   });
 
   const press = (key: string) =>
@@ -255,8 +254,8 @@ it("focuses the checked permission and navigates with Left and Right arrows in a
     });
 
   await press("ArrowLeft");
-  expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("Auto");
+  expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("자동");
 
   await press("ArrowRight");
-  expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("Full access");
+  expect(popoutWindow.document.activeElement?.getAttribute("aria-label")).toBe("전체 액세스");
 });

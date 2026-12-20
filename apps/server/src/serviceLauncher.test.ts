@@ -1,7 +1,10 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- observes the children the launcher spawns with Node built-ins.
+import type * as NodeChildProcess from "node:child_process";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- the free-space probe is a plain Promise callback.
 import * as NodeFS from "node:fs";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- models the service manager reading disk through the launcher's Promise callback.
 import * as NodeFSP from "node:fs/promises";
+import * as NodeNet from "node:net";
 import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -42,6 +45,21 @@ import {
   SERVICE_STOP_MARKER_FILE,
 } from "./cloud/serviceProtocol.ts";
 
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeChildProcess>();
+  const spawn = (...args: Parameters<typeof actual.spawn>) => {
+    // Windows cannot execute a shebang. Use Node for the fixture program selected by the launcher.
+    const [command, argv, options] = args;
+    return HostProcess.Platform.defaultValue() === "win32" &&
+      argv?.[0] === "serve" &&
+      command.endsWith(".exe") &&
+      NodeFS.existsSync(command + ".js")
+      ? actual.spawn(process.execPath, [command + ".js", ...argv], options)
+      : actual.spawn(...args);
+  };
+  return { ...actual, spawn: spawn as typeof actual.spawn };
+});
+
 const writeSparseFile = (filePath: string, size: number) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -79,6 +97,8 @@ const unitPlan = (root: string, version: string, command = "liverary") => ({
   unitPath: `${root}/unit/liverary.service`,
 });
 
+const runtimeName = HostProcess.Platform.defaultValue() === "win32" ? "liverary.exe" : "liverary";
+
 const writeFakeRuntime = (
   fs: FileSystem.FileSystem,
   path: Path.Path,
@@ -94,7 +114,7 @@ const writeFakeRuntime = (
     const onStop = windows
       ? '\nprocess.on("message", (message) => {if (message.type === "stop") process.exit(0);});\n'
       : "";
-    if (windows) yield* fs.writeFileString(entryPath, "");
+    if (windows) yield* fs.writeFileString(entryPath, path.basename(versionDir));
     yield* fs.writeFileString(
       windows ? entryPath + ".js" : entryPath,
       `#!${process.execPath}\n${childSource}${onStop}`,
@@ -773,7 +793,7 @@ process.exit(0);
           {
             stateDirOwnerPollMs: 10,
             writeLog: (line) => {
-              if (line.includes("owns this Liverary home")) refused.resolve();
+              if (line.includes("owns this Liverary data directory")) refused.resolve();
             },
             onChildSpawn: (child) => {
               spawnCount += 1;
@@ -859,7 +879,7 @@ process.exit(0);
           {
             stateDirOwnerPollMs: 10,
             writeLog: (line) => {
-              if (line.includes("owns this Liverary home")) refused.resolve();
+              if (line.includes("owns this Liverary data directory")) refused.resolve();
             },
             onChildSpawn: (child) => {
               child.on("message", (message) => {
@@ -1053,12 +1073,12 @@ if (context.update?.status === "pending") {
       const { fs, root, unit, recover } = yield* commitUpdate(render);
       const expected = render({
         ...unitPlan(root, "1.1.0"),
-        program: [`${root}/runtime/launcher/liverary`, "__service-launcher"],
+        program: [`${root.replaceAll("\\", "/")}/runtime/launcher/liverary`, "__service-launcher"],
       });
       assert.equal(yield* fs.readFileString(unit.path), expected);
       assert.equal(
-        yield* fs.readFileString(`${root}/runtime/launcher/liverary`),
-        yield* fs.readFileString(`${root}/runtime/versions/1.1.0/liverary`),
+        yield* fs.readFileString(`${root}/runtime/launcher/${runtimeName}`),
+        yield* fs.readFileString(`${root}/runtime/versions/1.1.0/${runtimeName}`),
       );
       assert.equal(
         yield* fs.readFileString(`${root}/runtime/launcher/.install-complete`),
@@ -1080,8 +1100,8 @@ if (context.update?.status === "pending") {
       const { fs, root, unit } = yield* commitUpdate(render);
       assert.equal(yield* fs.readFileString(unit.path), render(unitPlan(root, "1.0.0")));
       assert.equal(
-        yield* fs.readFileString(`${root}/runtime/launcher/liverary`),
-        yield* fs.readFileString(`${root}/runtime/versions/1.1.0/liverary`),
+        yield* fs.readFileString(`${root}/runtime/launcher/${runtimeName}`),
+        yield* fs.readFileString(`${root}/runtime/versions/1.1.0/${runtimeName}`),
       );
       assert.equal(
         yield* fs.readFileString(`${root}/runtime/launcher/.install-complete`),
@@ -1174,10 +1194,7 @@ if (context.update?.status === "pending") {
         },
       );
       yield* Effect.promise(() =>
-        launcher.run().then(
-          () => Promise.reject(new Error("launcher unexpectedly completed")),
-          () => Promise.resolve(),
-        ),
+        expect(launcher.run()).rejects.toThrow("Active child exited unexpectedly (0)."),
       );
 
       const state = yield* Effect.promise(() => readServiceState(statePath));
@@ -1376,10 +1393,15 @@ if (context.update?.status === "pending") {
       `);
       seed.close();
 
+      const windows = (yield* HostProcess.Platform) === "win32";
+      const bystanderPipe = windows
+        ? "\\\\.\\pipe\\" + path.basename(root)
+        : path.join(root, "peer.sock");
       const encoded = JSON.stringify({
         root,
         databasePath,
         observationsPath,
+        bystanderPipe,
         journalMode,
         crash,
         damageCopy: scenario === "wal-bad-copy",
@@ -1392,9 +1414,9 @@ if (context.update?.status === "pending") {
               : null,
       });
       const childSource = `
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
+import { connect } from "node:net";
 import { readdirSync, statSync, writeFileSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 const paths = ${encoded};
 const context = JSON.parse(process.env.LIVERARY_SERVICE_LAUNCHER_CONTEXT);
@@ -1408,30 +1430,26 @@ if (context.update?.status === "pending") {
   process.exit(1);
 } else if (context.update === undefined) {
   if (paths.bystander) {
-    // A CLI command or sqlite3 session that opened the database before the update. The reader
-    // closes after the rollback, which used to checkpoint into and delete the restored files.
-    // The idle one first uses its connection after the rollback and must see the restored file.
-    // Named pipes: each side blocks until the other writes, with no polling.
-    execFileSync("mkfifo", [paths.root + "/close-bystander", paths.root + "/bystander-closed"]);
+    // A CLI reader on Unix can close after rollback. Windows locks the sidecars until it exits.
+    // An idle connection should see the restored file on its first write.
     const bystander = spawn(process.execPath, ["--input-type=module", "-e", \`
       import { DatabaseSync } from "node:sqlite";
-      import { readFile, writeFile } from "node:fs/promises";
+      import { createServer } from "node:net";
       const db = new DatabaseSync(\${JSON.stringify(paths.databasePath)});
       const idle = \${JSON.stringify(paths.bystander === "idle")};
       if (!idle) db.prepare("SELECT count(*) FROM orchestration_events").get();
-      process.stdout.write("ready");
-      // A blocked pipe open keeps process.exit from finishing; a signal ends the process.
-      setTimeout(() => process.kill(process.pid, "SIGKILL"), 60_000);
-      await readFile(\${JSON.stringify(paths.root)} + "/close-bystander");
-      let result = "closed";
-      try {
-        if (idle) db.exec("INSERT INTO orchestration_events (payload) VALUES ('from bystander')");
-        db.close();
-      } catch {
-        result = "failed";
-      }
-      await writeFile(\${JSON.stringify(paths.root)} + "/bystander-closed", result);
-      process.exit(0);
+      const server = createServer((socket) => {
+        server.close();
+        try {
+          if (idle) db.exec("INSERT INTO orchestration_events (payload) VALUES ('from bystander')");
+          db.close();
+          socket.end("closed");
+        } catch {
+          socket.end("failed");
+        }
+      });
+      server.listen(\${JSON.stringify(paths.bystanderPipe)}, () => process.stdout.write("ready"));
+      setTimeout(() => process.exit(1), 60_000).unref();
     \`], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
     await new Promise((resolve, reject) => {
       bystander.stdout.once("data", resolve);
@@ -1473,12 +1491,13 @@ if (context.update?.status === "pending") {
   process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.databasePath });
 } else {
   if (paths.bystander) {
-    // The bystander closes after the restore and before this server opens the database.
-    // A bystander that is gone never opens its end of the pipes. A blocked pipe open keeps
-    // process.exit from finishing, so fail with a signal instead of hanging.
-    setTimeout(() => process.kill(process.pid, "SIGKILL"), 30_000);
-    await writeFile(paths.root + "/close-bystander", "close");
-    if ((await readFile(paths.root + "/bystander-closed", "utf8")) !== "closed") process.exit(1);
+    if (context.update.reason !== "rollback-interrupted") {
+      const peer = connect(paths.bystanderPipe);
+      peer.setTimeout(30_000, () => peer.destroy(new Error("Bystander timeout")));
+      let result = "";
+      for await (const chunk of peer) result += chunk;
+      if (result !== "closed") process.exit(1);
+    }
     const db = new DatabaseSync(paths.databasePath);
     db.exec("INSERT INTO orchestration_events (payload) VALUES ('after rollback')");
     db.close();
@@ -1507,15 +1526,33 @@ if (context.update?.status === "pending") {
           backupSpaceProbe: { canClone: async () => false },
         },
       );
-      yield* Effect.promise(() =>
-        launcher.run().then(
-          () => Promise.reject(new Error("launcher unexpectedly completed")),
-          () => Promise.resolve(),
-        ),
-      );
-
+      const locked = windows && scenario === "wal-bystander";
+      if (locked) {
+        // Windows prevents unlinking an active reader's WAL. Restart after closing the reader.
+        yield* Effect.promise(() => expect(launcher.run()).rejects.toThrow(/EBUSY|EPERM/));
+        const interrupted = yield* Effect.promise(() => readServiceState(statePath));
+        assert.equal(interrupted.update?.status, "pending");
+        yield* Effect.promise(async () => {
+          const peer = NodeNet.connect(bystanderPipe);
+          peer.setTimeout(30_000, () => peer.destroy(new Error("Bystander timeout")));
+          let result = "";
+          for await (const chunk of peer) result += chunk;
+          assert.equal(result, "closed");
+        });
+        yield* Effect.promise(() =>
+          expect(new Launcher(root, interrupted).run()).rejects.toThrow(
+            "Active child exited unexpectedly (0).",
+          ),
+        );
+      } else {
+        yield* Effect.promise(() =>
+          expect(launcher.run()).rejects.toThrow("Active child exited unexpectedly (0)."),
+        );
+      }
       const state = yield* Effect.promise(() => readServiceState(statePath));
-      assert.equal(state.update?.status, "rolled-back");
+      assert.equal(state.update?.status, locked ? "failed" : "rolled-back");
+      if (state.update?.status === "failed")
+        assert.equal(state.update.reason, "rollback-interrupted");
       const observed = JSON.parse(yield* fs.readFileString(observationsPath));
       // A WAL database's main file is copied before the server is asked to stop; others fall back offline.
       assert.deepEqual(
@@ -1982,6 +2019,7 @@ process.exit(context.update?.status === "pending" ? 1 : 0);
       );
       assert.isTrue(
         lines.some((line) => line.includes("Backing up the database") && line.includes("ENOENT")),
+        lines.join(""),
       );
     }),
   );

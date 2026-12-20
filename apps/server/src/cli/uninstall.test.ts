@@ -58,13 +58,13 @@ it.layer(layerTest)("liverary uninstall command", (it) => {
         BootService.renderBootServiceUnit({
           program: ["/home/me/.liverary/runtime/versions/1.0.0/liverary", "__service-launcher"],
           baseDir: "/home/me/.liverary",
-          logPath: "/home/me/.liverary/userdata/logs/boot-service.log",
+          logPath: "/home/me/.liverary/data/logs/boot-service.log",
           unitPath,
         }),
       );
       const bootServiceLayer = BootService.layer({
         baseDir,
-        logsDir: path.join(baseDir, "userdata", "logs"),
+        logsDir: path.join(baseDir, "data", "logs"),
         cliVersion: packageJson.version,
       }).pipe(
         Layer.provide(
@@ -120,7 +120,7 @@ it.layer(layerTest)("liverary uninstall command", (it) => {
         yield* fs.symlink(installed, launcher);
         const bootServiceLayer = BootService.layer({
           baseDir,
-          logsDir: path.join(baseDir, "userdata", "logs"),
+          logsDir: path.join(baseDir, "data", "logs"),
           cliVersion: packageJson.version,
         }).pipe(
           Layer.provide(

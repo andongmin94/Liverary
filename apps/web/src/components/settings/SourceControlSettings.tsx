@@ -34,7 +34,8 @@ import {
 } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
 import { Switch } from "../ui/switch";
-import { mSource, msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../../i18n/messages";
 
 import { GitIcon, JujutsuIcon, type Icon } from "../Icons";
@@ -85,7 +86,7 @@ function isVcsNotReady(item: VcsDiscoveryItem | SourceControlProviderDiscoveryIt
 
 function authPresentation(
   auth: SourceControlProviderAuth,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): {
   readonly label: string;
   readonly badge: "secondary" | null;

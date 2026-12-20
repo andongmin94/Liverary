@@ -418,6 +418,7 @@ export const olderSettledTitleCandidatesQuery = (
   WHERE (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledOverride') END) = 'settled'
     AND (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledAt') END) < ${before}
     AND ${searchableThreadCondition(sql, "threads")}
+        AND ${isNativeSessionListed(sql, "threads")}
     AND projects.deleted_at IS NULL
     ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
 `;
@@ -465,7 +466,8 @@ export const messageHitsQuery = (
             messages.search_text IS NOT NULL AS "hasSearchText",
             messages.created_at AS "messageCreatedAt"
           FROM orchestration_v2_projection_messages AS messages
-          INNER JOIN eligible ON eligible.thread_id = messages.thread_id
+      -- Keep the rowid scan first, even when SQLite estimates a smaller project scope.
+      CROSS JOIN eligible ON eligible.thread_id = messages.thread_id
           WHERE ${indexedMessageCondition(sql)}
             -- A scan reads every message it passes, so it stops at the newest ones.
             AND messages.rowid > (
@@ -729,8 +731,6 @@ export const make = Effect.gen(function* () {
         AND (CASE WHEN json_valid(threads.payload_json) THEN json_extract(threads.payload_json, '$.settledAt') END) < ${before}
         AND ${searchableThreadCondition(sql, "threads")}
         AND ${isNativeSessionListed(sql, "threads")}
-        AND json_extract(threads.payload_json, '$.settledOverride') = 'settled'
-        AND json_extract(threads.payload_json, '$.settledAt') < ${before}
         AND (${projectIds} IS NULL
           OR threads.project_id IN (SELECT value FROM json_each(${projectIds})))
     `,

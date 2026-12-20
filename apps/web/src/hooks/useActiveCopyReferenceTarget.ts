@@ -8,7 +8,8 @@ import {
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { AsyncResult, type AtomRegistry } from "effect/reactivity";
-import { type M, mSource, useMessages } from "gt-react";
+import { type M, useMessages } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { useContext } from "react";
 
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../diffPanelStore";
@@ -74,7 +75,7 @@ function readActiveCopyReferenceTarget(
     readonly registry?: AtomRegistry.AtomRegistry | undefined;
     readonly resolve?: MessageResolver | undefined;
   },
-  m: M = mSource,
+  m: M = koreanMessages,
 ): ActiveReferenceCopyTarget | null {
   const registry = options?.registry ?? appAtomRegistry;
   const resolve = options?.resolve ?? m;

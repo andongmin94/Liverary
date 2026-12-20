@@ -51,7 +51,8 @@ import {
   showThemeInspectorHover,
   type ThemeElementInspection,
 } from "./themeInspector";
-import { mSource, msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../../i18n/messages";
 
 const THEME_EDITOR_SIMPLE_ROLES: ReadonlyArray<ThemeColorRole> = ["canvas", "accent"];
@@ -259,7 +260,10 @@ function getThemeEditorColorFamily(role: ThemeColorRole): ThemeEditorColorFamily
   return THEME_EDITOR_COLOR_FAMILY_BY_ROLE.get(role) ?? null;
 }
 
-function themeEditorRoleLabel(role: ThemeColorRole, resolve: MessageResolver = mSource): string {
+function themeEditorRoleLabel(
+  role: ThemeColorRole,
+  resolve: MessageResolver = koreanMessages,
+): string {
   const family = getThemeEditorColorFamily(role);
   return family ? resolve(family.label) : getThemeRoleLabel(role, resolve);
 }

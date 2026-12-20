@@ -1,5 +1,6 @@
 import type { EnvironmentId, ThreadContextRecord } from "@t3tools/contracts";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../../i18n/messages";
 import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 /** Attached threads the prompt still links to; replacing linked text leaves stale records. */
@@ -43,7 +44,7 @@ export function environmentsReadingEveryThread(input: ThreadReaders): Environmen
 /** Why a send waits for the user to pick a machine when no machine was chosen automatically. */
 export function loadBalancingSendWarning(
   input: ThreadReaders & { readonly pending: boolean },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   if (input.pending) {
     return {
@@ -102,7 +103,7 @@ export function approvalRedirectNotice(
     readonly approvalResponding: boolean;
     readonly approvalArrived: boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   if (input.draftChanged) {
     return input.declined

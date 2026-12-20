@@ -465,6 +465,7 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       history,
       capabilities: needsHandoff ? capabilities : undefined,
       includeRuns: isProviderSwitch && !canResumeAcrossInstances,
+      activeProviderThread,
       hasNativeHistory:
         activeProviderThread !== undefined && activeProviderThread.nativeThreadRef !== null,
       pendingFork: pendingForkTransfer,

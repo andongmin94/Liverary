@@ -4,7 +4,8 @@ import {
   type ProviderOptionDescriptor,
 } from "@t3tools/contracts";
 import { type CustomModelDefinition, createModelCapabilities } from "@t3tools/shared/model";
-import { mSource, msg, type M, type Msg } from "gt-react";
+import { msg, type M, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -94,7 +95,7 @@ function newEditorKey(): string {
 /** A preset with its labels in the UI language, which is what the editor copies into a model. */
 export function resolveDescriptorPreset(
   preset: DescriptorPreset<string | Msg>,
-  resolve: M = mSource,
+  resolve: M = koreanMessages,
 ): DescriptorPreset {
   const { choices, ...rest } = preset;
   return {
@@ -184,7 +185,7 @@ export function descriptorsFromCapabilities(
 
 export function validateDraft(
   draft: CustomModelDraft,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   const seenIds = new Set<string>();
   for (const [index, descriptor] of draft.descriptors.entries()) {

@@ -1,5 +1,6 @@
 import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts";
-import { type M, mSource, msg } from "gt-react";
+import { type M, msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import { trackSafePolygon, type SafePolygonSide } from "./lib/safePolygon";
 import { focusedThreadPopout } from "./threadPopoutStore";
@@ -279,7 +280,7 @@ export function showContextMenuFallback<T extends string>(
   items: readonly ContextMenuItem<T>[],
   position?: { x: number; y: number },
   source?: ContextMenuSource,
-  m: M = mSource,
+  m: M = koreanMessages,
   minWidth?: number,
 ): Promise<T | null> {
   dismissContextMenu();

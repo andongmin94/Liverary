@@ -1432,7 +1432,7 @@ describe("extractMcpToolCallIdentity", () => {
     const render = { server: "liverary", tool: "html_render" };
     const rows: ReadonlyArray<readonly [string, unknown]> = [
       [
-        '/usr/bin/node /srv/t3/bin.ts acp-mcp-call delegate_task {"task":"x"}',
+        '/usr/bin/node /srv/liverary/bin.ts acp-mcp-call delegate_task {"task":"x"}',
         { server: "liverary", tool: "delegate_task", input: { task: "x" } },
       ],
       [`${call} html_render - <<'EOF'\n{"path":"/tmp/p.html"}\nEOF`, { ...render, input: page }],

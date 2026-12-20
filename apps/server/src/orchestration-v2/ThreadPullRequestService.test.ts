@@ -720,7 +720,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             for (const table of [
               "orchestration_v2_projection_turn_items",
               "orchestration_v2_projection_messages",
-              "orchestration_v2_projection_provider_threads",
+              // Native visibility still needs the provider thread ID and native reference.
               "orchestration_v2_projection_runs",
             ]) {
               yield* sql.unsafe(`DROP TABLE ${table}`);
@@ -730,7 +730,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             snapshotThread = snapshot.threads[0];
             return Deferred.succeed(sweepStarted, undefined).pipe(Effect.asVoid);
           },
-          // The projection tables above were intentionally dropped to prove snapshot isolation.
+          // The snapshot must work without message, run, or timeline projections.
           forwardDispatch: false,
           onDispatch: (command) => {
             commands.push(command);

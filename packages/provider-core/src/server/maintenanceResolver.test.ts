@@ -505,7 +505,7 @@ it.layer(
         // A server that runs the package's own script names the same installation.
         const direct = yield* resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
           binaryPath: NodeFS.realpathSync(link),
-          env: providerEnv,
+          env: { ...providerEnv, PATHEXT: ".COM;.EXE;.BAT;.CMD;.JS" },
         }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
         expect(direct.commandPath).toBe(capabilities.commandPath);
       }),
@@ -519,7 +519,7 @@ it.layer(
       () =>
         Effect.gen(function* () {
           const tempDir = yield* makeTempDir("liverary-omarchy-dispatcher");
-          linkIntoPackage(tempDir, "package-tool", [
+          const link = linkIntoPackage(tempDir, "package-tool", [
             "lib",
             "node_modules",
             "@example",
@@ -528,7 +528,7 @@ it.layer(
           const dispatcherDir = NodePath.join(tempDir, base, "omarchy/agent-accounts/bin");
           NodeFS.mkdirSync(dispatcherDir, { recursive: true });
           NodeFS.writeFileSync(
-            NodePath.join(dispatcherDir, "package-tool"),
+            NodePath.join(dispatcherDir, NodePath.basename(link)),
             '#!/bin/bash\nexec omarchy-agent-account-exec package-tool "$@"\n',
             { mode: 0o755 },
           );
@@ -543,11 +543,7 @@ it.layer(
           ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
 
           expect(capabilities.update?.lockKey).toBe(`npm-global:${normalizeCommandPath(tempDir)}`);
-          expect(capabilities.commandPath).toBe(
-            normalizeCommandPath(
-              NodeFS.realpathSync(NodePath.join(tempDir, "bin", "package-tool")),
-            ),
-          );
+          expect(capabilities.commandPath).toBe(normalizeCommandPath(NodeFS.realpathSync(link)));
         }),
     );
   }

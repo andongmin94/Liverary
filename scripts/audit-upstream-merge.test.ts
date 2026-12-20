@@ -438,6 +438,10 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["packages/provider-core/src/server/runtimeInstructions.ts", 'const server = "t3-code";'],
     ["evals/mcp-tool-use/run.ts", 'mcpServers: { "t3-code": server }'],
     ["packages/shared/src/tools.ts", 'name: "t3_thread_read",'],
+    [
+      "packages/terminal-ghostty/src/runtime.ts",
+      "        t3_other_pty: (_terminal: number, userdata: number, pointer: number, length: number) => {",
+    ],
     ["apps/server/src/adapter.ts", 'name: "mcp__t3_code__t3_thread_list",'],
     ["packages/ssh/src/tunnel.ts", 'T3CODE_HOME="$HOME/.liverary"'],
     ["apps/desktop/src/config.ts", "const home = process.env.T3CODE_HOME"],
@@ -543,6 +547,10 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       'const RECORDED_SESSION_MODE_OPTION_ID = "_t3/session-mode";',
     ],
     ["packages/provider-acp/src/server/sessionConfig.test.ts", 'read({ id: "_t3/session-mode" });'],
+    [
+      "packages/terminal-ghostty/src/runtime.ts",
+      "        t3_write_pty: (_terminal: number, userdata: number, pointer: number, length: number) => {",
+    ],
     ["apps/server/src/cli/pair.test.ts", 'const dir = yield* makeTempDir("liverary-pair-");'],
     ["scripts/audit-upstream-merge.test.ts", '["apps/foo.ts", \'prefix: "t3-legacy-"\']'],
     ["apps/server/src/git/Files.ts", 'prefix: "liverary-commit-index-"'],

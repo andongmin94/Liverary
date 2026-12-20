@@ -105,18 +105,18 @@ describe("SidebarHostPressureWarning", () => {
   it("names the strained machine on the icon and in the details", async () => {
     setup({ cups: { memory: "severe" }, nucbox: {} });
     await using screen = await render(<SidebarProvider>{warning}</SidebarProvider>);
-    const trigger = screen.getByRole("button", { name: "cups is low on memory" });
+    const trigger = screen.getByRole("button", { name: "cups의 메모리 부족" });
     expect(trigger.element().textContent).toBe("");
     await trigger.click();
     await expect.element(page.getByRole("heading", { name: "cups의 메모리 부족" })).toBeVisible();
-    await expect.element(page.getByRole("group", { name: "Dismiss notice" })).toBeVisible();
+    await expect.element(page.getByRole("group", { name: "알림 닫기" })).toBeVisible();
   });
 
   it("stays hidden until the problem clears, then shows its return", async () => {
     using _dismissals = { [Symbol.dispose]: () => localStorage.clear() };
     setup({ cups: { cpu: "severe", severeSince: { cpu: 1_000 } } });
     await using screen = await render(<SidebarProvider>{warning}</SidebarProvider>);
-    const trigger = screen.getByRole("button", { name: "cups is overloaded" });
+    const trigger = screen.getByRole("button", { name: "cups 과부하" });
     await trigger.click();
     await page.getByRole("button", { name: "해소될 때까지" }).click();
     await expect.element(trigger).not.toBeInTheDocument();
@@ -132,8 +132,8 @@ describe("SidebarHostPressureWarning", () => {
     state.shell = { ...idleShell, source: {} };
     setup({ cups: { memory: "severe" } });
     await using screen = await render(<SidebarProvider>{warning}</SidebarProvider>);
-    await screen.getByRole("button", { name: "cups is low on memory" }).click();
-    await page.getByRole("button", { name: "Move", exact: true }).click();
+    await screen.getByRole("button", { name: "cups의 메모리 부족" }).click();
+    await page.getByRole("button", { name: "이동", exact: true }).click();
     expect(state.openHandoff).toHaveBeenCalledWith({
       environmentId: "cups",
       threadId: "cups-thread",
@@ -159,10 +159,10 @@ describe("SidebarHostPressureWarning", () => {
       environment: { ...machine.environment, capabilities: { threadHandoffBlocked: reports } },
     });
     await using screen = await render(<SidebarProvider>{warning}</SidebarProvider>);
-    await screen.getByRole("button", { name: "cups is low on memory" }).click();
+    await screen.getByRole("button", { name: "cups의 메모리 부족" }).click();
     await expect.element(page.getByText("Big build")).toBeVisible();
     await expect
-      .element(page.getByRole("button", { name: "Move", exact: true }))
+      .element(page.getByRole("button", { name: "이동", exact: true }))
       .not.toBeInTheDocument();
   });
 });

@@ -980,7 +980,7 @@ const makeIndexWithPendingWatches = Effect.fn(function* (scope: Scope.Scope) {
       value: { isScanning: false, isWarmupComplete: true },
     }),
     watchAsync,
-    grepAsync: async () => ({
+    multiGrep: () => ({
       ok: true,
       value: {
         items: [],

@@ -207,7 +207,7 @@ it.effect("stop kills a hub that ignores SIGTERM instead of leaving it running",
         const state = NodePath.join(home, ".liverary/device/hosts/owner");
         const install = NodePath.join(
           home,
-          ".liverary-server/device/tools",
+          ".liverary/device/tools",
           `expo-device-hub@${DEVICE_HUB_VERSION}`,
         );
         const entry = NodePath.join(install, "node_modules/expo-device-hub/dist/server/cli.mjs");

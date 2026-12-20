@@ -47,7 +47,7 @@ it("keeps every zoom control inside a narrow pane", async () => {
 
   await vi.waitFor(() => {
     const buttons = [...host.querySelectorAll("button[aria-label]")].filter(
-      (button) => !button.getAttribute("aria-label")!.startsWith("Zoom photo"),
+      (button) => !button.getAttribute("aria-label")!.endsWith(" 확대"),
     );
     expect(buttons.length).toBe(4);
     for (const button of buttons) {

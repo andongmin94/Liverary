@@ -164,12 +164,12 @@ it("does not re-render while typing in the open draft", async () => {
     </Profiler>,
   );
   const row = screen.getByTestId("sidebar-draft-row");
-  await expect.element(row).toHaveAccessibleName("Frozen preview, Unsent draft");
+  await expect.element(row).toHaveAccessibleName("Frozen preview, 보내지 않은 초안");
 
   const rendersBeforeTyping = onRender.mock.calls.length;
   await act(() => initial.setPrompt(draftId, "Frozen preview, now edited"));
   expect(onRender).toHaveBeenCalledTimes(rendersBeforeTyping);
-  await expect.element(row).toHaveAccessibleName("Frozen preview, Unsent draft");
+  await expect.element(row).toHaveAccessibleName("Frozen preview, 보내지 않은 초안");
 });
 
 it("claims file drags so the sidebar folder drop zone leaves them alone", async () => {

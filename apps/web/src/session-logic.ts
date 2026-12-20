@@ -1,5 +1,6 @@
 import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
-import { mSource, msg, plural, part } from "gt-react";
+import { msg, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import {
   type AssetResource,
@@ -339,7 +340,7 @@ function projectedWorkEntryTone(item: OrchestrationV2TurnItem): WorkLogEntry["to
 
 function providerErrorPresentation(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "error" }>,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
   locale?: string,
 ): { readonly label: string; readonly detail: string } {
   if (item.retry === undefined) {
@@ -788,7 +789,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
       id: item.id,
       kind: "work",
       createdAt,
-      entry: projectedWorkEntry(row, input.resolve ?? mSource, input.locale),
+      entry: projectedWorkEntry(row, input.resolve ?? koreanMessages, input.locale),
       ...attemptMetadata,
     });
 

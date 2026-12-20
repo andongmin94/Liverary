@@ -33,10 +33,6 @@ const router = vi.hoisted(() => {
     },
   };
 });
-vi.mock("gt-react", async (importOriginal) => {
-  const gt = await importOriginal<typeof import("gt-react")>();
-  return { ...gt, useMessages: () => gt.mSource };
-});
 vi.mock("../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => vi.fn() }));
 vi.mock("../state/session", async (original) => ({
   ...(await original<typeof import("../state/session")>()),
@@ -45,7 +41,7 @@ vi.mock("../state/session", async (original) => ({
 vi.mock("gt-react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("gt-react")>();
   const { m } = await import("~/i18n/messages");
-  return { ...actual, useGT: () => m };
+  return { ...actual, useGT: () => m, useMessages: () => m };
 });
 
 vi.mock("react", async (original) => ({

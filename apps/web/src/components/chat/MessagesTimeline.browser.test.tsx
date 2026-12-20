@@ -792,17 +792,17 @@ describe("MessagesTimeline work rows", () => {
       />
     );
     await using screen = await renderElement(timeline(parent));
-    const work = screen.getByRole("button", { name: /Working/ });
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
-    await screen.getByRole("button", { name: "Show 1 more" }).click();
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(4));
-    await screen.getByRole("button", { name: "Show less" }).click();
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
+    const work = screen.getByRole("button", { name: /작업 중/ });
+    await vi.waitFor(() => expect(screen.buttons("서브에이전트 열기")).toHaveLength(3));
+    await screen.getByRole("button", { name: "1개 더 보기" }).click();
+    await vi.waitFor(() => expect(screen.buttons("서브에이전트 열기")).toHaveLength(4));
+    await screen.getByRole("button", { name: "간략히 보기" }).click();
+    await vi.waitFor(() => expect(screen.buttons("서브에이전트 열기")).toHaveLength(3));
     await work.click();
     await expect.element(work).toHaveAttribute("aria-expanded", "false");
     await vi.waitFor(() => {
-      expect(screen.text()).toContain("4 active agents");
-      expect(screen.buttons("Open Subagent")).toHaveLength(0);
+      expect(screen.text()).toContain("활성 에이전트 4개");
+      expect(screen.buttons("서브에이전트 열기")).toHaveLength(0);
     });
 
     await screen.rerender(timeline(fork));
@@ -1909,7 +1909,7 @@ describe("MessagesTimeline attachments", () => {
       ],
       { onFileOpen },
     );
-    await click(screen.button(/^File attachment, photo\.jfif,/));
+    await click(screen.button(/^파일 첨부, photo\.jfif,/));
     expect(onFileOpen).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "photo" }));
   });
 
@@ -1942,7 +1942,7 @@ describe("MessagesTimeline attachments", () => {
       ],
       { onImageExpand },
     );
-    await click(screen.button("Preview Photo.jfif"));
+    await click(screen.button("Photo.jfif 미리 보기"));
     expect(onImageExpand).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         index: 1,
@@ -2024,7 +2024,7 @@ describe("MessagesTimeline thread find", () => {
       />,
     );
     const buttons = await vi.waitFor(() => {
-      const controls = screen.buttons("Load skipped items");
+      const controls = screen.buttons("건너뛴 항목 불러오기");
       expect(controls).toHaveLength(2);
       return controls;
     });
@@ -2783,7 +2783,7 @@ it("keeps the selected minimap turn on assistive activation without pointer coor
     { router: false },
   );
   const button = screen.container.querySelector<HTMLButtonElement>(
-    '[data-testid="timeline-minimap"] button[aria-label][class*="cursor-pointer"]',
+    '[data-testid="timeline-minimap"] button[aria-label^="메시지로 이동"]',
   )!;
   await act(() => refreshRef.current?.());
   await act(() => button.focus());

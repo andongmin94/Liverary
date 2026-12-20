@@ -1,5 +1,6 @@
 import type { GhosttyHost } from "@t3tools/terminal-ghostty/host";
-import { getLocale, getMessages, type M, mSource, msg, onLocaleChange } from "gt-react";
+import { getLocale, getMessages, type M, msg, onLocaleChange } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import { isMonospaceFamily } from "../../appearanceFonts";
 import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "../../lib/selectionActions";
@@ -33,7 +34,7 @@ export const webGhosttyHost: GhosttyHost = {
   observeResize: (element, callback) => observeResize(element, () => callback()),
   isMonospaceFamily,
   labels: () =>
-    loadedLabels?.locale === getLocale() ? loadedLabels.labels : terminalLabels(mSource),
+    loadedLabels?.locale === getLocale() ? loadedLabels.labels : terminalLabels(koreanMessages),
   subscribeLabels,
   selectionMultiClickIntervalMs: SELECTION_MULTI_CLICK_INTERVAL_MS,
   primaryPasteEnabled: () => window.desktopBridge?.getPrimaryPasteEnabled?.() !== false,

@@ -272,16 +272,11 @@ export const pickFolder = DesktopIpc.makeIpcMethod({
       return null;
     }
     const targetId = options?.targetEnvironmentId;
-    const wslDistroFromTarget =
-      targetId !== undefined && targetId.startsWith(DesktopWslBackend.WSL_INSTANCE_ID_PREFIX)
-        ? extractWslDistroFromEnvironmentId(targetId)
-        : null;
     const useWsl =
       targetId !== undefined &&
       targetId !== PRIMARY_LOCAL_ENVIRONMENT_ID &&
       targetId.startsWith(DesktopWslBackend.WSL_INSTANCE_ID_PREFIX);
-    // Match the orchestrator's persisted distro fallback for wsl:default.
-    const wslDistro = useWsl ? (wslDistroFromTarget ?? settings.wslDistro) : null;
+    const wslDistro = useWsl ? extractWslDistroFromEnvironmentId(targetId) : null;
     // The target can outlive WSL itself; without WSL the lookups below run its install stub.
     if (useWsl && !(yield* wslEnvironment.recheckAvailability)) {
       return null;

@@ -287,7 +287,7 @@ describe("ReadOnlySourcePreview", () => {
 
     const quoteButton = await vi.waitFor(() => {
       const button = popoutDoc.querySelector<HTMLButtonElement>(
-        '[data-file-selection-toolbar] button[aria-label="Quote selection in composer"]',
+        '[data-file-selection-toolbar] button[aria-label="선택 영역을 입력창에 인용"]',
       );
       expect(button).not.toBeNull();
       return button!;

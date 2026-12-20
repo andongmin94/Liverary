@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
-import { type M, mSource, msg, plural, part } from "gt-react";
+import { type M, msg, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { localizeChatCompactionLabel } from "./chatCopy";
 import {
   selectRetainedTurnFoldAssistantIds,
@@ -162,7 +163,7 @@ function workEntryReadPaths(entry: WorkLogEntry, workspaceRoot: string | undefin
 export function workEntryDisplayLabel(
   entry: WorkLogEntry,
   workspaceRoot: string | undefined,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   if (entry.itemType === "system_notice") return entry.label;
   if (entry.itemType === "reasoning" || entry.tone === "thinking") {
@@ -263,7 +264,7 @@ export function liveWorkEntryLabel(
   entry: WorkLogEntry,
   workspaceRoot: string | undefined,
   active: boolean,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
   windowsHost = false,
 ) {
   const status = liveActivityToolStatus(entry.toolLifecycleStatus, active);
@@ -1944,7 +1945,7 @@ export function deriveMessagesTimelineRows(
     toolCallVisibility?: ToolCallVisibility;
     revealedMessageId?: MessageId | null;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): MessagesTimelineRow[] {
   const timelineEntries = timelineRowEntries(input);
   const embeddedResultRunIds = new Set<RunId>();
@@ -3231,7 +3232,7 @@ function isStreamingThoughtUpdate(previous: WorkLogEntry, next: WorkLogEntry): b
 export function deriveMessagesTimelineRowsWithState(
   input: MessagesTimelineRowsInput,
   previous: MessagesTimelineRowsProjection | null = null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): MessagesTimelineRowsProjection {
   return {
     input,
@@ -3278,7 +3279,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
 
   switch (a.kind) {
     case "working":
-      return b.kind === a.kind && a.compacting === b.compacting;
+      return b.kind === a.kind && a.compacting === b.compacting && shallow(a.agents, b.agents);
     case "thinking":
       return (
         b.kind === a.kind &&

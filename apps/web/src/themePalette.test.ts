@@ -367,7 +367,7 @@ describe("theme files", () => {
           colors: { accent: "#5b6cff" },
         }),
       ),
-    ).toThrow(`${CUSTOM_THEMES_STORAGE_KEY}에서 테마 라이브러리를 읽지 못했습니다.`);
+    ).toThrow(`Failed to read the theme library from ${CUSTOM_THEMES_STORAGE_KEY}.`);
     expect(setItem).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();

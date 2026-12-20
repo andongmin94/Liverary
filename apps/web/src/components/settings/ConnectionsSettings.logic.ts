@@ -1,7 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import * as DateTime from "effect/DateTime";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { mSource, msg, plural, part as gtPart } from "gt-react";
+import { msg, plural, part as gtPart } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import { resolveDesktopPairingUrl } from "./pairingUrls";
 import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@t3tools/shared/remote";
@@ -69,7 +70,7 @@ export function isQrShareableEndpoint(endpoint: AdvertisedEndpoint): boolean {
  * means unchecked. */
 export function missingTailscaleEndpointDescription(
   state: Pick<DesktopServerExposureState, "mode" | "tailscaleServeEnabled"> | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   return state && state.mode !== "network-accessible" && !state.tailscaleServeEnabled
     ? resolve(msg("Turn on Network access to detect Tailscale."))
@@ -106,7 +107,7 @@ export function isWslSettingsRowVisible(input: {
  */
 export function resolveLocalVersionStatusLabel(
   state: DesktopUpdateState | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   if (!state) return resolve(msg("Up to date"));
   if (state.status === "downloading") {
@@ -195,7 +196,7 @@ export function parseManualDesktopSshTarget(
     readonly username: string;
     readonly port: string;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): DesktopSshEnvironmentTarget {
   const rawHost = input.host.trim();
   if (rawHost.length === 0) {
@@ -280,7 +281,7 @@ export function parseRemotePairingFields(
     readonly host: string;
     readonly pairingCode: string;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): {
   readonly host: string;
   readonly pairingCode: string;
@@ -301,7 +302,7 @@ export function parseRemotePairingFields(
 
 export function formatDesktopSshConnectionError(
   error: unknown,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   const fallback = resolve(msg("Failed to connect SSH host."));
   const rawMessage =
@@ -325,7 +326,7 @@ export function sortDesktopPairingLinks(links: ReadonlyArray<ServerPairingLinkRe
 export function summarizeAuthorizedClients(
   sessions: ReadonlyArray<ServerClientSessionRecord>,
   links: ReadonlyArray<ServerPairingLinkRecord>,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   const parts = [
     resolve(
@@ -470,7 +471,7 @@ export function resolveCurrentOriginPairingUrl(
 
 export function endpointShareHint(
   endpoint: AdvertisedEndpoint,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   switch (endpoint.reachability) {
     case "lan":

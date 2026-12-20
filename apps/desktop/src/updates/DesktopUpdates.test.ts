@@ -860,7 +860,7 @@ describe("DesktopUpdates", () => {
         const result = yield* updates.installPrepared("1.2.5");
         assert.isTrue(result.accepted);
         assert.equal(harness.downloadCount(), 1);
-        assert.equal(harness.checkCount(), checks);
+        assert.equal(harness.checkCount(), checks + 1);
         assert.equal(installedVersion, "1.2.5");
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));

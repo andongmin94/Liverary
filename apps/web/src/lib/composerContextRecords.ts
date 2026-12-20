@@ -32,7 +32,8 @@ import type {
   ThreadContextRecord,
   ThreadId,
 } from "@t3tools/contracts";
-import { mSource, msg, plural as gtPlural, part, select } from "gt-react";
+import { msg, plural as gtPlural, part, select } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -341,7 +342,7 @@ export function previewAnnotationContextLabel(
     return `${trimCutPrefix(characters.slice(0, end).join(""), characters[end] ?? "")}…`;
   }
   const fallback = msg("Preview annotation");
-  return annotation.pageTitle?.trim() || (resolve ?? mSource)(fallback);
+  return annotation.pageTitle?.trim() || (resolve ?? koreanMessages)(fallback);
 }
 
 export function terminalContextReference(context: TerminalContextDraft): ComposerContextReference {
@@ -556,7 +557,7 @@ export function fileContextReference(file: ComposerFileAttachment): ComposerCont
   return {
     kind: "file",
     contextId: toKindScopedComposerContextId("file", file.id),
-    label: voiceMessageDuration(file) === null ? file.name : mSource(msg("Voice")),
+    label: voiceMessageDuration(file) === null ? file.name : koreanMessages(msg("Voice")),
   };
 }
 

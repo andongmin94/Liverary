@@ -213,7 +213,7 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
     {
       name: "update",
       description:
-        "Download a newer liverary and switch this machine to it, including the background service when one is installed.",
+        "Download a newer Liverary CLI and switch this machine to it, including the background service when one is installed.",
       load: () => import("./cli/update.ts").then((m) => m.updateCommand),
     },
     {
@@ -224,7 +224,7 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
     {
       name: "uninstall",
       description:
-        "Remove liverary from this machine: the background service, the launcher, and every downloaded version. Your projects and threads are kept.",
+        "Remove Liverary CLI from this machine: the background service, the launchers, and every downloaded version. Your projects and threads are kept.",
       load: () => import("./cli/uninstall.ts").then((m) => m.uninstallCommand),
     },
     serviceLauncherCommand,

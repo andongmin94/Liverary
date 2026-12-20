@@ -412,7 +412,9 @@ describe("headlessServeOutput", () => {
       Effect.gen(function* () {
         const { text } = yield* output(true, { baseDir: "/srv/liverary home" });
         expect(text).toContain(
-          "Run `liverary pair --base-dir '/srv/liverary home'` on this machine",
+          (yield* HostProcess.Platform) === "win32"
+            ? 'Run `liverary pair --base-dir "/srv/liverary home"` on this machine'
+            : "Run `liverary pair --base-dir '/srv/liverary home'` on this machine",
         );
       }).pipe(Effect.provideService(HostProcess.HomeDirectory, "/home/tester")),
   );

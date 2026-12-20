@@ -159,7 +159,7 @@ it("lets Tab and Shift+Tab leave the screen while input is unavailable", async (
     options,
   );
   await act(() => input.configure(true));
-  await expect.element(screen.getByText("Input disconnected", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("입력 연결 끊김", { exact: true })).toBeVisible();
   const deviceScreen = screen.getByRole("application");
   deviceScreen.element().focus();
   await userEvent.tab();

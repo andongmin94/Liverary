@@ -204,7 +204,6 @@ export function mergeOlderHistoryIntoProjection(
   });
   const pageKeys = new Set<string>();
   const page: ThreadHistoryRow[] = [];
-  let overlapsCurrent = false;
   const earlierWork =
     work &&
     !work.deferredTurn &&
@@ -246,7 +245,6 @@ export function mergeOlderHistoryIntoProjection(
       if (row.item.runId !== null && rolledBackRuns.has(row.item.runId)) continue;
     }
     pageKeys.add(key);
-    if (currentByKey.has(key)) overlapsCurrent = true;
     page.push(earlierWork ? { ...row, ...earlierWork } : row);
     if (
       (row.visibility === "local" || row.sourceThreadId === projection.thread.id) &&
@@ -292,10 +290,15 @@ export function mergeOlderHistoryIntoProjection(
     // server order while placing local rows by their authoritative item order.
     visible = detached
       ? placeByOrdinal(projection.visibleTurnItems, page)
-      : overlapsCurrent
-        ? interleavePage(projection.visibleTurnItems, page, pageKeys)
-        : // With no shared row to place it by, interleavePage puts the whole page first.
-          [...page, ...projection.visibleTurnItems];
+      : interleavePage(projection.visibleTurnItems, page, pageKeys).sort((left, right) => {
+          const leftIsLocal = left.visibility === "local";
+          const rightIsLocal = right.visibility === "local";
+          if (leftIsLocal !== rightIsLocal) return leftIsLocal ? 1 : -1;
+          if (!leftIsLocal) return 0;
+          return (
+            left.item.ordinal - right.item.ordinal || left.item.id.localeCompare(right.item.id)
+          );
+        });
   }
   if (
     visible.length === projection.visibleTurnItems.length &&

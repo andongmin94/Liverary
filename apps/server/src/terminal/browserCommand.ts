@@ -23,9 +23,9 @@ export const writeTerminalBrowserCommand = Effect.fn("terminal.writeBrowserComma
   const path = yield* Path.Path;
   const scriptPath = path.join(config.stateDir, "bin", "liverary-browser");
   if (/[\s'"\\`$]/.test(scriptPath)) return undefined;
-  // `--base-dir` always resolves to userdata, so a dev server's state is found by its dev URL.
+  // `--base-dir` always resolves to data, so a dev server's state is found by its dev URL.
   const location =
-    config.stateDir === path.join(config.baseDir, "userdata")
+    config.stateDir === path.join(config.baseDir, "data")
       ? ["--base-dir", config.baseDir]
       : config.devUrl === undefined
         ? []

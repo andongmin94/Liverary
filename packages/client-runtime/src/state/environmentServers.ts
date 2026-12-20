@@ -1,6 +1,7 @@
 import {
   type EnvironmentId,
   isProviderWorkspaceSnapshotPending,
+  isSupportedProviderDriver,
   ProviderInstanceId,
   type ServerConfig,
   SERVER_SETTINGS_DEFAULTS_DIGEST,
@@ -453,18 +454,21 @@ const makeEnvironmentServerWelcomeState = Effect.fn("EnvironmentServerLifecycleS
   },
 );
 
+const isVisibleSessionProvider = (provider: ServerProviderEntry): boolean =>
+  isSupportedProviderDriver(provider.driver) ||
+  (provider.driver === "devReplay" && provider.instanceId === "devReplay");
 export function resolveServerConfigValue(
   projection: ServerConfigProjection | null,
   initialConfig: ServerConfig | null,
 ): ServerConfig | null {
-  if (
+  const config =
     projection?.source === "live" &&
     (initialConfig === null ||
       projection.config.environment.serverVersion === initialConfig.environment.serverVersion)
-  ) {
-    return projection.config;
-  }
-  return initialConfig ?? projection?.config ?? null;
+      ? projection.config
+      : (initialConfig ?? projection?.config ?? null);
+  if (config === null || config.providers.every(isVisibleSessionProvider)) return config;
+  return { ...config, providers: config.providers.filter(isVisibleSessionProvider) };
 }
 
 /**

@@ -8,7 +8,8 @@ import {
 } from "@pierre/diffs";
 import type { FileDiffMetadata } from "@pierre/diffs/types";
 import type { ThemeSyntax } from "@t3tools/shared/themePalettes";
-import { type M, mSource, msg } from "gt-react";
+import { type M, msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { useSyncExternalStore } from "react";
 
 import type { MessageResolver } from "../i18n/messages";
@@ -331,7 +332,7 @@ export function getRenderablePatch(
   patch: string | undefined,
   cacheScope = "diff-panel",
   options: RenderablePatchOptions = {},
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): RenderablePatch | null {
   if (!patch) return null;
 
@@ -395,7 +396,7 @@ export function getRenderablePatchSections(
   }>,
   cacheScope = "diff-panel",
   options: RenderablePatchOptions = {},
-  m: M = mSource,
+  m: M = koreanMessages,
 ): RenderablePatch | null {
   const files: FileDiffMetadata[] = [];
   const sourceFiles: FileDiffMetadata[] = [];

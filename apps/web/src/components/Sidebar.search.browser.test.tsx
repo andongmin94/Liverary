@@ -69,7 +69,7 @@ async function openSearchApp(history: ReadonlyArray<string> = []) {
     search: screen.getByRole("combobox", { name: "스레드 검색" }),
     results: screen.getByRole("listbox", { name: "스레드 검색 결과" }),
     recent: screen.getByRole("listbox", { name: "최근 검색" }),
-    clearHistory: screen.getByRole("button", { name: "Clear search history" }),
+    clearHistory: screen.getByRole("button", { name: "검색 기록 지우기" }),
     clearSearch: screen.getByRole("button", { name: "스레드 검색어 지우기" }),
   };
 }

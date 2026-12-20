@@ -28,7 +28,8 @@ import {
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
+import { type M, getLocale, msg, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import {
   resolveProjectSettings,
@@ -54,7 +55,7 @@ export function scheduleLabel(
   timestampFormat: TimestampFormat,
   timeZone?: string,
   runAt?: string | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
   locale: string = getLocale(),
 ): string {
   if (schedule.type === "webhook") return resolve(msg("On webhook"));
@@ -176,7 +177,7 @@ export function toDateTimeLocalValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver = mSource) {
+export function scheduleDraftErrors(draft: DraftState, resolve: MessageResolver = koreanMessages) {
   const invalidRunTime = (description: string) => [
     { title: resolve(msg("Invalid run time")), description },
   ];
@@ -227,7 +228,7 @@ export function webhookDeliveryLabel(
     readonly outcome: string;
     readonly pendingWindow?: boolean | undefined;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   if (delivery.outcome === "accepted") {
     return delivery.pendingWindow
@@ -240,7 +241,7 @@ export function webhookDeliveryLabel(
 
 export function scheduleFromDraft(
   draft: DraftState,
-  m: M = mSource,
+  m: M = koreanMessages,
   sendWebhookSettings = false,
 ): ScheduledTaskUpsertSchedule | null {
   if (scheduleDraftErrors(draft, m).length > 0) return null;
@@ -453,7 +454,7 @@ export function defaultScheduledTaskProjectId<
 export function scheduledRelativeLabel(
   value: string | null,
   nowMs: number,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   if (!value) return resolve(msg("Not scheduled"));
   const diffMs = new Date(value).getTime() - nowMs;

@@ -2349,7 +2349,7 @@ it.layer(
 
   it.effect("opens pages in Liverary's browser unless BROWSER is already set", () =>
     Effect.gen(function* () {
-      const browserCommand = "/home/me/.liverary/userdata/bin/liverary-browser";
+      const browserCommand = "/home/me/.liverary/data/bin/liverary-browser";
       const parentEnv = { BROWSER: "firefox" };
       for (const [env, terminalEnv, providerUnset, expected] of [
         [{}, undefined, undefined, browserCommand],

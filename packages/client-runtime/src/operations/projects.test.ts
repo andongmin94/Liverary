@@ -126,28 +126,19 @@ describe("add project shared logic", () => {
     ).toBe("ssh://git@gitlab.example.test:2222/owner/repo.git");
 
     for (const [pageUrl, repositoryUrl] of [
+      ["https://github.com/workspace/repo/pull/5", "https://github.com/workspace/repo"],
       [
-        "https://bitbucket.org/workspace/repo/pull-requests/5",
-        "https://bitbucket.org/workspace/repo",
+        "https://github.com/workspace/repo/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "https://github.com/workspace/repo",
       ],
+      ["https://github.com/workspace/pull-requests", "https://github.com/workspace/pull-requests"],
+      ["https://gitlab.com/group/tools/-/merge_requests/3", "https://gitlab.com/group/tools"],
       [
-        "https://bitbucket.org/workspace/repo/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "https://bitbucket.org/workspace/repo",
+        "https://gitlab.com/group/tools/-/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "https://gitlab.com/group/tools",
       ],
-      [
-        "https://bitbucket.org/workspace/pull-requests",
-        "https://bitbucket.org/workspace/pull-requests",
-      ],
-      ["https://git.cafe/pingdotgg/t3code/pull/3", "https://git.cafe/pingdotgg/t3code"],
-      [
-        "https://git.cafe/pingdotgg/t3code/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "https://git.cafe/pingdotgg/t3code",
-      ],
-      ["https://git.cafe/pingdotgg/t3code/issues/3", "https://git.cafe/pingdotgg/t3code"],
-      [
-        "https://source.tanstack.com/@TanStack/router/pull/3",
-        "https://source.tanstack.com/@TanStack/router",
-      ],
+      ["https://gitlab.com/group/tools/-/issues/3", "https://gitlab.com/group/tools"],
+      ["https://gitlab.com/group/sub/repo/-/tree/main", "https://gitlab.com/group/sub/repo"],
     ] as const) {
       expect.soft(normalizePastedCloneUrl(pageUrl)).toBe(repositoryUrl);
     }

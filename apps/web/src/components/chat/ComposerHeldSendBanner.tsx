@@ -1,4 +1,5 @@
-import { mSource, msg, useGT, plural, part } from "gt-react";
+import { msg, useGT, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import { composerTargetKey, type ComposerThreadTarget } from "../../composerDraftStore";
 import type { MessageResolver } from "../../i18n/messages";
@@ -31,7 +32,7 @@ export function heldComposerSendBannerItem(
     readonly draftTarget: ComposerThreadTarget;
     readonly onCancel: () => void;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ComposerBannerStackItem {
   return {
     id: HELD_COMPOSER_SEND_BANNER_ID,

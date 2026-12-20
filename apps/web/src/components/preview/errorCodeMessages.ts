@@ -1,4 +1,5 @@
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { PREVIEW_ERROR_CODE_MESSAGES } from "./previewConstants";
@@ -6,7 +7,7 @@ import { PREVIEW_ERROR_CODE_MESSAGES } from "./previewConstants";
 /** Components pass `useMessages()` so the message follows a language switch. */
 export function describePreviewError(
   description: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   const friendly = PREVIEW_ERROR_CODE_MESSAGES[description];
   if (friendly) return resolve(friendly);

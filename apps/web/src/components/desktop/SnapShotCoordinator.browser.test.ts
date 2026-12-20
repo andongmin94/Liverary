@@ -228,7 +228,7 @@ describe("durable snapshot delivery", () => {
     });
 
     await expect(deliverSnapShot(bridge, capture, () => target)).rejects.toThrow(
-      "could not be saved",
+      "캡처한 창을 초안에 저장할 수 없습니다.",
     );
     expect(acknowledgeSnapShot).not.toHaveBeenCalled();
     await deliverSnapShot(bridge, capture, () => target);

@@ -192,9 +192,9 @@ describe("IssueDetailPanel", () => {
         url="https://github.com/owner/repo/issues/404#issuecomment-1"
       />,
     );
-    await expect.element(page.getByText("Could not load this issue")).toBeVisible();
+    await expect.element(page.getByText("이 이슈를 불러올 수 없습니다")).toBeVisible();
     await expect
-      .element(page.getByRole("link", { name: "Open on GitHub" }))
+      .element(page.getByRole("link", { name: "GitHub에서 열기" }))
       .toHaveAttribute("href", "https://github.com/owner/repo/issues/404#issuecomment-1");
   });
 });

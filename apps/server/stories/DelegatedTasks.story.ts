@@ -461,6 +461,8 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
 
         // After 5s backoff, the retry wake starts and delivers the child result.
         Story.advance("5 seconds"),
+        Story.call(Provider.unloadThread, { threadId: parent }),
+        Story.succeed(Provider.unloadThread),
         Story.turnStarts(parent, /CHECKS_PASSED/),
         Story.emit(Provider.turnCompleted(parent)),
 
@@ -498,6 +500,8 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
         Story.advance("5 seconds"),
 
         // Attempt 2 fails -> 30s backoff.
+        Story.call(Provider.unloadThread, { threadId: parent }),
+        Story.succeed(Provider.unloadThread),
         Story.call(Provider.startTurn, { threadId: parent, text: /CHECKS_PASSED/ }),
         Story.fail(
           Provider.startTurn,

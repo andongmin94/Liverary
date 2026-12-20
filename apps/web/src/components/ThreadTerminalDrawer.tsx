@@ -2,7 +2,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { mSource, msg, T, useGT, useMessages, type M } from "gt-react";
+import { msg, T, useGT, useMessages, type M } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import {
   isAtomCommandInterrupted,
   executeAtomQuery,
@@ -224,7 +225,7 @@ export function synchronizeTerminalSession(
   previous: Pick<TerminalSessionState, "output" | "version" | "error">,
   session: Pick<TerminalSessionState, "output" | "version" | "error">,
   cursor: TerminalOutputCursor,
-  resolve: M = mSource,
+  resolve: M = koreanMessages,
 ): TerminalOutputCursor {
   const nextCursor =
     session.version === previous.version && session.output === previous.output

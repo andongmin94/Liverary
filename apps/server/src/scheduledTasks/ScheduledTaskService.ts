@@ -185,9 +185,9 @@ const webhookFilters = (filters: ReadonlyArray<ScheduledTaskWebhookFilter> | und
 
 const decodeTask = Schema.decodeUnknownEffect(ScheduledTask);
 const decodeTaskId = Schema.decodeUnknownOption(ScheduledTaskId);
-const decodeScheduleJson = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(ScheduledTask.fields.schedule),
-);
+const ScheduleJson = Schema.fromJsonString(ScheduledTask.fields.schedule);
+const decodeScheduleJson = Schema.decodeUnknownEffect(ScheduleJson);
+const encodeScheduleJson = Schema.encodeSync(ScheduleJson);
 const decodeWorkspaceStrategyJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.workspaceStrategy),
 );
@@ -1742,7 +1742,8 @@ export const layer = Layer.effect(
           AND next_run_at IS ${task.nextRunAt}
           AND last_run_at IS ${task.lastRunAt}
           AND last_run_status <> 'running'
-          AND updated_at = ${task.updatedAt}
+          -- A title edit changes updated_at without invalidating the missed slot.
+          AND (updated_at = ${task.updatedAt} OR schedule_json = ${encodeScheduleJson(task.schedule)})
         RETURNING task_id
       `.pipe(
         Effect.mapError((cause) =>

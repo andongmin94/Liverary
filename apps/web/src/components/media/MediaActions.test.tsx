@@ -17,7 +17,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock("gt-react", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react")>();
-  return { ...gt, useMessages: () => gt.mSource };
+  const { m } = await import("~/i18n/messages");
+  return { ...gt, useMessages: () => m };
 });
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),

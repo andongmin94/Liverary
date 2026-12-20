@@ -309,6 +309,7 @@ export function makeProviderHandoff({
       readonly capabilities: OrchestrationV2ProviderCapabilities;
       readonly delivery: "queued" | "immediate";
       readonly includeRuns: boolean;
+      readonly inheritedFrom: OrchestrationV2ProviderThread | undefined;
     }) {
       const { projection, history, target, commandId, runId, now } = input;
       const { previous, latestHandoffRun, nativeItems, legacyImportItems, boundary } = history;
@@ -329,18 +330,31 @@ export function makeProviderHandoff({
                 run.ordinal > (lastDelivered?.ordinal ?? 0) &&
                 run.ordinal <= latestHandoffRun.ordinal,
             );
-      // Same-provider queued starts have no history to transfer, even on a fork.
-      const source = handoffSource(
-        projection,
-        nativeItems.at(-1),
-        coveredRuns.length > 0 ? latestHandoffRun : undefined,
-      );
+      // A rewound side chat can still have its fork history with no remaining local runs.
+      const inherited =
+        full &&
+        boundary === 0 &&
+        (coveredRuns.length > 0 || nativeItems.length > 0 || input.inheritedFrom !== undefined)
+          ? yield* readInheritedItems(projection.thread)
+          : [];
+      const source =
+        handoffSource(
+          projection,
+          nativeItems.at(-1),
+          coveredRuns.length > 0 ? latestHandoffRun : undefined,
+        ) ??
+        (inherited.length > 0 && input.inheritedFrom !== undefined
+          ? {
+              sourceProviderInstanceId: input.inheritedFrom.providerInstanceId,
+              sourcePoint: { threadId },
+            }
+          : null);
       if (source === null) return { handoff: null, coveredRuns, events: [] };
       const { sourceProviderInstanceId, sourcePoint } = source;
 
       const items = [
         // Inherited history precedes this thread's runs and has its own ordinal space.
-        ...(full && boundary === 0 ? yield* readInheritedItems(projection.thread) : []),
+        ...inherited,
         ...[
           ...(full && history.hasCompletedRun ? legacyImportItems : []),
           ...nativeItems,

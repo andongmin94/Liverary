@@ -473,13 +473,13 @@ it("treats a silent model test as a quiet note, not an error to retry", async ()
               <VoiceSettingsPanel />
             </SettingsScopeProvider>,
           );
-          await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
-          await userEvent.click(screen.getByRole("button", { name: "Test model", exact: true }));
-          await expect.element(screen.getByText("No speech heard", { exact: true })).toBeVisible();
-          expect(screen.getByRole("button", { name: "Record again" }).query()).toBeNull();
-          expect(
-            screen.getByRole("button", { name: "Dismiss voice input error" }).query(),
-          ).toBeNull();
+          await userEvent.click(screen.getByRole("button", { name: "고급", exact: true }));
+          await userEvent.click(screen.getByRole("button", { name: "모델 테스트", exact: true }));
+          await expect
+            .element(screen.getByText("음성이 들리지 않음", { exact: true }))
+            .toBeVisible();
+          expect(screen.getByRole("button", { name: "다시 녹음" }).query()).toBeNull();
+          expect(screen.getByRole("button", { name: "음성 입력 오류 닫기" }).query()).toBeNull();
         },
       );
     },

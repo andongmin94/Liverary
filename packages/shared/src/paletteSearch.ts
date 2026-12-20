@@ -2258,10 +2258,10 @@ export interface SearchMatchHint {
 
 // Strip current and legacy worktree prefixes without emptying a still-partial query.
 const WORKTREE_BRANCH_PREFIX_PATTERN = new RegExp(
-  `^(?:${WORKTREE_BRANCH_PREFIX}|liverary|liverary)(?:/(?=\\S)|-(?=[0-9a-f]{8}$))`,
+  `^(?:${WORKTREE_BRANCH_PREFIX}|t3|t3code)(?:/(?=\\S)|-(?=[0-9a-f]{8}$))`,
 );
 const FLAT_BRANCH_QUERY_PREFIX_PATTERN = new RegExp(
-  `(^| )(?:${WORKTREE_BRANCH_PREFIX}|liverary|liverary)-(?=[0-9a-f]{1,8}(?: |$))`,
+  `(^| )(?:${WORKTREE_BRANCH_PREFIX}|t3|t3code)-(?=[0-9a-f]{1,8}(?: |$))`,
   "g",
 );
 

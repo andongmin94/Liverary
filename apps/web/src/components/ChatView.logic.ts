@@ -3,7 +3,8 @@ import { threadCanSteer } from "@t3tools/client-runtime/state/thread-workflows";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { mSource, getMessages, msg, plural, part } from "gt-react";
+import { getMessages, msg, plural, part } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../i18n/messages";
 import {
   findProviderHandoffAtRewindBoundary,
@@ -142,7 +143,7 @@ export const ENVIRONMENT_RECONNECT_WARNING_GRACE_MS = 2_000;
 export function agentControlledBrowserCloseConfirmation(
   surfaces: readonly RightPanelSurface[],
   desktopByTabId: Readonly<Record<string, Pick<DesktopPreviewOverlay, "controller"> | undefined>>,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   const activeBrowserCount = surfaces.filter(
     (surface) =>
@@ -491,7 +492,7 @@ export function buildLocalDraftThread(
   threadId: ThreadId,
   draftThread: DraftThreadState,
   fallbackModelSelection: ModelSelection,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): Thread {
   const timestamp = DateTime.makeUnsafe(draftThread.createdAt);
   return presentThreadShell(draftThread.environmentId, {
@@ -628,7 +629,7 @@ export function getAntigravitySendBlockReason(
     | null
     | undefined,
   model: string,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string | null {
   if (provider?.driver !== "antigravity") return null;
   if (!provider.installed) {
@@ -854,7 +855,7 @@ export function deriveComposerSendState(options: {
 export function buildExpiredTerminalContextToastCopy(
   expiredTerminalContextCount: number,
   variant: "omitted" | "empty",
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): { title: string; description: string } {
   const count = Math.max(1, Math.floor(expiredTerminalContextCount));
   if (variant === "empty") {
@@ -994,7 +995,7 @@ export function getStartedThreadModelChangeBlockReason(
     currentProviderInstanceId?: ModelSelection["instanceId"] | null | undefined;
     nextModelSelection: ModelSelection;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): { title: string; description: string } | null {
   if (!input.hasStartedSession) {
     return null;
@@ -1384,7 +1385,10 @@ export type LocalThreadErrorEntry = {
   readonly at: number;
 };
 
-export function chatActionErrorMessage(error: unknown, resolve: MessageResolver = mSource): string {
+export function chatActionErrorMessage(
+  error: unknown,
+  resolve: MessageResolver = koreanMessages,
+): string {
   return thrownErrorMessage(error, resolve) ?? resolve(msg("An error occurred."));
 }
 
@@ -1523,7 +1527,7 @@ export function makeModelDisabledReason(
     Parameters<typeof getStartedThreadModelChangeBlockReason>[0],
     "nextModelSelection"
   > | null,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   return (instanceId: ProviderInstanceId, model: string): string | null => {
     if (!context) return null;
@@ -1723,7 +1727,7 @@ export function optimisticMessageAttachments(
 
 export function deriveComposerSendTitle(
   snapshot: ComposerSendSnapshot,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ) {
   const terminalLabels = terminalContextDisplayLabels(snapshot.terminalContexts, resolve);
   const text = replaceComposerContextReferences(snapshot.messageText, (reference) => {

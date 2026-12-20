@@ -229,6 +229,7 @@ export const makeMessageContext = Effect.gen(function* () {
     readonly history: ProviderHistory;
     readonly capabilities: OrchestrationV2ProviderCapabilities | undefined;
     readonly includeRuns: boolean;
+    readonly activeProviderThread: OrchestrationV2ProviderThread | undefined;
     readonly hasNativeHistory: boolean;
     readonly pendingFork: OrchestrationV2ContextTransfer | undefined;
     readonly pendingMerge: OrchestrationV2ContextTransfer | undefined;
@@ -260,6 +261,10 @@ export const makeMessageContext = Effect.gen(function* () {
         capabilities,
         delivery: "immediate",
         includeRuns: input.includeRuns,
+        inheritedFrom:
+          input.includeRuns && input.pendingFork === undefined
+            ? input.activeProviderThread
+            : undefined,
       }).pipe(
         Effect.catchTags({
           CommandPolicyCapabilityUnsupportedError: (cause) =>

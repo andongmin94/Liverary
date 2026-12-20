@@ -265,7 +265,7 @@ it.effect("reads CODEX_HOME's config for a shadow home with no home path, as Cod
               },
               [ProviderInstanceId.make("codex")]: {
                 driver: ProviderDriverKind.make("codex"),
-                config: { setupMode: "existing", shadowHomePath: "~/.codex-work" },
+                config: { shadowHomePath: "~/.codex-work" },
               },
             },
           }),
@@ -327,27 +327,29 @@ it.effect("reads an instance turned off machine-wide but enabled for a project",
   }),
 );
 
-it.effect("reads managed Codex's own home, not an instance CODEX_HOME it overrides", () =>
-  Effect.gen(function* () {
-    const names = yield* serverNamesWith(
-      (home) => ({
-        providerInstances: {
-          [ProviderInstanceId.make("claudeAgent")]: {
-            driver: ProviderDriverKind.make("claudeAgent"),
-            enabled: false,
+it.effect(
+  "reads the explicitly configured Codex home, not an instance CODEX_HOME it overrides",
+  () =>
+    Effect.gen(function* () {
+      const names = yield* serverNamesWith(
+        (home) => ({
+          providerInstances: {
+            [ProviderInstanceId.make("claudeAgent")]: {
+              driver: ProviderDriverKind.make("claudeAgent"),
+              enabled: false,
+            },
+            [ProviderInstanceId.make("codex")]: {
+              driver: ProviderDriverKind.make("codex"),
+              config: { homePath: `${home}/.codex` },
+              environment: [{ name: "CODEX_HOME", value: `${home}/other`, sensitive: false }],
+            },
           },
-          [ProviderInstanceId.make("codex")]: {
-            driver: ProviderDriverKind.make("codex"),
-            config: { setupMode: "managed" },
-            environment: [{ name: "CODEX_HOME", value: `${home}/other`, sensitive: false }],
-          },
+        }),
+        {
+          ".codex/config.toml": '[mcp_servers.managed-home]\ncommand = "echo"\n',
+          "other/config.toml": '[mcp_servers.other-home]\ncommand = "echo"\n',
         },
-      }),
-      {
-        ".codex/config.toml": '[mcp_servers.managed-home]\ncommand = "echo"\n',
-        "other/config.toml": '[mcp_servers.other-home]\ncommand = "echo"\n',
-      },
-    );
-    assert.deepStrictEqual(names, ["managed-home"]);
-  }),
+      );
+      assert.deepStrictEqual(names, ["managed-home"]);
+    }),
 );

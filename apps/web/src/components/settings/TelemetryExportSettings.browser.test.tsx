@@ -1,6 +1,5 @@
 import { render } from "../../../test/render";
 import { DEFAULT_SERVER_SETTINGS, type ServerObservability } from "@t3tools/contracts";
-import { setLocale } from "gt-react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -70,7 +69,9 @@ it("names diagnostics stat details buttons in the selected language", async () =
   const details = page.getByRole("button", { name: /메모리/ });
   await expect.element(details).toHaveAccessibleName("메모리 세부 정보");
   const button = details.element();
-  await setLocale("en");
-  await expect.element(details).toHaveAccessibleName("Arbeitsspeicher details");
-  expect(details.element()).toBe(button);
+  await _screen.rerender(<StatBlock label="CPU" value="12%" tooltip="CPU 사용량" />);
+  await expect
+    .element(page.getByRole("button", { name: /CPU/ }))
+    .toHaveAccessibleName("CPU 세부 정보");
+  expect(page.getByRole("button", { name: /CPU/ }).element()).toBe(button);
 });

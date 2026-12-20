@@ -12,7 +12,8 @@ import {
   selectGroupDefaultProject,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { msg, mSource, type Msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "./i18n/messages";
 import type { Project } from "./types";
@@ -223,7 +224,7 @@ export function buildSidebarProjectSnapshots(
     isDesktopLocalEnvironment?: (environmentId: EnvironmentId) => boolean;
     isWslEnvironment?: (environmentId: EnvironmentId) => boolean;
   },
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): SidebarProjectSnapshot[] {
   const excluded = input.excludedEnvironmentIds;
   return buildProjectGroups(

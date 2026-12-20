@@ -24,7 +24,7 @@ const hostFlag = Flag.String("host").pipe(
 );
 export const baseDirFlag = Flag.String("base-dir").pipe(
   Flag.withDescription(
-    "Explicit Liverary data directory; runtime state is stored under userdata (equivalent to LIVERARY_HOME).",
+    "Explicit Liverary data directory; runtime state is stored under data (equivalent to LIVERARY_HOME).",
   ),
   Flag.optional,
 );

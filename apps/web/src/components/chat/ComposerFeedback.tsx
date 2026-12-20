@@ -6,7 +6,8 @@ import {
   codexFeedbackNotice,
   type CodexFeedbackSubmission,
 } from "@t3tools/client-runtime/state/threads";
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { MessageSquareIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { newMessageId } from "~/lib/utils";
@@ -22,7 +23,7 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 function feedbackBannerItem(
   submission: CodexFeedbackSubmission,
   onDismiss: () => void,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): ComposerBannerStackItem | null {
   const notice = codexFeedbackNotice(submission, resolve);
   if (!notice) return null;

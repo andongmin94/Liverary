@@ -70,10 +70,10 @@ function shouldReactToRun(stored: OrchestrationV2StoredEvent) {
   if (stored.event.type !== "run.updated") return false;
   const run = stored.event.payload;
   const delegated = run.delegatedTaskId !== undefined;
-  if (String(stored.commandId).startsWith("command:runtime-reconcile:")) {
-    return delegated && run.status === "queued" && run.queueHeld === true;
-  }
+  const held = run.status === "queued" && run.queueHeld === true;
+  if (String(stored.commandId).startsWith("command:runtime-reconcile:")) return held;
   return (
+    held ||
     isOrchestrationV2RunTerminal(run.status) ||
     (delegated &&
       (run.status === "queued" || run.status === "starting" || run.status === "waiting"))

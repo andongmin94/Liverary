@@ -36,7 +36,7 @@ export class ServerHomeMigrationError extends Schema.TaggedError<ServerHomeMigra
       typeof this.cause.message === "string"
         ? this.cause.message
         : "Check directory access and the migration error details.";
-    return `Could not migrate Liverary data from ${this.legacyDirectory} to ${this.canonicalDirectory}. ${detail} If another Liverary is still running, close it before retrying.`;
+    return `Could not migrate Liverary data from ${this.legacyDirectory} to ${this.canonicalDirectory}. ${detail} If another Liverary is still running, stop its server before retrying.`;
   }
 }
 

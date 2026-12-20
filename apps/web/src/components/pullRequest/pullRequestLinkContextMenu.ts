@@ -4,7 +4,8 @@ import {
   UNKNOWN_SOURCE_CONTROL_CLIENT,
 } from "@t3tools/client-runtime/source-control-clients";
 
-import { type M, mSource, getMessages, msg } from "gt-react";
+import { type M, getMessages, msg } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import type { MessageResolver } from "~/i18n/messages";
@@ -16,7 +17,7 @@ export type PullRequestLinkContextMenuAction = "copy-link" | "open-external";
 
 export const openOnHostLabel = (
   host: SourceControlDefinition,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string =>
   host === UNKNOWN_SOURCE_CONTROL_CLIENT
     ? resolve(msg("Open on host"))

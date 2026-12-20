@@ -1,5 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { msg, mSource, select, type M } from "gt-react";
+import { msg, select, type M } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 
 import {
   dispatchCommandPalette,
@@ -47,7 +48,7 @@ export function installCommandPaletteCommands(
   router: AnyRouter,
   options: Pick<CommandScopeOptions, "keybindings"> & { messages?: M } = {},
 ): () => void {
-  const m = options.messages ?? mSource;
+  const m = options.messages ?? koreanMessages;
   const readRouteTarget = () => resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
 
   // A child search (files, contents) goes back to the palette on Escape before

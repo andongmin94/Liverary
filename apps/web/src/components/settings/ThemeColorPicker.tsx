@@ -1,4 +1,5 @@
-import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
+import { m as koreanMessages } from "~/i18n/messages";
 import { memo, useEffect, useRef, useState } from "react";
 import type { MessageResolver } from "../../i18n/messages";
 import { isThemeColor, themeColorToHex, type ThemeColorRole } from "../../themePalette";
@@ -27,7 +28,7 @@ const THEME_ROLE_LABELS: Partial<Record<ThemeColorRole, string>> = {
 
 export function getThemeRoleLabel(
   role: ThemeColorRole,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver = koreanMessages,
 ): string {
   const label = THEME_ROLE_LABELS[role];
   if (label) return resolve(label);

@@ -35,10 +35,6 @@ function recordEffect(action: string) {
   state.completed.resolve();
 }
 
-vi.mock("gt-react", async (importOriginal) => {
-  const gt = await importOriginal<typeof import("gt-react")>();
-  return { ...gt, useMessages: () => gt.mSource };
-});
 vi.mock("../components/customSnoozeDialogStore", () => ({
   requestCustomSnooze: async () => ({ snoozedUntil: "2099-01-02T00:00:00Z" }),
 }));
@@ -51,7 +47,7 @@ vi.mock("../components/ThreadGroupDialog", () => ({
 vi.mock("gt-react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("gt-react")>();
   const { m } = await import("~/i18n/messages");
-  return { ...actual, useGT: () => m };
+  return { ...actual, useGT: () => m, useMessages: () => m };
 });
 
 vi.mock("react", () => ({
