@@ -40,6 +40,9 @@ export function rewriteLiveraryNames(path: string, text: string): string {
       .replaceAll("T3AppIcon", "GitHubAppIcon")
       .replaceAll("t3-black-web-apple-touch-180.png", "github-app-icon.png");
   }
+  if (path.startsWith("apps/server/src/vcs/") && path.endsWith(".test.ts")) {
+    result = result.replaceAll(".branch, /^t3\\/", ".branch, /^liverary\\/");
+  }
   if (path.startsWith("apps/server/src/provider/")) {
     result = result.replaceAll(/\bt3Code(?=Range\b|Version\b)/g, "liverary");
   }

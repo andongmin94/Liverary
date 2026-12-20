@@ -25,6 +25,16 @@ it.each([
   ["apps/server/package.json", '"@t3tools/contracts"', '"@liverary/contracts"'],
   ["vite.config.ts", '"oxlint-plugin-t3code"', '"oxlint-plugin-liverary"'],
   ["apps/web/src/vite-env.d.ts", "t3dev?: {};", "liveraryDev?: {};"],
+  [
+    "apps/server/src/vcs/GitVcsDriverCore.test.ts",
+    "assert.match(renamed.branch, /^t3\\/run-nightly-sync/);",
+    "assert.match(renamed.branch, /^liverary\\/run-nightly-sync/);",
+  ],
+  [
+    "apps/server/src/vcs/GitVcsDriverCore.test.ts",
+    'oldBranch: "t3/recorded",',
+    'oldBranch: "t3/recorded",',
+  ],
   ["apps/web/src/index.ts", "// oxlint-disable t3code/no-log", "// oxlint-disable liverary/no-log"],
   [
     "scripts/scenarios/example.ts",
@@ -450,6 +460,7 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["apps/server/src/git/Files.ts", "`t3code-pr-body-${id}.md`"],
     ["apps/server/src/git/Files.ts", 'prefix: "tmp_objdir-t3code-"'],
     ["apps/server/src/git/Files.ts", "const branch = `t3/${slug}`;"],
+    ["apps/server/src/vcs/GitVcsDriverCore.test.ts", "assert.match(renamed.branch, /^t3\\/task/);"],
     ["apps/desktop/src/import.ts", 'tempPrefix = "t3code-cookie-import-"'],
     ["apps/server/src/unknown.ts", 'makeTempDirectory({ prefix: "t3-future-job-" })'],
     ["apps/server/src/cli/pair.test.ts", 'const dir = yield* makeTempDir("t3-pair-test-");'],
