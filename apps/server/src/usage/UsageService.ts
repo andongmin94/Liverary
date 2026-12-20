@@ -1542,48 +1542,42 @@ export const make = Effect.gen(function* () {
       );
       const parsedFiles: ScannedFile[] = read.map(
         ({ path, records, malformedRecords, cached, update }) => {
-          if (update === undefined) {
-            return cached === undefined
-              ? { path, records, malformedRecords }
-              : { path, records, malformedRecords, cached };
+          if (update !== undefined) {
+            // A scan of another window may have cached its own read of this file
+            // meanwhile. Then keep whichever read saw the later file, so a slower
+            // scan never replaces newer usage with older.
+            const current = fileCache.get(path);
+            if (
+              current === update.replaces ||
+              current === undefined ||
+              isLaterRead(update.entry, current)
+            ) {
+              const stored: CachedFile = {
+                ...update.entry,
+                records: correctedBatch(update.entry.records),
+                tailRecords: correctedBatch(update.entry.tailRecords),
+              };
+              setFileCache(path, stored);
+              cacheDirty = true;
+              return { path, records, malformedRecords, cached: stored };
+            }
           }
-          // A scan of another window may have cached its own read of this file
-          // meanwhile. Then keep whichever read saw the later file, so a slower
-          // scan never replaces newer usage with older.
-          const current = fileCache.get(path);
-          if (
-            current === update.replaces ||
-            current === undefined ||
-            isLaterRead(update.entry, current)
-          ) {
-            const stored: CachedFile = {
-              ...update.entry,
-              records: correctedBatch(update.entry.records),
-              tailRecords: correctedBatch(update.entry.tailRecords),
-            };
-            setFileCache(path, stored);
-            cacheDirty = true;
-            return { path, records, malformedRecords, cached: stored };
-          }
-          // Another scan already cached the same cold snapshot; reuse it so
-          // rollups and settled summaries stay valid without overwriting newer state.
-          if (
-            update.replaces === undefined &&
-            current.provider === update.entry.provider &&
-            current.size === update.entry.size &&
-            current.mtimeMs === update.entry.mtimeMs
-          ) {
+          // Report the newer read another scan saved meanwhile instead of this older one.
+          const latest = fileCache.get(path);
+          if (latest !== undefined && latest !== cached && latest.provider === provider) {
             return {
               path,
               records:
-                current.tailRecords.length === 0
-                  ? current.records
-                  : [...current.records, ...current.tailRecords],
-              malformedRecords: current.malformedRecords,
-              cached: current,
+                latest.tailRecords.length === 0
+                  ? latest.records
+                  : [...latest.records, ...latest.tailRecords],
+              malformedRecords: latest.malformedRecords,
+              cached: latest,
             };
           }
-          return { path, records, malformedRecords };
+          return cached === undefined
+            ? { path, records, malformedRecords }
+            : { path, records, malformedRecords, cached };
         },
       );
       const livePaths = new Set(files.map((file) => file.path));

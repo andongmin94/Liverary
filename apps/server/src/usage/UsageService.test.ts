@@ -51,6 +51,8 @@ import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import * as UsageService from "./UsageService.ts";
 import { SCAN_CACHE_FILE_NAME } from "./usageScanCache.ts";
 
+vi.mock("node:fs/promises", { spy: true });
+
 const encodeUnknownJsonString = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeUnknownJsonString = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 
