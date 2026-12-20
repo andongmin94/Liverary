@@ -1742,8 +1742,9 @@ export const layer = Layer.effect(
           AND next_run_at IS ${task.nextRunAt}
           AND last_run_at IS ${task.lastRunAt}
           AND last_run_status <> 'running'
-          -- A title edit changes updated_at without invalidating the missed slot.
-          AND (updated_at = ${task.updatedAt} OR schedule_json = ${encodeScheduleJson(task.schedule)})
+          -- Only a missed time slot survives a title edit. Gate and steer results belong to the checked revision.
+          AND (updated_at = ${task.updatedAt} OR
+               (${reason} = 'missed' AND schedule_json = ${encodeScheduleJson(task.schedule)}))
         RETURNING task_id
       `.pipe(
         Effect.mapError((cause) =>
