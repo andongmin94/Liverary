@@ -790,7 +790,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
     }),
   );
 
-  it.effect.each(["forgejo", "github"] as const)(
+  it.effect.each(["gitlab", "github"] as const)(
     "polls running checks only without a live feed, even with cached PR detail: %s",
     (kind) =>
       Effect.gen(function* () {
@@ -822,11 +822,11 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
           worktreePath: null,
         });
         const key = {
-          host: live ? "github.com" : "forge.example",
+          host: live ? "github.com" : "gitlab.com",
           repository: "team/repo",
           number: 470,
         };
-        const url = `https://${key.host}/${key.repository}/${live ? "pull" : "pulls"}/${key.number}`;
+        const url = `https://${key.host}/${key.repository}/${live ? "pull" : "-/merge_requests"}/${key.number}`;
         const setWatching = (watching: boolean) =>
           orchestrator.dispatch({
             type: "thread.pull-request.watch",

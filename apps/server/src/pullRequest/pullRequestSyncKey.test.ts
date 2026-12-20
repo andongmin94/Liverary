@@ -27,25 +27,24 @@ describe("pullRequestSyncKey", () => {
     expect(pullRequestSyncKey(reference)).toBeNull();
   });
 
-  it("resolves bare Azure DevOps repositories across cloud host aliases within the same org", () => {
+  it("normalizes a GitLab checkout and explicit host without conflating separate installations", () => {
     const identity = (canonicalKey: string): RepositoryIdentity => ({
       canonicalKey,
       locator: { source: "git-remote", remoteName: "origin", remoteUrl: `https://${canonicalKey}` },
       displayName: canonicalKey,
-      provider: SourceControlProviderKind.make("azure-devops"),
+      provider: SourceControlProviderKind.make("gitlab"),
       owner: "acme",
       name: "web",
     });
-    const legacy = identity("acme.visualstudio.com/proj/_git/web");
-    const modern = identity("dev.azure.com/acme/proj/_git/web");
-    const expected = { host: "dev.azure.com", repository: "acme/proj/_git/web", number: 7 };
+    const hosted = identity("gitlab.example.com/acme/proj/web");
+    const nested = { ...reference, repository: "Acme/Proj/Web" };
+    const expected = { host: "gitlab.example.com", repository: "acme/proj/web", number: 7 };
 
-    expect(pullRequestSyncKey({ ...reference, host: "dev.azure.com" }, legacy)).toEqual(expected);
-    expect(pullRequestSyncKey({ ...reference, host: "acme.visualstudio.com" }, modern)).toEqual(
-      expected,
-    );
-    expect(
-      pullRequestSyncKey({ ...reference, host: "otherorg.visualstudio.com" }, modern),
-    ).toBeNull();
+    expect(pullRequestSyncKey(nested, hosted)).toEqual(expected);
+    expect(pullRequestSyncKey({ ...nested, host: "GITLAB.EXAMPLE.COM" }, hosted)).toEqual(expected);
+    expect(pullRequestSyncKey({ ...nested, host: "gitlab.com" }, hosted)).toEqual({
+      ...expected,
+      host: "gitlab.com",
+    });
   });
 });

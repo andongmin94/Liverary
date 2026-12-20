@@ -14,6 +14,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";
+import { pullRequestWatchWakeAwaitsRead } from "./pullRequestWatchDelivery.ts";
 
 // Stored queue positions only order runs within one of these lanes; nothing keeps them comparable
 // across lanes, so each lane is ordered by itself.
@@ -252,9 +253,11 @@ export function queueStartPolicy(
 }
 
 export function nextQueuedRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
+  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
 ): OrchestrationV2Run | undefined {
-  return queuedRunsInDeliveryOrder(projection).find((run) => run.queueHeld !== true);
+  return queuedRunsInDeliveryOrder(projection).find(
+    (run) => run.queueHeld !== true && !pullRequestWatchWakeAwaitsRead(projection, run),
+  );
 }
 
 // Delegated completions, monitor notifications and queued messages that name no model never choose a
