@@ -757,7 +757,7 @@ describe("DocumentText", () => {
           expected: [
             "## Sheet: Inventory West 9\nLantern\t33\nCells (×10⁶) vs 106\tH₂O, 1st",
             "## Sheet: Flags",
-            "true\tfalse",
+            "TRUE\tFALSE",
             "46023.5 [Excel numFmtId=164; format=yyyy-mm-dd hh:mm; date system 1900]\t3",
           ],
         },
