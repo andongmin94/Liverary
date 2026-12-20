@@ -427,7 +427,7 @@ it.layer(NodeServices.layer)("liverary update launcher", (it) => {
         }).pipe(Effect.provideService(HostProcess.Environment, { PATH: path.dirname(shim) }));
 
         assert.equal(Option.getOrUndefined(repointed), shim);
-        assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${targetEntryPath}" %*`);
+        assert.equal(yield* fs.readFileString(shim), windowsShimScript(targetEntryPath));
       }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
   );
 
