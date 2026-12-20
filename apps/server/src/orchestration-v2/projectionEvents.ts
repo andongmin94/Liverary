@@ -2,13 +2,13 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   applyProjectionRecord,
   isThreadActivity,
   upsertById,
-} from "@t3tools/shared/orchestrationV2Projection";
-import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
+} from "@liverary/shared/orchestrationV2Projection";
+import { createOrchestrationV2TurnItemVisibility } from "@liverary/shared/orchestrationV2Timeline";
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
 
 export function activeLocalTurnItems(

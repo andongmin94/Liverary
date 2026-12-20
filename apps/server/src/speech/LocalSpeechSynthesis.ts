@@ -5,15 +5,15 @@ import {
   type SpeechSynthesisCatalog,
   type SpeechSynthesisModelInstall,
   type SpeechSynthesisRequest,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   AUDIO_CPP_ESPEAK_DATA,
   AUDIO_CPP_VERSION,
   audioCppRuntime,
   type AudioCppRuntime,
-} from "@t3tools/audio-cpp";
-import { cliArchiveTarCommand } from "@t3tools/shared/cliRelease";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@liverary/audio-cpp";
+import { cliArchiveTarCommand } from "@liverary/shared/cliRelease";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -1462,7 +1462,7 @@ const make = Effect.gen(function* () {
 
   const findModel = (modelId: string) =>
     Effect.fromNullishOr(LOCAL_SYNTHESIS_MODELS.find((model) => model.id === modelId)).pipe(
-      // oxlint-disable-next-line t3code/require-error-cause -- the NoSuchElement from fromNullishOr carries no detail
+      // oxlint-disable-next-line liverary/require-error-cause -- the NoSuchElement from fromNullishOr carries no detail
       Effect.mapError(() => new LocalSynthesisUnknownModel()),
     );
   const findFiles = (modelId: string) =>

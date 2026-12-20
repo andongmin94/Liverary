@@ -6,9 +6,9 @@ import {
   ServerProvider,
   ServerProviderResetCredits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts";
-import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
+} from "@liverary/contracts";
+import { normalizeProviderAccentColor } from "@liverary/client-runtime/state/provider-instance-display";
+import { resetCreditFailureText } from "@liverary/client-runtime/state/usage";
 import {
   type LimitPace,
   paceOf,
@@ -16,7 +16,7 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
-} from "@t3tools/shared/usageLimits";
+} from "@liverary/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
@@ -37,7 +37,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+import { formatResetsIn, resetCreditChoices } from "@liverary/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -107,7 +107,7 @@ function paceMarkStyles(timeLeft: number | null) {
 export function usePaceMark(timeLeft: number | null) {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [roomy, setRoomy] = useState(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the bar DOM width before paint and remeasures through a ResizeObserver
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- measures the bar DOM width before paint and remeasures through a ResizeObserver
   useLayoutEffect(() => {
     if (!bar) return;
     const measure = () => setRoomy(bar.getBoundingClientRect().width >= 6);

@@ -14,18 +14,18 @@ import {
   ORCHESTRATION_V2_ACTIVE_RUN_STATUSES as ACTIVE_RUN_STATUSES,
   type OrchestrationV2AppThread,
   type OrchestrationV2Command,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
-} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@liverary/shared/orchestrationV2PendingBackgroundWork";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
   usageLimitBlockedRun,
-} from "@t3tools/shared/orchestrationV2ThreadError";
-import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
+} from "@liverary/shared/orchestrationV2ThreadError";
+import { builtInSourceControlDefinitions } from "@liverary/source-control-definitions/registry";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import {

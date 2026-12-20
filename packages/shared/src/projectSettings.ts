@@ -18,7 +18,7 @@ import {
   type LiveraryProjectFile,
   type ThreadEnvMode,
   type WorktreeCleanupRules,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { readCustomModelEntries } from "./model.ts";
 import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "./path.ts";
 import { fallbackTextGenerationModelSelection } from "./serverSettings.ts";

@@ -3,16 +3,16 @@ import {
   parseScopedThreadKey,
   scopedThreadKey,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { threadSearchRecency } from "@t3tools/client-runtime/state/thread-search";
-import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
-import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
-import { movedThreadCopyKeys } from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts";
-import { isMacPlatform } from "@t3tools/shared/keybindings";
-import { threadRecentUse } from "@t3tools/shared/paletteSearch";
+} from "@liverary/client-runtime/environment";
+import { threadKey } from "@liverary/client-runtime/state/entities";
+import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
+import { threadSearchRecency } from "@liverary/client-runtime/state/thread-search";
+import { threadWokeAt } from "@liverary/client-runtime/state/thread-settled";
+import { resolveThreadActivityTimestamp } from "@liverary/client-runtime/state/thread-sort";
+import { movedThreadCopyKeys } from "@liverary/client-runtime/state/threads";
+import type { EnvironmentMachineKind, ScopedThreadRef } from "@liverary/contracts";
+import { isMacPlatform } from "@liverary/shared/keybindings";
+import { threadRecentUse } from "@liverary/shared/paletteSearch";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { type AtomRegistry } from "effect/reactivity";

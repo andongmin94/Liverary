@@ -7,15 +7,15 @@ import {
   type RepositoryIdentity,
   type ServerSettings,
   SourceControlProviderKind,
-} from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type { PullRequestProviderApi } from "@t3tools/source-control-core/server/PullRequestProvider";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+} from "@liverary/contracts";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import type { PullRequestProviderApi } from "@liverary/source-control-core/server/PullRequestProvider";
+import * as SourceControlRateLimit from "@liverary/source-control-core/server/SourceControlRateLimit";
 import {
   fakeDiscovery,
   fakeSourceControlProvider,
-} from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+} from "@liverary/source-control-testing/fakeSourceControlDriver";
+import * as TestSourceControlHost from "@liverary/source-control-testing/TestSourceControlHost";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";

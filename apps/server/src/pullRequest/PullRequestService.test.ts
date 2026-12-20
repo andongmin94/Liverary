@@ -1,6 +1,6 @@
 import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@liverary/contracts";
 
 import { assert, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
@@ -19,20 +19,20 @@ import type {
   OrchestrationProjectShell,
   PullRequestReviewCapabilities,
   PullRequestReviewerCapabilities,
-} from "@t3tools/contracts";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import { ProjectId, PullRequestOperationError } from "@t3tools/contracts";
+} from "@liverary/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@liverary/contracts/settings";
+import { ProjectId, PullRequestOperationError } from "@liverary/contracts";
 
 import {
   fakeDiscovery,
   fakePullRequestProvider,
   fakeSourceControlProvider,
-} from "@t3tools/source-control-testing/fakeSourceControlDriver";
+} from "@liverary/source-control-testing/fakeSourceControlDriver";
 import {
   PullRequestProviderError,
   type ProviderChangeRequest,
   type PullRequestProviderApi,
-} from "@t3tools/source-control-core/server/PullRequestProvider";
+} from "@liverary/source-control-core/server/PullRequestProvider";
 import { makePullRequestServiceHarness } from "../../testkit/PullRequestServiceHarness.ts";
 import * as ViewedFiles from "./pullRequestViewedFiles.ts";
 import { resolveTarget } from "./pullRequestTarget.ts";
@@ -369,7 +369,7 @@ it.effect("lists GitHub Enterprise PRs for a stored unknown repository after hos
       result.entries.map(({ host, number }) => [host, number]),
       [["code.example.test", 42]],
     );
-    // Agents get the forge tools only where the host is one T3 reads.
+    // Agents get the forge tools only where the host is one Liverary reads.
     assert.isTrue(yield* service.servesProject("p1" as ProjectId));
     assert.isFalse(yield* service.servesProject("p2" as ProjectId));
     // ...and those tools build PR URLs through the same refined forge.

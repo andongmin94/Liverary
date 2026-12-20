@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./liverary.ts";
 
 const SEARCH_KEPT = "a".repeat(198);
 const AUTHOR_KEPT = "b".repeat(198);
@@ -13,8 +13,8 @@ const FLAG_SEARCH = `${SEARCH_KEPT}🇺🇸 rest`;
 test(
   "Long Pull Requests URL and saved filters keep a flag intact",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    await t3.project("demo");
+  async ({ liverary, app, browser, screen }) => {
+    await liverary.project("demo");
     const showSearchEnd = () =>
       browser.evaluate(() => {
         const input = document.querySelector<HTMLInputElement>('[role="searchbox"]')!;
@@ -22,7 +22,7 @@ test(
         return null;
       });
 
-    await t3.open(
+    await liverary.open(
       `/pull-requests?${new URLSearchParams({
         q: FLAG_SEARCH,
         author: `${AUTHOR_KEPT}🇺🇸`,
@@ -55,7 +55,7 @@ test(
       labels: [LABEL_KEPT],
     });
 
-    await t3.open();
+    await liverary.open();
     await screen.getByRole("button", "Pull requests").tap();
     await searchbox.waitFor({ timeout: 60_000 });
     await expect(searchbox).toHaveValue(SAVED_KEPT);

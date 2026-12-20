@@ -6,12 +6,12 @@ import {
   ProviderInstanceId,
   ThreadId,
   type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+} from "@liverary/contracts";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import type * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
+import * as TextGenerationOperations from "@liverary/provider-core/server/textGenerationOperations";
+import * as SecretResolver from "@liverary/secret-provider-core/server/SecretResolver";
+import * as TestSourceControlHost from "@liverary/source-control-testing/TestSourceControlHost";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

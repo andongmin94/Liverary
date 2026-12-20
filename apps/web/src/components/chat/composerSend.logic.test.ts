@@ -1,8 +1,8 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, ThreadId } from "@liverary/contracts";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import { describe, expect, it } from "vite-plus/test";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
-import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import { threadContextRecord } from "@liverary/shared/composerContextReferences";
 import { composerDraftContentChanged } from "../../lib/composerDraftChanges";
 import { environmentsReadingEveryThread, multipleModelSendBlock } from "./composerSend.logic";
 

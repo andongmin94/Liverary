@@ -49,14 +49,14 @@ import {
   type WorkLogToolLifecycleStatus,
   workEntryHiddenByToolCallVisibility,
 } from "./presentation.ts";
-import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import type { ToolCallVisibility } from "@liverary/contracts/settings";
 import {
   resolveLiveraryMcpToolDefinition,
   type LiveraryMcpToolDefinition,
   type LiveraryMcpToolLogo,
   type LiveraryMcpToolPresentation,
-} from "@t3tools/shared/liveraryMcpToolPresentation";
-import { resolveLiveraryMcpToolPresentation } from "@t3tools/shared/liveraryMcpToolPresentationCopy";
+} from "@liverary/shared/liveraryMcpToolPresentation";
+import { resolveLiveraryMcpToolPresentation } from "@liverary/shared/liveraryMcpToolPresentationCopy";
 import type {
   ChatAttachment,
   EnvironmentId,
@@ -74,29 +74,29 @@ import type {
   RunAttemptId,
   ScheduledTaskId,
   TurnItemId,
-} from "@t3tools/contracts";
-import { idleCompactionOf, isCompactionCommandMessage, RunId, ThreadId } from "@t3tools/contracts";
+} from "@liverary/contracts";
+import { idleCompactionOf, isCompactionCommandMessage, RunId, ThreadId } from "@liverary/contracts";
 import {
   classifyToolActivity,
   collectToolFilePaths,
   isJavaScriptReplTool,
-} from "@t3tools/shared/toolActivity";
+} from "@liverary/shared/toolActivity";
 import {
   dynamicToolTitle,
   formatReadToolLabel,
   formatSearchToolLabel,
-} from "@t3tools/shared/toolActivityCopy";
-import { claudeResumeCompactionAge } from "@t3tools/shared/claudeCompaction";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { truncate } from "@t3tools/shared/String";
-import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
-import type { McpAppReference } from "@t3tools/shared/mcpApp";
+} from "@liverary/shared/toolActivityCopy";
+import { claudeResumeCompactionAge } from "@liverary/shared/claudeCompaction";
+import { formatDuration } from "@liverary/shared/orchestrationTimingCopy";
+import { truncate } from "@liverary/shared/String";
+import type { HtmlRenderReference } from "@liverary/shared/htmlRender";
+import type { McpAppReference } from "@liverary/shared/mcpApp";
 import {
   compactDynamicToolOutput,
   htmlRenderFromToolItem,
   sentMessageFromToolItem,
   mcpAppFromToolItem,
-} from "@t3tools/shared/toolOutput";
+} from "@liverary/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, plural, part, type M, type Msg } from "gt-i18n";
 import { runStopReasonLabel } from "../contractLabels.ts";
@@ -149,12 +149,12 @@ export interface ThreadFeedActivity {
 }
 
 export interface ThreadFeedMessage {
-  readonly context?: import("@t3tools/contracts").OrchestrationMessageContext | undefined;
+  readonly context?: import("@liverary/contracts").OrchestrationMessageContext | undefined;
   readonly id: MessageId;
   readonly role: "user" | "assistant";
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
-  readonly mediaSizes?: import("@t3tools/contracts").OrchestrationV2MessageMediaSizes | undefined;
+  readonly mediaSizes?: import("@liverary/contracts").OrchestrationV2MessageMediaSizes | undefined;
   readonly runId: RunId | null;
   readonly streaming: boolean;
   readonly inputIntent?: OrchestrationV2UserMessageInputIntent;
@@ -162,8 +162,8 @@ export interface ThreadFeedMessage {
   readonly creationSource?: OrchestrationV2CreationSource;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
-  readonly linkedSender?: import("@t3tools/contracts").OrchestrationV2LinkedSender;
-  readonly idleCompaction?: import("@t3tools/contracts").OrchestrationV2IdleCompaction;
+  readonly linkedSender?: import("@liverary/contracts").OrchestrationV2LinkedSender;
+  readonly idleCompaction?: import("@liverary/contracts").OrchestrationV2IdleCompaction;
   readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
   readonly sourceThreadId: ThreadId;
   readonly createdAt: string;

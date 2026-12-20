@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@liverary/contracts";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

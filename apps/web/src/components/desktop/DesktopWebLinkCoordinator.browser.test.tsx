@@ -1,7 +1,7 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { buildPairingAppLink } from "@t3tools/shared/remote";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
+import { buildPairingAppLink } from "@liverary/shared/remote";
+import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 

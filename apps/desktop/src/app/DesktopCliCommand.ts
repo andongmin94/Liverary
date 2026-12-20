@@ -3,8 +3,8 @@ import { m } from "../i18n/messages.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem.access has no execute check.
 import * as NodeFSP from "node:fs/promises";
 
-import type { DesktopCliCommandState } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import type { DesktopCliCommandState } from "@liverary/contracts";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -18,7 +18,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { pathSetup, readUserLoginShell } from "@t3tools/shared/shell";
+import { pathSetup, readUserLoginShell } from "@liverary/shared/shell";
 
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
@@ -225,7 +225,7 @@ export function makeWindowsUserPathStore(
 
 /** Native `HKCU\Environment\Path` access, provided by the Electron entry point. */
 export const WindowsUserPathStore = Context.Reference<WindowsUserPathStoreService | undefined>(
-  "@t3tools/desktop/app/DesktopCliCommand/WindowsUserPathStore",
+  "@liverary/desktop/app/DesktopCliCommand/WindowsUserPathStore",
   { defaultValue: () => undefined },
 );
 
@@ -261,7 +261,7 @@ export class DesktopCliCommand extends Context.Service<
     /** Installs the command on a fresh install's first launch; removing it in Settings sticks. */
     readonly installOnFirstLaunch: Effect.Effect<void>;
   }
->()("@t3tools/desktop/app/DesktopCliCommand") {}
+>()("@liverary/desktop/app/DesktopCliCommand") {}
 
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;

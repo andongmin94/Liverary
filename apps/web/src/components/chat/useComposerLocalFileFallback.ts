@@ -1,12 +1,12 @@
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
-import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
+import type { OrchestrationV2UserInputQuestion } from "@liverary/contracts";
+import { serializeComposerFileLink } from "@liverary/shared/composerTrigger";
 import {
   canFallbackLocalFileToPath,
   type FolderDropTarget,
   resolveLocalFilePath,
 } from "./folderDrop";
 import { extendReplacementRangeForTrailingSpace } from "../../composer-logic";
-import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { leadingBoundary } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { resolveBackendPath } from "./useComposerFolders";

@@ -17,7 +17,7 @@ import {
   type ThreadHandoffProjectChoice,
   type ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -603,7 +603,7 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.mapError(
           () =>
-            // oxlint-disable-next-line t3code/require-error-cause -- the request error names the signed upload URL
+            // oxlint-disable-next-line liverary/require-error-cause -- the request error names the signed upload URL
             new ThreadHandoffError({
               reason: "failed",
               message: "The linked environment stopped answering mid-upload.",

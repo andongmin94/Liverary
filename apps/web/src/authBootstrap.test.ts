@@ -4,7 +4,7 @@ import {
   type AuthCreatePairingCredentialInput,
   type AuthSessionState,
   type DesktopBridge,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { createBrowserHistory } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -72,7 +72,7 @@ function installTestBrowser(url: string) {
   };
 
   vi.stubGlobal("window", testWindow);
-  vi.stubGlobal("document", { title: "T3 Code" });
+  vi.stubGlobal("document", { title: "Liverary" });
 
   return testWindow;
 }
@@ -354,7 +354,7 @@ describe("resolveInitialServerAuthGateState", () => {
       await expect(gateLoads[0]).resolves.toEqual(requiresAuth);
       const rejected = expect(submitServerAuthCredential(token!)).rejects.toMatchObject({
         _tag: "PrimaryEnvironmentPairingCredentialRejectedError",
-        message: "잘못된 페어링 토큰입니다. 토큰을 확인하고 다시 시도하세요.",
+        message: "Invalid pairing token. Check the token and try again.",
       });
       await exchangeStarted.promise;
       await expect(resolveInitialServerAuthGateState()).resolves.toEqual(requiresAuth);

@@ -3,8 +3,8 @@ import {
   getBuiltInSpriteSheet,
   type FileTreeIcons,
 } from "@pierre/trees";
-import { LIVERARY_FILE_ICON_SPRITE, LIVERARY_PIERRE_ICONS } from "@t3tools/shared/fileTreeIcons";
-import { fileIconPathForMimeType } from "@t3tools/shared/mediaPreview";
+import { LIVERARY_FILE_ICON_SPRITE, LIVERARY_PIERRE_ICONS } from "@liverary/shared/fileTreeIcons";
+import { fileIconPathForMimeType } from "@liverary/shared/mediaPreview";
 
 import type { ContextChipAccentKind } from "~/lib/contextChipAccents";
 

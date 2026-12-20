@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- seeds and reads attachment files synchronously to assert what intake stored
-import { EventId } from "@t3tools/contracts";
+import { EventId } from "@liverary/contracts";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -14,7 +14,7 @@ import {
   ThreadId,
   type OrchestrationV2Command,
   type OrchestrationV2ServerCommand,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

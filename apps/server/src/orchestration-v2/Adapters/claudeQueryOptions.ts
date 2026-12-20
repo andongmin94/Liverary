@@ -9,9 +9,9 @@ import {
   type PermissionMode,
   type Settings as ClaudeSdkSettings,
 } from "@anthropic-ai/claude-agent-sdk";
-import { parseCliArgs } from "@t3tools/shared/cliArgs";
+import { parseCliArgs } from "@liverary/shared/cliArgs";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import {
   ClaudeSettings,
   mcpServerVariableRecord,
@@ -19,7 +19,7 @@ import {
   type OrchestrationV2AppThread,
   type ProviderRuntimeModeLimitReason,
   type ResolvedMcpServer,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -34,16 +34,16 @@ import {
   compileClaudeModelSelection,
   type CompiledClaudeModelSelection,
 } from "../../claudeModelOptions.ts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
 import { type ClaudeModelCatalog } from "../../provider/ClaudeModelCatalog.ts";
 import {
   LIVERARY_BROWSER_TOOL_INSTRUCTIONS,
   LIVERARY_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   liveraryCodeOrchestrationInstructions,
-} from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@liverary/provider-core/server/orchestrationInstructions";
+import { buildRuntimeInstructions } from "@liverary/provider-core/server/runtimeInstructions";
+import * as McpProviderSession from "@liverary/provider-core/server/mcpSession";
+import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
 import {
   CLAUDE_LIVERARY_MCP_SERVER,
   type ClaudeAgentSdkThreadIdentity,

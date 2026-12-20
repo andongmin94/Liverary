@@ -3,8 +3,8 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   TextGeneratorError,
-} from "@t3tools/contracts";
-import * as Runtime from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/contracts";
+import * as Runtime from "@liverary/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";

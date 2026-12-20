@@ -21,7 +21,7 @@ import {
   PreviewAutomationError,
   PreviewAutomationUnavailableError,
   ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Config from "effect/Config";
@@ -42,23 +42,23 @@ import { remoteQuestionNotice } from "../../apps/server/src/peer/remoteQuestion.
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
-import * as Contracts from "@t3tools/contracts";
+import * as Contracts from "@liverary/contracts";
 import {
   EnvironmentId,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   PullRequestState,
   ThreadId,
-} from "@t3tools/contracts";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+} from "@liverary/contracts";
+import { projectComposerContextForProvider } from "@liverary/shared/composerContextReferences";
 import {
   DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
   SIDEBAR_ROW_LAYOUT_GUIDE,
   type StoredSidebarRowLayout,
-} from "@t3tools/shared/sidebarRowLayout";
-import { THEME_GUIDE } from "@t3tools/shared/themeCss";
-import { formatThreadLink } from "@t3tools/shared/threadLinks";
+} from "@liverary/shared/sidebarRowLayout";
+import { THEME_GUIDE } from "@liverary/shared/themeCss";
+import { formatThreadLink } from "@liverary/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
-import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@liverary/provider-core/server/runtimeInstructions";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import {
   scheduledResponseContext,
@@ -295,7 +295,7 @@ const McpToolUseWorld = Schema.StructWithRest(
     status: Schema.optional(Schema.String),
     /**
      * The thread's working directory, in place of the template's, which is a worktree named
-     * `t3code`. A model reads that name as Liverary's own source, so a case that turns on whether
+     * `liverary`. A model reads that name as Liverary's own source, so a case that turns on whether
      * the project is Liverary names an ordinary directory here.
      */
     cwd: Schema.optional(Schema.String),
@@ -3603,7 +3603,7 @@ const main = Effect.gen(function* () {
     }
     return;
   }
-  // oxlint-disable-next-line t3code/prefer-redacted-config -- the runner strips this key from its own output through privateValues
+  // oxlint-disable-next-line liverary/prefer-redacted-config -- the runner strips this key from its own output through privateValues
   const apiKey = yield* Config.String("ANTHROPIC_API_KEY").pipe(Config.withDefault(""));
   const out = flags.out;
   if ((!apiKey && !codex) || out === undefined) {

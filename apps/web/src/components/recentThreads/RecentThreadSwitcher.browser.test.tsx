@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { scopeProject, presentThreadShell } from "@t3tools/client-runtime/state/models";
+import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
+import { scopeProject, presentThreadShell } from "@liverary/client-runtime/state/models";
 import {
   EnvironmentId,
   ProjectId,
@@ -8,8 +8,8 @@ import {
   RunId,
   ThreadId,
   type EnvironmentMachineKind,
-} from "@t3tools/contracts";
-import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
+} from "@liverary/contracts";
+import { compileResolvedKeybindingsConfig } from "@liverary/shared/keybindings";
 import {
   createMemoryHistory,
   createRootRoute,

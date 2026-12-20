@@ -1,5 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { CommandId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { CommandId, ProjectId, ProviderInstanceId, ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { makeState, rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 const decodeThread = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ threadId: Schema.String })),
@@ -45,8 +45,8 @@ const shareThenArchive = Effect.fn("scenario.shareThenArchive")(
 test(
   "Deleting a thread keeps a worktree an archived thread still uses",
   WEB,
-  async ({ t3, app, screen }) => {
-    const project = await t3.project("demo");
+  async ({ liverary, app, screen }) => {
+    const project = await liverary.project("demo");
     const git = async (...args: string[]) =>
       (await runPromise(run("git", args, { cwd: project }))).stdout.trim();
     const start = (model: string) =>
@@ -93,7 +93,7 @@ test(
       ),
     );
 
-    await t3.open({ threadId: activeThreadId });
+    await liverary.open({ threadId: activeThreadId });
     await screen.getByRole("button", "Thread actions for Active thread").tap();
     await screen.getByRole("menuitem", "Delete", { exact: true }).tap();
     const dialog = screen.getByRole("alertdialog");

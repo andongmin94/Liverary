@@ -1,5 +1,5 @@
-import { isDelegatedAppThread } from "@t3tools/contracts";
-import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
+import { isDelegatedAppThread } from "@liverary/contracts";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@liverary/shared/composerContextReferences";
 
 import type { ProviderAdapterTurnInput } from "./ProviderAdapter.ts";
 

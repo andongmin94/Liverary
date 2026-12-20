@@ -1,9 +1,9 @@
 import type { QueuedRunsControlHandle } from "./QueuedRunsControl";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { isMacPlatform } from "@liverary/shared/keybindings";
 import { hasPresentedActiveVoiceInput } from "../../speech/voiceInputSession";
-import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts";
-import { normalizeThreadSearchQuery } from "@t3tools/shared/String";
+import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@liverary/contracts";
+import { normalizeThreadSearchQuery } from "@liverary/shared/String";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import {
@@ -342,7 +342,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.preventDefault();
     event.stopPropagation();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches window capture shortcut/popup-owner listeners and pane/window bubble find-dismissal listeners
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- attaches window capture shortcut/popup-owner listeners and pane/window bubble find-dismissal listeners
   useEffect(() => {
     const pane = embedded
       ? (composerElement?.closest<HTMLElement>("[data-side-chat-pane]") ?? null)
@@ -450,7 +450,7 @@ export function useChatMenuActions(
 ) {
   // A focused desktop browser page forwards these chords as menu actions. The page is in the
   // main window, so they are the main chat's.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to desktop bridge menu actions that toggle or close the right panel
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- subscribes to desktop bridge menu actions that toggle or close the right panel
   useEffect(() => {
     if (!enabled) return;
     return window.desktopBridge?.onMenuAction((action) => {

@@ -1,11 +1,11 @@
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import { buildRuntimeInstructions } from "@liverary/provider-core/server/runtimeInstructions";
 
 import {
   LIVERARY_BROWSER_TOOL_INSTRUCTIONS,
   LIVERARY_DEVICE_TOOL_INSTRUCTIONS,
   liveraryOrchestrationSections,
-} from "@t3tools/provider-core/server/orchestrationInstructions";
+} from "@liverary/provider-core/server/orchestrationInstructions";
 
 /** Codex silently truncates additionalContext values over 1,000 tokens, counted as UTF-8 bytes / 4. */
 export const CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES = 4_000;

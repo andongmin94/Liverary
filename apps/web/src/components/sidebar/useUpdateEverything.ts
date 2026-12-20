@@ -3,7 +3,7 @@ import { finishMachineProviders } from "./updateEverything.logic";
 import { msg } from "gt-react";
 import { getMessages, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import { connectionErrorText } from "@t3tools/client-runtime/connection";
+import { connectionErrorText } from "@liverary/client-runtime/connection";
 
 import { APP_VERSION } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";

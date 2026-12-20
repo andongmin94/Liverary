@@ -1,8 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
-import { hostPressureWarningKinds } from "@t3tools/contracts";
-import * as AgentScope from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { hostPressureWarningKinds } from "@liverary/contracts";
+import * as AgentScope from "@liverary/shared/AgentScope";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -119,9 +119,9 @@ const layerConfig = Config.layerTest(process.cwd(), { prefix: "host-resources-" 
 
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
-const cgroup = "/sys/fs/cgroup/t3.slice/server.scope";
+const cgroup = "/sys/fs/cgroup/liverary.slice/server.scope";
 const unlimitedCgroup = {
-  "/proc/self/cgroup": ["0::/t3.slice/server.scope\n"],
+  "/proc/self/cgroup": ["0::/liverary.slice/server.scope\n"],
   "/proc/meminfo": [`MemTotal: ${4 * 1024 * 1024} kB\nMemAvailable: ${2 * 1024 * 1024} kB\n`],
   [`${cgroup}/cpu.max`]: ["max 100000\n"],
   [`${cgroup}/cpu.stat`]: ["usage_usec 5000000\n"],
@@ -232,7 +232,7 @@ describe("HostResources.layer", () => {
           Layer.provide(
             Layer.succeed(AgentScope.AgentScope, {
               ...AgentScope.AgentScope.defaultValue(),
-              controlGroups: Effect.succeed({ slice: "/t3-agents.slice", scopes: [] }),
+              controlGroups: Effect.succeed({ slice: "/liverary-agents.slice", scopes: [] }),
             }),
           ),
         ),
@@ -303,7 +303,7 @@ describe("HostResources.layer", () => {
       yield* TestClock.adjust("3 seconds");
       const snapshot = yield* Fiber.join(first);
       expect(snapshot.cpuCount).toBe(8);
-      // Primary T3 paths (2) + optional discovery (1) stay strictly below libuv's 4-worker default.
+      // Primary Liverary paths (2) + optional discovery (1) stay strictly below libuv's 4-worker default.
       expect(probes.statfsCalls()).toBe(3);
       expect(probes.realpathCalls() + probes.statfsCalls()).toBeLessThanOrEqual(3);
       yield* TestClock.adjust("6 seconds");
@@ -704,13 +704,13 @@ describe("pressure levels", () => {
     expect(HostResources.nextPressureLevels(levels(previous), sample)).toEqual(levels(expected));
   });
 
-  it("does not say memory is slowing agents while only a job outside T3 stalls at its own limit", () => {
+  it("does not say memory is slowing agents while only a job outside Liverary stalls at its own limit", () => {
     // Host-wide `full` tracks one cgroup throttled at its own limit while the agents never wait.
     const sample = { ...quiet, memorySome: 35, memoryFull: 33, agentsMemoryFull: 0 };
     expect(HostResources.nextPressureLevels(levels({}), sample).memory).not.toBe("severe");
   });
 
-  it("does not call the CPU overloaded while only a job outside T3 waits on its own cpu.max", () => {
+  it("does not call the CPU overloaded while only a job outside Liverary waits on its own cpu.max", () => {
     // Host CPU PSI counts tasks held back by one cgroup's quota while most cores sit idle.
     const capped = { ...quiet, cpuSome: 59.5, cpuIdle: 0.78 };
     expect(HostResources.nextPressureLevels(levels({}), capped).cpu).toBe("none");

@@ -39,16 +39,16 @@ import {
   type IssueUpdateInput,
   type OrchestrationProjectShell,
   type ProjectId,
-} from "@t3tools/contracts";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+} from "@liverary/contracts";
+import * as SourceControlRateLimit from "@liverary/source-control-core/server/SourceControlRateLimit";
 import {
   IssueTrackerError,
   type IssueInvolvementFilter,
   type IssueTrackerApi,
   type TrackerIssueDetail,
   type TrackerIssueLink,
-} from "@t3tools/source-control-core/server/IssueTracker";
-import { parseUrl } from "@t3tools/shared/url";
+} from "@liverary/source-control-core/server/IssueTracker";
+import { parseUrl } from "@liverary/shared/url";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";

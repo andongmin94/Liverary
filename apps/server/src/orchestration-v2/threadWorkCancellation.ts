@@ -3,7 +3,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   type RunId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as DateTime from "effect/DateTime";
 import { disposeCohort } from "./delegatedCompletion.ts";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";

@@ -14,7 +14,7 @@ import {
   type IssueRef,
   type IssueSummary,
   type IssueCandidatesInput,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Arr from "effect/Array";
 import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";

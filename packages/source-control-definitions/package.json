@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/source-control-definitions",
+  "name": "@liverary/source-control-definitions",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,8 +9,8 @@
     }
   },
   "dependencies": {
-    "@t3tools/source-control-core": "workspace:*",
-    "@t3tools/source-control-github": "workspace:*",
-    "@t3tools/source-control-gitlab": "workspace:*"
+    "@liverary/source-control-core": "workspace:*",
+    "@liverary/source-control-github": "workspace:*",
+    "@liverary/source-control-gitlab": "workspace:*"
   }
 }

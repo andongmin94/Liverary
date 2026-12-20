@@ -1,20 +1,24 @@
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "A right-panel terminal closed while viewing a file stays closed",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo", { "notes.txt": "Workspace notes" });
-    const thread = await t3.thread({ project, title: "Shared terminals", messages: ["Start"] });
+  async ({ liverary, app, browser, screen }) => {
+    const project = await liverary.project("demo", { "notes.txt": "Workspace notes" });
+    const thread = await liverary.thread({
+      project,
+      title: "Shared terminals",
+      messages: ["Start"],
+    });
     const threadId = ThreadId.make(thread.threadId);
-    await t3.open(thread);
+    await liverary.open(thread);
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
     await screen.getByRole("button", "Terminal T", { exact: true }).tap();
     const input = browser

@@ -4,13 +4,13 @@ import {
   SourceControlProviderKind,
   ThreadId,
   type TerminalAgentStatus,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   combineTerminalSessionState,
   EMPTY_TERMINAL_BUFFER_STATE,
   type KnownTerminalSession,
-} from "@t3tools/client-runtime/state/terminal";
-import { ProjectId, type VcsStatusResult } from "@t3tools/contracts";
+} from "@liverary/client-runtime/state/terminal";
+import { ProjectId, type VcsStatusResult } from "@liverary/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
 import {

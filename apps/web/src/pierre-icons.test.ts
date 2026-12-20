@@ -8,7 +8,7 @@ describe("Pierre file icons", () => {
       [
         ...Object.values(LIVERARY_PIERRE_ICONS.byFileName),
         ...Object.values(LIVERARY_PIERRE_ICONS.byFileExtension),
-      ].filter((name) => name.startsWith("t3-")),
+      ].filter((name) => name.startsWith("liverary-")),
     );
     for (const iconName of customIconNames) {
       assert.include(LIVERARY_PIERRE_ICONS.spriteSheet, `id="${iconName}"`);

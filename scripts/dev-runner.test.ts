@@ -3,8 +3,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import * as NetService from "@t3tools/shared/Net";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as NetService from "@liverary/shared/Net";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import * as ByteSize from "effect/ByteSize";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -149,26 +149,28 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
-    it.effect("drops an inherited LIVERARY_HOST and LIVERARY_LAN from a parent T3 server", () =>
-      Effect.gen(function* () {
-        const env = yield* createDevRunnerEnv({
-          mode: "dev",
-          baseEnv: { LIVERARY_PORT: "3773", LIVERARY_HOST: "0.0.0.0", LIVERARY_LAN: "true" },
-          serverOffset: 0,
-          webOffset: 0,
-          liveraryHome: undefined,
-          browser: undefined,
-          autoBootstrapProjectFromCwd: undefined,
-          logWebSocketEvents: undefined,
-          host: undefined,
-          port: undefined,
-          devUrl: undefined,
-        });
+    it.effect(
+      "drops an inherited LIVERARY_HOST and LIVERARY_LAN from a parent Liverary server",
+      () =>
+        Effect.gen(function* () {
+          const env = yield* createDevRunnerEnv({
+            mode: "dev",
+            baseEnv: { LIVERARY_PORT: "3773", LIVERARY_HOST: "0.0.0.0", LIVERARY_LAN: "true" },
+            serverOffset: 0,
+            webOffset: 0,
+            liveraryHome: undefined,
+            browser: undefined,
+            autoBootstrapProjectFromCwd: undefined,
+            logWebSocketEvents: undefined,
+            host: undefined,
+            port: undefined,
+            devUrl: undefined,
+          });
 
-        assert.equal(env.LIVERARY_PORT, "13773");
-        assert.equal(env.LIVERARY_HOST, undefined);
-        assert.equal(env.LIVERARY_LAN, undefined);
-      }),
+          assert.equal(env.LIVERARY_PORT, "13773");
+          assert.equal(env.LIVERARY_HOST, undefined);
+          assert.equal(env.LIVERARY_LAN, undefined);
+        }),
     );
   });
 
@@ -308,7 +310,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       }),
     );
 
-    it.effect("expands a home-relative T3 home the way the server does", () =>
+    it.effect("expands a home-relative Liverary home the way the server does", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const homeFor = (liveraryHome: string) =>
@@ -329,13 +331,19 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.map((env) => env.LIVERARY_HOME),
           );
 
-        assert.equal(yield* homeFor("~/t3-dev"), path.join("/home/dev", "t3-dev"));
+        assert.equal(yield* homeFor("~/liverary-dev"), path.join("/home/dev", "liverary-dev"));
         assert.equal(yield* homeFor("~"), "/home/dev");
-        assert.equal(yield* homeFor("~\\t3-dev"), path.join("/home/dev", "t3-dev"));
-        assert.equal(yield* homeFor("  ~/t3-dev  "), path.join("/home/dev", "t3-dev"));
-        assert.equal(yield* homeFor("~someone/t3-dev"), path.resolve("~someone/t3-dev"));
-        assert.equal(yield* homeFor("relative/t3-dev"), path.resolve("relative/t3-dev"));
-        assert.equal(yield* homeFor("/tmp/t3-dev"), path.resolve("/tmp/t3-dev"));
+        assert.equal(yield* homeFor("~\\liverary-dev"), path.join("/home/dev", "liverary-dev"));
+        assert.equal(yield* homeFor("  ~/liverary-dev  "), path.join("/home/dev", "liverary-dev"));
+        assert.equal(
+          yield* homeFor("~someone/liverary-dev"),
+          path.resolve("~someone/liverary-dev"),
+        );
+        assert.equal(
+          yield* homeFor("relative/liverary-dev"),
+          path.resolve("relative/liverary-dev"),
+        );
+        assert.equal(yield* homeFor("/tmp/liverary-dev"), path.resolve("/tmp/liverary-dev"));
       }),
     );
 
@@ -434,7 +442,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       );
     });
 
-    describe("t3 home precedence", () => {
+    describe("liverary home precedence", () => {
       const makeWorktree = Effect.acquireRelease(
         Effect.sync(() => {
           const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "liverary-devrunner-"));

@@ -3,14 +3,14 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- a clone needs a remote that never answers.
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
   type ManagedPolicyDocument,
   type ProjectTrackedFolder,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

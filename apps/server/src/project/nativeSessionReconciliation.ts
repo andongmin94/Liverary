@@ -1,7 +1,7 @@
 import type {
   NativeSessionMessage,
   NativeSessionState,
-} from "@t3tools/provider-core/server/nativeSessions";
+} from "@liverary/provider-core/server/nativeSessions";
 
 export function nativeLifecycleChange(
   local: NativeSessionState,

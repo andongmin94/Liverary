@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeTty from "node:tty";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 
 /**
  * Electron's Windows launcher has no stdin; Node substitutes a non-console NUL device.
@@ -75,7 +75,7 @@ export function attachConsoleStdin(overrides?: Partial<ConsoleStdinIo>): number 
     stdinMissing: isMissingInput(0, io),
     stdoutIsConsole: io.isatty(1),
   });
-  // The launcher marker must not propagate to child shells or t3 processes.
+  // The launcher marker must not propagate to child shells or liverary processes.
   delete io.env.LIVERARY_DESKTOP_CLI_LAUNCHER;
   if (!needed) return undefined;
   let fd: number;

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
-import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId } from "@t3tools/contracts";
-import { readAloudTapAtShown } from "@t3tools/shared/read-aloud";
+import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId } from "@liverary/contracts";
+import { readAloudTapAtShown } from "@liverary/shared/read-aloud";
 import {
   createReadAloudController,
   createReadAloudWarmup,

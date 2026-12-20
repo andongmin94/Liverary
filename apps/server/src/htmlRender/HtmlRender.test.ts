@@ -1,10 +1,10 @@
 // oxlint-disable effecttsgo/node-builtin-import -- plain local servers stand in for LAN services.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { EnvironmentId, ProviderInstanceId, ThreadId } from "@liverary/contracts";
+import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { symlinksSupported } from "@liverary/shared/testing/symlinks";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as FileSystem from "effect/FileSystem";
@@ -67,7 +67,7 @@ describe("HtmlRender", () => {
         const error = yield* htmlRender.prepare(html, false).pipe(Effect.flip);
         expect(error._tag, html).toBe("HtmlRenderLocalImagesDeniedError");
       }
-      yield* htmlRender.prepare(`<div title="Saved to '/t3-missing/a.png'"></div>`, false);
+      yield* htmlRender.prepare(`<div title="Saved to '/liverary-missing/a.png'"></div>`, false);
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -87,9 +87,9 @@ describe("HtmlRender", () => {
       const encodedPng = path.join(directory, "sh%6Ft.png");
       const literalPercent = path.join(directory, "100%25.png");
       const ampersandPngBytes = new Uint8Array([...PNG_BYTES, 0x01]);
-      const commented = `<!-- 📸\r\n<img src="/t3-missing/shot.png"> -->`;
-      const quotedInText = `<p>Saved as "${png}"; delete '/t3-missing/old.png' first.</p>`;
-      const quotedInAttr = `<div title="Saved as '${png}' or url(/t3-missing/old.png)" alt="/t3-missing/whole.png">Done</div>`;
+      const commented = `<!-- 📸\r\n<img src="/liverary-missing/shot.png"> -->`;
+      const quotedInText = `<p>Saved as "${png}"; delete '/liverary-missing/old.png' first.</p>`;
+      const quotedInAttr = `<div title="Saved as '${png}' or url(/liverary-missing/old.png)" alt="/liverary-missing/whole.png">Done</div>`;
       yield* fileSystem.writeFile(png, PNG_BYTES);
       yield* fileSystem.writeFile(ampersandPng, ampersandPngBytes);
       yield* fileSystem.writeFile(copyPng, PNG_BYTES);
@@ -111,7 +111,7 @@ describe("HtmlRender", () => {
           `<img alt="literal ampersand" src="${path.join(directory, "a&amp;copy.png")}">`,
           `<style>.shot{background:url(${literalEntityPng})}</style>`,
           `${quotedInText}${quotedInAttr}<style data-base=/assets/>.hero{background:url(${png})}</style>`,
-          `<textarea title="Saved to '/t3-missing/attr.png'" style="background:url(${png})">Notes</textarea>`,
+          `<textarea title="Saved to '/liverary-missing/attr.png'" style="background:url(${png})">Notes</textarea>`,
           `<svg xmlns="http://www.w3.org/2000/svg"><title/></svg><img alt="after svg" src="${png}">`,
           `<!--><img src="${png}"><!-- note --!><img src="${png}">`,
           `<script>const marker = '<!--'; const shots = ['${png}', \`${svg}\`, '${literalPercent}', '${literalEntityPng}'];</script>`,
@@ -138,7 +138,7 @@ describe("HtmlRender", () => {
       );
       expect(prepared).toContain(`['${pngUri}', \`${svgUri}\`, '${pngUri}', '${pngUri}']`);
       expect(prepared).toContain(
-        `<textarea title="Saved to '/t3-missing/attr.png'" style="background:url(${pngUri})">Notes</textarea>`,
+        `<textarea title="Saved to '/liverary-missing/attr.png'" style="background:url(${pngUri})">Notes</textarea>`,
       );
       expect(prepared).toContain(`<img alt="after svg" src="${pngUri}">`);
       expect(prepared.replace(quotedInText, "").replace(quotedInAttr, "")).not.toContain(directory);

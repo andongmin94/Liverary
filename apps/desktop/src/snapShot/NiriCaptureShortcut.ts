@@ -3,10 +3,7 @@ import { m } from "../i18n/messages.ts";
 // oxlint-disable effecttsgo/global-timers -- Bound session-bus registration at a native callback boundary.
 import { Message, MessageType, NameFlag, RequestNameReply, sessionBus } from "dbus-next";
 
-import {
-  NIRI_CAPTURE_INTERFACE as INTERFACE,
-  NIRI_CAPTURE_PATH as PATH,
-} from "./linuxCaptureSession.ts";
+import { NIRI_CAPTURE_ENDPOINTS } from "./linuxCaptureSession.ts";
 
 export async function startNiriCaptureShortcut(
   appId: string,
@@ -29,7 +26,12 @@ export async function startNiriCaptureShortcut(
   });
   void failure.catch(() => undefined);
   bus.addMethodHandler((message: Message) => {
-    if (message.path !== PATH || message.interface !== INTERFACE || message.member !== "Capture")
+    if (
+      message.member !== "Capture" ||
+      !NIRI_CAPTURE_ENDPOINTS.some(
+        (endpoint) => message.path === endpoint.path && message.interface === endpoint.interface,
+      )
+    )
       return false;
     if (message.signature || message.body.length) {
       // Preserve dbus-next's numeric reply serial; its newError factory has incorrect types.

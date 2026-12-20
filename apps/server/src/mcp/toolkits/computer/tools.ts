@@ -8,7 +8,7 @@ import {
   ComputerStatus,
   ComputerWindowsResult,
   OrchestratorMcpFailure,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 

@@ -3,8 +3,8 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import { VoiceTranscriptionError } from "@t3tools/client-runtime/voice-input";
+import type { PreparedConnection } from "@liverary/client-runtime/connection";
+import { VoiceTranscriptionError } from "@liverary/client-runtime/voice-input";
 import {
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_SERVER_SETTINGS,
@@ -14,7 +14,7 @@ import {
   type SpeechCustomWords,
   type SpeechPostProcessingOptions,
   type SpeechTranscriptionOptions,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import { act, render, stubGlobal } from "../../test/render";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
@@ -142,8 +142,8 @@ vi.mock("../hooks/useSettings", () => ({
 }));
 vi.mock("./runEnvironmentSpeech", () => ({ runEnvironmentSpeech: Effect.runPromise }));
 vi.mock("../components/ui/toast", () => ({ toastManager: { add: vi.fn() } }));
-vi.mock("@t3tools/client-runtime/voice-input", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@t3tools/client-runtime/voice-input")>()),
+vi.mock("@liverary/client-runtime/voice-input", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@liverary/client-runtime/voice-input")>()),
   getEnvironmentSpeechStatus: (prepared: PreparedConnection) =>
     Effect.sync(() => {
       mocks.statusRequests.push(prepared.environmentId);

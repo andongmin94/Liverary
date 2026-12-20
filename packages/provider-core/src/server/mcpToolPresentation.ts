@@ -1,8 +1,8 @@
-import type { ToolActivityIcon, ToolActivitySource } from "@t3tools/contracts";
+import type { ToolActivityIcon, ToolActivitySource } from "@liverary/contracts";
 import {
   isLiveraryMcpServerName,
   resolveLiveraryMcpToolDefinition,
-} from "@t3tools/shared/liveraryMcpToolPresentation";
+} from "@liverary/shared/liveraryMcpToolPresentation";
 
 export function normalizeMcpText(value: unknown, maxLength = 160): string | undefined {
   if (typeof value !== "string") return undefined;

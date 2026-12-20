@@ -20,9 +20,9 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadShell,
   type ScheduledTask,
-} from "@t3tools/contracts";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+} from "@liverary/contracts";
+import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
+import { htmlRenderFromToolItem } from "@liverary/shared/toolOutput";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient } from "effect/http";
@@ -316,7 +316,7 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
         .callTool({
           name,
           arguments: {
-            path: "/t3-missing-dir/revenue.html",
+            path: "/liverary-missing-dir/revenue.html",
             ...(name === "html_render" ? { title: "Revenue", height: 240 } : {}),
           },
         })
@@ -352,8 +352,8 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
           Effect.map((result) => (result.isError ? JSON.stringify(result.content) : undefined)),
         );
     const localImagePages = [
-      '<img src="/t3-missing-dir/private.png">',
-      '<p title="<head>">"/t3-missing-dir/private.png"</p>',
+      '<img src="/liverary-missing-dir/private.png">',
+      '<p title="<head>">"/liverary-missing-dir/private.png"</p>',
     ];
     for (const name of ["html_preview", "html_render"]) {
       for (const html of localImagePages) {
@@ -363,7 +363,7 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
       }
     }
     expect(yield* withLocalImage("html_render", fullAccess, localImagePages[0]!)).toContain(
-      "could not be read: /t3-missing-dir/private.png",
+      "could not be read: /liverary-missing-dir/private.png",
     );
   }).pipe(
     Effect.provide(

@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Layer from "effect/Layer";
 import { expect, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Digest from "effect/crypto/Digest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -274,7 +274,7 @@ it.live("selects the newest compatible managed or PATH CLI for probes and sessio
         compatibility: [
           {
             driver: "antigravity",
-            t3CodeRange: ">=0.0.42",
+            liveraryRange: ">=0.0.42",
             ranges: [{ range: ">=2.0.0", status: "broken" }],
           },
         ],
@@ -558,7 +558,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
               compatibility: [
                 {
                   driver: "antigravity",
-                  t3CodeRange: ">=0.0.42",
+                  liveraryRange: ">=0.0.42",
                   ranges: [{ range: ">=1.5.7", status: "broken" }],
                 },
               ],

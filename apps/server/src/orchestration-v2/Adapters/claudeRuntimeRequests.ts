@@ -7,9 +7,9 @@ import type {
   ProviderApprovalDecision,
   ProviderUserInputAnswers,
   RuntimeRequestId,
-} from "@t3tools/contracts";
-import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@liverary/contracts";
+import type * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

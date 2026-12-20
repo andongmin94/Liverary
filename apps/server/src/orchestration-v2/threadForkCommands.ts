@@ -1,18 +1,18 @@
-import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
+import { orchestrationV2WorktreePending } from "@liverary/shared/orchestrationV2ThreadError";
 import {
   OrchestrationV2Command,
   type OrchestrationV2ContextTransfer,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { providerTurnForRun } from "./messageDispatchRecords.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { isActiveRun } from "./CommandPolicy.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";
 import { contextSourcePointForRun, providerThreadForRun } from "./providerHandoff.ts";

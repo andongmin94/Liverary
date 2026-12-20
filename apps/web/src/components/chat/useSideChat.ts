@@ -1,24 +1,24 @@
 import { useMessages, msg } from "gt-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 
 import {
   CommandId,
   type ModelSelection,
   type RuntimeMode,
   type ScopedThreadRef,
-} from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { StartThreadTurnInput } from "@t3tools/client-runtime/operations";
+} from "@liverary/contracts";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
+import type { StartThreadTurnInput } from "@liverary/client-runtime/operations";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   isAtomCommandOutcomeUnknown,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/client-runtime/state/runtime";
 import {
   makeUnconfirmedSideChatForks,
   sideChatHasStarted,
-} from "@t3tools/client-runtime/unconfirmed-side-chat-fork";
+} from "@liverary/client-runtime/unconfirmed-side-chat-fork";
 import { useRef } from "react";
 
 import { newMessageId, newThreadId, randomUUID } from "~/lib/utils";

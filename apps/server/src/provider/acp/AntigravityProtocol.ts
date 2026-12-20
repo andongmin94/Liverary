@@ -2,13 +2,13 @@ import type {
   ProviderApprovalOption,
   ProviderUserInputAnswers,
   UserInputQuestion,
-} from "@t3tools/contracts";
-import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
-import { resolveLiveraryMcpToolId } from "@t3tools/shared/liveraryMcpToolPresentation";
+} from "@liverary/contracts";
+import { isWorkspaceImagePreviewPath } from "@liverary/shared/filePreview";
+import { resolveLiveraryMcpToolId } from "@liverary/shared/liveraryMcpToolPresentation";
 import {
   MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH,
   MAX_TOOL_OUTPUT_IMAGES,
-} from "@t3tools/shared/toolOutput";
+} from "@liverary/shared/toolOutput";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -18,19 +18,19 @@ import * as AcpWireSchema from "effect-acp/schema-v1";
 import {
   ACP_RAW_INPUT_PATH_KEYS,
   acpChangedPathsOfToolCall,
-} from "@t3tools/provider-acp/server/clientPolicy";
+} from "@liverary/provider-acp/server/clientPolicy";
 import type {
   AcpAdapterFlavor,
   AcpApprovalPresentation,
   AcpPromptSteerBoundary,
-} from "@t3tools/provider-acp/server/adapter";
-import { parseElicitationForm } from "@t3tools/provider-acp/server/elicitationForm";
+} from "@liverary/provider-acp/server/adapter";
+import { parseElicitationForm } from "@liverary/provider-acp/server/elicitationForm";
 import {
   extractMcpToolCallIdentity,
   extractPermissionFilePaths,
   type AcpPermissionRequest,
   type AcpToolCallState,
-} from "@t3tools/provider-acp/server/runtimeModel";
+} from "@liverary/provider-acp/server/runtimeModel";
 
 import {
   ANTIGRAVITY_EDIT_DIFF_OMITTED,

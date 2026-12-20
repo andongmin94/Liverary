@@ -5,14 +5,14 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/client-runtime/state/runtime";
 import {
   isLiveraryUpdateProvider,
   type EnvironmentId,
   type ModelSelection,
   type ProjectId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { useRef, useState } from "react";
 
 import { openCommandPalette } from "~/commandPaletteBus";
@@ -33,7 +33,7 @@ import { ProviderModelPicker } from "./chat/ProviderModelPicker";
 import { ComposerEffortColumn, ComposerSpeedControl } from "./chat/ComposerModelEffort";
 import type { TraitsSelectionInput } from "./chat/TraitsPicker";
 import { getProviderModelCapabilities } from "~/providerModels";
-import { withImplicitFastModeDefault } from "@t3tools/shared/model";
+import { withImplicitFastModeDefault } from "@liverary/shared/model";
 import { Button } from "./ui/button";
 import {
   Dialog,

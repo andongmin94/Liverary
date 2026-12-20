@@ -1,25 +1,25 @@
 import { m } from "../i18n/messages";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthEnvironmentMaintainScope,
   type AuthSessionState,
   sessionGrantsScope,
-} from "@t3tools/contracts";
-import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
+} from "@liverary/contracts";
+import { managedUpdatesDenial } from "@liverary/client-runtime/contract-labels";
 import type { AsyncResult } from "effect/reactivity";
 import { environmentSession } from "~/state/session";
-import type { EnvironmentId, ServerSelfUpdateCapability } from "@t3tools/contracts";
+import type { EnvironmentId, ServerSelfUpdateCapability } from "@liverary/contracts";
 import {
   serverUpdateFailureText,
   type ServerUpdateStage,
   type ServerUpdateState,
-} from "@t3tools/client-runtime/state/server";
+} from "@liverary/client-runtime/state/server";
 import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/client-runtime/state/runtime";
 import { CircleArrowUpIcon } from "lucide-react";
 import { type ComponentProps, useRef, useState } from "react";
 import { type M, msg, useGT, useMessages } from "gt-react";

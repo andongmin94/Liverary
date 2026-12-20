@@ -1,11 +1,11 @@
 import { isSameFileDropTarget } from "../../sidebarPendingFileDropStore";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { scopedThreadKey } from "@liverary/client-runtime/environment";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import {
   AuthOrchestrationOperateScope,
   type ChatFileAttachment,
   type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { useGT, useMessages, msg } from "gt-react";
 import { useEffect, useState, type RefObject } from "react";
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
@@ -53,7 +53,7 @@ function useWorkspaceFileDrops({
     setIsWorkspaceFileDragActive(false);
   }
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window dragend listener that clears the workspace file drag state
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- window dragend listener that clears the workspace file drag state
   useEffect(() => {
     if (!isWorkspaceFileDragActive) return;
     const clearWorkspaceFileDrag = () => setIsWorkspaceFileDragActive(false);
@@ -65,7 +65,7 @@ function useWorkspaceFileDrops({
   const consumePendingFileDrop = useSidebarPendingFileDropStore(
     (state) => state.consumePendingFileDrop,
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands pending sidebar file drops to the composer's imperative API once it mounts
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- hands pending sidebar file drops to the composer's imperative API once it mounts
   useEffect(() => {
     if (pendingSidebarFileDrops.length === 0) return;
     if (

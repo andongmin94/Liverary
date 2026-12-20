@@ -5,11 +5,11 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import { describe, expect, it } from "vite-plus/test";
 
 import { isEntrypoint } from "./entrypoint.ts";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { symlinksSupported } from "@liverary/shared/testing/symlinks";
 
 const binPath = NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url));
 const isLinux = HostProcess.Platform.defaultValue() === "linux";
@@ -40,7 +40,7 @@ describe("isEntrypoint", () => {
       using directory = makeTempDir();
       const dir = directory.path;
       const real = NodePath.join(dir, "bin.mjs");
-      const link = NodePath.join(dir, "t3");
+      const link = NodePath.join(dir, "liverary");
       NodeFS.writeFileSync(real, "");
       NodeFS.symlinkSync(real, link);
 

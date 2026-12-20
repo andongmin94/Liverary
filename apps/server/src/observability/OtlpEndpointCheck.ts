@@ -2,9 +2,9 @@ import type {
   OtlpEndpointCheckInput,
   OtlpEndpointCheckResult,
   OtlpSignal,
-} from "@t3tools/contracts";
-import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
-import { layerOtlpSerialization } from "@t3tools/shared/observability";
+} from "@liverary/contracts";
+import { redactConfiguredUrl } from "@liverary/shared/httpObservability";
+import { layerOtlpSerialization } from "@liverary/shared/observability";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

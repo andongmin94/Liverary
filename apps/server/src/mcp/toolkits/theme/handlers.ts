@@ -1,11 +1,11 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@liverary/contracts";
 import {
   DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
   SIDEBAR_ROW_LAYOUT_GUIDE,
   sidebarRowLayoutProblem,
-} from "@t3tools/shared/sidebarRowLayout";
-import { THEME_GUIDE } from "@t3tools/shared/themeCss";
-import { SELECTABLE_THEME_IDS } from "@t3tools/shared/themePalettes";
+} from "@liverary/shared/sidebarRowLayout";
+import { THEME_GUIDE } from "@liverary/shared/themeCss";
+import { SELECTABLE_THEME_IDS } from "@liverary/shared/themePalettes";
 import * as Effect from "effect/Effect";
 import * as Struct from "effect/Struct";
 import * as EnvironmentTheme from "../../../environmentTheme.ts";

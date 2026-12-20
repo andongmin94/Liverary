@@ -1,9 +1,9 @@
-import { defaultHandoffTarget } from "@t3tools/client-runtime/state/peerLinks";
+import { defaultHandoffTarget } from "@liverary/client-runtime/state/peerLinks";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+} from "@liverary/client-runtime/state/runtime";
+import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@liverary/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";

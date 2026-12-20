@@ -1,4 +1,4 @@
-import type { DesktopSnapShotState } from "@t3tools/contracts";
+import type { DesktopSnapShotState } from "@liverary/contracts";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

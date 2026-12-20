@@ -3,14 +3,14 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { persistClientSettingsUpdate } from "~/hooks/useSettings";
 import { toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
-import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
+import { backgroundCompactionDescription } from "@liverary/client-runtime/contract-labels";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { FlaskConicalIcon } from "lucide-react";
 import { useState } from "react";
 import {
   DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
   MAX_WORKFLOW_SKIPPED_RUNS_KEPT,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { T, useGT, useMessages } from "gt-react";
 
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";

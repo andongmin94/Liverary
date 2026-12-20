@@ -3,8 +3,8 @@ import {
   LIVERARY_PROJECT_FILE_NAME,
   LEGACY_PROJECT_FILE_NAME,
   type LiveraryProjectFile,
-} from "@t3tools/contracts";
-import { parseLiveraryProjectFile } from "@t3tools/shared/liveraryProjectFile";
+} from "@liverary/contracts";
+import { parseLiveraryProjectFile } from "@liverary/shared/liveraryProjectFile";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";

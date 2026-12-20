@@ -1,4 +1,4 @@
-import { lastConnectedRoutesFromCatalog } from "@t3tools/client-runtime/platform";
+import { lastConnectedRoutesFromCatalog } from "@liverary/client-runtime/platform";
 import {
   ConnectionCatalogDocument,
   type ConnectionCatalogDocument as ConnectionCatalogDocumentType,
@@ -20,9 +20,9 @@ import {
   makeStoredShellSnapshotEncoder,
   makeStoredThreadSnapshotEncoder,
   makeThreadCacheWriteOrder,
-} from "@t3tools/client-runtime/platform";
+} from "@liverary/client-runtime/platform";
 import { getMessages, msg } from "gt-react";
-import { translatableDetail, translatableMessage } from "@t3tools/client-runtime/errors";
+import { translatableDetail, translatableMessage } from "@liverary/client-runtime/errors";
 import {
   ConnectionTransientError,
   ConnectionBlockedError,
@@ -32,9 +32,9 @@ import {
   StoredPullRequestRoutingPermission,
   pullRequestRoutingConnectionKey,
   pullRequestRoutingPermissionFor,
-} from "@t3tools/client-runtime/connection";
-import { EnvironmentQueryStore } from "@t3tools/client-runtime/state/query-persistence";
-import { EnvironmentId, ServerConfig, ThreadId, VcsListRefsResult } from "@t3tools/contracts";
+} from "@liverary/client-runtime/connection";
+import { EnvironmentQueryStore } from "@liverary/client-runtime/state/query-persistence";
+import { EnvironmentId, ServerConfig, ThreadId, VcsListRefsResult } from "@liverary/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

@@ -1,8 +1,8 @@
 import { Atom, AsyncResult } from "effect/reactivity";
 import * as Option from "effect/Option";
-import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import { SshConnectionProfile, SshConnectionTarget } from "@t3tools/client-runtime/connection";
-import { EnvironmentId, type DesktopDiscoveredSshHost } from "@t3tools/contracts";
+import type { AtomCommandResult } from "@liverary/client-runtime/state/runtime";
+import { SshConnectionProfile, SshConnectionTarget } from "@liverary/client-runtime/connection";
+import { EnvironmentId, type DesktopDiscoveredSshHost } from "@liverary/contracts";
 import { useState } from "react";
 import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";

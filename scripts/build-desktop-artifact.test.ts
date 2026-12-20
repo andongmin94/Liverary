@@ -54,7 +54,7 @@ import {
   WSL_RUNTIME_ARCHIVE_NAME,
   wslRuntimeArchiveStem,
 } from "./build-desktop-artifact.ts";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { symlinksSupported } from "@liverary/shared/testing/symlinks";
 import {
   StagePackageMutationOutsideStageError,
   readWorkspaceConfig,
@@ -64,7 +64,7 @@ import {
   ReleasePackageManifestError,
   releasePackageFiles,
 } from "./update-release-package-versions.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 
 // Keeps pnpm from auto-installing TypeScript, a types-only peer, into the app.
 

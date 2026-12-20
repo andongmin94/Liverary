@@ -4,8 +4,8 @@ import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2ThreadProjection,
   ProviderSessionId,
-} from "@t3tools/contracts";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+} from "@liverary/contracts";
+import { modelSelectionsEqual } from "@liverary/shared/model";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

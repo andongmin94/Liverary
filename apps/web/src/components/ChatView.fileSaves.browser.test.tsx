@@ -1,9 +1,9 @@
 import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ProjectId } from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
+import { ProjectId } from "@liverary/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";

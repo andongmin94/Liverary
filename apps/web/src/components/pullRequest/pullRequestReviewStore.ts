@@ -2,7 +2,7 @@ import {
   type EnvironmentId,
   type PullRequestRef,
   PullRequestReviewCommentDraft,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";

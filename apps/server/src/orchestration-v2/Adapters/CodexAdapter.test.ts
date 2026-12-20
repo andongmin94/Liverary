@@ -2,7 +2,7 @@ import * as Path from "effect/Path";
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
 import { ServerConfig } from "../../config.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudget";
+import { historyResponseItems } from "@liverary/provider-core/server/handoffBudget";
 import { recordCodexSteers } from "./CodexSteerReceipts.ts";
 import {
   makeProviderTextDeltaCoalescer,
@@ -31,7 +31,7 @@ import {
   ThreadId,
   TurnItemId,
   type ServerProviderModel,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import * as CodexError from "effect-codex-app-server/errors";
 import * as CodexSchema from "effect-codex-app-server/schema";
@@ -51,14 +51,14 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { PROMPT_SUGGESTION_INSTRUCTION } from "@t3tools/provider-core/server/promptSuggestion";
-import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
+import * as AdapterHarness from "@liverary/provider-testing/adapterHarness";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@liverary/provider-core/server/ProviderContinuationRequests";
+import * as ProviderEventLoggers from "@liverary/provider-core/server/ProviderEventLoggers";
+import { PROMPT_SUGGESTION_INSTRUCTION } from "@liverary/provider-core/server/promptSuggestion";
+import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@liverary/shared/mcpApp";
 
 import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachmentStore.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";

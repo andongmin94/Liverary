@@ -11,16 +11,16 @@ import type {
   OrchestrationV2StoredEvent,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   isListedThreadLineage,
   isLiveSubagentShell,
   isMovedThreadId,
   isOlderSettledThreadShell,
   OrchestrationProjectShell as ProjectShellSchema,
-} from "@t3tools/contracts";
-import { turnItemCanChangeUserWait } from "@t3tools/shared/agentAwareness";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+} from "@liverary/contracts";
+import { turnItemCanChangeUserWait } from "@liverary/shared/agentAwareness";
+import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- a synchronous digest of a few project rows.
 import * as NodeCrypto from "node:crypto";
 import type * as Arr from "effect/Array";

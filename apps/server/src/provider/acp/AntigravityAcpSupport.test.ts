@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ChildProcessSpawner } from "effect/process";
 import { describe, expect, it } from "@effect/vitest";
-import { ANTIGRAVITY_DEFAULT_MODEL, type ChatAttachment } from "@t3tools/contracts";
+import { ANTIGRAVITY_DEFAULT_MODEL, type ChatAttachment } from "@liverary/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -196,7 +196,7 @@ describe("Antigravity Auto", () => {
         toolCall: { toolCallId: "call-1", title, kind: "execute", rawInput },
         options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
       });
-      for (const t3Call of [
+      for (const liveraryCall of [
         request("Run mcp_liverary_liverary_thread_list?"),
         request("Run mcp_liverary_tool_search?"),
         request("Run mcp_liverary_tool_call?", { name: "preview_status", arguments: {} }),
@@ -207,14 +207,17 @@ describe("Antigravity Auto", () => {
           Arguments: { name: "preview_status", arguments: {} },
         }),
       ]) {
-        expect(antigravityPermissionDisposition(policy, t3Call)).toBe("allow");
+        expect(antigravityPermissionDisposition(policy, liveraryCall)).toBe("allow");
         expect(
-          antigravityPermissionDisposition({ ...policy, approvalPolicy: "on-request" }, t3Call),
+          antigravityPermissionDisposition(
+            { ...policy, approvalPolicy: "on-request" },
+            liveraryCall,
+          ),
         ).toBe("ask");
         expect(
           antigravityPermissionDisposition(
             { ...policy, sandboxPolicy: { type: "readOnly" } },
-            t3Call,
+            liveraryCall,
           ),
         ).toBe("deny");
       }

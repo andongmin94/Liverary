@@ -4,7 +4,7 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as DateTime from "effect/DateTime";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";
 import { withoutGuestAttribution } from "./guestMessages.ts";

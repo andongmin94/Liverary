@@ -2,7 +2,7 @@ import type {
   ProviderOptionChoice,
   ProviderOptionDescriptor,
   ProviderOptionSelection,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
 export interface AcpSessionMode {
@@ -76,7 +76,7 @@ export const ACP_SESSION_MODE_OPTION_ID = "_liverary/session-mode";
 const RECORDED_SESSION_MODE_OPTION_ID = "_t3/session-mode";
 const RECORDED_EMPTY_OPTION_VALUE = "_t3/empty";
 
-/** Encodes a valid empty ACP choice as a non-empty T3 ID; map back before applying. */
+/** Encodes a valid empty ACP choice as a non-empty Liverary ID; map back before applying. */
 export const ACP_EMPTY_OPTION_VALUE = "_liverary/empty";
 
 const MAX_OPTION_DESCRIPTORS = 16;
@@ -109,7 +109,7 @@ export function currentAcpSelection(selection: ProviderOptionSelection): Provide
   };
 }
 
-/** The T3 choice ID for an ACP select value, or undefined when T3 cannot offer it. */
+/** The Liverary choice ID for an ACP select value, or undefined when Liverary cannot offer it. */
 export const acpChoiceId = (value: string): string | undefined =>
   value === ""
     ? ACP_EMPTY_OPTION_VALUE
@@ -187,7 +187,7 @@ export function acpProviderOptionDescriptors(input: {
   let hasModeCategory = false;
 
   for (const option of input.configOptions ?? []) {
-    // Model and collaboration_mode choices use T3 model and interaction controls.
+    // Model and collaboration_mode choices use Liverary model and interaction controls.
     if (option.category === "model" || option.category === "collaboration_mode") {
       continue;
     }

@@ -1,13 +1,13 @@
-import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/shell";
-import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ThreadStructureVisibleTurnItem } from "@liverary/client-runtime/state/shell";
+import { turnItemDetailRevision } from "@liverary/client-runtime/work-log/item-detail";
+import { scopedThreadKey } from "@liverary/client-runtime/environment";
 import {
   trimAsciiWhitespace,
   type RunId,
   type ScopedThreadRef,
   type ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 

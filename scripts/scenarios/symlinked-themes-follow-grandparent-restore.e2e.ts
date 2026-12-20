@@ -3,13 +3,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { runPromise, test, WEB } from "./t3.ts";
+import { runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "Appearance follows edits after restoring a symlinked theme tree",
   WEB,
-  async ({ t3, app, screen }) => {
-    await t3.project("symlinked-theme-tree");
+  async ({ liverary, app, screen }) => {
+    await liverary.project("symlinked-theme-tree");
     const fixture = `${LIVERARY_HOME}/symlinked-theme-tree`;
     const themes = `${LIVERARY_HOME}/data/themes`;
     const file = "restore-theme-tree.json";
@@ -41,7 +41,7 @@ test(
     );
 
     try {
-      await t3.open("/settings/appearance");
+      await liverary.open("/settings/appearance");
       await theme("Original Tree Palette").waitFor();
       await runPromise(
         Effect.gen(function* () {

@@ -1,17 +1,17 @@
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { makeState, rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "Opening a failed worktree thread shows checkout details",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("failed-checkout", {
-      "t3.json": JSON.stringify({ worktreeSparsePatternsPath: "missing-patterns.txt" }),
+  async ({ liverary, app, browser, screen }) => {
+    const project = await liverary.project("failed-checkout", {
+      "liverary.json": JSON.stringify({ worktreeSparsePatternsPath: "missing-patterns.txt" }),
     });
     await runPromise(
       Effect.gen(function* () {
@@ -69,7 +69,7 @@ test(
     ) {
       throw new Error("The checkout did not fail before Liverary recorded a worktree");
     }
-    await t3.open(thread);
+    await liverary.open(thread);
     await screen.getByRole("button", "Retry", { exact: true }).waitFor();
     await app.screenshot("checkout-failure-on-open");
     await expect(

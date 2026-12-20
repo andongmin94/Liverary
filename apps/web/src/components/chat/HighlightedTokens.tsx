@@ -4,16 +4,16 @@ import {
   keyedLines,
   wordsOf,
   type SyntaxToken,
-} from "@t3tools/client-runtime/work-log/embedded-scripts";
+} from "@liverary/client-runtime/work-log/embedded-scripts";
 
 import { useDiffThemeName } from "../../lib/diffRendering";
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 
 let embeddedScriptsModule:
-  | Promise<typeof import("@t3tools/client-runtime/work-log/embedded-scripts")>
+  | Promise<typeof import("@liverary/client-runtime/work-log/embedded-scripts")>
   | undefined;
 function loadEmbeddedScripts() {
-  embeddedScriptsModule ??= import("@t3tools/client-runtime/work-log/embedded-scripts");
+  embeddedScriptsModule ??= import("@liverary/client-runtime/work-log/embedded-scripts");
   return embeddedScriptsModule;
 }
 

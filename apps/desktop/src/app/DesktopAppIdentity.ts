@@ -28,7 +28,7 @@ export class DesktopAppIdentity extends Context.Service<
     readonly configureBeforeReady: Effect.Effect<void>;
     readonly configure: Effect.Effect<void>;
   }
->()("@t3tools/desktop/app/DesktopAppIdentity") {}
+>()("@liverary/desktop/app/DesktopAppIdentity") {}
 
 const normalizeCommitHash = (value: string): Option.Option<string> => {
   const trimmed = value.trim();

@@ -3,21 +3,21 @@ import * as NodeCrypto from "node:crypto";
 export type {
   ProviderMaintenanceCapabilities,
   ProviderMaintenanceCommandAction,
-} from "@t3tools/provider-core/server/maintenance";
+} from "@liverary/provider-core/server/maintenance";
 import type {
   ProviderMaintenanceCapabilities,
   ProviderMaintenanceCommandAction,
-} from "@t3tools/provider-core/server/maintenance";
+} from "@liverary/provider-core/server/maintenance";
 import {
   ProviderDriverKind,
   type ServerProvider,
   type ServerProviderVersionAdvisory,
-} from "@t3tools/contracts";
-import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
-import { compareSemverVersions, satisfiesSemverRange } from "@t3tools/shared/semver";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { causeErrorTag } from "@t3tools/shared/observability";
-import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
+} from "@liverary/contracts";
+import { stripAppImageRuntimeEnv } from "@liverary/shared/appImageRuntimeEnv";
+import { compareSemverVersions, satisfiesSemverRange } from "@liverary/shared/semver";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { causeErrorTag } from "@liverary/shared/observability";
+import { resolveCommandPath, resolveSpawnCommand } from "@liverary/shared/shell";
 import * as Arr from "effect/Array";
 import * as Cache from "effect/Cache";
 import * as Config from "effect/Config";
@@ -930,7 +930,7 @@ export const resolvePackageManagedProviderMaintenance = Effect.fn(
   });
   const commandPaths = [context.resolvedCommandPath, context.realCommandPath];
   const packageName = definition.npmPackageName;
-  // WinGet-managed claude update exits 0 without updating; T3 does not run winget upgrade.
+  // WinGet-managed claude update exits 0 without updating; Liverary does not run winget upgrade.
   if (
     definition.provider === "claudeAgent" &&
     context.platform === "win32" &&
@@ -1395,7 +1395,7 @@ const withConfiguredNpmVersionLookup = Effect.fn("withConfiguredNpmVersionLookup
   const services = yield* Effect.context<ProviderMaintenanceResolverServices>();
   const path = yield* Path.Path;
   // `npm view` downloads the whole packument into its cache's tmp directory and a killed npm
-  // leaves it there. A cache only T3 writes to can drop that directory without touching another
+  // leaves it there. A cache only Liverary writes to can drop that directory without touching another
   // npm run's files, and lasting across lookups lets npm revalidate instead of re-downloading.
   const cacheDir = npmCacheDir && path.join(npmCacheDir, encodeURIComponent(packageName));
   const lookup = Effect.gen(function* () {

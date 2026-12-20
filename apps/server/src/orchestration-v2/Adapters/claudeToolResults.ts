@@ -4,8 +4,8 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { mcpToolResultOutput, toolOutputImages } from "@t3tools/shared/toolOutput";
-import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
+import { mcpToolResultOutput, toolOutputImages } from "@liverary/shared/toolOutput";
+import { quoteGitPatchPath } from "@liverary/shared/gitPatchPath";
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

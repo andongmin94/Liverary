@@ -50,27 +50,27 @@ const RUNS_EVERYTHING = [
 // Includes cross-package reads absent from package.json dependencies.
 const EXTRA_OWNERS = [
   // The web build embeds the running app's upstream release tag.
-  [/^\.github\/liverary-release\.json$/, ["@t3tools/web"]],
-  [/^\.github\/(workflows|actions|scripts)\//, ["@t3tools/scripts"]],
+  [/^\.github\/liverary-release\.json$/, ["@liverary/web"]],
+  [/^\.github\/(workflows|actions|scripts)\//, ["@liverary/scripts"]],
   [/^\.github\/triage\/PLAYBOOK\.md$/, ["liverary-server"]],
   // Vite configs and tsconfigs of these apps import scripts/lib directly.
-  [/^scripts\/lib\//, ["@t3tools/desktop", "@t3tools/web", "liverary-server"]],
+  [/^scripts\/lib\//, ["@liverary/desktop", "@liverary/web", "liverary-server"]],
   // scripts/build-desktop-artifact.ts reads the GNOME extension manifest.
-  [/^apps\/desktop\/gnome-extension\//, ["@t3tools/scripts"]],
-  [/^native\/browser-secret\//, ["@t3tools/desktop"]],
-  [/^native\/kde-snap-shot\//, ["@t3tools/desktop"]],
-  [/^native\/libghostty-vt\//, ["@t3tools/web"]],
+  [/^apps\/desktop\/gnome-extension\//, ["@liverary/scripts"]],
+  [/^native\/browser-secret\//, ["@liverary/desktop"]],
+  [/^native\/kde-snap-shot\//, ["@liverary/desktop"]],
+  [/^native\/libghostty-vt\//, ["@liverary/web"]],
 ];
 const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
 
 // These tests read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {
   // Evals import the server's source to test its real model-facing text.
-  "@t3tools/evals": ["liverary-server"],
-  "@t3tools/scripts": ["@t3tools/desktop", "@t3tools/web", "liverary-server"],
+  "@liverary/evals": ["liverary-server"],
+  "@liverary/scripts": ["@liverary/desktop", "@liverary/web", "liverary-server"],
 };
 // The server bundles the web build without importing it.
-const BUILD_ONLY_DEPS = { "liverary-server": ["@t3tools/web"] };
+const BUILD_ONLY_DEPS = { "liverary-server": ["@liverary/web"] };
 
 function readWorkspace() {
   const patterns = [];
@@ -116,7 +116,7 @@ function ownersOf(file, packages) {
   if (isInert(file)) return extra;
   if (RUNS_EVERYTHING.some((pattern) => pattern.test(file))) return null;
   // scripts/build-desktop-artifact.test.ts reads the crates' sources.
-  if (RUST.test(file)) return ["@t3tools/scripts", ...extra];
+  if (RUST.test(file)) return ["@liverary/scripts", ...extra];
 
   const owner = packages
     .filter((pkg) => file.startsWith(`${pkg.dir}/`))

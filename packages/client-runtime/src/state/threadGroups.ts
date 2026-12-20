@@ -5,7 +5,7 @@ import { threadPullRequestKeyOf } from "../threadPullRequests.ts";
 import { legacyThreadPullRequestKey } from "../threadPullRequests.ts";
 import { type SidebarRowLayout } from "../threadRowLayout.ts";
 import { resolveSidebarRowLayout } from "../threadRowLayout.ts";
-import type { ProjectIconColor, ThreadGroup } from "@t3tools/contracts";
+import type { ProjectIconColor, ThreadGroup } from "@liverary/contracts";
 import type { ThreadListSection } from "./threadList.ts";
 
 type Grouped = { readonly group?: ThreadGroup | null | undefined };

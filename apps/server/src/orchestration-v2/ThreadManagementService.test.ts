@@ -1,12 +1,12 @@
 import * as Scheduler from "effect/Scheduler";
-import { RunId } from "@t3tools/contracts";
+import { RunId } from "@liverary/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Queue from "effect/Queue";
-import { type OrchestrationV2StoredEvent } from "@t3tools/contracts";
-import { type OrchestrationV2Run } from "@t3tools/contracts";
+import { type OrchestrationV2StoredEvent } from "@liverary/contracts";
+import { type OrchestrationV2Run } from "@liverary/contracts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as Stream from "effect/Stream";
-import { type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { type OrchestrationV2ThreadProjection } from "@liverary/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
@@ -23,9 +23,9 @@ import {
   ProviderTurnId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+} from "@liverary/contracts";
+import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
+import { AgentScope } from "@liverary/shared/AgentScope";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

@@ -15,7 +15,7 @@ import {
   ThreadContextRecord,
   ThreadGroup,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";

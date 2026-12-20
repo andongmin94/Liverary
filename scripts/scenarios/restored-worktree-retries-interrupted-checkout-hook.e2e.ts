@@ -1,6 +1,6 @@
 import * as NodeNet from "node:net";
-import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
-import { ThreadId } from "@t3tools/contracts";
+import { writeFakeCli } from "@liverary/provider-testing/fakeCli";
+import { ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { makeState, rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 const decodeThread = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ threadId: ThreadId })),
@@ -18,8 +18,8 @@ const decodeThread = Schema.decodeUnknownSync(
 test(
   "Continuing after stopping a recovery checkout hook initializes its submodule",
   WEB,
-  async ({ t3, app, screen }) => {
-    const project = await t3.project("demo");
+  async ({ liverary, app, screen }) => {
+    const project = await liverary.project("demo");
     const dependency = `${project}/../dependency`;
     const fs = await runPromise(FileSystem.FileSystem);
     const git = (cwd: string, ...args: string[]) => runPromise(run("git", args, { cwd }));
@@ -123,7 +123,7 @@ test(
       `,
     });
     try {
-      await t3.open(thread);
+      await liverary.open(thread);
       const composer = screen.getByRole("textbox");
       await composer.fill("Continue here");
       await composer.press("Enter");

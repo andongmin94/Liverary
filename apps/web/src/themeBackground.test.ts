@@ -1,9 +1,9 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@liverary/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const query = vi.hoisted(() => vi.fn());
 vi.mock(
-  import("@t3tools/client-runtime/state/runtime"),
+  import("@liverary/client-runtime/state/runtime"),
   () =>
     ({
       executeAtomQuery: query,
@@ -42,7 +42,7 @@ import {
   applyThemePalette,
   CUSTOM_THEMES_STORAGE_KEY,
   invalidateCustomThemes,
-  T3_CHAT_THEME,
+  LIVERARY_CHAT_THEME,
 } from "./themePalette";
 
 const BACKGROUND = "--theme-background-image";
@@ -90,7 +90,7 @@ function setup(storage: Record<string, string> = {}) {
 describe("theme backgrounds", () => {
   it("keeps a local theme free of a published namesake's wallpaper when reconnecting", async () => {
     using t = setup({
-      [CUSTOM_THEMES_STORAGE_KEY]: JSON.stringify([{ ...T3_CHAT_THEME, id: "nightfall" }]),
+      [CUSTOM_THEMES_STORAGE_KEY]: JSON.stringify([{ ...LIVERARY_CHAT_THEME, id: "nightfall" }]),
     });
     t.fetchBackground.mockImplementation(loaded);
     applyThemePalette("nightfall");

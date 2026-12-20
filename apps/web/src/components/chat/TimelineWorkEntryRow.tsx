@@ -1,34 +1,34 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { ClaudeDesktopResumeNotice } from "./ClaudeDesktopResumeNotice";
-import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
+import { workEntryIconName } from "@liverary/client-runtime/work-log/entry-icon";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
   getQuestionAnswerHistory,
   getQuestionTextPreview,
   userInputRequestQuestions,
-} from "@t3tools/client-runtime/work-log/user-input";
+} from "@liverary/client-runtime/work-log/user-input";
 import {
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
   type EnvironmentId,
   type ThreadId,
-} from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+} from "@liverary/contracts";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import { useSyncLayout } from "@legendapp/list/react";
 import { Link } from "@tanstack/react-router";
-import { notificationChildThreadId } from "@t3tools/client-runtime/state/thread-execution";
+import { notificationChildThreadId } from "@liverary/client-runtime/state/thread-execution";
 import {
   resolveViewedImageAsset,
   resolveWorkEntryToolPresentation,
   toolGroupAction,
   workEntryViewedImagePath,
-} from "@t3tools/client-runtime/work-log/presentation";
-import { liveraryToolResultIndicatesFailure } from "@t3tools/client-runtime/liveraryToolSummary";
+} from "@liverary/client-runtime/work-log/presentation";
+import { liveraryToolResultIndicatesFailure } from "@liverary/client-runtime/liveraryToolSummary";
 import {
   threadReadTarget,
   turnItemDetailRevision,
   turnItemNeedsDetailFetch,
-} from "@t3tools/client-runtime/work-log/item-detail";
-import { claudeSkillInvocation, commandNotificationLabel } from "@t3tools/shared/toolActivity";
+} from "@liverary/client-runtime/work-log/item-detail";
+import { claudeSkillInvocation, commandNotificationLabel } from "@liverary/shared/toolActivity";
 import { msg, T, useGT, useMessages, Var, select, part } from "gt-react";
 import {
   lazy,
@@ -61,7 +61,7 @@ import {
   XIcon,
   RotateCcwIcon,
 } from "lucide-react";
-import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
+import type { SideThreadOpenIntent } from "@liverary/client-runtime/side-thread";
 import { Button, InlineButton } from "../ui/button";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useAssetUrls } from "../../assets/assetUrls";
@@ -517,7 +517,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const labelOnly = item !== undefined && inspectorRepeatsLabel(item, previewText);
   // An opened edit row wraps a cut-off file name, since its panel no longer repeats the path.
   const opensFileName = expanded && item?.type === "file_change";
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only layout knows whether the label fits on one line
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- only layout knows whether the label fits on one line
   useLayoutEffect(() => {
     const label = labelRef.current;
     const measures = labelOnly ? !expanded : opensFileName && !labelCutOff;
@@ -1004,7 +1004,7 @@ function QuestionAnswerHistory({
   hidden,
   revealRef,
 }: {
-  answer: import("@t3tools/contracts").UserInputAttachmentAnswerPayload;
+  answer: import("@liverary/contracts").UserInputAttachmentAnswerPayload;
   questions: ReturnType<typeof userInputRequestQuestions>;
   hidden: boolean;
   revealRef: ReturnType<typeof findRevealRef>;

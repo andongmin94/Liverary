@@ -1,11 +1,11 @@
 import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "../ChatView.logic";
-import { type EnvironmentId } from "@t3tools/contracts";
-import { deriveWorkspaceMutationId } from "@t3tools/client-runtime/state/threads";
+import { type EnvironmentId } from "@liverary/contracts";
+import { deriveWorkspaceMutationId } from "@liverary/client-runtime/state/threads";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
 import { useWorkspaceRevision } from "../../hooks/useWorkspaceRevision";
 import { useEnvironmentQueryRefresh } from "../../state/query";
-import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
+import { revisionedQuery } from "@liverary/client-runtime/state/revisionedQuery";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../../state/vcs";
 
 export function useChatGitStatus({
@@ -57,7 +57,7 @@ export function useChatGitStatus({
     refresh: useEnvironmentQueryRefresh(gitStatusAtom).refresh,
   };
   const liveIsGitRepo = gitStatusQuery.data?.isRepo;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records live git repo status in the session cache read while the status query is unavailable
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- records live git repo status in the session cache read while the status query is unavailable
   useEffect(() => {
     if (gitStatusCwd !== null && liveIsGitRepo !== undefined) {
       rememberCheckoutIsRepo(environmentId, gitStatusCwd, liveIsGitRepo);

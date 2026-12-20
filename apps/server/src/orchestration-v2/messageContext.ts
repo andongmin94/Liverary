@@ -8,7 +8,7 @@ import {
   type OrchestrationV2ThreadProjection,
   ProviderInstanceId,
   RunId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { makeTurnSessionPlan } from "./turnSessionPlan.ts";
 import { type MessageCommand } from "./messageDispatchRecords.ts";
 import {
@@ -23,7 +23,7 @@ import { ContextHandoffServiceV2 } from "./ContextHandoffService.ts";
 import { makeForkHandoff } from "./forkHandoff.ts";
 import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
 import { type UnallocatedDomainEvent } from "./EventSink.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import {
   makeProviderHandoff,

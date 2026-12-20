@@ -1,4 +1,4 @@
-import type { ThreadLinkedPullRequest, ThreadPullRequestKey } from "@t3tools/contracts";
+import type { ThreadLinkedPullRequest, ThreadPullRequestKey } from "@liverary/contracts";
 
 /** Migrations 050 and 064 identify a link by its URL hostname and stored repository. */
 export function legacyThreadPullRequestKey(

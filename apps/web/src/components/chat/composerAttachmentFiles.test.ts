@@ -1,6 +1,6 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@liverary/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@liverary/contracts";
 import {
   classifyComposerAttachmentFile,
   composerAttachmentCapabilities,

@@ -1,11 +1,11 @@
 import * as DocumentText from "../../provider/DocumentText.ts";
-import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
+import { imageMimeTypeFromBytes } from "@liverary/shared/image";
 import { type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   parseGoalCommand,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- A synchronous digest inside the pure note filter.
 import * as NodeCrypto from "node:crypto";
 import * as Effect from "effect/Effect";
@@ -17,8 +17,8 @@ import {
   planClaudeSkillDispatch,
   type ClaudeSkillTarget,
 } from "../../provider/Drivers/ClaudeSkillDispatch.ts";
-import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { providerMessageTextWithAttachmentPaths } from "@liverary/provider-core/server/attachmentPrompt";
+import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
 import {
   CLAUDE_ATTACHMENT_MAX_PAGES,
   type ClaudeAttachmentReservation,

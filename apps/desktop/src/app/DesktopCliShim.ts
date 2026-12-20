@@ -1,5 +1,5 @@
-import { renameWithLockRetry } from "@t3tools/shared/atomicWrite";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { renameWithLockRetry } from "@liverary/shared/atomicWrite";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

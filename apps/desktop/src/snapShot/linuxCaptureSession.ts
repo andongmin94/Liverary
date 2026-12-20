@@ -3,7 +3,7 @@ import { m } from "../i18n/messages.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- Reads portal-owned screenshot files at the native boundary.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeURL from "node:url";
-import type { SnapShotKeyChord } from "@t3tools/contracts";
+import type { SnapShotKeyChord } from "@liverary/contracts";
 import * as Schema from "effect/Schema";
 import { nativeImage } from "electron";
 
@@ -19,8 +19,14 @@ export class CaptureSetupRequiredError extends Schema.TaggedError<CaptureSetupRe
     return m(msg`${{ state: String(this.state) }} Open Settings → SnapShots to continue setup.`);
   }
 }
-export const NIRI_CAPTURE_PATH = "/com/t3tools/SnapShot";
-export const NIRI_CAPTURE_INTERFACE = "com.t3tools.SnapShot";
+// Installed shortcuts can still call the old interface on Liverary's own bus name.
+export const NIRI_CAPTURE_ENDPOINTS = [
+  {
+    path: "/io/github/andongmin94/liverary/SnapShot",
+    interface: "io.github.andongmin94.liverary.SnapShot",
+  },
+  { path: "/com/t3tools/SnapShot", interface: "com.t3tools.SnapShot" },
+] as const;
 
 function isDesktopSession(env: NodeJS.ProcessEnv, desktop: string): boolean {
   return (
@@ -42,8 +48,11 @@ export function isHyprlandCaptureSession(env = process.env): boolean {
   return isDesktopSession(env, "hyprland");
 }
 
-export function niriCaptureBinding(appId: string): string {
-  return `Ctrl+Shift+2 repeat=false { spawn "gdbus" "call" "--session" "--dest" "${appId}.SnapShot" "--object-path" "${NIRI_CAPTURE_PATH}" "--method" "${NIRI_CAPTURE_INTERFACE}.Capture"; }`;
+export function niriCaptureBinding(
+  appId: string,
+  endpoint: (typeof NIRI_CAPTURE_ENDPOINTS)[number] = NIRI_CAPTURE_ENDPOINTS[0],
+): string {
+  return `Ctrl+Shift+2 repeat=false { spawn "gdbus" "call" "--session" "--dest" "${appId}.SnapShot" "--object-path" "${endpoint.path}" "--method" "${endpoint.interface}.Capture"; }`;
 }
 
 const KEY_NAMES: Readonly<Record<string, string>> = {

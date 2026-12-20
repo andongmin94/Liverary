@@ -146,6 +146,8 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --frozen-lockfile
+      - name: Check Liverary names
+        run: node scripts/liverary-names.ts --check
       - name: Check Liverary integration before release
         if: inputs.release_version != ''
         env:
@@ -158,7 +160,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
       - name: Ensure Electron runtime
         if: steps.scope.outputs.prepare_runtime == 'true'
-        run: vp run --filter @t3tools/desktop ensure:electron
+        run: vp run --filter @liverary/desktop ensure:electron
       - name: Install test browser
         if: steps.scope.outputs.prepare_runtime == 'true'
         run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium

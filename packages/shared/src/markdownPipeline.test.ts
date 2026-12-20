@@ -648,7 +648,7 @@ it.each([["default", CHAT_MARKDOWN_REMARK_PLUGINS]] as const)(
   "links complete absolute paths in prose and skips shortened ones (%s)",
   (_, plugins) => {
     const path =
-      "/tmp/claude-1000/-home-user--t3-worktrees-app-t3-abc123/session/scratchpad/notes.md";
+      "/tmp/claude-1000/-home-user--liverary-worktrees-app-liverary-abc123/session/scratchpad/notes.md";
     const processor = unified().use(remarkParse).use(plugins);
     const links = (markdown: string) => {
       const urls: string[] = [];
@@ -723,7 +723,7 @@ it.each([["default", CHAT_MARKDOWN_REMARK_PLUGINS]] as const)(
       "/Users/me/app.ts:42",
     ]);
     expect(
-      links("Config lives in /Users/me/Library/Application Support/T3 Code/settings.json now."),
+      links("Config lives in /Users/me/Library/Application Support/Liverary/settings.json now."),
     ).toEqual([]);
     expect(links(`/chat/settings and https://example.com${path}`)).toEqual([
       `https://example.com${path}`,

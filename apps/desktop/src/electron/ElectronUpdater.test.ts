@@ -8,7 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 
 import * as TestClock from "effect/testing/TestClock";
 import * as Path from "effect/Path";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import { autoUpdater, CancellationToken } from "electron-updater";
 import type * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";

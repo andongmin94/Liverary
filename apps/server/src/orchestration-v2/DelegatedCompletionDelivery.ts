@@ -8,7 +8,7 @@ import {
   type OrchestrationV2ThreadProjection,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   delegatedTaskTerminalStatus,
   makeDelegatedCompletionPlanner,
@@ -17,9 +17,9 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { isUndeliveredMailboxSteer } from "./NotificationMailbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as ProviderContinuationRequests from "@liverary/provider-core/server/ProviderContinuationRequests";
 import type { makeCommandRecords } from "./commandRecords.ts";
 import { OrchestratorDispatchError, OrchestratorProjectionError } from "./OrchestratorErrors.ts";
 

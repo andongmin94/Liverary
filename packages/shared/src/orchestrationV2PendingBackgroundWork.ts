@@ -6,12 +6,12 @@ import type {
   OrchestrationV2TurnItem,
   ThreadId,
   ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   isOrchestrationV2RunTerminal,
   isOrchestrationV2WorkActive,
   RunId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Predicate from "effect/Predicate";
 
 import { resolveLiveraryMcpToolId } from "./liveraryMcpToolPresentation.ts";

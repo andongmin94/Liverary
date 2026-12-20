@@ -10,6 +10,20 @@ const app = "io.github.andongmin94.liverary";
 const binding = captureConfigBinding("niri", app, "Ctrl+Shift+2");
 
 describe("Niri capture config edits", () => {
+  it("updates only Liverary's previous shortcut and emits the current D-Bus interface", () => {
+    expect(binding).toContain('"/io/github/andongmin94/liverary/SnapShot"');
+    expect(binding).toContain('"io.github.andongmin94.liverary.SnapShot.Capture"');
+    const legacy = binding
+      .replace("/io/github/andongmin94/liverary/", "/com/t3tools/")
+      .replace("io.github.andongmin94.liverary.SnapShot.Capture", "com.t3tools.SnapShot.Capture");
+    const before = `binds {\n    ${legacy}\n}\n`;
+    expect(niriConfigConflict(before, app, "Ctrl+Shift+2")).toBe(false);
+    expect(niriConfigConflict(before, "org.example.Other", "Ctrl+Shift+2")).toBe(true);
+    expect(editCaptureConfig(before, "niri", app, "install").after).toBe(
+      before.replace(legacy, binding),
+    );
+    expect(editCaptureConfig(before, "niri", app, "remove").after).not.toContain("gdbus");
+  });
   it("inserts into the existing top-level binds, preserving unrelated text", () => {
     const before =
       '// My desktop\ninput { keyboard { xkb { layout "us"; }; }; }\nbinds {\n    Mod+Q { spawn "kitty"; } // keep me\n}\n';

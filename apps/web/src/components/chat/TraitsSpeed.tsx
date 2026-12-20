@@ -1,6 +1,6 @@
-import { serviceTierSpeed } from "@t3tools/client-runtime/model-traits";
-import type { ProviderDriverKind, ProviderOptionDescriptor } from "@t3tools/contracts";
-import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
+import { serviceTierSpeed } from "@liverary/client-runtime/model-traits";
+import type { ProviderDriverKind, ProviderOptionDescriptor } from "@liverary/contracts";
+import { getProviderOptionCurrentValue } from "@liverary/shared/model";
 import { msg, T } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { ZapIcon } from "lucide-react";

@@ -1,9 +1,9 @@
 import { msg } from "gt-react";
 import { m } from "../../i18n/messages";
 
-import { withDeviceHubQuery } from "@t3tools/client-runtime/state/deviceHubAccess";
-import type { DeviceHubAccess } from "@t3tools/client-runtime/state/deviceHubAccess";
-import type { DevicePlatform } from "@t3tools/contracts";
+import { withDeviceHubQuery } from "@liverary/client-runtime/state/deviceHubAccess";
+import type { DeviceHubAccess } from "@liverary/client-runtime/state/deviceHubAccess";
+import type { DevicePlatform } from "@liverary/contracts";
 
 export interface DeviceAxElement {
   readonly id: string;

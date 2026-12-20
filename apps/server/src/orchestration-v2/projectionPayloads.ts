@@ -17,7 +17,7 @@ import {
   OrchestrationV2TurnItemJson,
   type ThreadId,
   RunId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { ProjectionStoreReadError } from "./ProjectionStoreErrors.ts";

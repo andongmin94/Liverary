@@ -3,19 +3,19 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { DraftId } from "../../composerDraftStore";
 import type { usePendingKeys } from "./pendingKeys";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@liverary/contracts";
 import { useState } from "react";
 import { useGT } from "gt-react";
 import { isPreviewFocused } from "../../lib/previewFocus";
-import { detectPastedSecrets } from "@t3tools/client-runtime/secret-request";
+import { detectPastedSecrets } from "@liverary/client-runtime/secret-request";
 import { fillPendingSecretRequest } from "./SecretRequestCard";
 import { appendPendingKeys } from "./pendingKeys";
 import { toastManager } from "../ui/toast";
 import { importPastedComposerText } from "../composerInlineTokenPaste";
-import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
+import { pastedSecretReferenceFiles } from "@liverary/client-runtime/secret-request";
 import { isPendingKey } from "./pendingKeys";
 import { useComposerDraftStore } from "../../composerDraftStore";
-import { pastedSecretReference } from "@t3tools/client-runtime/secret-request";
+import { pastedSecretReference } from "@liverary/client-runtime/secret-request";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { m } from "../../i18n/messages";
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
@@ -26,8 +26,8 @@ import {
   readPastedComposerClipboard,
   readPastedPlainText,
 } from "../composerInlineTokenPaste";
-import type { ThreadId } from "@t3tools/contracts";
-import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
+import type { ThreadId } from "@liverary/contracts";
+import { isPasteAsTextShortcut } from "@liverary/client-runtime/text-paste";
 import { splitTransferredFiles } from "./workspaceFileDrop";
 import { use, useEffect, useRef } from "react";
 import { msg } from "gt-react";
@@ -130,7 +130,7 @@ export function useComposerPaste({
   const backgroundThread = use(BackgroundThreadContext);
   const view = useOwnerWindow();
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to keydown, window blur and the desktop paste-as-text event to arm plain-text paste
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- subscribes to keydown, window blur and the desktop paste-as-text event to arm plain-text paste
   useEffect(() => {
     // A background composer listens on its own form, so it never hears the main composer's keys.
     const target: EventTarget | null = backgroundThread ? composerFormRef.current : view;

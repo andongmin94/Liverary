@@ -80,7 +80,7 @@ export default mergeConfig(
       tasks: {
         build: {
           command: "node scripts/cli.ts build",
-          dependsOn: ["@t3tools/web#build"],
+          dependsOn: ["@liverary/web#build"],
           cache: false,
         },
       },

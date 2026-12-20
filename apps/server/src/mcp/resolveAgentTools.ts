@@ -9,15 +9,15 @@ import {
   type ServerProvider,
   type ServerSettings,
   type ThreadToolOverrides,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   applyThreadToolOverrides,
   isSkillDisabled,
   isLiveraryMcpServer,
-} from "@t3tools/shared/agentTools";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@liverary/shared/agentTools";
+import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 
-import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
+import type { McpProviderSessionTools } from "@liverary/provider-core/server/mcpSession";
 
 /**
  * A thread's tools from secret-materialized settings: project overrides, then
@@ -69,7 +69,7 @@ const byName = (left: { readonly name: string }, right: { readonly name: string 
 /**
  * What a thread's sessions get, for a client to show. Skills come from the
  * providers' own scans; one a provider's config already turns off is left out,
- * since T3 can only add "off" rules.
+ * since Liverary can only add "off" rules.
  */
 export function listAgentTools(input: {
   readonly settings: ServerSettings;

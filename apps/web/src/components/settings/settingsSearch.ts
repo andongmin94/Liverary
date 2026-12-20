@@ -1,13 +1,13 @@
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
-import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentConnectionPhase } from "@liverary/client-runtime/connection";
 import {
   sourceControlClients,
   type SourceControlDefinition,
-} from "@t3tools/client-runtime/source-control-clients";
-import { DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
+} from "@liverary/client-runtime/source-control-clients";
+import { DEFAULT_KEYBINDINGS } from "@liverary/shared/keybindings";
 import * as Schema from "effect/Schema";
 import { mSource, msg, useMessages, type Msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
@@ -1137,7 +1137,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "cli-command",
     title: msg("liverary command"),
     to: "/settings/about",
-    searchTerms: [msg("cli terminal shell path install command line"), "liverary t3"],
+    searchTerms: [msg("cli terminal shell path install command line"), "liverary"],
     desktopOnly: true,
   },
   {

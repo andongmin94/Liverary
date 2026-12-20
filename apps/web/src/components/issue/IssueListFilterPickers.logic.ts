@@ -1,4 +1,4 @@
-import { foldSearchText } from "@t3tools/shared/path";
+import { foldSearchText } from "@liverary/shared/path";
 
 const VISIBLE_CHOICES = 30;
 

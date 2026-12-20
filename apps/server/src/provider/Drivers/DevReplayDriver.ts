@@ -1,12 +1,12 @@
-import { ProviderDriverKind, TextGenerationError, type ServerProvider } from "@t3tools/contracts";
-import { AcpProviderCapabilities, makeAcpAdapter } from "@t3tools/provider-acp/server/adapter";
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { ProviderDriverKind, TextGenerationError, type ServerProvider } from "@liverary/contracts";
+import { AcpProviderCapabilities, makeAcpAdapter } from "@liverary/provider-acp/server/adapter";
+import * as AcpSessionRuntime from "@liverary/provider-acp/server/AcpSessionRuntime";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriverCreateInput,
-} from "@t3tools/provider-core/server/driver";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+} from "@liverary/provider-core/server/driver";
+import { makeManualOnlyProviderMaintenanceCapabilities } from "@liverary/provider-core/server/maintenanceResolver";
+import { resolveSelfInvocation } from "@liverary/shared/nodeRuntime";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

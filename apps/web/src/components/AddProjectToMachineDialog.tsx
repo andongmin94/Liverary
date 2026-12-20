@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
+import { type EnvironmentId, type ScopedProjectRef } from "@liverary/contracts";
 import { create } from "zustand";
 import { readProject, subscribeProject } from "../state/entities";
 

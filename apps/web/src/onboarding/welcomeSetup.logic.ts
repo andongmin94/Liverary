@@ -5,7 +5,7 @@ import {
   type ProviderInstallState,
   type ServerProvider,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import { isBrokenVersion, welcomeAgentState } from "./welcomePage.logic";
 

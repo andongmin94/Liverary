@@ -1,6 +1,6 @@
 import { type DeferredWorkGroup } from "./threadHistoryPaging.ts";
-import { TurnItemId, type ThreadId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
-import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@t3tools/shared/turnFoldReplies";
+import { TurnItemId, type ThreadId, type OrchestrationV2TurnItem } from "@liverary/contracts";
+import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@liverary/shared/turnFoldReplies";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";

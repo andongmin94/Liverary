@@ -7,7 +7,7 @@ import {
   PullRequestOperationError,
   WS_METHODS,
   type PullRequestRefreshSignal,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 

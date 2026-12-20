@@ -6,10 +6,10 @@ import {
   type ServerProvider,
   type ServerProviderUpdatedPayload,
   type ServerProviderUpdateState,
-} from "@t3tools/contracts";
-import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+} from "@liverary/contracts";
+import { stripAppImageRuntimeEnv } from "@liverary/shared/appImageRuntimeEnv";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { resolveSpawnCommand } from "@liverary/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -38,10 +38,10 @@ import {
   resolveLatestProviderUpdateAction,
   resolveLatestProviderVersion,
   type ProviderMaintenanceCommandAction,
-} from "@t3tools/provider-core/server/maintenanceResolver";
-import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import type { ProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
-import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
+} from "@liverary/provider-core/server/maintenanceResolver";
+import * as ProviderLatestVersions from "@liverary/provider-core/server/ProviderLatestVersions";
+import type { ProviderMaintenanceCapabilities } from "@liverary/provider-core/server/maintenanceResolver";
+import { collectUint8StreamText } from "@liverary/provider-core/server/collectStreamText";
 const isServerProviderUpdateError = Schema.is(ServerProviderUpdateError);
 
 const UPDATE_OUTPUT_MAX_BYTES = 10_000;

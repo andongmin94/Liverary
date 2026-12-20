@@ -1,6 +1,6 @@
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
+import { resolveWorktreeRepositorySelection } from "@liverary/client-runtime/state/thread-repositories";
+import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
 import { useState } from "react";
 import {
   composerTargetKey,

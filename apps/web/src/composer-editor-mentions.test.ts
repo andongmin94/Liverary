@@ -1,13 +1,13 @@
-import { pastedSecretReference } from "@t3tools/client-runtime/secret-request";
-import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
-import { composerMathRanges } from "@t3tools/shared/composerInlineTokens";
+import { pastedSecretReference } from "@liverary/client-runtime/secret-request";
+import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@liverary/contracts";
+import { serializeAssistantCitation } from "@liverary/shared/assistantCitations";
+import { composerMathRanges } from "@liverary/shared/composerInlineTokens";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   selectionTouchesMentionBoundary,
   splitPromptIntoComposerSegments,
-} from "@t3tools/client-runtime/composer-editor/mentions";
+} from "@liverary/client-runtime/composer-editor/mentions";
 import { formatTerminalContextReference } from "./lib/terminalContext";
 import { markdownMathRanges } from "./markdown/wordsHast";
 

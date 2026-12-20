@@ -21,14 +21,14 @@ import {
   cliReleaseAssetUrl,
   type CliArchivePlatformKey,
   parseChecksums,
-} from "@t3tools/shared/cliRelease";
+} from "@liverary/shared/cliRelease";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as HttpObservability from "@t3tools/shared/httpObservability";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import * as HttpObservability from "@liverary/shared/httpObservability";
 
 import { cmdSetPath } from "../process/cmdScript.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
+import { windowsPowerShellPath } from "@liverary/shared/windowsSystem";
 import {
   compareExactServiceVersions,
   isExactServiceVersion,

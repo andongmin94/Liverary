@@ -20,7 +20,7 @@ const { logError } = makeComponentLogger("tray");
 export class DesktopTray extends Context.Service<
   DesktopTray,
   { readonly configure: Effect.Effect<void, never, Scope.Scope> }
->()("@t3tools/desktop/app/DesktopTray") {}
+>()("@liverary/desktop/app/DesktopTray") {}
 
 /** @public */
 export const make = Effect.gen(function* () {

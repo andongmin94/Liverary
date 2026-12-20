@@ -1,9 +1,9 @@
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 
-import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
+import { parseKeybindingShortcut } from "@liverary/shared/keybindings";
 import { readKdlNodes, type KdlNode } from "./captureConfigKdl.ts";
-import { niriCaptureBinding } from "./linuxCaptureSession.ts";
+import { NIRI_CAPTURE_ENDPOINTS, niriCaptureBinding } from "./linuxCaptureSession.ts";
 
 export type CaptureConfigFormat = "niri" | "hyprland" | "hyprland-lua";
 
@@ -61,16 +61,14 @@ function niriBinds(source: string) {
   return blocks[0];
 }
 
-function niriCaptureNode(node: KdlNode, appId: string) {
-  const expected = readKdlNodes(captureConfigBinding("niri", appId, "Ctrl+Shift+2"))[0]!
-    .children[0]!;
+function niriCaptureEndpoint(node: KdlNode, appId: string) {
   const action = node.children[0];
-  return (
-    node.children.length === 1 &&
-    action?.children.length === 0 &&
-    JSON.stringify(action.header.map((token) => token.value)) ===
-      JSON.stringify(expected.header.map((token) => token.value))
-  );
+  if (node.children.length !== 1 || action?.children.length !== 0) return undefined;
+  const header = JSON.stringify(action.header.map((token) => token.value));
+  return NIRI_CAPTURE_ENDPOINTS.find((endpoint) => {
+    const expected = readKdlNodes(niriCaptureBinding(appId, endpoint))[0]!.children[0]!;
+    return header === JSON.stringify(expected.header.map((token) => token.value));
+  });
 }
 
 function hyprlandBinds(source: string, lua: boolean) {
@@ -134,7 +132,7 @@ export function niriConfigIncludes(source: string) {
 export function niriConfigConflict(source: string, appId: string, keys: string) {
   return (
     niriBinds(source)?.children.some(
-      (node) => sameKeys(node.name, keys) && !niriCaptureNode(node, appId),
+      (node) => sameKeys(node.name, keys) && !niriCaptureEndpoint(node, appId),
     ) ?? false
   );
 }
@@ -187,14 +185,20 @@ export function editCaptureConfig(
     );
   const niri = format === "niri";
   const existing = niri
-    ? (niriBinds(source)?.children ?? [])
-        .filter((node) => niriCaptureNode(node, appId))
-        .map((node) => ({ ...node, keys: node.name }))
+    ? (niriBinds(source)?.children ?? []).flatMap((node) => {
+        const endpoint = niriCaptureEndpoint(node, appId);
+        return endpoint ? [{ ...node, keys: node.name, endpoint }] : [];
+      })
     : hyprlandBinds(source, format === "hyprland-lua").filter(
         (bind) => bind.action === `${appId}:capture-window`,
       );
   const keys = captureConfigKeys(requestedKeys ?? existing[0]?.keys).label;
-  if (operation === "install" && existing.length === 1 && sameKeys(existing[0]!.keys, keys))
+  if (
+    operation === "install" &&
+    existing.length === 1 &&
+    sameKeys(existing[0]!.keys, keys) &&
+    (!("endpoint" in existing[0]!) || existing[0]!.endpoint === NIRI_CAPTURE_ENDPOINTS[0])
+  )
     return { after: source, shortcut: keys };
   let after = removeNodes(source, existing);
   if (operation === "remove") return { after, shortcut: keys };

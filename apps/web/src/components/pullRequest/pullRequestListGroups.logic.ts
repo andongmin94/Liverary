@@ -2,11 +2,11 @@ import type {
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListResult,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   comparePullRequestsByRecency,
   type EnvironmentPullRequestEntry,
-} from "@t3tools/client-runtime/pull-request-list-merge";
+} from "@liverary/client-runtime/pull-request-list-merge";
 
 import type { PullRequestTabStatusSeed } from "~/components/RightPanelTabs";
 import { pullRequestSurfaceId } from "~/rightPanelStore";

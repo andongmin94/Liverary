@@ -1,13 +1,13 @@
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./liverary.ts";
 
 test(
   "Closing Usage by shortcut restores focus after dismissing a branch picker",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    await t3.project("demo");
-    await t3.open("/");
+  async ({ liverary, app, browser, screen }) => {
+    await liverary.project("demo");
+    await liverary.open("/");
     const trigger = browser
       .locator('[data-slot="combobox-trigger"][aria-label^="Branch:"]:visible')
       .first();

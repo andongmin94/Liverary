@@ -6,7 +6,7 @@ import {
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderThread,
   type RunId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { isActiveRun, type CommandPolicyV2Shape } from "./CommandPolicy.ts";

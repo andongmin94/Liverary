@@ -4,7 +4,7 @@ import type {
   OrchestrationV2AppThread,
   OrchestrationV2ThreadProjection,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";

@@ -7,7 +7,7 @@ import type {
   ProviderRuntimeModeLimit,
   ServerProvider,
   ServerProviderWorkspaceSnapshot,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -102,7 +102,7 @@ export interface ProviderDriverCreateInput<Config> {
   readonly environment: ResolvedProviderInstanceEnvironment;
   readonly enabled: boolean;
   /**
-   * Whether the user lets T3 read this provider's usage files and sign-in. Absent means not
+   * Whether the user lets Liverary read this provider's usage files and sign-in. Absent means not
    * allowed. Read it on each probe: it changes without recreating the instance.
    */
   readonly usageAccess?: Effect.Effect<boolean>;

@@ -3,7 +3,7 @@ import {
   type OrchestrationMessageContext,
   type OrchestrationV2AppThread,
   type ThreadGuestShare,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as DateTime from "effect/DateTime";
 
 // Old shares can still hold files that were never sent to a thread.

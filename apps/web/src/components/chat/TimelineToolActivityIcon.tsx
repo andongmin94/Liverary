@@ -1,8 +1,8 @@
-import type { WorkEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
+import type { WorkEntryIconName } from "@liverary/client-runtime/work-log/entry-icon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { type ToolActivityIcon } from "@t3tools/contracts";
-import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
-import { getProjectFaviconCacheKey } from "@t3tools/shared/projectFavicon";
+import { type ToolActivityIcon } from "@liverary/contracts";
+import { toolActivityFaviconUrl } from "@liverary/shared/favicon";
+import { getProjectFaviconCacheKey } from "@liverary/shared/projectFavicon";
 import { use, useState } from "react";
 import { LiveraryWordmark } from "../LiveraryWordmark";
 import {

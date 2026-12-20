@@ -1,6 +1,6 @@
 /**
  * Reads the MCP servers agents load from their own config files, so Settings → Tools can offer
- * to add them to T3's list. Read-only: T3 never writes a provider's config.
+ * to add them to Liverary's list. Read-only: Liverary never writes a provider's config.
  */
 import {
   ClaudeSettings,
@@ -12,8 +12,8 @@ import {
   type AgentMcpServer,
   type AgentMcpServerSource,
   McpServerTransport,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@liverary/contracts";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -181,7 +181,7 @@ export function parseCodexToml(text: string): ReadonlyArray<FoundMcpServer> {
       disabled: entry.enabled === false,
     };
     // Names Codex passes through from its own environment, skipping unset ones: an empty default
-    // keeps T3 from leaving the whole server out over one.
+    // keeps Liverary from leaving the whole server out over one.
     const passedThrough = (Array.isArray(entry.env_vars) ? entry.env_vars : []).flatMap((item) => {
       // Codex also takes `{ name, source }`; Liverary starts the server on its own host either way.
       const variable =
@@ -292,7 +292,7 @@ const configFiles = Effect.fn("AgentMcpServers.configFiles")(function* (
   ] satisfies ReadonlyArray<ConfigFile>;
 });
 
-/** Two files name the same server when everything T3 would save matches. */
+/** Two files name the same server when everything Liverary would save matches. */
 function sameServerKey({ name, transport, unsupported }: Omit<FoundMcpServer, "disabled">) {
   if (transport === undefined) return [name, unsupported].join("\n");
   const values = transport.type === "stdio" ? transport.env : transport.headers;
@@ -385,7 +385,7 @@ const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
         merged.set(key, { server: { ...server, sources, dropped }, sources, dropped });
       } else {
         existing.sources.push(source);
-        // Every file's settings T3 leaves out are named, not just the first's.
+        // Every file's settings Liverary leaves out are named, not just the first's.
         for (const setting of server.dropped) {
           if (!existing.dropped.includes(setting)) existing.dropped.push(setting);
         }

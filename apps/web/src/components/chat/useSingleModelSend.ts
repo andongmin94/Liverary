@@ -3,7 +3,7 @@ import type { PersistThreadSettingsForNextTurn } from "./useTurnSettings";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { disarmFreshSession } from "./freshSessionArms";
 import {
@@ -15,22 +15,22 @@ import {
   withMessageContext,
   cloneComposerImageForRetry,
 } from "../ChatView.logic";
-import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
-import { DEFAULT_MODEL, type ModelSelection, type ScopedThreadRef } from "@t3tools/contracts";
-import { wasBootstrapThreadDeleted, wasLaunchThreadIdTaken } from "@t3tools/client-runtime/errors";
+import { isSkillReloadCommand } from "@liverary/client-runtime/providerSkills";
+import { DEFAULT_MODEL, type ModelSelection, type ScopedThreadRef } from "@liverary/contracts";
+import { wasBootstrapThreadDeleted, wasLaunchThreadIdTaken } from "@liverary/client-runtime/errors";
 import {
   scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import { createModelSelection } from "@t3tools/shared/model";
+} from "@liverary/client-runtime/environment";
+import { createModelSelection } from "@liverary/shared/model";
 import type { OptimisticMessageAction } from "./optimisticUserMessages";
 import { useNavigate } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/client-runtime/state/runtime";
 import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { showFailedMessage } from "./composerSendFailure";
@@ -63,7 +63,7 @@ import {
   liveAttachmentCapabilities,
   type prepareTurnAttachments,
 } from "./chatViewSend";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
 import type { useTimelineFollow } from "./useTimelineFollow";

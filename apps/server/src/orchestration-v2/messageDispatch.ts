@@ -1,4 +1,4 @@
-import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+import { latestExecutedRun } from "@liverary/shared/orchestrationV2ThreadError";
 import {
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2DomainEvent,
@@ -6,8 +6,8 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   RunId,
-} from "@t3tools/contracts";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+} from "@liverary/contracts";
+import { modelSelectionsEqual } from "@liverary/shared/model";
 import { ensureWithinTurnInputLimit, type makeMessageDelivery } from "./messageDelivery.ts";
 import {
   handoffTurnItem,
@@ -36,10 +36,10 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { CommandPolicyV2, isActiveRun } from "./CommandPolicy.ts";
-import { notificationTurnItem } from "@t3tools/provider-core/server/notification";
+import { notificationTurnItem } from "@liverary/provider-core/server/notification";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { applyToProjection, ProjectionStoreV2 } from "./ProjectionStore.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import { type makeCommandRecords } from "./commandRecords.ts";

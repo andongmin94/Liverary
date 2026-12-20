@@ -1,4 +1,4 @@
-import { ThreadId, TurnItemId } from "@t3tools/contracts";
+import { ThreadId, TurnItemId } from "@liverary/contracts";
 import type { makeProjectionTurnFolds } from "./projectionTurnFolds.ts";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";

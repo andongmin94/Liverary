@@ -5,13 +5,13 @@ import {
   jumpReadAloudOnClick,
   readAloudHighlightRoot,
 } from "../../speech/readAloudHighlight";
-import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
-import { MessageId, type TurnItemId } from "@t3tools/contracts";
-import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
+import { shouldPreserveAssistantLineBreaks } from "@liverary/shared/assistantInsights";
+import { MessageId, type TurnItemId } from "@liverary/contracts";
+import { canForkProjectedAssistantItem } from "@liverary/client-runtime/state/thread-workflows";
 import {
   agentDelegateWorktrees,
   agentWorkingDirectories,
-} from "@t3tools/client-runtime/workspace-basename-lookup";
+} from "@liverary/client-runtime/workspace-basename-lookup";
 import { useGT, useMessages } from "gt-react";
 import { lazy, Suspense, use, useState } from "react";
 import { type ChatMessage } from "../../types";

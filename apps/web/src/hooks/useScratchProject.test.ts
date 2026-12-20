@@ -1,5 +1,5 @@
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { type EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
+import { type EnvironmentId, ProjectId } from "@liverary/contracts";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";

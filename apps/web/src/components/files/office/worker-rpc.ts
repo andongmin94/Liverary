@@ -286,7 +286,7 @@ export function serveWorker<M extends Methods>(
       const [old] = queue.splice(replaced, 1);
 
       if (old)
-        // oxlint-disable-next-line t3code/no-untranslated-copy -- superseded calls are dropped, never shown
+        // oxlint-disable-next-line liverary/no-untranslated-copy -- superseded calls are dropped, never shown
         reply({ id: old.id, ok: false, superseded: true, message: "Replaced by a newer call" });
     }
 

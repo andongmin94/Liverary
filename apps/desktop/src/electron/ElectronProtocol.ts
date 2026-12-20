@@ -56,7 +56,7 @@ export class ElectronProtocol extends Context.Service<
       input: DesktopProtocolRegistrationInput,
     ) => Effect.Effect<void, ElectronProtocolRegistrationError, Scope.Scope>;
   }
->()("@t3tools/desktop/electron/ElectronProtocol") {}
+>()("@liverary/desktop/electron/ElectronProtocol") {}
 
 function makeDesktopContentSecurityPolicy(): string {
   // User-configured environment origins are unknown here, so allow supported network schemes.

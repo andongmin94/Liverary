@@ -1,4 +1,4 @@
-import type { ReviewDiffChangeType, ReviewDiffFileStat } from "@t3tools/contracts";
+import type { ReviewDiffChangeType, ReviewDiffFileStat } from "@liverary/contracts";
 import { isBinaryFormat } from "./binaryFormatDiff.ts";
 
 export const REVIEW_METADATA_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;

@@ -2,7 +2,7 @@ import {
   buildServerProvider,
   type ServerProviderDraft,
   type ServerProviderPresentation,
-} from "@t3tools/provider-core/server/snapshotProbe";
+} from "@liverary/provider-core/server/snapshotProbe";
 
 /** A disabled CLI has no active commands, but its configured models still belong in settings. */
 export function buildPendingCliSnapshot(input: {

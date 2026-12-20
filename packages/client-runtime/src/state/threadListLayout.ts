@@ -8,14 +8,14 @@ import {
   threadGroups,
   threadGroupPullRequestCount,
 } from "./threadGroups.ts";
-import type { EnvironmentId, ProjectId, ScopedProjectRef, ThreadGroup } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ScopedProjectRef, ThreadGroup } from "@liverary/contracts";
 import {
   sameThreadGroup,
   isListedThreadLineage,
   isProviderNativeSubagentThread,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
-import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
+import { foldSearchQuery } from "@liverary/shared/paletteSearch";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type M } from "gt-i18n";
 

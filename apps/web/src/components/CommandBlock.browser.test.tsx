@@ -9,13 +9,13 @@ describe("CommandBlock", () => {
   it("names the button Copied while the checkmark shows", async () => {
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     await using screen = await render(
-      <CommandBlock command="curl -fsSL https://t3.codes/install.sh | sh" />,
+      <CommandBlock command="curl -fsSL https://liverary.example/install.sh | sh" />,
       { router: false },
     );
 
     await userEvent.click(screen.getByRole("button", { name: "명령 복사" }));
     await expect.element(screen.getByRole("button", { name: "복사됨" })).toBeInTheDocument();
-    expect(writeText).toHaveBeenCalledWith("curl -fsSL https://t3.codes/install.sh | sh");
+    expect(writeText).toHaveBeenCalledWith("curl -fsSL https://liverary.example/install.sh | sh");
     writeText.mockRestore();
   });
 });

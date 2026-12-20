@@ -5,15 +5,15 @@ import {
   EnvironmentRequestInvalidError,
   type EnvironmentId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-} from "@t3tools/contracts";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/contracts";
+import { settlePromise, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { useGT, plural, part } from "gt-react";
 import {
   type ComposerThreadTarget,
   type DraftId,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { formatInlineContextReference } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { threadContextReference } from "~/lib/composerContextRecords";
 import { useThreadContextDrop } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";

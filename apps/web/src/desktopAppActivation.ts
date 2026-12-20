@@ -10,7 +10,7 @@ import type {
   ProjectId,
   ScopedProjectRef,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 export interface DesktopAppActivationProject {
   readonly id: ProjectId;

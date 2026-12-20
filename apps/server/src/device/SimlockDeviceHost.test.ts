@@ -6,9 +6,9 @@ import {
   SecretProviderId,
   ThreadId,
   type SimlockDeviceHostConfig,
-} from "@t3tools/contracts";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@liverary/contracts";
+import * as SecretResolver from "@liverary/secret-provider-core/server/SecretResolver";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -56,7 +56,7 @@ const CATALOG = {
   ],
 };
 
-/** The gateway's HTTP API and T3's agent-device CLI, recording what was asked of them. */
+/** The gateway's HTTP API and Liverary's agent-device CLI, recording what was asked of them. */
 const fakePool = (
   options: {
     /** What the agent-device CLI prints before exiting 1 from `open`. */

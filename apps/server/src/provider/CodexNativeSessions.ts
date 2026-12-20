@@ -4,7 +4,7 @@ import {
   type NativeSessionMessage,
   type NativeSessionSummary,
   type ProviderNativeSessions,
-} from "@t3tools/provider-core/server/nativeSessions";
+} from "@liverary/provider-core/server/nativeSessions";
 import type * as CodexClient from "effect-codex-app-server/client";
 import * as CodexErrors from "effect-codex-app-server/errors";
 import type * as CodexSchema from "effect-codex-app-server/schema";

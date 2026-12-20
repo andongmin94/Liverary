@@ -2,8 +2,8 @@ import {
   resolveSettings as resolveClaudeSettings,
   type Settings as ClaudeSdkSettings,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { ClaudeSettings, ModelSelection } from "@t3tools/contracts";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
+import type { ClaudeSettings, ModelSelection } from "@liverary/contracts";
+import { fromLenientJson } from "@liverary/shared/schemaJson";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

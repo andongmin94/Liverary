@@ -1,11 +1,11 @@
-import type { EnvironmentId, ServerProvider, ServerSettings } from "@t3tools/contracts";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId, ServerProvider, ServerSettings } from "@liverary/contracts";
+import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
 import {
   deriveLatestContextWindowSnapshot,
   keptProviderTurns,
   latestProviderTurnTokenUsage,
   resolveResumeCompaction,
-} from "@t3tools/client-runtime/state/context-window";
+} from "@liverary/client-runtime/state/context-window";
 import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
 
@@ -61,7 +61,7 @@ export function useThreadCompaction({
     allowed: allowResume && !dismissed,
     now: `${nowMinute}:00.000Z`,
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persist the native Claude prompt's answer for this instance
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- persist the native Claude prompt's answer for this instance
   useEffect(() => {
     if (resume.dismissed && !dismissed) setDismissed(true);
   }, [resume.dismissed, dismissed, setDismissed]);

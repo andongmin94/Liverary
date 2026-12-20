@@ -4,18 +4,18 @@ import {
   type VcsRef,
   type ProjectId,
   type WorktreeSubmodules,
-} from "@t3tools/contracts";
-import { gitCommandErrorDetail, thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
+} from "@liverary/contracts";
+import { gitCommandErrorDetail, thrownErrorMessage } from "@liverary/client-runtime/errors";
+import type { ThreadStructureRuntime } from "@liverary/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
 import { type M, msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
-import { refSearchMatches, sanitizeNewRefName } from "@t3tools/shared/git";
-import { workspaceRelativeFilePath } from "@t3tools/shared/path";
-import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import { refSearchMatches, sanitizeNewRefName } from "@liverary/shared/git";
+import { workspaceRelativeFilePath } from "@liverary/shared/path";
+import { toSortableTimestamp } from "@liverary/client-runtime/state/thread-sort";
 import type { MessageResolver } from "../i18n/messages";
 import { deriveCanInterruptRunningThread } from "../session-logic";
-export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@t3tools/shared/git";
+export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@liverary/shared/git";
 
 export function toBranchActionErrorMessage(error: unknown, m: M): string {
   return (

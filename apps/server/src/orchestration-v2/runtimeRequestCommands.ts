@@ -1,4 +1,4 @@
-import { type ModelSelection } from "@t3tools/contracts";
+import { type ModelSelection } from "@liverary/contracts";
 import {
   MessageId,
   OrchestrationV2Command,
@@ -10,7 +10,7 @@ import {
   resolveProjectProviderInstanceEnabled,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { type DispatchMessage } from "./messageDispatchRecords.ts";
 import { refuseMovedThread } from "./threadMutationGuards.ts";
 import { cancelPendingLinks } from "./requestCards.ts";
@@ -26,7 +26,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ProjectionStoreV2, type ProjectionRuntimeResponseContext } from "./ProjectionStore.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";

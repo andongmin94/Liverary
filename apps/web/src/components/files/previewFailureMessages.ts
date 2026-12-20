@@ -1,6 +1,6 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { isZipError } from "@t3tools/client-runtime/zip/error";
-import { ZIP_ERROR_MESSAGES } from "@t3tools/client-runtime/zip/error-messages";
+import { errorDisplayMessage } from "@liverary/client-runtime/errors";
+import { isZipError } from "@liverary/client-runtime/zip/error";
+import { ZIP_ERROR_MESSAGES } from "@liverary/client-runtime/zip/error-messages";
 import { type M, msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

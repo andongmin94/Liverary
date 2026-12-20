@@ -5,7 +5,7 @@ import {
   ProviderInstanceId,
   type ServerProvider,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { groupWelcomeAgents, turnedOnInstance } from "./welcomePage.logic";

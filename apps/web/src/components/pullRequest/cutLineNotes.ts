@@ -1,4 +1,4 @@
-import { cutLineNoteStart } from "@t3tools/shared/diffCutLines";
+import { cutLineNoteStart } from "@liverary/shared/diffCutLines";
 
 const HIGHLIGHT_NAME = "liverary-cut-line-note";
 

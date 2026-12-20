@@ -1,5 +1,5 @@
-import { SpeechSynthesisError } from "@t3tools/contracts";
-import { decodeSpeechPcmRequestRaw } from "@t3tools/shared/speech";
+import { SpeechSynthesisError } from "@liverary/contracts";
+import { decodeSpeechPcmRequestRaw } from "@liverary/shared/speech";
 import {
   AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
@@ -12,7 +12,7 @@ import {
   EnvironmentVoiceBodyLimit,
   requiredScopesForServerSettingsPatch,
   TextGenerationError,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

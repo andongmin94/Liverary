@@ -1,28 +1,28 @@
-import type { OrchestrationV2Subagent } from "@t3tools/contracts";
+import type { OrchestrationV2Subagent } from "@liverary/contracts";
 import type * as Statement from "effect/sql/Statement";
 import { type DetachedPrompt } from "./threadHistoryPaging.ts";
-import { ProviderRequestKind } from "@t3tools/contracts";
+import { ProviderRequestKind } from "@liverary/contracts";
 import { makeProjectionWindowReader } from "./projectionWindow.ts";
 import { makeProjectionThreadReads } from "./projectionThreadReads.ts";
-import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
+import type { ProjectThreadAwarenessV2Input } from "@liverary/shared/agentAwareness";
 import {
   isIntermediateCheckpointBaseline,
   findProviderHandoffAtRewindBoundary,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import * as Digest from "effect/crypto/Digest";
 import * as Stream from "effect/Stream";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { HANDOFF_COMMAND_OUTPUT_CHARS } from "@t3tools/provider-core/server/handoffBudget";
+import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
+import { HANDOFF_COMMAND_OUTPUT_CHARS } from "@liverary/provider-core/server/handoffBudget";
 import { makeThreadFind } from "./ThreadFind.ts";
-import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
-import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
+import { unsentManualContinuationSource } from "@liverary/shared/orchestrationV2ManualContinuation";
+import { truncatedCommandNotificationPrefix } from "@liverary/shared/toolActivity";
 import type {
   OrchestrationV2ThreadLinkMetadata,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
   OrchestrationV2ThreadHistoryPage,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import type {
   OrchestrationV2AppThread,
@@ -49,7 +49,7 @@ import type {
   ProviderThreadId,
   ProviderTurnId,
   RunAttemptId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   OrchestrationV2CheckpointJson as OrchestrationV2CheckpointJsonSchema,
   OrchestrationV2CheckpointScopeJson as OrchestrationV2CheckpointScopeJsonSchema,
@@ -66,7 +66,7 @@ import {
   NodeId,
   ProjectId,
   ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { encodeRowIdList, inheritedRunFork, makeProjectionTimeline } from "./projectionTimeline.ts";
 import { makeProjectionTurnFolds } from "./projectionTurnFolds.ts";
 
@@ -78,7 +78,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { MCP_APP_OUTPUT_KEY, RECORDED_MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+import { MCP_APP_OUTPUT_KEY, RECORDED_MCP_APP_OUTPUT_KEY } from "@liverary/shared/mcpApp";
 
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
 
@@ -96,7 +96,7 @@ import {
 } from "./ProjectionStoreErrors.ts";
 
 import { DEFERRED_WORK_ITEM_TYPES, type DeferredWorkMode } from "./threadHistoryPaging.ts";
-import { routineSpan } from "@t3tools/shared/observability";
+import { routineSpan } from "@liverary/shared/observability";
 import {
   makeProjectionEventWriter,
   ProviderBatchProjectionState,

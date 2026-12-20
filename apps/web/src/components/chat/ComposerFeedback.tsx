@@ -1,11 +1,11 @@
-import type { ProviderUploadFeedbackInput } from "@t3tools/contracts";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { ProviderUploadFeedbackInput } from "@liverary/contracts";
+import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
 import {
   codexFeedbackMessage,
   submitCodexFeedback,
   codexFeedbackNotice,
   type CodexFeedbackSubmission,
-} from "@t3tools/client-runtime/state/threads";
+} from "@liverary/client-runtime/state/threads";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { MessageSquareIcon } from "lucide-react";

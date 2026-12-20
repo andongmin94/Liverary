@@ -1,4 +1,4 @@
-import type { ReviewDiffFileStat } from "@t3tools/contracts";
+import type { ReviewDiffFileStat } from "@liverary/contracts";
 import * as Digest from "effect/crypto/Digest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

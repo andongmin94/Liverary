@@ -13,7 +13,7 @@ import {
   type NativeSessionMessage,
   type NativeSessionSummary,
   type ProviderNativeSessions,
-} from "@t3tools/provider-core/server/nativeSessions";
+} from "@liverary/provider-core/server/nativeSessions";
 import type { AcpSessionRuntime } from "./AcpSessionRuntime.ts";
 
 type Connection = Pick<

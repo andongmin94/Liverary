@@ -9,16 +9,16 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { type makeMessageDelivery } from "./messageDelivery.ts";
 import { type DispatchMessage, providerTurnForRun } from "./messageDispatchRecords.ts";
-import { hasPendingBackgroundSubagent } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { hasPendingBackgroundSubagent } from "@liverary/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { isActiveRun } from "./CommandPolicy.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";
@@ -26,7 +26,7 @@ import { contextSourcePointForRun } from "./providerHandoff.ts";
 import {
   makeSubagentChildThread,
   subagentThreadTitle,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@liverary/provider-core/server/subagentProjection";
 import {
   OrchestratorDispatchError,
   OrchestratorProjectionError,

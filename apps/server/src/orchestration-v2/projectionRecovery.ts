@@ -3,8 +3,8 @@ import {
   ThreadId,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
-import { threadErrorSummary } from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@liverary/contracts";
+import { threadErrorSummary } from "@liverary/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";

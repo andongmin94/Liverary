@@ -8,7 +8,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type ThreadPullRequestLink,
   type ThreadPullRequestWatch,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import {
   normalizeThreadPullRequestKey,

@@ -1,7 +1,7 @@
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
-import { LiveraryProjectFile } from "@t3tools/contracts";
+import { LiveraryProjectFile } from "@liverary/contracts";
 
 import { fromLenientJson } from "./schemaJson.ts";
 

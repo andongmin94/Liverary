@@ -1,6 +1,6 @@
 import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 
-import { MessageId } from "@t3tools/contracts";
+import { MessageId } from "@liverary/contracts";
 import {
   CommandId,
   isOrchestrationV2RunLive as isLiveRun,
@@ -11,7 +11,7 @@ import {
   type OrchestrationV2Subagent,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { delegatedTaskEvents, delegatedTaskTerminalStatus } from "./delegatedCompletion.ts";
 import {
   cancelCoversRun,
@@ -32,7 +32,7 @@ import {
   runOutcome,
 } from "./RestartBackgroundNote.ts";
 import { type UnallocatedDomainEvent } from "./EventSink.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import { type makeCommandRecords } from "./commandRecords.ts";
@@ -43,7 +43,7 @@ import { contextSourcePointForRun } from "./providerHandoff.ts";
 import {
   subagentResultForRun,
   delegatedTaskProgress,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@liverary/provider-core/server/subagentProjection";
 import { mapDispatchError } from "./OrchestratorErrors.ts";
 import type { OrchestratorV2Shape } from "./Orchestrator.ts";
 

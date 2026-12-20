@@ -12,9 +12,9 @@ import {
   ProviderThreadId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NetService from "@t3tools/shared/Net";
+} from "@liverary/contracts";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import * as NetService from "@liverary/shared/Net";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -269,7 +269,7 @@ const defaultDeviceOverrides: Partial<DeviceService.DeviceService["Service"]> = 
     ),
   screenshot: () => Effect.succeed({ device, png }),
   close: () => Effect.void,
-  // As for an Expo device, agent-device knows the device by a different id than T3.
+  // As for an Expo device, agent-device knows the device by a different id than Liverary.
   agentTarget: () =>
     Effect.succeed({
       agentDeviceId: "SIM-UDID",
@@ -317,7 +317,7 @@ it.effect("registers the device tools and returns the screenshot as image conten
       expect(openedContent.quickStart).toContain(
         `${openedContent.agentDevice.command} snapshot -i`,
       );
-      // The launcher selects the device by agent-device's id for it, not T3's.
+      // The launcher selects the device by agent-device's id for it, not Liverary's.
       expect(openedContent.agentDevice.command).toBe(
         "/state/device/targets/thread-device/--platform_ios_--udid_SIM-UDID_--config_/host.json_--session_thread-device/agent-device",
       );

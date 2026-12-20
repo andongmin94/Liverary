@@ -1,4 +1,4 @@
-import { ClaudeSettings, ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
+import { ClaudeSettings, ProviderDriverKind, type ServerProvider } from "@liverary/contracts";
 import * as Cache from "effect/Cache";
 import type * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -14,15 +14,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
-import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import { makeUnavailableUsageLimits } from "@liverary/provider-core/server/usageLimits";
 
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
-import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderLatestVersions from "@liverary/provider-core/server/ProviderLatestVersions";
+import * as ProviderHost from "@liverary/provider-core/server/ProviderHost";
 import * as ServerConfig from "../../config.ts";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import * as ProviderEventLoggers from "@liverary/provider-core/server/ProviderEventLoggers";
+import { makeLazyProviderAdapter } from "@liverary/provider-core/server/lazyAdapter";
+import { turnScopedSelectionTransition } from "@liverary/provider-core/server/selectionTransition";
 import {
   ClaudeAgentSdkQueryRunnerError,
   ClaudeProviderCapabilities,
@@ -40,8 +40,8 @@ import {
   probeClaudeWorkspaceSnapshot,
   type ClaudeCapabilitiesProbe,
 } from "../ClaudeProvider.ts";
-import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
-import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
+import { makeManagedServerProvider } from "@liverary/provider-core/server/managedProvider";
+import * as ModelCatalog from "@liverary/provider-core/server/ModelCatalog";
 import {
   resolveClaudeModelCatalog,
   scopeClaudeUpgradeMessageToChannel,
@@ -54,14 +54,14 @@ import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
-import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
-import { enrichProviderSnapshotWithVersionAdvisory } from "@t3tools/provider-core/server/maintenanceResolver";
+} from "@liverary/provider-core/server/driver";
+import { withInstanceIdentity } from "@liverary/provider-core/server/instanceIdentity";
+import { enrichProviderSnapshotWithVersionAdvisory } from "@liverary/provider-core/server/maintenanceResolver";
 import {
   haveProviderSnapshotSettingsChanged,
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
-} from "@t3tools/provider-core/server/snapshotSettings";
+} from "@liverary/provider-core/server/snapshotSettings";
 import {
   makeClaudeCapabilitiesCacheKey,
   makeClaudeContinuationGroupKey,
@@ -70,13 +70,13 @@ import {
   resolveClaudeHomePath,
 } from "./ClaudeHome.ts";
 import { makeClaudeAuth } from "../ClaudeAuth.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import { makeClaudeMaintenanceResolution } from "./ClaudeMaintenance.ts";
 import {
   CLAUDE_VERSION_CHECK_TIMEOUT_MS,
   findClaudeDesktopExecutable,
 } from "../ClaudeDesktopExecutable.ts";
-import { resolveProviderExecutables } from "@t3tools/provider-core/server/providerExecutables";
+import { resolveProviderExecutables } from "@liverary/provider-core/server/providerExecutables";
 import { makeClaudeNativeSessions } from "../ClaudeNativeSessions.ts";
 const decodeClaudeSettings = Schema.decodeSync(ClaudeSettings);
 

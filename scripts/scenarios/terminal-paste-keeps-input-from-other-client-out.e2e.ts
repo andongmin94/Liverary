@@ -1,12 +1,12 @@
 /// <reference lib="dom" />
-import { DEFAULT_TERMINAL_ID, ThreadId } from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID, ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 const TAIL = "end-of-first-paste";
 const OTHER_INPUT = "second-client-input";
@@ -42,9 +42,9 @@ interface PasteGate {
 test(
   "A second connection cannot insert input inside a web terminal paste",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const cwd = await t3.project("demo", { "paste-probe.mjs": PROBE });
-    const thread = await t3.thread({
+  async ({ liverary, app, browser, screen }) => {
+    const cwd = await liverary.project("demo", { "paste-probe.mjs": PROBE });
+    const thread = await liverary.thread({
       project: cwd,
       title: "Shared terminal paste",
       messages: ["hello"],
@@ -86,7 +86,7 @@ test(
       };
     }, TAIL);
     await browser.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-    await t3.open(thread);
+    await liverary.open(thread);
     await screen.getByRole("button", "Toggle terminal drawer").tap();
     const terminal = screen.getByLabel("Terminal input");
     // The terminal surface can appear before its session can accept keystrokes.

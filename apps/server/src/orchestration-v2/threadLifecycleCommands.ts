@@ -5,18 +5,18 @@ import {
   type OrchestrationV2DomainEvent,
   ProviderInstanceId,
   type ProviderDriverKind,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { threadHasUnfinishedWork } from "./threadMutationGuards.ts";
 import { unfinishedThreadWork } from "./threadMutationGuards.ts";
 import { planSessionDetach } from "./providerSessionDetach.ts";
-import { recordThreadOpen } from "@t3tools/shared/paletteSearch";
+import { recordThreadOpen } from "@liverary/shared/paletteSearch";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as ProjectStore from "./ProjectStore.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";
 import * as ServerSettings from "../serverSettings.ts";

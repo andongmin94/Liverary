@@ -10,9 +10,9 @@ import {
   type ThreadPullRequestLink,
   type ThreadId,
   type ThreadPullRequestWatch,
-} from "@t3tools/contracts";
-import { resolveLiveraryMcpToolId } from "@t3tools/shared/liveraryMcpToolPresentation";
-import { commandIndicatesFailure, compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
+} from "@liverary/contracts";
+import { resolveLiveraryMcpToolId } from "@liverary/shared/liveraryMcpToolPresentation";
+import { commandIndicatesFailure, compactDynamicToolOutput } from "@liverary/shared/toolOutput";
 import {
   changeRequestsClosedBy,
   isChangeRequestCloseCommand,
@@ -43,7 +43,7 @@ import {
   type ProviderChangeRequestWatchFingerprint,
   type ProviderRemarkCursor,
   PullRequestProviderError,
-} from "@t3tools/source-control-core/server/PullRequestProvider";
+} from "@liverary/source-control-core/server/PullRequestProvider";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";

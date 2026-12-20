@@ -1,6 +1,6 @@
-import type { ThreadSyncError } from "@t3tools/client-runtime/state/threads";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ThreadSyncError } from "@liverary/client-runtime/state/threads";
+import { parseScopedThreadKey, scopedThreadKey } from "@liverary/client-runtime/environment";
+import type { ScopedThreadRef } from "@liverary/contracts";
 import * as Option from "effect/Option";
 import { useEffect, useState } from "react";
 
@@ -18,7 +18,7 @@ export function useOpenThreadFamily(threadRef: ScopedThreadRef | null, missing: 
   const [mountedKey, setMountedKey] = useState<string | null>(null);
   const nextKey = missing || mountedKey === key ? key : null;
   if (nextKey !== mountedKey) setMountedKey(nextKey);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the open thread's family in the thread family registry until the route leaves it
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- holds the open thread's family in the thread family registry until the route leaves it
   useEffect(() => {
     const ref = mountedKey === null ? null : parseScopedThreadKey(mountedKey);
     if (ref === null) return;

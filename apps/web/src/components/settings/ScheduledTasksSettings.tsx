@@ -1,9 +1,9 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
+import { managedCapabilityDenial } from "@liverary/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
-import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
-import { scheduledTaskDestinationRows } from "@t3tools/client-runtime/scheduled-task-destination";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { connectionStatusTitle } from "@liverary/client-runtime/connection";
+import { scheduledTaskDestinationRows } from "@liverary/client-runtime/scheduled-task-destination";
+import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
 import { AsyncResult } from "effect/reactivity";
 import {
   AlarmClockIcon,
@@ -35,7 +35,7 @@ import type {
   ScheduledTaskUpsertInput,
   ScheduledTaskWebhookDeliverySummary,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   DEFAULT_WEBHOOK_PROMPT,
   emptyWebhookFilterDraft,
@@ -44,16 +44,16 @@ import {
   WEBHOOK_FILTER_OPS,
   type WebhookFilterDraft,
   cannotInheritWebhookSettings,
-} from "@t3tools/client-runtime/scheduled-task-webhook";
+} from "@liverary/client-runtime/scheduled-task-webhook";
 import {
   nextLocalHour,
   scheduleTimeZoneLabel,
-} from "@t3tools/client-runtime/scheduled-task-time-zone";
-import { scheduledTaskWorktreeBaseRef } from "@t3tools/client-runtime/scheduled-task-worktree";
+} from "@liverary/client-runtime/scheduled-task-time-zone";
+import { scheduledTaskWorktreeBaseRef } from "@liverary/client-runtime/scheduled-task-worktree";
 import {
   SCHEDULED_TASK_SEND_MODE_COPY,
   SCHEDULED_TASK_SEND_MODES,
-} from "@t3tools/client-runtime/scheduled-task-send-mode";
+} from "@liverary/client-runtime/scheduled-task-send-mode";
 import {
   MAX_WEBHOOK_FILTERS,
   MIN_SCHEDULED_TASK_INTERVAL_MS,
@@ -62,12 +62,12 @@ import {
   resolveEnvironmentMachineKind,
   scheduledTaskThreadMode,
   trimAsciiWhitespace,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   isAtomCommandInterrupted,
   atomCommandFailureMessage,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/client-runtime/state/runtime";
 import {
   getMessages,
   msg,
@@ -85,7 +85,7 @@ import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettin
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { requestConfirmDialog } from "../../confirmDialog";
-import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
+import { webhookAddress } from "@liverary/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
@@ -100,7 +100,7 @@ import {
   useQuietThreadShellSelector,
 } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
@@ -111,8 +111,8 @@ import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PageEmptyState, PageEmptyTile, PageEmptyTiles } from "../PageEmptyState";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
-import { AuthOrchestrationOperateScope, clampManagedRuntimeMode } from "@t3tools/contracts";
-import { resolvePastedPath } from "@t3tools/shared/path";
+import { AuthOrchestrationOperateScope, clampManagedRuntimeMode } from "@liverary/contracts";
+import { resolvePastedPath } from "@liverary/shared/path";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
@@ -146,7 +146,7 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "..
 import { Skeleton } from "../ui/skeleton";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
-import { createModelSelection } from "@t3tools/shared/model";
+import { createModelSelection } from "@liverary/shared/model";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -362,7 +362,7 @@ function WebhookFiltersField({
               <div className="grid min-w-0 flex-1 grid-cols-1">
                 <Input
                   aria-label={gt`Filter ${{ number: index + 1 }} value`}
-                  // oxlint-disable-next-line t3code/no-untranslated-copy -- webhook action values, matched literally
+                  // oxlint-disable-next-line liverary/no-untranslated-copy -- webhook action values, matched literally
                   placeholder={filter.op === "in" ? "opened, reopened" : "opened"}
                   value={filter.value}
                   onChange={(event) => update(index, { value: event.target.value })}
@@ -2545,7 +2545,7 @@ function ScheduledTaskEditorForm({
               <Field label={gt`Gate script`} hint={gt`optional`} htmlFor="scheduled-task-gate">
                 <Input
                   id="scheduled-task-gate"
-                  // oxlint-disable-next-line t3code/no-untranslated-copy -- example shell command
+                  // oxlint-disable-next-line liverary/no-untranslated-copy -- example shell command
                   placeholder='test -n "$(git status --porcelain)"'
                   value={draft.gateScript}
                   onChange={(event) =>

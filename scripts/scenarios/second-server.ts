@@ -1,8 +1,8 @@
 // A second Liverary server for scenarios that need another machine: its own Liverary home, the replay
 // agent, and a pairing token for Settings > Connections > Add environment.
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NetService from "@t3tools/shared/Net";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import * as NetService from "@liverary/shared/Net";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

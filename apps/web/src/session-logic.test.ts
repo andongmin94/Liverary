@@ -19,9 +19,9 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
-import { isLatestRunSettled } from "@t3tools/client-runtime/state/models";
-import type { ThreadRuntimeSummary } from "@t3tools/client-runtime/state/shell";
+} from "@liverary/contracts";
+import { isLatestRunSettled } from "@liverary/client-runtime/state/models";
+import type { ThreadRuntimeSummary } from "@liverary/client-runtime/state/shell";
 import { deriveMessagesTimelineRows } from "./components/chat/MessagesTimeline.logic";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -38,7 +38,7 @@ import {
   workEntryDisplayIndicatesToolFailure,
   workEntryIndicatesToolSuccess,
 } from "./session-logic";
-import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { findRevertCheckpoint } from "@liverary/client-runtime/state/thread-checkpoints";
 import {
   makeStreamingTimelineFixture,
   makeStreamingWorkTimelineFixture,

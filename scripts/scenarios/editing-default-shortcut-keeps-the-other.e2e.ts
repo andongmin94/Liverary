@@ -3,13 +3,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { runPromise, test, WEB } from "./t3.ts";
+import { runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "Editing one inherited shortcut keeps the other shortcut for the same command",
   WEB,
-  async ({ t3, app, screen }) => {
-    await t3.project("inherited-shortcuts");
+  async ({ liverary, app, screen }) => {
+    await liverary.project("inherited-shortcuts");
     const keybindingsPath = `${LIVERARY_HOME}/data/keybindings.json`;
     const original = await runPromise(
       Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(keybindingsPath)),
@@ -24,7 +24,7 @@ test(
           ),
         ),
       );
-      await t3.open("/settings/keybindings");
+      await liverary.open("/settings/keybindings");
       const search = screen.getByLabel("Search keybindings");
       await search.fill("Command Palette");
       await screen

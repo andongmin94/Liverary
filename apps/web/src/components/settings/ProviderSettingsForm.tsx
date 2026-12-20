@@ -12,7 +12,7 @@ import {
   type ProviderSettingsFormSchemaAnnotation,
   type SecretReference,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { XIcon } from "lucide-react";
@@ -27,7 +27,7 @@ import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+import type { ProviderClientDefinition } from "@liverary/provider-core/client";
 
 export type SettingsFormDefinition = Pick<ProviderClientDefinition, "settingsSchema"> & {
   readonly driverKind?: ProviderClientDefinition["driverKind"];

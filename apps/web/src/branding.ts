@@ -1,4 +1,4 @@
-import type { DesktopAppBranding } from "@t3tools/contracts";
+import type { DesktopAppBranding } from "@liverary/contracts";
 
 function readInjectedDesktopAppBranding(): DesktopAppBranding | null {
   if (typeof window === "undefined") {
@@ -16,4 +16,4 @@ export const APP_DISPLAY_NAME =
   injectedDesktopAppBranding?.displayName ?? `${APP_BASE_NAME} (${APP_STAGE_LABEL})`;
 export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";
 export const UPSTREAM_TAG = import.meta.env.UPSTREAM_TAG;
-export { LIVERARY_RELEASES_URL as DESKTOP_DOWNLOAD_URL } from "@t3tools/shared/cliRelease";
+export { LIVERARY_RELEASES_URL as DESKTOP_DOWNLOAD_URL } from "@liverary/shared/cliRelease";

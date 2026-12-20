@@ -3,7 +3,7 @@ import {
   latestExecutedRun,
   latestRootProviderFailure,
   usageLimitBlockedRun,
-} from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@liverary/shared/orchestrationV2ThreadError";
 import {
   MessageId,
   type OrchestrationV2ConversationMessage,
@@ -11,7 +11,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { type makeMessageDelivery } from "./messageDelivery.ts";
 import { type MessageCommand } from "./messageDispatchRecords.ts";
 import * as DateTime from "effect/DateTime";

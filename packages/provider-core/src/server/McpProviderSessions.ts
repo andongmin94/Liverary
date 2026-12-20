@@ -5,10 +5,10 @@ import type {
   ProviderApprovalPushHooks,
   ProviderInstanceId,
   ThreadId,
-} from "@t3tools/contracts";
-import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
-import { stableStringify } from "@t3tools/shared/stableStringify";
-import { resolveLiveraryMcpToolId } from "@t3tools/shared/liveraryMcpToolPresentation";
+} from "@liverary/contracts";
+import type { HtmlRenderReference } from "@liverary/shared/htmlRender";
+import { stableStringify } from "@liverary/shared/stableStringify";
+import { resolveLiveraryMcpToolId } from "@liverary/shared/liveraryMcpToolPresentation";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -173,7 +173,7 @@ export class McpProviderSessions extends Context.Service<
       id: string,
     ) => Effect.Effect<KeptApprovalRequest | undefined>;
   }
->()("@t3tools/provider-core/server/McpProviderSessions") {}
+>()("@liverary/provider-core/server/McpProviderSessions") {}
 
 interface PageInput {
   readonly html?: unknown;

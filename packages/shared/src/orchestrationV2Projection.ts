@@ -8,7 +8,7 @@ import {
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import { restoreSubagentBodies } from "./orchestrationV2DedupedBodies.ts";
 

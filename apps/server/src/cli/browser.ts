@@ -3,10 +3,10 @@ import {
   type BrowserLinkTarget,
   EnvironmentPreviewOpenUrl,
   ThreadId,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@liverary/contracts";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Console from "effect/Console";
-import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+import { directoryCandidateNames } from "@liverary/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";

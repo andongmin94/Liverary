@@ -1,7 +1,7 @@
-import type { RunId, ScreenReaderAnnouncements } from "@t3tools/contracts";
+import type { RunId, ScreenReaderAnnouncements } from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
-import { workEntryFileAction } from "@t3tools/client-runtime/work-log/presentation";
-import { searchToolLabelParts } from "@t3tools/shared/toolActivity";
+import { workEntryFileAction } from "@liverary/client-runtime/work-log/presentation";
+import { searchToolLabelParts } from "@liverary/shared/toolActivity";
 import { type M, msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

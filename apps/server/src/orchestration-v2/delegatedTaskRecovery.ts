@@ -1,4 +1,4 @@
-import { type NodeId, RunId, ThreadId } from "@t3tools/contracts";
+import { type NodeId, RunId, ThreadId } from "@liverary/contracts";
 import { delegatedTaskTerminalStatus } from "./delegatedCompletion.ts";
 import { type makeDelegatedTaskReader } from "./delegatedTaskRecords.ts";
 import { type makeRunReactions } from "./runReactions.ts";
@@ -12,7 +12,7 @@ import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import { type makeDelegatedCompletionDelivery } from "./DelegatedCompletionDelivery.ts";
 import { type makeRunStopCommands } from "./runStopCommands.ts";
-import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
+import { delegatedTaskProgress } from "@liverary/provider-core/server/subagentProjection";
 import { OrchestratorProjectionError } from "./OrchestratorErrors.ts";
 import type { makeDelegatedTaskLifecycle } from "./delegatedTaskLifecycle.ts";
 

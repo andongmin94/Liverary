@@ -5,7 +5,7 @@ import {
   type VoiceStreamingSession,
   type VoiceInputFailure,
   type VoiceTranscriptionOptions,
-} from "@t3tools/client-runtime/voice-input";
+} from "@liverary/client-runtime/voice-input";
 import * as Schema from "effect/Schema";
 import { requestMicrophone } from "./requestMicrophone";
 // oxlint-disable-next-line import/default -- Vite generates the default export for the ?worker import.
@@ -15,7 +15,7 @@ import {
   messageFromError,
   translatableError,
   translatableMessage,
-} from "@t3tools/client-runtime/errors";
+} from "@liverary/client-runtime/errors";
 
 const isVoiceTranscriptionError = Schema.is(VoiceTranscriptionError);
 

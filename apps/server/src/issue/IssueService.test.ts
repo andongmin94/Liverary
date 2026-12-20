@@ -1,8 +1,8 @@
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ServerConfig from "../config.ts";
-import { EventId } from "@t3tools/contracts";
+import { EventId } from "@liverary/contracts";
 import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
-import type { RepositoryIdentity } from "@t3tools/contracts";
+import type { RepositoryIdentity } from "@liverary/contracts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -15,14 +15,14 @@ import {
   SourceControlProviderKind,
   type OrchestrationProjectShell,
   type ProjectId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   IssueTrackerError,
   type IssueTrackerApi,
   type TrackerIssueDetail,
-} from "@t3tools/source-control-core/server/IssueTracker";
+} from "@liverary/source-control-core/server/IssueTracker";
 
-import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
+import { normalizeGitRemoteUrl } from "@liverary/shared/git";
 
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";

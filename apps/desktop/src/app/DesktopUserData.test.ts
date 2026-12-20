@@ -213,7 +213,7 @@ describe("prepareUserDataProfile", () => {
           NodeFS.mkdirSync(legacy);
           NodeFS.writeFileSync(NodePath.posix.join(legacy, "Local State"), bytes);
         }
-        // oxlint-disable-next-line t3code/no-manual-effect-runtime-in-tests -- The assertion IS that the layer builds synchronously; it.effect would mask a regression to async.
+        // oxlint-disable-next-line liverary/no-manual-effect-runtime-in-tests -- The assertion IS that the layer builds synchronously; it.effect would mask a regression to async.
         Effect.runSync(
           Effect.scoped(
             Layer.build(layerUserDataPreparation(isDevelopment, events, platform, directory)),

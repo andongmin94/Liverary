@@ -1,7 +1,7 @@
 import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { formatConjunctionList } from "./listFormat.ts";
-import type { PullRequestReaction, PullRequestReactionContent } from "@t3tools/contracts";
+import type { PullRequestReaction, PullRequestReactionContent } from "@liverary/contracts";
 
 export const PULL_REQUEST_REACTION_ORDER: ReadonlyArray<PullRequestReactionContent> = [
   "thumbs-up",

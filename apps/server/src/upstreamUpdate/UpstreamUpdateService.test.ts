@@ -10,7 +10,7 @@ import {
   type OrchestrationV2ThreadShell,
   type Project,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

@@ -1,4 +1,4 @@
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import type { UnifiedSettings } from "@liverary/contracts/settings";
 import { type ComposerCommandItem } from "./ComposerCommandMenu";
 import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import {
@@ -13,14 +13,14 @@ import {
   collapseExpandedComposerCursor,
 } from "../../composer-logic";
 import { promptSuggestionToAccept } from "./usePromptSuggestion";
-import { type EnvironmentContextRecord, type ThreadContextRecord } from "@t3tools/contracts";
+import { type EnvironmentContextRecord, type ThreadContextRecord } from "@liverary/contracts";
 import { composerTargetKey, type ComposerThreadTarget } from "../../composerDraftStore";
 import {
   type ComposerListEdit,
   listContinuationForEnter,
   listIndentForTab,
   listOutdentForTab,
-} from "@t3tools/client-runtime/composer-editor/list-continuation";
+} from "@liverary/client-runtime/composer-editor/list-continuation";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 const continueListForEnter = (value: string, start: number, end: number) =>

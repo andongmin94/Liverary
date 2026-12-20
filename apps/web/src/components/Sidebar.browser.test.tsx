@@ -6,15 +6,15 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
+import type { EnvironmentServerConfig } from "@liverary/client-runtime/connection";
 import {
   scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+} from "@liverary/client-runtime/environment";
+import * as ThreadUndo from "@liverary/client-runtime/state/thread-undo";
 import * as shelfHooks from "../state/olderSettledShelf";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
 import {
   DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
@@ -25,9 +25,9 @@ import {
   RunId,
   ThreadId,
   type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
-import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { isMacPlatform } from "@liverary/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -53,7 +53,7 @@ import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useKnownTerminalSessions } from "../state/terminalSessions";
-import type { KnownTerminalSession } from "@t3tools/client-runtime/state/terminal";
+import type { KnownTerminalSession } from "@liverary/client-runtime/state/terminal";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
@@ -81,7 +81,7 @@ vi.mock("../localApi", { spy: true });
 vi.mock("../state/terminalSessions", { spy: true });
 vi.mock(import("../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
-  const { compileResolvedKeybindingsConfig } = await import("@t3tools/shared/keybindings");
+  const { compileResolvedKeybindingsConfig } = await import("@liverary/shared/keybindings");
   // The desktop defaults: holding Mod alone already matches a thread jump.
   const keybindings = compileResolvedKeybindingsConfig([
     { key: "mod+1", command: "thread.jump.1" },
@@ -1355,7 +1355,7 @@ describe("sidebar thread card layout", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    const proj = project("t3code");
+    const proj = project("liverary");
     const workingWithSubagents = makeThreadFixture({
       environmentId: proj.environmentId,
       id: ThreadId.make("thread-working-subagents"),
@@ -1467,7 +1467,7 @@ describe("sidebar thread group collapse", () => {
     window.localStorage.removeItem("liverary:sidebar:collapsed-groups");
     window.localStorage.setItem("liverary:sidebar:snoozed-expanded", "true");
 
-    const proj = project("t3code");
+    const proj = project("liverary");
     const group = { id: "shared-group", name: "Shared Group" };
     const thread = (id: string, snoozed: boolean) =>
       makeThreadFixture({

@@ -3,19 +3,19 @@ import {
   type PullRequestDetail,
   ProjectSnapshot,
   SourceControlProviderKind,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { environmentId, makeState, runPromise, test, WEB } from "./t3.ts";
+import { environmentId, makeState, runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "A long pull request description keeps the video after an indented example",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const workspace = await t3.project("Release");
+  async ({ liverary, app, browser, screen }) => {
+    const workspace = await liverary.project("Release");
     const origin = app.baseUrl!;
     const environment = await runPromise(environmentId(origin));
     const project = await runPromise(
@@ -91,7 +91,7 @@ test(
     };
     // Open a previously viewed PR from the saved detail so the scenario needs no forge access.
     const host = new URL(detail.url).host;
-    await t3.open();
+    await liverary.open();
     await browser.evaluate(
       async ({ environment, host, detailJson }) => {
         const { writePullRequestDetailSnapshot } = await import(
@@ -110,7 +110,7 @@ test(
       selectedEnvironmentId: environment,
       selectedHost: host,
     });
-    await t3.open(`/pull-requests?${query}`);
+    await liverary.open(`/pull-requests?${query}`);
 
     const end = screen.getByText("End of description.", { exact: true });
     await end.scrollIntoView();

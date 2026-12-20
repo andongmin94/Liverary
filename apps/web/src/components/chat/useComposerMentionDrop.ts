@@ -5,7 +5,7 @@ import {
   makeComposerMentionDragHandlers,
 } from "./composerMentionDrag";
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
-import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { formatInlineContextReference } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { reviewCommentContextReference } from "~/lib/composerContextRecords";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
 import { toastManager } from "../ui/toast";
@@ -60,7 +60,7 @@ export function useComposerMentionDrop({
   };
 
   // Escape can cancel without dragleave; clear highlights on bubbling dragend.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window dragend listener clears the drop highlight when a drag is cancelled without dragleave
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- window dragend listener clears the drop highlight when a drag is cancelled without dragleave
   useEffect(() => {
     if (!isDragOverComposer) return;
     const onWindowDragEnd = () => {

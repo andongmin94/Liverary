@@ -4,10 +4,10 @@ import {
   PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { Atom } from "effect/reactivity";
 
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { resolveProviderInstanceDisplayName } from "@liverary/client-runtime/state/provider-instance-display";
 import { serverEnvironment } from "~/state/server";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 

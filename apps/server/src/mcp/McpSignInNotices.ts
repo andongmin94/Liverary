@@ -1,5 +1,5 @@
-import { CommandId, type ThreadId } from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { CommandId, type ThreadId } from "@liverary/contracts";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -14,7 +14,7 @@ export class McpSignInNotices extends Context.Service<
   McpSignInNotices,
   {
     /**
-     * Shows the thread a Sign in notice for a server T3 holds no usable grant for. The agent's
+     * Shows the thread a Sign in notice for a server Liverary holds no usable grant for. The agent's
      * own client never sees the upstream, so only Liverary can ask; once per run, and never for a
      * server whose notice the user turned off. `requested` marks the sign-in that finishes a
      * server an agent just added for the user, which always shows.

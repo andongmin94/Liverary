@@ -1,5 +1,5 @@
-import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
-import { parseUrl } from "@t3tools/shared/url";
+import type { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts";
+import { parseUrl } from "@liverary/shared/url";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";

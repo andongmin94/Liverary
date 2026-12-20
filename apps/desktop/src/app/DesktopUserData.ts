@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import { toStringUnknown } from "effect/Inspectable";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { migrateDirectoryWithLegacyAlias } from "@t3tools/shared/liveraryMigration";
+import { migrateDirectoryWithLegacyAlias } from "@liverary/shared/liveraryMigration";
 
 import * as ElectronApp from "../electron/ElectronApp.ts";
 

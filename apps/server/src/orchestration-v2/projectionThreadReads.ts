@@ -1,5 +1,5 @@
 import { THREAD_HISTORY_DETACHED_PROMPT_MAX_BYTES } from "./threadHistoryPaging.ts";
-import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import { runRanAfter } from "@liverary/shared/orchestrationV2ThreadError";
 import {
   anchorsModelSwitch,
   isModelSwitchCandidate,
@@ -10,7 +10,7 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   isProviderNativeSubagentThread,
   RunId,
@@ -18,7 +18,7 @@ import {
   ThreadId,
   TurnItemId,
   NodeId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { buildVisibleTurnItems, inheritedRunFork } from "./projectionTimeline.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

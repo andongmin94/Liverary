@@ -1,4 +1,4 @@
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@liverary/contracts";
 import type * as Effect from "effect/Effect";
 
 export interface ProviderMaintenanceCapabilities {
@@ -29,9 +29,9 @@ export interface ProviderMaintenanceCapabilities {
   readonly installPath?: string;
   /** Names the installation the launched command runs, alike across Liverary servers and versions. */
   readonly commandPath?: string;
-  /** Displayed for manual updates; never executed by T3 Code. */
+  /** Displayed for manual updates; never executed by Liverary. */
   readonly manualCommand?: string;
-  /** Updates a runtime T3 Code installed itself, used when there is no `update` command. */
+  /** Updates a runtime Liverary installed itself, used when there is no `update` command. */
   readonly managedUpdate?: ProviderMaintenanceManagedAction;
 }
 

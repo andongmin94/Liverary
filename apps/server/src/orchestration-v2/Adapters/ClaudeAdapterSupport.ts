@@ -1,4 +1,4 @@
-import type * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import type * as PtyAdapter from "@liverary/shared/PtyAdapter";
 import type {
   ForkSessionOptions,
   ForkSessionResult,
@@ -17,14 +17,14 @@ import {
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderSession,
   type ThreadId,
-} from "@t3tools/contracts";
-import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { parseCliArgs } from "@t3tools/shared/cliArgs";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
+} from "@liverary/contracts";
+import type * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import type * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
+import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
+import * as ProviderEventLoggers from "@liverary/provider-core/server/ProviderEventLoggers";
+import { parseCliArgs } from "@liverary/shared/cliArgs";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { fromLenientJson } from "@liverary/shared/schemaJson";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import type * as SecureRandom from "effect/crypto/SecureRandom";

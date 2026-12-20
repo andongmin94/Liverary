@@ -2,7 +2,7 @@ import {
   TrimmedNonEmptyString,
   type OrchestrationV2PlanStep,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

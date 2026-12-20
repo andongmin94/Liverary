@@ -6,7 +6,7 @@ import {
   isListedThreadLineage,
   type OrchestrationV2ThreadShell,
   type ThreadGroup,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 const NAME_MAX_LENGTH = 80;
 

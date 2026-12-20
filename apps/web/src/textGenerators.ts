@@ -1,7 +1,7 @@
 import { m } from "~/i18n/messages";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand } from "@liverary/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
-import { providerClients } from "@t3tools/client-runtime/provider-clients";
+import { providerClients } from "@liverary/client-runtime/provider-clients";
 import {
   type EnvironmentId,
   type ModelSelection,
@@ -15,7 +15,7 @@ import {
   type TextGeneratorConfig,
   type TextGeneratorKind,
   type TextGeneratorModel,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { getMessages, msg, useMessages } from "gt-react";

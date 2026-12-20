@@ -1,6 +1,6 @@
-import { LIVERARY_DARK_THEME_COLORS } from "@t3tools/shared/themePalettes";
-import { LIVERARY_LIGHT_THEME_COLORS } from "@t3tools/shared/themePalettes";
-import type { EnvironmentTheme } from "@t3tools/contracts";
+import { LIVERARY_DARK_THEME_COLORS } from "@liverary/shared/themePalettes";
+import { LIVERARY_LIGHT_THEME_COLORS } from "@liverary/shared/themePalettes";
+import type { EnvironmentTheme } from "@liverary/contracts";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -26,7 +26,7 @@ import {
   THEME_BLACK_FOREGROUND,
   THEME_WHITE_FOREGROUND,
   type ThemeRgbColor,
-} from "@t3tools/shared/themeColors";
+} from "@liverary/shared/themeColors";
 import {
   getThemeColorsForMode,
   getThemeModes,
@@ -42,14 +42,14 @@ import {
   renameTheme as renameSharedTheme,
   THEME_FILE_VERSION,
   type ThemeFile,
-} from "@t3tools/shared/themeFile";
+} from "@liverary/shared/themeFile";
 import {
   BUILT_IN_THEMES,
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
   OCEAN_THEME,
-  T3_CHAT_THEME,
+  LIVERARY_CHAT_THEME,
   RESERVED_THEME_IDS,
   APP_THEME_VARIABLES,
   THEME_COLOR_ROLES,
@@ -59,7 +59,7 @@ import {
   type ThemeDefinition,
   type ThemeSyntax,
   type ThemeVariants,
-} from "@t3tools/shared/themePalettes";
+} from "@liverary/shared/themePalettes";
 import {
   CONTEXT_CHIP_ACCENTS,
   contextChipColorVariable,
@@ -70,13 +70,20 @@ import {
   markedTextEnglish,
   translatableError,
   type MarkedText,
-} from "@t3tools/client-runtime/errors";
+} from "@liverary/client-runtime/errors";
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 
-export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
+export {
+  EMBER_THEME,
+  GROVE_THEME,
+  IRIS_THEME,
+  OCEAN_THEME,
+  LIVERARY_CHAT_THEME,
+  THEME_COLOR_ROLES,
+};
 export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
 export {
   createVividThemeColors,
@@ -84,22 +91,22 @@ export {
   themeColorToHex,
   toCanonicalThemeColor,
   updateThemeColorFamily,
-} from "@t3tools/shared/themeColors";
+} from "@liverary/shared/themeColors";
 export {
   getThemeColorsForMode,
   getThemeModes,
   themeIdFromName,
   THEME_FILE_VERSION,
   withInstalledThemeId,
-} from "@t3tools/shared/themeFile";
+} from "@liverary/shared/themeFile";
 export type {
   ThemeCollection,
   ThemeColorOverrides,
   ThemeFile,
   ThemeVariantOverrides,
-} from "@t3tools/shared/themeFile";
+} from "@liverary/shared/themeFile";
 
-const T3_CHAT_THEME_ID = "t3-chat" as const;
+const LIVERARY_CHAT_THEME_ID = "liverary-chat" as const;
 const GROVE_THEME_ID = "grove" as const;
 const OCEAN_THEME_ID = "ocean" as const;
 const EMBER_THEME_ID = "ember" as const;
@@ -110,7 +117,7 @@ export const THEME_APPEARANCE_MODE_STORAGE_KEY = "liverary:theme-appearance-mode
 export const THEME_HALVES_STORAGE_KEY = "liverary:theme-halves:v1";
 const ENVIRONMENT_THEMES_STORAGE_KEY = "liverary:environment-themes:v1";
 
-const LEGACY_T3_CHAT_DARK_THEME_ID = "t3-chat-dark";
+const LEGACY_CHAT_DARK_THEME_ID = "t3-chat-dark";
 
 export const ThemePreference = Schema.String;
 export type ThemePreference = typeof ThemePreference.Type;
@@ -340,7 +347,7 @@ function environmentThemeDefinition(theme: EnvironmentTheme): ThemeDefinition {
 
 /**
  * Published palettes this client can render. Reserved ids are dropped here rather
- * than rendered: a published `t3-iris.json` would show this palette on its
+ * than rendered: a published `liverary-iris.json` would show this palette on its
  * card while "Use" resolved the built-in, and a published `dark.json` would
  * capture everyone whose stored preference is the stock `"dark"`.
  */
@@ -439,7 +446,8 @@ export function subscribeToCustomThemes(listener: () => void): () => void {
 }
 
 const LEGACY_THEME_ID_ALIASES: Readonly<Record<string, string>> = {
-  [LEGACY_T3_CHAT_DARK_THEME_ID]: T3_CHAT_THEME_ID,
+  "t3-chat": LIVERARY_CHAT_THEME_ID,
+  [LEGACY_CHAT_DARK_THEME_ID]: LIVERARY_CHAT_THEME_ID,
   "t3-grove": GROVE_THEME_ID,
   "t3-ocean": OCEAN_THEME_ID,
   "t3-ember": EMBER_THEME_ID,
@@ -453,7 +461,7 @@ function normalizeThemeId(themeId: string): string {
 }
 
 export function canonicalThemePreference(theme: string): string {
-  return theme === LEGACY_T3_CHAT_DARK_THEME_ID ? theme : normalizeThemeId(theme);
+  return theme === LEGACY_CHAT_DARK_THEME_ID ? theme : normalizeThemeId(theme);
 }
 
 function themeIdFromPreference(theme: ThemePreference): string {
@@ -461,7 +469,7 @@ function themeIdFromPreference(theme: ThemePreference): string {
 }
 
 function legacyThemeMode(theme: ThemePreference): ThemeAppearance | null {
-  return theme === LEGACY_T3_CHAT_DARK_THEME_ID ? "dark" : null;
+  return theme === LEGACY_CHAT_DARK_THEME_ID ? "dark" : null;
 }
 
 let standardLightThemeColors: ThemeColors | undefined;

@@ -1,7 +1,7 @@
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import * as DateTime from "effect/DateTime";
 import { cjkSearchPairs } from "./messageSearchIndex.ts";
-import { isOrchestrationV2WorkActive } from "@t3tools/contracts";
+import { isOrchestrationV2WorkActive } from "@liverary/contracts";
 import {
   applyOrchestrationV2ThreadVisit,
   isQueuedProviderThreadPlaceholder,
@@ -9,15 +9,15 @@ import {
   type ThreadId,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
-import { MCP_APP_OUTPUT_KEY, RECORDED_MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+} from "@liverary/contracts";
+import { MCP_APP_OUTPUT_KEY, RECORDED_MCP_APP_OUTPUT_KEY } from "@liverary/shared/mcpApp";
 import {
   RECORDED_RUN_FIELDS,
   attributePendingBackgroundTasks,
   pendingBackgroundTasksNeedStamps,
   isThreadActivity,
   preserveProviderTurnUsage,
-} from "@t3tools/shared/orchestrationV2Projection";
+} from "@liverary/shared/orchestrationV2Projection";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";

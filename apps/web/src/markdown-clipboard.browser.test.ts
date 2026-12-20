@@ -8,7 +8,7 @@ import {
   serializeTableElementToCsv,
   serializeTableElementToHtml,
   serializeTableElementToMarkdown,
-} from "@t3tools/shared/markdownClipboard";
+} from "@liverary/shared/markdownClipboard";
 import { markdownTree, wordsHast } from "./markdown/wordsHast";
 
 describe("restoring pasted Markdown links", () => {
@@ -47,10 +47,10 @@ describe("restoring pasted Markdown links", () => {
     {
       case: "bare web addresses that URL normalization rewrites",
       plain:
-        "See https://t3.codes, https://de.wikipedia.org/wiki/Straße, https://T3.CODES/docs, https://t3.codes:443/docs, http://t3.codes:80/docs, https://t3.codes?q=1, and https://t3.codes#top.",
-      html: '<p>See <a href="https://t3.codes/">https://t3.codes</a>, <a href="https://de.wikipedia.org/wiki/Stra%C3%9Fe">https://de.wikipedia.org/wiki/Straße</a>, <a href="https://t3.codes/docs">https://T3.CODES/docs</a>, <a href="https://t3.codes/docs">https://t3.codes:443/docs</a>, <a href="http://t3.codes/docs">http://t3.codes:80/docs</a>, <a href="https://t3.codes/?q=1">https://t3.codes?q=1</a>, and <a href="https://t3.codes/#top">https://t3.codes#top</a>.</p>',
+        "See https://liverary.example, https://de.wikipedia.org/wiki/Straße, https://LIVERARY.EXAMPLE/docs, https://liverary.example:443/docs, http://liverary.example:80/docs, https://liverary.example?q=1, and https://liverary.example#top.",
+      html: '<p>See <a href="https://liverary.example/">https://liverary.example</a>, <a href="https://de.wikipedia.org/wiki/Stra%C3%9Fe">https://de.wikipedia.org/wiki/Straße</a>, <a href="https://liverary.example/docs">https://LIVERARY.EXAMPLE/docs</a>, <a href="https://liverary.example/docs">https://liverary.example:443/docs</a>, <a href="http://liverary.example/docs">http://liverary.example:80/docs</a>, <a href="https://liverary.example/?q=1">https://liverary.example?q=1</a>, and <a href="https://liverary.example/#top">https://liverary.example#top</a>.</p>',
       expected:
-        "See https://t3.codes, https://de.wikipedia.org/wiki/Straße, https://T3.CODES/docs, https://t3.codes:443/docs, http://t3.codes:80/docs, https://t3.codes?q=1, and https://t3.codes#top.",
+        "See https://liverary.example, https://de.wikipedia.org/wiki/Straße, https://LIVERARY.EXAMPLE/docs, https://liverary.example:443/docs, http://liverary.example:80/docs, https://liverary.example?q=1, and https://liverary.example#top.",
     },
     {
       case: "links inside a numbered list whose plain text writes the numbers",

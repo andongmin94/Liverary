@@ -8,17 +8,17 @@ import type {
   OrchestrationV2TurnItem,
   PlanId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as DateTime from "effect/DateTime";
 import {
   restoreTurnItemBodies,
   type DedupedBodySource,
-} from "@t3tools/shared/orchestrationV2DedupedBodies";
-import { applyProjectionRecord } from "@t3tools/shared/orchestrationV2Projection";
+} from "@liverary/shared/orchestrationV2DedupedBodies";
+import { applyProjectionRecord } from "@liverary/shared/orchestrationV2Projection";
 import {
   createOrchestrationV2TurnItemVisibility,
   isOrchestrationV2TurnItemVisible,
-} from "@t3tools/shared/orchestrationV2Timeline";
+} from "@liverary/shared/orchestrationV2Timeline";
 
 export type ApplyOrchestrationV2ProjectionEventOptions = {
   readonly partialTimeline?: boolean;

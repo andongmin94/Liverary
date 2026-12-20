@@ -5,8 +5,8 @@ import type {
   ProjectId,
   ScopedProjectRef,
   ServerConfig,
-} from "@t3tools/contracts";
-import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
+} from "@liverary/contracts";
+import { normalizeProjectPathForComparison } from "@liverary/shared/path";
 import { Atom } from "effect/reactivity";
 
 import type { EnvironmentProject } from "./models.ts";

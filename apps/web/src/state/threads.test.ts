@@ -4,15 +4,15 @@ import {
   PrimaryConnectionTarget,
   SshConnectionTarget,
   type ConnectionCatalogEntry,
-} from "@t3tools/client-runtime/connection";
-import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/connections";
-import { presentThreadShell } from "@t3tools/client-runtime/state/models";
-import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+} from "@liverary/client-runtime/connection";
+import type { EnvironmentCatalogState } from "@liverary/client-runtime/state/connections";
+import { presentThreadShell } from "@liverary/client-runtime/state/models";
+import { resolveThreadListStatus } from "@liverary/client-runtime/state/thread-status";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   type EnvironmentThreadState,
   ThreadSyncError,
-} from "@t3tools/client-runtime/state/threads";
+} from "@liverary/client-runtime/state/threads";
 import {
   EnvironmentId,
   MessageId,
@@ -23,7 +23,7 @@ import {
   ThreadId,
   type OrchestrationV2PendingRuntimeRequestSummary,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";

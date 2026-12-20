@@ -1,4 +1,4 @@
-import { type ServerProvider } from "@t3tools/contracts";
+import { type ServerProvider } from "@liverary/contracts";
 
 export type ThreadListProvider = Pick<
   ServerProvider,

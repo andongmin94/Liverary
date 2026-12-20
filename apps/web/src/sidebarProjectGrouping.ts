@@ -2,7 +2,7 @@ import type {
   EnvironmentId,
   ScopedProjectRef,
   SidebarProjectGroupingMode,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   buildProjectGroups,
   derivePhysicalProjectKey,
@@ -11,7 +11,7 @@ import {
   resolveScratchProjectScopeKey,
   selectGroupDefaultProject,
   type ProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+} from "@liverary/client-runtime/state/project-grouping";
 import { msg, type Msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

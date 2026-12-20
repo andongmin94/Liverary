@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
-import { LIVERARY_RELEASES_URL } from "@t3tools/shared/cliRelease";
+import { LIVERARY_RELEASES_URL } from "@liverary/shared/cliRelease";
 
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
@@ -38,7 +38,7 @@ export class DesktopApplicationMenu extends Context.Service<
   {
     readonly configure: Effect.Effect<void>;
   }
->()("@t3tools/desktop/window/DesktopApplicationMenu") {}
+>()("@liverary/desktop/window/DesktopApplicationMenu") {}
 
 type DesktopApplicationMenuRuntimeServices =
   | DesktopUpdates.DesktopUpdates

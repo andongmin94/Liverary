@@ -11,9 +11,9 @@ import {
   type UpstreamUpdateLaunchResult,
   type UpstreamUpdateThreadInput,
   type UpstreamUpdateThreadResult,
-} from "@t3tools/contracts";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@liverary/contracts";
+import * as KeyedLock from "@liverary/shared/KeyedLock";
+import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";

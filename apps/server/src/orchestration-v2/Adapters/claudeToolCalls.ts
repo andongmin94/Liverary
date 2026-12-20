@@ -9,17 +9,17 @@ import type {
   ProviderThreadId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
-import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
+} from "@liverary/contracts";
+import type * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import type * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
+import type { mcpToolPresentation } from "@liverary/provider-core/server/mcpToolPresentation";
 import {
   commandDescription,
   dynamicToolTitle,
   formatReadToolLabel,
   formatSearchToolLabel,
-} from "@t3tools/shared/toolActivity";
-import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
+} from "@liverary/shared/toolActivity";
+import { viewedImagePreviewPath } from "@liverary/shared/mediaPreview";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

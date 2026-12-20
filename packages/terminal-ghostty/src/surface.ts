@@ -1,9 +1,9 @@
-import { resolveEventKeys } from "@t3tools/shared/keybindingMatching";
-import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { resolveEventKeys } from "@liverary/shared/keybindingMatching";
+import { isMacPlatform } from "@liverary/shared/keybindings";
 import {
   countThreadSearchOccurrences,
   findThreadSearchOccurrences,
-} from "@t3tools/shared/threadSearch";
+} from "@liverary/shared/threadSearch";
 import { defaultGhosttyHost, type GhosttyHost, resolveGhosttyHost } from "./host";
 import {
   collectWrappedTerminalLinkLine,

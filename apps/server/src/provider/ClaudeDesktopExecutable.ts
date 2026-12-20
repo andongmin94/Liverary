@@ -1,7 +1,7 @@
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { compareSemverVersions } from "@t3tools/shared/semver";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { compareSemverVersions } from "@liverary/shared/semver";
+import { SpawnExecutableResolution } from "@liverary/shared/shell";
+import * as PtyAdapter from "@liverary/shared/PtyAdapter";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

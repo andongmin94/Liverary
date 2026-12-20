@@ -3,8 +3,8 @@ import {
   PrimaryConnectionTarget,
   SshConnectionTarget,
   BearerConnectionTarget,
-} from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts";
+} from "@liverary/client-runtime/connection";
+import { EnvironmentId } from "@liverary/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 

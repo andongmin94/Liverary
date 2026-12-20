@@ -3,7 +3,7 @@ import {
   ProviderInstanceId,
   type RepositoryIdentity,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -73,11 +73,11 @@ describe("parseNewThreadLink", () => {
   });
 
   it("reads a pull request by GitHub short form or by any known host's URL", () => {
-    const t3code = { repository: github("pingdotgg/t3code"), number: 42 };
+    const upstreamPr = { repository: github("pingdotgg/t3code"), number: 42 };
     for (const [pr, pullRequest] of [
-      ["pingdotgg/t3code/42", t3code],
-      ["pingdotgg/t3code#42", t3code],
-      ["https://github.com/pingdotgg/t3code/pull/42/files", t3code],
+      ["pingdotgg/t3code/42", upstreamPr],
+      ["pingdotgg/t3code#42", upstreamPr],
+      ["https://github.com/pingdotgg/t3code/pull/42/files", upstreamPr],
       [
         "https://gitlab.com/group/sub/project/-/merge_requests/7/diffs",
         {
@@ -132,7 +132,7 @@ describe("findPromptLinkProjects", () => {
     const projects = [
       {
         id: "fork",
-        repositoryIdentity: identity("github.com/pingdotgg/t3code", "github.com/me/t3code"),
+        repositoryIdentity: identity("github.com/pingdotgg/t3code", "github.com/me/liverary"),
       },
       { id: "none", repositoryIdentity: null },
       {
@@ -146,7 +146,7 @@ describe("findPromptLinkProjects", () => {
     const ids = (path: string) =>
       findPromptLinkProjects(projects, github(path)).map((project) => project.id);
     expect(ids("pingdotgg/t3code")).toEqual(["recent", "older"]);
-    expect(ids("me/t3code")).toEqual(["fork"]);
+    expect(ids("me/liverary")).toEqual(["fork"]);
     expect(ids("gitlab/x")).toEqual([]);
 
     expect(

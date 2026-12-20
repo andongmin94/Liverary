@@ -14,7 +14,7 @@ import {
   resolveProviderInstanceEnabled,
   type RuntimeMode,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 interface KnownDriver {
   readonly label: string;

@@ -1,5 +1,5 @@
 import { createPendingUserInputVoicePersistentDraft } from "../../questionAttachments";
-import type { ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { ScopedThreadRef, ThreadId } from "@liverary/contracts";
 import { useLayoutEffect, useRef } from "react";
 import {
   type DraftId,
@@ -101,7 +101,7 @@ export function useComposerVoiceDrafts({
     readonly draftKey: string;
     readonly draft: VoiceInputPersistentDraft;
   } | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the active question draft for citation saves that run during thread switches
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- publishes the active question draft for citation saves that run during thread switches
   useLayoutEffect(() => {
     committedComposerDraftTargetRef.current = composerDraftTarget;
     committedQuestionVoiceDraftRef.current =

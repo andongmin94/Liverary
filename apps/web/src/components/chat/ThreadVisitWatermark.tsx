@@ -1,9 +1,9 @@
 import { useAtomMount } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
-import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
-import { type ScopedThreadRef } from "@t3tools/contracts";
+import { scopedThreadKey } from "@liverary/client-runtime/environment";
+import { parseThreadKey, threadKey } from "@liverary/client-runtime/state/entities";
+import { threadWokeAt } from "@liverary/client-runtime/state/thread-settled";
+import { createThreadVisitTracker } from "@liverary/client-runtime/state/thread-visits";
+import { type ScopedThreadRef } from "@liverary/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";

@@ -1,14 +1,14 @@
-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
+import type { ServerUpdateState } from "@liverary/client-runtime/state/server";
 import {
   type EnvironmentId,
   PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type ServerConfig,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { msg, plural, part } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
-import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
+import { managedUpdatesDenial } from "@liverary/client-runtime/contract-labels";
 import {
   resolveServerSelfUpdateCapability,
   resolveVersionMismatch,

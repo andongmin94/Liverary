@@ -1,13 +1,13 @@
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./liverary.ts";
 
 test(
   "Tab moves from the add-project Git URL field to its submit button",
   WEB,
-  async ({ t3, app, screen, browser }) => {
-    await t3.project("demo");
-    await t3.open();
+  async ({ liverary, app, screen, browser }) => {
+    await liverary.project("demo");
+    await liverary.open();
 
     await screen.getByRole("combobox", "프로젝트").tap();
     await screen.getByRole("option", "프로젝트 추가").tap();

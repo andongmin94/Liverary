@@ -1,5 +1,5 @@
-import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@t3tools/contracts";
-import * as NetService from "@t3tools/shared/Net";
+import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@liverary/contracts";
+import * as NetService from "@liverary/shared/Net";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -105,7 +105,7 @@ const runningConfig = {
     mode: "desktop",
     noBrowser: true,
     port: 3774,
-    liveraryHome: "/tmp/t3",
+    liveraryHome: "/tmp/liverary",
     host: "127.0.0.1",
     desktopBootstrapToken: "token",
     tailscaleServeEnabled: false,

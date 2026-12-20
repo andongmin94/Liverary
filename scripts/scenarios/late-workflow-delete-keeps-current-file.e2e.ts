@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 declare global {
   interface Window {
@@ -17,15 +17,15 @@ declare global {
 
 const definition = (
   name: string,
-) => `export default T3.workflow("${name}", { version: 1, payload: Schema.Struct({}) },
+) => `export default Liverary.workflow("${name}", { version: 1, payload: Schema.Struct({}) },
   Effect.fn(function* () { return "${name}"; }));
 `;
 
 test(
   "Deleting one workflow file leaves the next file open",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    await t3.project("demo");
+  async ({ liverary, app, browser, screen }) => {
+    await liverary.project("demo");
     let previous: boolean | undefined;
     await using _cleanup = {
       [Symbol.asyncDispose]: () =>
@@ -82,7 +82,7 @@ test(
       };
     });
 
-    await t3.open("/workflows?definitions=true&file=archive.ts");
+    await liverary.open("/workflows?definitions=true&file=archive.ts");
     await screen.getByRole("button", "Delete", { exact: true }).tap();
     await screen.getByRole("alertdialog").getByRole("button", "Confirm", { exact: true }).tap();
     await browser.evaluate(() => window.pendingWorkflowDelete.requested.then(() => null));

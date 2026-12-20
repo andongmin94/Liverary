@@ -1,23 +1,23 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
+import { formatFilePathForClipboard } from "@liverary/client-runtime/media-actions";
+import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
 import {
   resolveThreadReferenceCopyTarget,
   threadChipCopyTarget,
   type ThreadReferenceCopyTarget,
-} from "@t3tools/client-runtime/thread-reference";
+} from "@liverary/client-runtime/thread-reference";
 import type {
   ComposerContextClipboardFragment,
   EnvironmentId,
   ScopedThreadRef,
   ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
-} from "@t3tools/shared/composerContextClipboard";
-import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
+} from "@liverary/shared/composerContextClipboard";
+import { resolvePathLinkTarget } from "@liverary/shared/fileLinks";
 import { getMessages, msg, select } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

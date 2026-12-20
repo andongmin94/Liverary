@@ -1,6 +1,6 @@
 import { useGT } from "gt-react";
 import { useState } from "react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@liverary/contracts";
 import { readPrimaryEnvironmentTarget } from "~/environments/primary/target";
 
 import { usePrimaryEnvironmentId } from "~/state/environments";

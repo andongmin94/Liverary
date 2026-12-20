@@ -3,7 +3,7 @@ import {
   ComputerUnavailableError,
   OrchestratorMcpFailure,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Effect from "effect/Effect";
 
 import * as ComputerService from "../../../computer/ComputerService.ts";
@@ -21,7 +21,7 @@ const access = Effect.gen(function* () {
   const scope = yield* McpInvocationContext.requireThreadMcpCapability("computer").pipe(
     Effect.mapError(
       () =>
-        // oxlint-disable-next-line t3code/require-error-cause -- tool failure is encoded to the agent; this instruction replaces the capability denial
+        // oxlint-disable-next-line liverary/require-error-cause -- tool failure is encoded to the agent; this instruction replaces the capability denial
         new ComputerUnavailableError({
           message:
             "Computer access is unavailable to this caller. Enable agent computer access in Settings > Browser > Computer control for the local Windows desktop, then start a new agent session.",

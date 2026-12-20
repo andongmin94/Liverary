@@ -1,5 +1,5 @@
 import * as NodeNet from "node:net";
-import { isPrivateNetworkHost } from "@t3tools/shared/hostClassification";
+import { isPrivateNetworkHost } from "@liverary/shared/hostClassification";
 
 export const isLoopbackHost = (host: string | undefined): boolean => {
   if (!host || host.length === 0) {

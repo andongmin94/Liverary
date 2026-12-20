@@ -4,9 +4,9 @@ import {
   type EnvironmentId,
   type ProjectReadFileResult,
   type LiveraryProjectFile,
-} from "@t3tools/contracts";
-import { parseLiveraryProjectFile } from "@t3tools/shared/liveraryProjectFile";
-import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/contracts";
+import { parseLiveraryProjectFile } from "@liverary/shared/liveraryProjectFile";
+import { executeAtomQuery } from "@liverary/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 

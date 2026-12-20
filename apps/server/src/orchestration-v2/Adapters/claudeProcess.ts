@@ -5,11 +5,11 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- the SDK takes a Node ChildProcess for the CLI.
 import * as NodeChildProcess from "node:child_process";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { AgentScope } from "@liverary/shared/AgentScope";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
 import * as SpawnWorker from "../../process/SpawnWorker.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- the SDK's synchronous spawn callback needs a marker per child.
 import * as NodeCrypto from "node:crypto";
 import * as DateTime from "effect/DateTime";
@@ -25,7 +25,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { NativeTelemetryClient } from "../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
 import * as ProcessRunner from "../../processRunner.ts";
-import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
+import { signalProcessGroup } from "@liverary/provider-core/server/processGroup";
 
 const CLAUDE_SCRIPT_EXTENSIONS = [".js", ".mjs", ".tsx", ".ts", ".jsx"];
 

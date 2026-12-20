@@ -3,7 +3,7 @@ import * as NodeEvents from "node:events";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Playwright uses native paths outside the Effect runtime.
 import * as NodePath from "node:path";
 
-import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@liverary/contracts";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -227,7 +227,7 @@ describe("ServerBrowserContexts", () => {
       await pool.contextFor("work-team");
       const order: string[] = [];
       launches.rm.mockImplementationOnce(async () => {
-        // oxlint-disable-next-line t3code/no-real-time-wait-in-tests -- fake timer, advanced below; lets close() settle first if it does not wait for the clear
+        // oxlint-disable-next-line liverary/no-real-time-wait-in-tests -- fake timer, advanced below; lets close() settle first if it does not wait for the clear
         await new Promise((resolve) => setTimeout(resolve, 10));
         order.push("removed");
       });

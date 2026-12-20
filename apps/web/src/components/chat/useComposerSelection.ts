@@ -1,6 +1,6 @@
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { UnifiedSettings } from "@t3tools/contracts";
-import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
+import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
+import type { UnifiedSettings } from "@liverary/contracts";
+import { createModelSelection, normalizeSelectionOptions } from "@liverary/shared/model";
 import { useMessages } from "gt-react";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -10,8 +10,8 @@ import {
   ProviderInstanceId,
   type ServerProvider,
   RuntimeMode,
-} from "@t3tools/contracts";
-import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
+} from "@liverary/contracts";
+import type { deriveThreadStructureRuntime } from "@liverary/client-runtime/state/thread-execution";
 import { useNavigate } from "@tanstack/react-router";
 import { toastManager } from "../ui/toast";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";

@@ -8,11 +8,11 @@ import {
   ProviderDriverKind,
   type ProviderInstanceId,
   type ServerProvider,
-} from "@t3tools/contracts";
-import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
+} from "@liverary/contracts";
+import { createModelSelection, normalizeModelSlug } from "@liverary/shared/model";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
 import { NO_PROVIDER_MODEL_SELECTION } from "../../providerInstances";
-import { type UnifiedSettings } from "@t3tools/contracts/settings";
+import { type UnifiedSettings } from "@liverary/contracts/settings";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import type { resolveChatProviderSelections } from "../ChatView.logic";
 

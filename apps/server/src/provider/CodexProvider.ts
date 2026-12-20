@@ -1,4 +1,4 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import { resolveProviderProbeTimeoutMs } from "@liverary/provider-core/server/snapshotProbe";
 import { pipe } from "effect/Function";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -30,21 +30,21 @@ import type {
   ProviderOptionDescriptor,
   ServerProviderModel,
   ServerProviderSkill,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   PREFERRED_DEFAULT_CODEX_MODELS,
   RuntimeMode,
   ServerSettingsError,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
-import { codexModelFamily, createModelCapabilities } from "@t3tools/shared/model";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { codexModelFamily, createModelCapabilities } from "@liverary/shared/model";
+import { resolveSpawnCommand } from "@liverary/shared/shell";
 import {
   codexAppServerArgs,
   codexUsesStrictConfig,
   resolveCodexLaunchArgs,
 } from "./codexLaunchArgs.ts";
-import { parseProviderCliVersion } from "@t3tools/provider-core/server/providerExecutables";
+import { parseProviderCliVersion } from "@liverary/provider-core/server/providerExecutables";
 import {
   buildServerProvider,
   COMPACT_SLASH_COMMAND,
@@ -53,9 +53,9 @@ import {
   providerProbeEnvironment,
   spawnAndCollect,
   type ServerProviderDraft,
-} from "@t3tools/provider-core/server/snapshotProbe";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+} from "@liverary/provider-core/server/snapshotProbe";
+import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
+import { makeUnavailableUsageLimits } from "@liverary/provider-core/server/usageLimits";
 import { buildPendingCliSnapshot } from "./pendingCliSnapshot.ts";
 import {
   codexRateLimitsFailureMessage,
@@ -63,7 +63,7 @@ import {
   type CodexRateLimitSnapshot,
   type CodexResetCreditsSummary,
 } from "./codexUsageLimits.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import packageJson from "../../package.json" with { type: "json" };
 const isCodexAppServerSpawnError = Schema.is(CodexErrors.CodexAppServerSpawnError);
 
@@ -146,7 +146,7 @@ const CODEX_APP_SERVER_PROBE_FORCE_KILL_AFTER = "2 seconds" as const;
 const CODEX_CATALOG_REFRESH_TIMEOUT_MS = 3_000;
 const CODEX_CONFIG_PROBE_TIMEOUT_MS = 3_000;
 const CODEX_CATALOG_REFRESH_POLL = "100 millis" as const;
-const CODEX_CLIENT_NAME = "T3 Code";
+const CODEX_CLIENT_NAME = "Liverary";
 // Handshake plus account/models/skills requests can exceed the shared 10s probe budget.
 const CODEX_AUTH_PROBE_TIMEOUT_MS = 20_000;
 const CODEX_DISCOVERY_MARGIN_MS = 250;
@@ -641,7 +641,7 @@ export function buildCodexInitializeParams(): CodexSchema.V1InitializeParams {
   return {
     clientInfo: {
       name: CODEX_CLIENT_NAME,
-      title: "Liverary",
+      title: CODEX_CLIENT_NAME,
       version: packageJson.version,
     },
     capabilities: {

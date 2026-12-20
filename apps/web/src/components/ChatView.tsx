@@ -1,28 +1,28 @@
-import { type ThreadContextRecord } from "@t3tools/contracts";
+import { type ThreadContextRecord } from "@liverary/contracts";
 import { useQuietThreadShellSelector } from "../state/entities";
-import { resolveThreadSyncPhase } from "@t3tools/client-runtime/state/threads";
+import { resolveThreadSyncPhase } from "@liverary/client-runtime/state/threads";
 import { useNowMinute } from "../hooks/useNowMinute";
 import type { TimelineTurnNavigation } from "./chat/MessagesTimeline";
 import { environmentThreadDetails } from "../state/threads";
-import { resolveLatestForkTarget } from "@t3tools/client-runtime/state/threads";
+import { resolveLatestForkTarget } from "@liverary/client-runtime/state/threads";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { type ModelSelection } from "@t3tools/contracts";
-import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { type ModelSelection } from "@liverary/contracts";
+import { composerRequiresModifier } from "@liverary/client-runtime/composer-shortcut-context";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
+import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { useComposerPermissions } from "./chat/useComposerPermissions";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
-import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
+import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
+import { resolveNewThreadModelSelection } from "@liverary/shared/usageLimits";
+import { queuedRunEditBlockedReason } from "@liverary/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 
 import {
   announcedRun,
   isDetailBehindShell,
-} from "@t3tools/client-runtime/state/thread-activity-announcement";
+} from "@liverary/client-runtime/state/thread-activity-announcement";
 import {
   deriveAvailableRevertTurnCounts,
   hasThreadStartCheckpoint,
@@ -60,9 +60,9 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
-import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import { isScratchProject } from "@liverary/client-runtime/state/projects";
+import { visibleThreadPullRequests } from "@liverary/shared/threadPullRequests";
+import type { UsageLimitSourceSnapshots } from "@liverary/contracts";
 import { useComposerFeedback } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
@@ -78,7 +78,7 @@ import { useChatShortcuts, useChatRunShortcuts, useChatMenuActions } from "./cha
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { useChatGitStatus } from "./chat/useChatGitStatus";
 import { useChatThreadErrors } from "./chat/useChatThreadErrors";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { threadCanStartHandoff } from "@liverary/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
@@ -99,7 +99,7 @@ import {
   type ServerProvider,
   type ScopedThreadRef,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   canResumeThread,
   deriveProviderSubagentStatus,
@@ -115,13 +115,13 @@ import {
   deriveThreadPendingBackgroundTasks,
   deriveThreadStructureRuntime,
   limitRecoveryOwnsSnooze,
-} from "@t3tools/client-runtime/state/thread-execution";
+} from "@liverary/client-runtime/state/thread-execution";
 import { useThreadParent } from "./chat/useThreadParent";
 import {
   getUserQueuedThreadRuns,
   threadSupportsProviderHandoff,
-} from "@t3tools/client-runtime/state/thread-workflows";
-import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
+} from "@liverary/client-runtime/state/thread-workflows";
+import { resolvePendingHandoff } from "@liverary/client-runtime/handoff";
 import { HandoffRow } from "./chat/V2LifecycleRow";
 
 import {
@@ -129,11 +129,11 @@ import {
   scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
-import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@liverary/client-runtime/environment";
+import { formatModelSlugName, resolveSelectableModel } from "@liverary/shared/model";
+import { projectScriptCwd, resolveProjectScripts } from "@liverary/shared/projectScripts";
+import { resolveProjectSettings } from "@liverary/shared/projectSettings";
+import { orchestrationV2WorktreePending } from "@liverary/shared/orchestrationV2ThreadError";
 
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -155,7 +155,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/client-runtime/state/runtime";
 import { isElectron } from "../env";
 
 import { formatAssistantCitationForComposer } from "../composer-logic";
@@ -165,7 +165,7 @@ import {
   deriveCanInterruptRunningThread,
   findLatestTaskList,
 } from "../session-logic";
-import { isLatestRunSettled } from "@t3tools/client-runtime/state/models";
+import { isLatestRunSettled } from "@liverary/client-runtime/state/models";
 import { type LegendListRef } from "@legendapp/list/react";
 
 import { DEFAULT_INTERACTION_MODE } from "../types";
@@ -209,7 +209,7 @@ import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { useChatAttachments } from "./chat/useChatAttachments";
 import { isEditableFocused } from "../lib/editableFocus";
 
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@liverary/shared/keybindings";
 import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
@@ -239,7 +239,7 @@ import { draftModelSelectionApplies, threadHasStarted } from "../lib/chatThreadA
 import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+} from "@liverary/client-runtime/state/project-grouping";
 import {
   composerDraftHasNonPromptContent,
   readComposerDraft,
@@ -248,7 +248,7 @@ import {
   useComposerDraftStore,
   DraftId,
 } from "../composerDraftStore";
-import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { collectInlineContextIds } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 
 import { useEnvironmentQuery } from "../state/query";
@@ -262,12 +262,12 @@ import {
 } from "../state/server";
 import { holdBrowserTraceUploads } from "../state/browserTraceUpload";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
-import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
+import { FORK_UNAVAILABLE } from "@liverary/client-runtime/state/composer-dispatch";
 import { threadEnvironment } from "../state/threads";
 import {
   resolveProviderMentionSkillsForCwd,
   resolveProvidersForCwd,
-} from "@t3tools/client-runtime/providerSkills";
+} from "@liverary/client-runtime/providerSkills";
 
 import {
   type EnvironmentPresentation,
@@ -306,7 +306,7 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
-import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import { sideThreadComposer, sideThreadKindOf } from "@liverary/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import { useRemoteOpenState } from "~/remoteOpen";
 import { shouldShowOpenInPicker } from "./chat/OpenInPicker.logic";
@@ -364,12 +364,12 @@ import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
-import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
+import { pastedSecretReferenceFiles } from "@liverary/client-runtime/secret-request";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
-import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
+import { threadRuntimeIsActive, type ThreadStructure } from "@liverary/client-runtime/state/shell";
+import { resolveUnstartedThreadModelSelection } from "@liverary/client-runtime/state/unstarted-thread-model";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
 import { useComposerOverlayLayout } from "./chat/useComposerOverlayLayout";
 import { useTimelineFollow } from "./chat/useTimelineFollow";
@@ -385,7 +385,7 @@ import { deriveChatCompaction, makeFilePendingChangeHandler } from "./ChatView.l
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
-import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
+import type { CodexArtifactTemplate } from "@liverary/shared/codexArtifactTemplates";
 
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
@@ -451,7 +451,7 @@ export default function ChatView(props: ChatViewProps) {
   const routeThreadRef = scopeThreadRef(environmentId, threadId);
   const routeThreadKey = scopedThreadKey(routeThreadRef);
   const currentRouteThreadKeyRef = useRef<string | null>(routeThreadKey);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed route thread key to a ref that async handlers check before applying results
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- publishes the committed route thread key to a ref that async handlers check before applying results
   useLayoutEffect(() => {
     currentRouteThreadKeyRef.current = routeThreadKey;
     return () => {
@@ -527,7 +527,7 @@ export default function ChatView(props: ChatViewProps) {
     environmentId === primaryEnvironment?.environmentId &&
     threadSyncError === null &&
     (threadSyncPhase === "loading" || threadSyncPhase === "syncing");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep telemetry off the link while this view catches up.
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- Keep telemetry off the link while this view catches up.
   useEffect(
     () => (syncingPrimaryThread ? holdBrowserTraceUploads() : undefined),
     [syncingPrimaryThread],
@@ -944,7 +944,7 @@ export default function ChatView(props: ChatViewProps) {
     setPendingFileSurfaceIdsByProject,
   );
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops file surfaces from the right panel store once bootstrap shows the thread has no workspace
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- drops file surfaces from the right panel store once bootstrap shows the thread has no workspace
   useEffect(() => {
     if (!activeThreadRef || !activeEnvironmentBootstrapComplete) return;
     useRightPanelStore.getState().reconcileFileSurfaces(activeThreadRef, activeProject !== null);
@@ -1706,7 +1706,7 @@ export default function ChatView(props: ChatViewProps) {
     hasActiveSubagents,
     onDiffPanelOpen,
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes a pending maximize request from the right panel store once the panel can maximize
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- consumes a pending maximize request from the right panel store once the panel can maximize
   useEffect(() => {
     if (!canMaximizeRightPanel) return;
     if (useRightPanelStore.getState().consumeMaximizeRequest(routeThreadRef)) {
@@ -2504,7 +2504,7 @@ export default function ChatView(props: ChatViewProps) {
     !needsLoadBalancing &&
     !activeEnvironmentUnavailable &&
     !activePendingUserInput;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- switches the draft to local mode, then resends the waiting message once sending is idle
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- switches the draft to local mode, then resends the waiting message once sending is idle
   useEffect(() => {
     if (!workLocallyResendReady || sendInFlightRef.current || isFeedbackInFlight()) {
       return;

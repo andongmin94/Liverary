@@ -1,20 +1,20 @@
 /// <reference lib="dom" />
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 type Observed = { attached: string[]; closedEvents: number };
 
 test(
   "A panel terminal closed by another client while it loads leaves the panel",
   WEB,
-  async ({ t3, app, browser, screen }) => {
+  async ({ liverary, app, browser, screen }) => {
     await browser.emulateMedia({ colorScheme: "dark" });
-    const cwd = await t3.project("demo");
-    const thread = await t3.thread({
+    const cwd = await liverary.project("demo");
+    const thread = await liverary.thread({
       project: cwd,
       title: "Loading terminal",
       messages: ["first"],
@@ -55,7 +55,7 @@ test(
       await route.continue();
     });
 
-    await t3.open(thread);
+    await liverary.open(thread);
     const togglePanel = screen.getByRole("button", "Toggle right panel");
     await togglePanel.waitFor();
     holdRenderer = true;

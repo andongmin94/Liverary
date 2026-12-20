@@ -2,7 +2,7 @@ import type {
   ServerProvider,
   ServerProviderVersionAdvisory,
   ServerProviderCompatibilityAdvisory,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

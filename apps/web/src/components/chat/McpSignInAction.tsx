@@ -4,10 +4,10 @@ import {
   type McpStartupFailure,
   type ProviderThreadId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { writeAgentMcpServerOff } from "@t3tools/client-runtime/state/server";
-import { isAgentMcpServerOff, isLiveraryMcpServer } from "@t3tools/shared/agentTools";
+import { writeAgentMcpServerOff } from "@liverary/client-runtime/state/server";
+import { isAgentMcpServerOff, isLiveraryMcpServer } from "@liverary/shared/agentTools";
 import { getMessages, T, useGT } from "gt-react";
 import { type KeyboardEvent } from "react";
 

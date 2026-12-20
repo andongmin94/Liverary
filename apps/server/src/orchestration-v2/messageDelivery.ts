@@ -14,9 +14,9 @@ import {
   type ProviderInstanceId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
-import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+} from "@liverary/contracts";
+import { expandAssistantCitationsForProvider } from "@liverary/shared/assistantCitations";
+import { isSlashCommand } from "@liverary/shared/composerTrigger";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

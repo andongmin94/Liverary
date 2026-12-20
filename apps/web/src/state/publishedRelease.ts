@@ -1,4 +1,4 @@
-import { compareSemverVersions } from "@t3tools/shared/semver";
+import { compareSemverVersions } from "@liverary/shared/semver";
 
 import { APP_VERSION } from "../branding";
 import { usePrimaryEnvironmentId } from "./environments";

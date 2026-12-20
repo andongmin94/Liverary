@@ -1,6 +1,6 @@
-import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { splitMarkdown } from "@t3tools/shared/markdownChunks";
-import { readAloudText } from "@t3tools/shared/read-aloud";
+import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId, ThreadId } from "@liverary/contracts";
+import { splitMarkdown } from "@liverary/shared/markdownChunks";
+import { readAloudText } from "@liverary/shared/read-aloud";
 import { AsyncResult } from "effect/reactivity";
 import { type ReactElement } from "react";
 import { createPortal } from "react-dom";
@@ -12,7 +12,7 @@ import "../index.css";
 
 import { filesystemEnvironment } from "../state/filesystem";
 import { hostRightPanel, useRightPanelStore } from "../rightPanelStore";
-import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
+import { setMarkdownTaskChecked } from "@liverary/shared/markdownTaskEdits";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import { markdownTree } from "../markdown/wordsHast";
 
@@ -89,7 +89,7 @@ vi.mock(import("../state/server"), async (original) => {
   };
 });
 vi.mock(import("../state/session"), async (original) => {
-  const { AuthStandardClientScopes } = await import("@t3tools/contracts");
+  const { AuthStandardClientScopes } = await import("@liverary/contracts");
   const granted = new Set<string>(AuthStandardClientScopes);
   const hasScope = (environmentId: unknown, scope: string) =>
     environmentId !== null && granted.has(scope);
@@ -189,7 +189,7 @@ const readAloudMath = vi.hoisted(() => ({
   words: undefined as ((tex: string) => string | undefined) | undefined,
 }));
 vi.mock(import("../speech/readAloud"), async () => {
-  const { createReadAloudController } = await import("@t3tools/client-runtime/read-aloud");
+  const { createReadAloudController } = await import("@liverary/client-runtime/read-aloud");
   return {
     warmReadAloud: () => {},
     readAloudController: createReadAloudController(
@@ -219,7 +219,7 @@ import { ChunkedMarkdown } from "./files/ChunkedMarkdown";
 import {
   chatMarkdownClipboardPayload,
   serializeRenderedMarkdownFragment,
-} from "@t3tools/shared/markdownClipboard";
+} from "@liverary/shared/markdownClipboard";
 import { readAloudController } from "../speech/readAloud";
 import {
   jumpReadAloudOnClick,

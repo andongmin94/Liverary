@@ -1,10 +1,10 @@
-import { foldSearchText } from "@t3tools/shared/path";
+import { foldSearchText } from "@liverary/shared/path";
 import {
   displayedPlanMarkdown,
   planCodeFenceOpenAfterLine,
   proposedPlanTitle,
   proposedPlanTitleMarkdown,
-} from "@t3tools/shared/proposedPlanText";
+} from "@liverary/shared/proposedPlanText";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

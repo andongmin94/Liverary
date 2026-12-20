@@ -52,7 +52,7 @@ const checkLog = [
   " \u001b[31mFAIL\u001b[39m  \u001b[2m|server|\u001b[22m src/a.test.ts > Service > keeps state",
   " FAIL  |server| src/a.test.ts > Service > keeps state",
   " FAIL  |web| src/b.browser.test.tsx > renders",
-  "\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[43m t3 \u001b[49m\u001b[39m src/c.test.ts\u001b[2m > \u001b[22mrefuses callers",
+  "\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[43m liverary \u001b[49m\u001b[39m src/c.test.ts\u001b[2m > \u001b[22mrefuses callers",
   " FAIL  scripts/broken.test.ts [ scripts/broken.test.ts ]",
   "check:changed summary",
   "  pass  fmt  1.2s",

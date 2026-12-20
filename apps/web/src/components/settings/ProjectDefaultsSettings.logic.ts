@@ -1,5 +1,5 @@
-import type { ModelSelection, ProjectId, ServerProvider } from "@t3tools/contracts";
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import type { ModelSelection, ProjectId, ServerProvider } from "@liverary/contracts";
+import type { UnifiedSettings } from "@liverary/contracts/settings";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

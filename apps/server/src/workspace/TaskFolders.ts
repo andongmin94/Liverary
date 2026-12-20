@@ -19,13 +19,16 @@ import {
   type WorkspaceLayoutCommandsResult,
   type WorktreeLayoutCommandKind,
   LIVERARY_PROJECT_FILE_NAME,
-} from "@t3tools/contracts";
-import { isNetworkPath, isSameOrInsideProjectPath, isWslSharePath } from "@t3tools/shared/path";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { flattenTemporaryWorktreeBranchName, isTemporaryWorktreeBranch } from "@t3tools/shared/git";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+} from "@liverary/contracts";
+import { isNetworkPath, isSameOrInsideProjectPath, isWslSharePath } from "@liverary/shared/path";
+import { resolveProjectSettings } from "@liverary/shared/projectSettings";
+import {
+  flattenTemporaryWorktreeBranchName,
+  isTemporaryWorktreeBranch,
+} from "@liverary/shared/git";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { windowsSystem32Path } from "@liverary/shared/windowsSystem";
+import * as KeyedLock from "@liverary/shared/KeyedLock";
 import { readProjectFile } from "../project/LiveraryProjectFileLoader.ts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -310,7 +313,7 @@ export type ProjectCommands = "permitted" | "request-not-permitted" | "agent-bel
 export type ProjectCommandsNow = ProjectCommands | Effect.Effect<ProjectCommands>;
 
 /**
- * A layout command is the project owner's own code. A link paired below full access grants T3's
+ * A layout command is the project owner's own code. A link paired below full access grants Liverary's
  * tools only (see `mcp/linkOrigin.ts`), so work it started never runs one.
  */
 export const projectCommandsForLink = (

@@ -1,5 +1,5 @@
-import { CommandId, type RunId } from "@t3tools/contracts";
-import { causeErrorTag, errorTag } from "@t3tools/shared/observability";
+import { CommandId, type RunId } from "@liverary/contracts";
+import { causeErrorTag, errorTag } from "@liverary/shared/observability";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -821,7 +821,7 @@ const isLockTimeout = (error: EffectOutbox.EffectOutboxError) =>
 const lockRetrySchedule = Schedule.spaced(Duration.millis(100));
 const retryWhileLocked = <A>(settlement: Effect.Effect<A, EffectOutbox.EffectOutboxError>) =>
   Effect.interruptible(
-    // oxlint-disable-next-line t3code/no-unbounded-retry -- an unsettled row blocks its thread until restart, so this waits out the lock
+    // oxlint-disable-next-line liverary/no-unbounded-retry -- an unsettled row blocks its thread until restart, so this waits out the lock
     Effect.retry(settlement, { schedule: lockRetrySchedule, while: isLockTimeout }),
   );
 

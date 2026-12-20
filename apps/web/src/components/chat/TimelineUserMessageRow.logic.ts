@@ -1,5 +1,5 @@
 import { type ChatFileAttachment, type ChatImageAttachment } from "../../types";
-import type { ComposerContextRecord, KnownComposerContextRecord } from "@t3tools/contracts";
+import type { ComposerContextRecord, KnownComposerContextRecord } from "@liverary/contracts";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "~/i18n/messages";

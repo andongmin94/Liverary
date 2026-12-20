@@ -1,4 +1,4 @@
-import { type ProviderThreadId } from "@t3tools/contracts";
+import { type ProviderThreadId } from "@liverary/contracts";
 import {
   type CommandId,
   isDeliveredProviderTurn,
@@ -13,9 +13,9 @@ import {
   type ProviderInstanceId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
-import { historicalMessage } from "@t3tools/provider-core/server/handoffBudget";
-import type { IdAllocatorV2 } from "@t3tools/provider-core/server/IdAllocator";
+} from "@liverary/contracts";
+import { historicalMessage } from "@liverary/provider-core/server/handoffBudget";
+import type { IdAllocatorV2 } from "@liverary/provider-core/server/IdAllocator";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

@@ -1,6 +1,6 @@
-import type { DesktopUpdateState } from "@t3tools/contracts";
-import { LIVERARY_RELEASES_URL } from "@t3tools/shared/cliRelease";
-import { compareSemverVersions } from "@t3tools/shared/semver";
+import type { DesktopUpdateState } from "@liverary/contracts";
+import { LIVERARY_RELEASES_URL } from "@liverary/shared/cliRelease";
+import { compareSemverVersions } from "@liverary/shared/semver";
 import * as Effect from "effect/Effect";
 
 import * as Option from "effect/Option";

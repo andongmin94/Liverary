@@ -1,6 +1,6 @@
-import { ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES } from "@t3tools/contracts";
-import { sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
-import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+import { ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES } from "@liverary/contracts";
+import { sentMessageFromToolItem } from "@liverary/shared/toolOutput";
+import { htmlRenderFromToolItem } from "@liverary/shared/toolOutput";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import {
@@ -8,7 +8,7 @@ import {
   latestUnheldRun,
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
-} from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@liverary/shared/orchestrationV2ThreadError";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import type {
   OrchestrationV2PendingRuntimeRequestSummary,
@@ -17,7 +17,7 @@ import type {
   OrchestrationV2ThreadShell,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   idleCompactionOf,
   isProviderNativeSubagentThread,
@@ -26,13 +26,13 @@ import {
   RuntimeRequestId,
   ThreadId,
   ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import {
   deriveBlockedOnThreadWait,
   derivePendingBackgroundWork,
   deriveRunningSubagentCount,
-} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@liverary/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { activeLocalTurnItems } from "./projectionEvents.ts";
 

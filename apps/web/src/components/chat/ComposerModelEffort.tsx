@@ -6,10 +6,10 @@ import {
   isReasoningControl,
   selectableProviderOptionChoices,
   serviceTierSpeed,
-} from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
-import type { EffortDisplay } from "@t3tools/contracts/settings";
-import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
+} from "@liverary/client-runtime/model-traits";
+import type { ProviderOptionDescriptor, RuntimeMode } from "@liverary/contracts";
+import type { EffortDisplay } from "@liverary/contracts/settings";
+import { getProviderOptionCurrentLabel } from "@liverary/shared/model";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";

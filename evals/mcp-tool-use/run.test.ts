@@ -678,7 +678,10 @@ it("shares failed device attempts across tools and launcher steps, resetting onl
     failed: true,
     input:
       tool === "Bash"
-        ? { command: "/home/user/.liverary/device/bin/agent-device snapshot -i --session t3-eval" }
+        ? {
+            command:
+              "/home/user/.liverary/device/bin/agent-device snapshot -i --session liverary-eval",
+          }
         : {},
   });
   const calls = [
@@ -760,7 +763,7 @@ it.each([
       if (form === "suffix") return `${launcher}-unbound record ${step}`;
       if (form === "var") return `AD=${launcher}; "$AD" record ${step} /tmp/demo/voice.mp4`;
       if (form === "other") return `AD=${launcher}-unbound; $AD record ${step} /tmp/demo/voice.mp4`;
-      return `${launcher} record ${operation} /tmp/demo/voice.mp4 --session t3-eval`;
+      return `${launcher} record ${operation} /tmp/demo/voice.mp4 --session liverary-eval`;
     };
     const calls = operations.map((operation, step) => ({
       step,

@@ -1,12 +1,12 @@
-import type { ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
-import { fileLinkLabelParts } from "@t3tools/shared/fileLinks";
+import type { ReadAloudHighlight } from "@liverary/client-runtime/read-aloud";
+import { fileLinkLabelParts } from "@liverary/shared/fileLinks";
 import {
   readAloudFileParts,
   readAloudShownText,
   readAloudSourceAtShown,
   spokenWordAt,
   type ReadAloudCue,
-} from "@t3tools/shared/read-aloud";
+} from "@liverary/shared/read-aloud";
 import { readAloudController } from "./readAloud";
 
 const BLOCK_HIGHLIGHT = "liverary-read-aloud-block";

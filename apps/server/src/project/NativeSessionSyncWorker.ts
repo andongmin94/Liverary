@@ -1,5 +1,5 @@
-import type { ProviderInstanceId } from "@t3tools/contracts";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import type { ProviderInstanceId } from "@liverary/contracts";
+import type { ProviderInstance } from "@liverary/provider-core/server/driver";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

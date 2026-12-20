@@ -8,7 +8,7 @@ import {
   useLocation,
   useRouter,
 } from "@tanstack/react-router";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@liverary/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
@@ -216,7 +216,7 @@ function errorDetails(error: unknown): string {
   try {
     return JSON.stringify(error, null, 2);
   } catch {
-    // oxlint-disable-next-line t3code/no-untranslated-copy -- error report pasted into bug reports
+    // oxlint-disable-next-line liverary/no-untranslated-copy -- error report pasted into bug reports
     return "No additional error details are available.";
   }
 }

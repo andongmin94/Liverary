@@ -4,9 +4,9 @@ import {
   CodexSettings,
   isProviderDriverKind,
   ProviderDriverKind,
-} from "@t3tools/contracts";
-import { makeProviderClientRegistry, type ProviderIcon } from "@t3tools/provider-core/client";
-import { modelShortName } from "@t3tools/provider-core/modelShortName";
+} from "@liverary/contracts";
+import { makeProviderClientRegistry, type ProviderIcon } from "@liverary/provider-core/client";
+import { modelShortName } from "@liverary/provider-core/modelShortName";
 
 // OpenRouter's Ink and Cloud glyphs from https://openrouter.ai/brand.
 export const openRouterIcon: ProviderIcon = {

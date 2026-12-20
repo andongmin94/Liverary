@@ -1,19 +1,23 @@
 /// <reference lib="dom" />
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./liverary.ts";
 
 test(
   "Escape cancels a sidebar thread drag without leaving Pull Requests",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo");
-    await t3.open();
+  async ({ liverary, app, browser, screen }) => {
+    const project = await liverary.project("demo");
+    await liverary.open();
     await browser.locator("[data-chat-provider-model-picker-label]").first().tap();
     await screen.getByRole("option", /Multi turn/).waitFor();
     await browser.keyboard.press("Escape");
-    const thread = await t3.thread({ project, title: "Release checklist", messages: ["Start"] });
-    await t3.open("/pull-requests");
+    const thread = await liverary.thread({
+      project,
+      title: "Release checklist",
+      messages: ["Start"],
+    });
+    await liverary.open("/pull-requests");
     const row = `[data-sidebar-row$=":${thread.threadId}"]`;
     await browser.locator(row).waitFor();
     const start = await browser.evaluate((selector) => {

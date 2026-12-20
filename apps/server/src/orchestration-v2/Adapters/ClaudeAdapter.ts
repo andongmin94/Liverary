@@ -1,4 +1,4 @@
-import { parseCliArgs } from "@t3tools/shared/cliArgs";
+import { parseCliArgs } from "@liverary/shared/cliArgs";
 import { claudeLaunchArgParseOptions } from "../../provider/Drivers/ClaudeSkills.ts";
 import {
   CLAUDE_LIVERARY_MCP_SERVER,
@@ -21,11 +21,11 @@ import {
 import { resolveSettings as resolveClaudeSettings } from "@anthropic-ai/claude-agent-sdk";
 import * as Schedule from "effect/Schedule";
 
-import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
+import { compactDynamicToolOutput } from "@liverary/shared/toolOutput";
 import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
 import { makeClaudeAssistantStream } from "./claudeAssistantStream.ts";
 import { makeClaudeRuntimeRequests } from "./claudeRuntimeRequests.ts";
-import { offerablePromptSuggestion } from "@t3tools/provider-core/server/promptSuggestion";
+import { offerablePromptSuggestion } from "@liverary/provider-core/server/promptSuggestion";
 import { claudeTaskOutputRoot } from "./ClaudeTaskOutputTail.ts";
 import {
   makeClaudeToolCalls,
@@ -91,7 +91,7 @@ import {
   parseUnusedClaudeCompaction,
 } from "./claudePreparedCompaction.ts";
 
-import { pastedUrl } from "@t3tools/shared/oauthCallback";
+import { pastedUrl } from "@liverary/shared/oauthCallback";
 import {
   addClaudeLedgerUsage,
   claudeLedgerDelta,
@@ -129,16 +129,16 @@ import {
   claudeMcpToolPrefix,
   MCP_APP_OUTPUT_KEY,
   mcpAppToolResourceUri,
-} from "@t3tools/shared/mcpApp";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { applyClaudePromptEffortPrefix } from "@t3tools/shared/model";
-import { compareSemverVersions } from "@t3tools/shared/semver";
+} from "@liverary/shared/mcpApp";
+import * as PtyAdapter from "@liverary/shared/PtyAdapter";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { applyClaudePromptEffortPrefix } from "@liverary/shared/model";
+import { compareSemverVersions } from "@liverary/shared/semver";
 import {
   CLAUDE_RESUME_COMPACTION_COMPACT_ANSWER,
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
   formatClaudeResumeCompactionQuestion,
-} from "@t3tools/shared/claudeCompaction";
+} from "@liverary/shared/claudeCompaction";
 import {
   ClaudeSettings,
   isCompactionCommandMessage,
@@ -173,7 +173,7 @@ import {
   resolveIdleCompaction,
   isDelegatedAppThread,
   isListedThreadLineage,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import * as Cause from "effect/Cause";
 import * as Predicate from "effect/Predicate";
@@ -181,7 +181,7 @@ import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
-import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+import { directoryCandidateNames } from "@liverary/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
@@ -230,8 +230,8 @@ import {
 } from "../../claudeModelOptions.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
+import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
+import { spawnAndCollect } from "@liverary/provider-core/server/snapshotProbe";
 import { runClaudeDesktopCommand } from "../../provider/ClaudeDesktopExecutable.ts";
 import { isProcessAlive } from "../../serverRuntimeState.ts";
 import {
@@ -253,34 +253,34 @@ import {
   claudeRateLimitEventToUpdate,
   type ClaudeScopedLimitNames,
 } from "../../provider/claudeUsageLimits.ts";
-import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
+import type { ManagedServerProvider } from "@liverary/provider-core/server/snapshot";
 import {
   mcpToolPresentation,
   normalizeMcpText,
-} from "@t3tools/provider-core/server/mcpToolPresentation";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+} from "@liverary/provider-core/server/mcpToolPresentation";
+import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
   PROVIDER_RETRY_BUDGET_MS,
-} from "@t3tools/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@liverary/provider-core/server/failure";
+import { turnScopedSelectionTransition } from "@liverary/provider-core/server/selectionTransition";
+import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
 import {
   ProviderAdapterDriverCreateError,
   type ProviderAdapterDriverCreateInput,
-} from "@t3tools/provider-core/server/adapterDriver";
+} from "@liverary/provider-core/server/adapterDriver";
 import {
   type BackgroundWorkReport,
   backgroundWorkNotification,
-} from "@t3tools/provider-core/server/notification";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+} from "@liverary/provider-core/server/notification";
+import * as ProviderContinuationRequests from "@liverary/provider-core/server/ProviderContinuationRequests";
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
   subagentThreadTitle,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@liverary/provider-core/server/subagentProjection";
 
 import {
   exhaustedClaudeAttachmentBudget,
@@ -11733,7 +11733,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               const authorizationUrl = yield* liveQuery.query.mcpAuthenticate(server).pipe(
                 Effect.mapError(
                   () =>
-                    // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients show only this detail
+                    // oxlint-disable-next-line liverary/require-error-cause -- RPC wire error with no cause field; clients show only this detail
                     new ProviderMcpSignInError({
                       server,
                       detail: `Claude couldn't start the sign-in to ${server}.`,
@@ -11750,7 +11750,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               yield* liveQuery.query.reconnectMcpServer(server).pipe(
                 Effect.mapError(
                   () =>
-                    // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients show only this detail
+                    // oxlint-disable-next-line liverary/require-error-cause -- RPC wire error with no cause field; clients show only this detail
                     new ProviderMcpSignInError({
                       server,
                       detail: `Signed in, but ${server} didn't reconnect. Restart the agent session to use it.`,

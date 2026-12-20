@@ -19,12 +19,12 @@ import {
   type ProviderUserInputAnswers,
   type RuntimeMode,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   ACP_EMPTY_OPTION_VALUE,
   ACP_LITERAL_EMPTY_OPTION_VALUE,
-} from "@t3tools/provider-acp/server/sessionConfig";
-import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+} from "@liverary/provider-acp/server/sessionConfig";
+import type * as AcpSessionRuntime from "@liverary/provider-acp/server/AcpSessionRuntime";
 import {
   AcpProviderCapabilities,
   type AcpAdapterExtensionContext,
@@ -36,7 +36,7 @@ import {
   acpScopedNativeId,
   acpToolCallDiffPatch,
   makeAcpAdapter,
-} from "@t3tools/provider-acp/server/adapter";
+} from "@liverary/provider-acp/server/adapter";
 import {
   acpRequestError,
   acpTransportError,
@@ -45,18 +45,18 @@ import {
   type FakeAcpRuntimeAttachment,
   type FakeAcpRuntimeController,
   type FakeAcpRuntimeOptions,
-} from "@t3tools/provider-acp/testing";
+} from "@liverary/provider-acp/testing";
 
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { liveraryAcpPromptWithInstructions } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import { liveraryAcpPromptWithInstructions } from "@liverary/provider-core/server/orchestrationInstructions";
+import { buildRuntimeInstructions } from "@liverary/provider-core/server/runtimeInstructions";
+import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@liverary/provider-core/server/ProviderContinuationRequests";
+import * as ProviderHost from "@liverary/provider-core/server/ProviderHost";
+import * as AdapterHarness from "@liverary/provider-testing/adapterHarness";
+import { resolveSelfInvocation } from "@liverary/shared/nodeRuntime";
+import { SpawnExecutableResolution } from "@liverary/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";

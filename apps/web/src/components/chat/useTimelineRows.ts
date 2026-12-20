@@ -8,7 +8,7 @@ import {
   deriveMessagesTimelineRowsWithState,
   type StableMessagesTimelineRowsState,
 } from "./MessagesTimeline.logic";
-import type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
+import type { HandoffTimelineRun } from "@liverary/client-runtime/handoff";
 
 const EMPTY_TIMELINE_RUNS: ReadonlyArray<HandoffTimelineRun> = [];
 

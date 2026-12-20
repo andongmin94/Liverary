@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -27,7 +27,7 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   readonly platform: "darwin" | "linux";
   readonly outputs: Readonly<Record<string, { readonly code: number; readonly stdout?: string }>>;
   readonly unitServesOtherHome?: boolean;
-  /** Registers the unit under the names Liverary used to share with T3 Code. */
+  /** Registers the unit under the names Liverary used to share with Liverary. */
   readonly legacyNamesOf?: "Liverary" | "T3 Code";
   readonly restartPending?: boolean;
   readonly pendingUpdateProtocol?: SupportedLauncherProtocol;
@@ -379,7 +379,7 @@ describe("server ownership", () => {
         };
         for (const fixture of [
           { platform: "darwin", outputs, unitServesOtherHome: true },
-          // Its refusal would tell the user to uninstall T3 Code's service.
+          // Its refusal would tell the user to uninstall Liverary's service.
           { platform: "darwin", outputs, legacyNamesOf: "T3 Code" },
           {
             platform: "linux",

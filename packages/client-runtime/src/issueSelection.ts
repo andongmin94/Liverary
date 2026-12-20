@@ -1,6 +1,6 @@
-import type { IssueAssigneeCandidate, IssueDetail, IssueLabelCandidate } from "@t3tools/contracts";
-import { foldSearchText } from "@t3tools/shared/path";
-import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
+import type { IssueAssigneeCandidate, IssueDetail, IssueLabelCandidate } from "@liverary/contracts";
+import { foldSearchText } from "@liverary/shared/path";
+import { foldPullRequestCompletionSearch } from "@liverary/shared/pullRequestComposerTrigger";
 
 import { selectionChanges, type SelectionDraft } from "./pullRequestSelection.ts";
 

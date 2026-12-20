@@ -47,23 +47,23 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import type * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
+} from "@liverary/contracts";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
+import type * as ProviderContinuationRequests from "@liverary/provider-core/server/ProviderContinuationRequests";
+import * as ProviderEventLoggers from "@liverary/provider-core/server/ProviderEventLoggers";
+import { makeProviderFailure } from "@liverary/provider-core/server/failure";
+import type * as McpProviderSession from "@liverary/provider-core/server/mcpSession";
 import {
   LIVERARY_BROWSER_TOOL_INSTRUCTIONS,
   LIVERARY_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
-} from "@t3tools/provider-core/server/orchestrationInstructions";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { formatClaudeResumeCompactionQuestion } from "@t3tools/shared/claudeCompaction";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { mcpAppFromToolItem, toolOutputImages } from "@t3tools/shared/toolOutput";
+} from "@liverary/provider-core/server/orchestrationInstructions";
+import * as AdapterHarness from "@liverary/provider-testing/adapterHarness";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { formatClaudeResumeCompactionQuestion } from "@liverary/shared/claudeCompaction";
+import { backgroundWorkHoldsCompletion } from "@liverary/shared/orchestrationV2PendingBackgroundWork";
+import { mcpAppFromToolItem, toolOutputImages } from "@liverary/shared/toolOutput";
 import { Tool } from "effect/ai";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, SourceControlProviderKind } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, SourceControlProviderKind } from "@liverary/contracts";
 import { mSource, type M } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -74,7 +74,7 @@ const repositoryIdentity = {
     remoteUrl: "https://github.com/liverarytools/liverary.git",
   },
   provider: SourceControlProviderKind.make("github"),
-  owner: "t3tools",
+  owner: "liverarytools",
   name: "liverary",
   displayName: "Liverary",
 };

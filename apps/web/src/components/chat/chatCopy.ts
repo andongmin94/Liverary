@@ -1,4 +1,4 @@
-import type { ProviderApprovalOption } from "@t3tools/contracts";
+import type { ProviderApprovalOption } from "@liverary/contracts";
 import { msg, type Msg } from "gt-react";
 import { m } from "../../i18n/messages";
 

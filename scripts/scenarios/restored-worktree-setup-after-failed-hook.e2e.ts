@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { makeState, rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 const decodeThread = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ threadId: ThreadId })),
@@ -16,8 +16,8 @@ const decodeThread = Schema.decodeUnknownSync(
 test(
   "Continuing after a failed checkout hook still runs restored worktree setup",
   WEB,
-  async ({ t3, app, screen }) => {
-    const project = await t3.project("demo");
+  async ({ liverary, app, screen }) => {
+    const project = await liverary.project("demo");
     const { cli } = makeState(LIVERARY_HOME);
     await runPromise(
       Effect.gen(function* () {
@@ -85,7 +85,7 @@ test(
     );
     await runPromise(run("git", ["worktree", "remove", worktreePath], { cwd: project }));
 
-    await t3.open(thread);
+    await liverary.open(thread);
     const exists = (file: string) =>
       runPromise(
         Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(`${worktreePath}/${file}`)),

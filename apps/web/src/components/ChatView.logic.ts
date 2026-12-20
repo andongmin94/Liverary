@@ -1,8 +1,8 @@
-import { isLatestRunSettled } from "@t3tools/client-runtime/state/models";
-import { threadCanSteer } from "@t3tools/client-runtime/state/thread-workflows";
-import { toServerClock } from "@t3tools/client-runtime/clock";
-import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
-import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import { isLatestRunSettled } from "@liverary/client-runtime/state/models";
+import { threadCanSteer } from "@liverary/client-runtime/state/thread-workflows";
+import { toServerClock } from "@liverary/client-runtime/clock";
+import { deriveThreadTitleSeed } from "@liverary/client-runtime/operations";
+import { replaceComposerContextReferences } from "@liverary/shared/composerContextReferences";
 import { getMessages, msg, plural, part } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../i18n/messages";
@@ -11,32 +11,32 @@ import {
   isCompactionCommandMessage,
   type OrchestrationV2ProviderTurn,
   type RunAttemptId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   deriveLatestThreadRun,
   deriveThreadRuntime,
-} from "@t3tools/client-runtime/state/thread-execution";
-import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
-import { turnChanges } from "@t3tools/client-runtime/state/thread-repositories";
-import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
+} from "@liverary/client-runtime/state/thread-execution";
+import { findRevertCheckpoint } from "@liverary/client-runtime/state/thread-checkpoints";
+import { turnChanges } from "@liverary/client-runtime/state/thread-repositories";
+import { COMPACT_COMMAND_PATTERN } from "@liverary/client-runtime/state/context-window";
 import * as Option from "effect/Option";
 import type { SetStateAction } from "react";
 import {
   applyClaudePromptEffortPrefix,
   resolvePromptInjectedEffort,
   trimMessageText,
-} from "@t3tools/shared/model";
+} from "@liverary/shared/model";
 import { getProviderModelCapabilities } from "../providerModels";
 import {
   translatableError,
   sanitizeThreadErrorMessage,
   thrownErrorMessage,
-} from "@t3tools/client-runtime/errors";
+} from "@liverary/client-runtime/errors";
 import type {
   EnvironmentThread,
   ThreadStructure,
   ThreadStructureRuntime,
-} from "@t3tools/client-runtime/state/shell";
+} from "@liverary/client-runtime/state/shell";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -64,25 +64,25 @@ import {
   type ThreadLinkedPullRequest,
   type RunId,
   type WorktreeSetupSnapshot,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   resolveWorktreeSetupSnapshot,
   worktreeSetupAgentStarted,
-} from "@t3tools/client-runtime/worktree-setup";
+} from "@liverary/client-runtime/worktree-setup";
 import * as DateTime from "effect/DateTime";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
+import { resolveAssetUrl } from "@liverary/client-runtime/state/assets";
 import {
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@liverary/client-runtime/state/runtime";
 import { readComposerImageBytes } from "./chat/composerAttachmentFiles";
-import { videoMimeType } from "@t3tools/shared/video";
+import { videoMimeType } from "@liverary/shared/video";
 import {
   appendCodexArtifactTemplateUsePrompt,
   codexArtifactTemplateUsePrompt,
   type CodexArtifactTemplate,
-} from "@t3tools/shared/codexArtifactTemplates";
-import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
+} from "@liverary/shared/codexArtifactTemplates";
+import { presentThreadShell } from "@liverary/client-runtime/state/shell";
 import {
   type ChatMessage,
   isFileAttachment,
@@ -111,14 +111,14 @@ import {
   formatInlineContextReference,
   removeInlineContextReference,
   stripInlineContextReferences,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@liverary/client-runtime/composer-editor/inline-context-references";
 import {
   buildMessageContext,
   previewAnnotationContextLabel,
   reviewCommentContextLabel,
   terminalContextReference,
 } from "../lib/composerContextRecords";
-import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import type { ComposerDispatchMode } from "@liverary/client-runtime/state/composer-dispatch";
 import type { DraftThreadEnvMode } from "../composerDraftStore";
 import { type ComposerSubmissionIntent } from "../composer-logic";
 import type { ReviewCommentContext } from "../reviewCommentContext";
@@ -367,7 +367,7 @@ export {
   holdWorktreeSetupSnapshot,
   resolveVisibleWorktreeSetup,
   type HeldWorktreeSetup,
-} from "@t3tools/client-runtime/worktree-setup";
+} from "@liverary/client-runtime/worktree-setup";
 
 export function resolveWorktreeSetupProgress(input: {
   threadId: ThreadId;
@@ -785,7 +785,7 @@ export function collectUserMessageBlobPreviewUrls(message: ChatMessage): string[
 
 export { readFileAsDataUrl } from "../lib/imageCompression";
 
-export { resolveSendEnvMode } from "@t3tools/shared/projectSettings";
+export { resolveSendEnvMode } from "@liverary/shared/projectSettings";
 
 export function resolveBackgroundDraftWorkspaceOptions(input: {
   envMode: DraftThreadEnvMode;
@@ -1299,7 +1299,7 @@ export function mergeDirectPreviewAnnotation(input: {
   return { images, previewAnnotations };
 }
 
-export { isThreadWokeUnseen } from "@t3tools/client-runtime/state/thread-settled";
+export { isThreadWokeUnseen } from "@liverary/client-runtime/state/thread-settled";
 
 export function formatOutgoingPrompt(params: {
   provider: ProviderDriverKind;

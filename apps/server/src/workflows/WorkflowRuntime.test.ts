@@ -2,7 +2,7 @@ import { engineTag, type WorkflowDefinition } from "./workflow.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -42,11 +42,11 @@ const watchChanges =
     });
 
 /** Waits to be let go. */
-const hold = `T3.workflow("hold", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
-  Effect.map(T3.wait("go", { returns: Schema.String }), (said) => Option.getOrElse(said, () => "nobody")),
+const hold = `Liverary.workflow("hold", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
+  Effect.map(Liverary.wait("go", { returns: Schema.String }), (said) => Option.getOrElse(said, () => "nobody")),
 );
 `;
-const greet = (says: string) => `const { workflow } = T3;
+const greet = (says: string) => `const { workflow } = Liverary;
 workflow("greet", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
   Effect.succeed(${JSON.stringify(says)}),
 );
@@ -179,7 +179,7 @@ it.effect(
         yield* workflows.waitFor(held.runId, (run) => run.status === "waiting");
 
         // A file that does not parse is not written, and says where it breaks.
-        const broken = yield* definitions.save("greet.ts", "T3.workflow(\n  'x',\n];\n");
+        const broken = yield* definitions.save("greet.ts", "Liverary.workflow(\n  'x',\n];\n");
         assert.isFalse(broken.changed);
         assert.deepStrictEqual(
           broken.problems.map((problem) => [problem.file, problem.line]),
@@ -205,27 +205,27 @@ it.effect(
         // Nor one with an option nothing reads, or a time a schedule cannot fire at.
         const misspelt = yield* definitions.save(
           "misspelt.ts",
-          'T3.workflow("misspelt", { version: 1, payload: Schema.Struct({}), retries: 2 }, () => Effect.void);\n',
+          'Liverary.workflow("misspelt", { version: 1, payload: Schema.Struct({}), retries: 2 }, () => Effect.void);\n',
         );
         assert.include(misspelt.problems[0]?.message ?? "", "does not take `retries`");
         const late = yield* definitions.save(
           "late.ts",
-          'T3.workflow("late", { version: 1, payload: T3.Tick, triggers: [T3.daily("9am")] }, () => Effect.void);\n',
+          'Liverary.workflow("late", { version: 1, payload: Liverary.Tick, triggers: [Liverary.daily("9am")] }, () => Effect.void);\n',
         );
         assert.include(late.problems[0]?.message ?? "", "24-hour time");
         const weekday = yield* definitions.save(
           "weekday.ts",
-          'T3.workflow("weekday", { version: 1, payload: T3.Tick, triggers: [T3.daily("09:00", 1)] }, () => Effect.void);\n',
+          'Liverary.workflow("weekday", { version: 1, payload: Liverary.Tick, triggers: [Liverary.daily("09:00", 1)] }, () => Effect.void);\n',
         );
         assert.include(weekday.problems[0]?.message ?? "", "options must be an object");
         const banana = yield* definitions.save(
           "banana.ts",
-          'T3.workflow("banana", { version: 1, payload: T3.Tick, triggers: [T3.every("banana")] }, () => Effect.void);\n',
+          'Liverary.workflow("banana", { version: 1, payload: Liverary.Tick, triggers: [Liverary.every("banana")] }, () => Effect.void);\n',
         );
         assert.include(banana.problems[0]?.message ?? "", 'Write one such as "5 minutes"');
         const twoHooks = yield* definitions.save(
           "hooks.ts",
-          'T3.workflow("hooks", { version: 1, payload: T3.WebhookRequest, triggers: [T3.webhook("in"), T3.webhook("in")] }, () => Effect.void);\n',
+          'Liverary.workflow("hooks", { version: 1, payload: Liverary.WebhookRequest, triggers: [Liverary.webhook("in"), Liverary.webhook("in")] }, () => Effect.void);\n',
         );
         assert.include(twoHooks.problems[0]?.message ?? "", 'two hooks named "in"');
         assert.include((yield* definitions.remove("hold.ts")).problems[0]?.message ?? "", "hold@1");
@@ -243,7 +243,7 @@ it.effect(
         );
         // Only that file is held back: another file's change still runs, and the held one says why.
         const other =
-          'T3.workflow("other", { version: 1, payload: Schema.Struct({}) }, () => Effect.void);\n';
+          'Liverary.workflow("other", { version: 1, payload: Schema.Struct({}) }, () => Effect.void);\n';
         // A file the folder's naming leaves out says so, instead of never running without a word.
         yield* fileSystem.writeFileString(at("my flow.ts"), other);
         assert.deepStrictEqual(yield* definitions.save("other.ts", other), {
@@ -293,7 +293,7 @@ it.effect(
 
         // Someone breaks a file outside the app: its last good version keeps running, and the
         // other files go on changing.
-        yield* writeOutside("greet.ts", "T3.workflow(");
+        yield* writeOutside("greet.ts", "Liverary.workflow(");
         yield* waitForProblem(workflows, true);
         const read = yield* definitions.read;
         assert.deepStrictEqual(
@@ -399,7 +399,7 @@ it.effect(
         // A definition that passes the checks but takes the engine down at start changes nothing.
         yield* fileSystem.writeFileString(
           at("broken.ts"),
-          'T3.workflow("broken", { version: 1, payload: Schema.Struct({}) }, () => Effect.void);\n',
+          'Liverary.workflow("broken", { version: 1, payload: Schema.Struct({}) }, () => Effect.void);\n',
         );
         const fellBack = yield* definitions.save("greet.ts", greet("hello"));
         assert.isTrue(fellBack.changed);
@@ -461,12 +461,12 @@ it.effect("a file given up on registers nothing into the file that loads after i
     const { at, fileSystem } = yield* setup();
     yield* fileSystem.writeFileString(
       at("slow.ts"),
-      'await new Promise((resolve) => { globalThis.t3TestResume = resolve; });\nT3.workflow("slow", { version: 1, payload: Schema.Struct({}) }, () => Effect.void);\n',
+      'await new Promise((resolve) => { globalThis.liveraryTestResume = resolve; });\nLiverary.workflow("slow", { version: 1, payload: Schema.Struct({}) }, () => Effect.void);\n',
     );
     // The second file goes on loading until the first one's top level has run to its end.
     yield* fileSystem.writeFileString(
       at("next.ts"),
-      `${greet("hi")}globalThis.t3TestResume();\nawait new Promise((resolve) => setImmediate(resolve));\n`,
+      `${greet("hi")}globalThis.liveraryTestResume();\nawait new Promise((resolve) => setImmediate(resolve));\n`,
     );
     yield* WorkflowRuntime.loadDefinitions(at("slow.ts"), 0, 50).pipe(Effect.flip);
     const loaded = yield* WorkflowRuntime.loadDefinitions(at("next.ts"));
@@ -545,7 +545,7 @@ it.effect("a definition without a payload is reported and keeps the other files'
     const { fileSystem, at, runtime } = yield* setup();
     yield* fileSystem.writeFileString(
       at("nopayload.ts"),
-      'T3.workflow("nopayload", { version: 1 }, () => Effect.succeed("hi"));\n',
+      'Liverary.workflow("nopayload", { version: 1 }, () => Effect.succeed("hi"));\n',
     );
     yield* Effect.gen(function* () {
       const workflows = yield* Workflows.Workflows;
@@ -576,7 +576,7 @@ it.live("a file loads again with the current version of the helpers it imports",
     yield* fileSystem.writeFileString(at("_helpers.ts"), 'export const x = "old";\n');
     yield* fileSystem.writeFileString(
       at("demo.ts"),
-      'import { x } from "./_helpers.ts";\nT3.workflow("demo", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () => Effect.succeed(x));\n',
+      'import { x } from "./_helpers.ts";\nLiverary.workflow("demo", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () => Effect.succeed(x));\n',
     );
     const twice = `
       import * as NodeFS from "node:fs";
@@ -656,7 +656,7 @@ it.live("a load that cannot find a helper counts it among the files it imports",
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     yield* fileSystem.writeFileString(
       at("demo.ts"),
-      'import { value } from "./helpers/value.ts";\nT3.workflow("demo", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () => Effect.succeed(value));\n',
+      'import { value } from "./helpers/value.ts";\nLiverary.workflow("demo", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () => Effect.succeed(value));\n',
     );
     const twice = `
       import * as NodeFS from "node:fs";
@@ -771,8 +771,8 @@ it.effect(
       });
       yield* fileSystem.writeFileString(
         at("helper.ts"),
-        `T3.workflow("helper", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
-  Effect.map(T3.agent("work", { brief: "Do it.", project: "p" }), (done) => done.value),
+        `Liverary.workflow("helper", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
+  Effect.map(Liverary.agent("work", { brief: "Do it.", project: "p" }), (done) => done.value),
 );
 `,
       );
@@ -860,8 +860,8 @@ it.effect("cancellation stops linked launches and corrections acknowledged late"
       });
       yield* fileSystem.writeFileString(
         at("helper.ts"),
-        `T3.workflow("helper", { version: 1, payload: Schema.Struct({}) }, () =>
-  Effect.asVoid(T3.agent("work", { brief: "Do it.", project: "p", environment: "env-b", returns: Schema.Struct({ head: Schema.String }) })),
+        `Liverary.workflow("helper", { version: 1, payload: Schema.Struct({}) }, () =>
+  Effect.asVoid(Liverary.agent("work", { brief: "Do it.", project: "p", environment: "env-b", returns: Schema.Struct({ head: Schema.String }) })),
 );
 `,
       );
@@ -893,9 +893,9 @@ it.effect(
       // Its top level counts the times it was loaded.
       yield* fileSystem.writeFileString(
         at("counted.ts"),
-        "globalThis.t3GatedLoads = (globalThis.t3GatedLoads ?? 0) + 1;\nexport default [];\n",
+        "globalThis.liveraryGatedLoads = (globalThis.liveraryGatedLoads ?? 0) + 1;\nexport default [];\n",
       );
-      const loads = () => (globalThis as { t3GatedLoads?: number }).t3GatedLoads ?? 0;
+      const loads = () => (globalThis as { liveraryGatedLoads?: number }).liveraryGatedLoads ?? 0;
       yield* Effect.gen(function* () {
         const { turn, context } = yield* WorkflowRuntime.gate(made, directory);
         const workflows = Context.get(context, Workflows.Workflows);

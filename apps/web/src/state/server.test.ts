@@ -2,14 +2,14 @@ import {
   BearerConnectionTarget,
   PrimaryConnectionTarget,
   type EnvironmentConnectionPhase,
-} from "@t3tools/client-runtime/connection";
-import { EnvironmentId, type KeybindingRule, type ServerConfig } from "@t3tools/contracts";
+} from "@liverary/client-runtime/connection";
+import { EnvironmentId, type KeybindingRule, type ServerConfig } from "@liverary/contracts";
 import {
   DEFAULT_KEYBINDINGS,
   DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingsConfig,
   extractKeybindingOverrides,
-} from "@t3tools/shared/keybindings";
+} from "@liverary/shared/keybindings";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 

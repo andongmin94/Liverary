@@ -1,5 +1,5 @@
-import type { ThreadId } from "@t3tools/contracts";
-import { restoreHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
+import type { ThreadId } from "@liverary/contracts";
+import { restoreHistoryPageBodies } from "@liverary/shared/orchestrationV2DedupedBodies";
 import * as Effect from "effect/Effect";
 
 import type { PreparedConnection } from "../connection/model.ts";

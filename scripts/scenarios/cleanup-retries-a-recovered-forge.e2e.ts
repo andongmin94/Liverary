@@ -1,20 +1,20 @@
-import { CommandId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
-import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
+import { CommandId, ProviderInstanceId, ThreadId } from "@liverary/contracts";
+import { writeFakeCli } from "@liverary/provider-testing/fakeCli";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "Retrying merged worktree cleanup reads a forge that has recovered",
   WEB,
-  async ({ t3, app, screen }) => {
+  async ({ liverary, app, screen }) => {
     const exists = (path: string) =>
       runPromise(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)));
-    const project = await t3.project("cleanup-demo");
+    const project = await liverary.project("cleanup-demo");
     const upstream = `${project}-upstream.git`;
     const recovered = `${project}/../forge-recovered.json`;
     const git = (...args: string[]) => runPromise(run("git", args, { cwd: project }));
@@ -106,7 +106,7 @@ test(
         `,
       });
       await setCleanup(true);
-      await t3.open("/settings/maintenance");
+      await liverary.open("/settings/maintenance");
       const deleteNow = screen.getByRole("button", "Delete now", { exact: true });
       await deleteNow.tap();
       await screen.getByText(/Cleanup failed on/).waitFor();

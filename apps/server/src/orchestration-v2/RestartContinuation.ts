@@ -1,10 +1,10 @@
-import { latestProviderTurnForAttempt } from "@t3tools/contracts";
+import { latestProviderTurnForAttempt } from "@liverary/contracts";
 import { isRestartContinuationSource } from "./RestartBackgroundNote.ts";
 import { continuationFailedBeforePrompt } from "./RestartBackgroundNote.ts";
 import { isRestartNoteSource } from "./RestartBackgroundNote.ts";
 import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
-import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { runRanAfter } from "@liverary/shared/orchestrationV2ThreadError";
+import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 import {
   CommandId,
   isOrchestrationV2WorkActive,
@@ -12,7 +12,7 @@ import {
   type OrchestrationV2Run,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type {

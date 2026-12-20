@@ -1,18 +1,18 @@
 import { liveAttachmentCapabilities } from "./chatViewSend";
 import { getMessages, useMessages, msg } from "gt-react";
-import { trimMessageText } from "@t3tools/shared/model";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { trimMessageText } from "@liverary/shared/model";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import {
   makeQueuedRunEditStore,
   makeQueuedRunsAtom,
   queuedRunEditBlockedReason,
-} from "@t3tools/client-runtime/queued-run-edit";
-import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
+} from "@liverary/client-runtime/queued-run-edit";
+import { derivePendingThreadRequests } from "@liverary/client-runtime/state/thread-requests";
 
-import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
+import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
+import { deriveThreadQueueWorkflowState } from "@liverary/client-runtime/state/thread-workflows";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type ChatAttachment,
@@ -28,13 +28,13 @@ import {
   type ScopedThreadRef,
   type ThreadContextRecord,
   type ThreadId,
-} from "@t3tools/contracts";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+} from "@liverary/contracts";
+import { scopedThreadKey } from "@liverary/client-runtime/environment";
 import {
   restoreAttachmentOnlyBootstrapPrompt,
   stripAttachmentOnlyBootstrapPrompt,
-} from "@t3tools/shared/composerContextReferences";
-import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
+} from "@liverary/shared/composerContextReferences";
+import { restoreTrailingTokenSpace } from "@liverary/shared/composerInlineTokens";
 import { Atom } from "effect/reactivity";
 import { useEffect, type RefObject } from "react";
 import { useAssetUrls } from "../../assets/assetUrls";
@@ -54,12 +54,12 @@ import {
   releaseDraftAttachments,
   startAttachmentUpload,
 } from "../../lib/attachmentUploadQueue";
-import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
+import { collectComposerPromptInlineTokens } from "@liverary/client-runtime/composer-editor/mentions";
 import { buildMessageContext, isResponseContextRecord } from "../../lib/composerContextRecords";
 import {
   collectInlineContextIds,
   removeInlineContextReference,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { readFileAsDataUrl } from "../../lib/imageCompression";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
@@ -438,7 +438,7 @@ export function useQueuedRunEdit(input: {
     queuedRunEditBlockedReason({
       openQuestionCount: derivePendingThreadRequests(serverProjection).userInputs.length,
     }) !== null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the saved draft and its message load from outside React
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- the saved draft and its message load from outside React
   useEffect(() => {
     if (savedEditRun === undefined || savedEditMessage === undefined) return;
     if (activeThreadId === null || resumeBlocked) return;

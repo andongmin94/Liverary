@@ -14,9 +14,9 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ServerSettings,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { ManagedPolicyFileError } from "@t3tools/shared/managedPolicyFile";
+} from "@liverary/contracts";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { ManagedPolicyFileError } from "@liverary/shared/managedPolicyFile";
 
 import { BUILT_IN_DRIVERS } from "../provider/builtInDrivers.ts";
 import * as ManagedPolicy from "./ManagedPolicy.ts";

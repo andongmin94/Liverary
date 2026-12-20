@@ -2,7 +2,7 @@
 import { expect } from "e2e";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { makeState, runPromise, test, WEB } from "./t3.ts";
+import { makeState, runPromise, test, WEB } from "./liverary.ts";
 
 const FILE = "quarterly-handoff.txt";
 const CONTENT = "Handoff notes from the shared file";
@@ -10,11 +10,11 @@ const CONTENT = "Handoff notes from the shared file";
 test(
   "A citation finds one file listed by two overlapping projects",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const repository = await t3.project("reports", { [`docs/${FILE}`]: CONTENT });
+  async ({ liverary, app, browser, screen }) => {
+    const repository = await liverary.project("reports", { [`docs/${FILE}`]: CONTENT });
     const nested = `${repository}/docs`;
-    const project = await t3.project("planning");
-    const thread = await t3.thread({
+    const project = await liverary.project("planning");
+    const thread = await liverary.thread({
       project,
       title: "Find the report",
       messages: [`See :codex-file-citation{path="${FILE}" line_range_start="1"}`],
@@ -22,7 +22,7 @@ test(
     const { cli } = makeState(LIVERARY_HOME);
     await runPromise(cli(["project", "add", nested, "--title", "Report docs"]));
     try {
-      await t3.open(thread);
+      await liverary.open(thread);
       await screen.getByRole("button", /^Agent See/).tap();
       await screen.getByRole("link", /^quarterly-handoff\.txt/).tap();
 

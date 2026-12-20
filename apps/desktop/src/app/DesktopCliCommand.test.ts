@@ -4,7 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -216,7 +216,7 @@ it.layer(posixServices)("DesktopCliCommand (POSIX)", (it) => {
       yield* later.installOnFirstLaunch;
       expect(yield* fs.exists(path.join(laterHome, ".local", "bin", "liverary"))).toBe(false);
 
-      // An app that ran before left its settings or launcher. Its user may have removed t3 or
+      // An app that ran before left its settings or launcher. Its user may have removed liverary or
       // chosen another, so first launch leaves it to Settings, where Install still works.
       for (const left of ["data/desktop-settings.json", "bin/liverary"]) {
         const upgradedHome = yield* fs.makeTempDirectoryScoped();

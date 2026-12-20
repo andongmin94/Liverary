@@ -1,4 +1,4 @@
-import { EnvironmentId, type PreviewAnnotationPayload } from "@t3tools/contracts";
+import { EnvironmentId, type PreviewAnnotationPayload } from "@liverary/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -7,7 +7,7 @@ import {
   readComposerDraft,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { environmentContextRecord } from "@t3tools/shared/composerContextReferences";
+import { environmentContextRecord } from "@liverary/shared/composerContextReferences";
 import { buildMessageContext, previewAnnotationContextId } from "../../lib/composerContextRecords";
 import {
   createRetainedContextPayloads,

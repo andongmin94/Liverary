@@ -5,7 +5,7 @@ import {
   type SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderInstanceId, type ProviderReplayEntry } from "@t3tools/contracts";
+import { ProviderInstanceId, type ProviderReplayEntry } from "@liverary/contracts";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -13,8 +13,8 @@ import * as FileSystem from "effect/FileSystem";
 import { makeClaudeUserMessage } from "../src/orchestration-v2/Adapters/claudeUserMessage.ts";
 import { makeClaudeQueryOptions } from "../src/orchestration-v2/Adapters/claudeQueryOptions.ts";
 import { type ClaudeAgentSdkQueryOptions } from "../src/orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
-import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
-import { makeCheckpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { randomUuidV4 } from "@liverary/provider-core/server/randomUuid";
+import { makeCheckpointWorkspace } from "@liverary/provider-testing/replayWorkspace";
 
 const SCENARIO = "thread_fork_native_fork_local_rollback";
 const DEFAULT_OUTPUT = new URL(

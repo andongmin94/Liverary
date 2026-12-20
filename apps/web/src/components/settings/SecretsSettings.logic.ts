@@ -8,9 +8,9 @@ import {
   SimlockDeviceHostConfig,
   TextGeneratorConfig,
   UsageLimitSourceConfig,
-} from "@t3tools/contracts";
-import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+} from "@liverary/contracts";
+import { getProviderClient } from "@liverary/client-runtime/provider-clients";
+import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

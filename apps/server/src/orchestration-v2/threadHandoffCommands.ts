@@ -1,7 +1,7 @@
 import {
   type OrchestrationV2InternalCommand,
   type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";

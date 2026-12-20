@@ -18,8 +18,8 @@ import * as TestClock from "effect/testing/TestClock";
 import { ChildProcessSpawner } from "effect/process";
 import { describe, expect } from "vite-plus/test";
 
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import * as AcpSessionRuntime from "@liverary/provider-acp/server/AcpSessionRuntime";
+import { AgentScope } from "@liverary/shared/AgentScope";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 const __dirname = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
@@ -29,7 +29,7 @@ const mockAgentArgs = [mockAgentPath];
 const mockRuntimeOptions = {
   spawn: { command: mockAgentCommand, args: mockAgentArgs },
   cwd: process.cwd(),
-  clientInfo: { name: "t3-test", version: "0.0.0" },
+  clientInfo: { name: "liverary-test", version: "0.0.0" },
   authMethodId: "test",
 } satisfies AcpSessionRuntime.AcpSessionRuntimeOptions;
 
@@ -449,11 +449,11 @@ describe("AcpSessionRuntime", () => {
             env: { LIVERARY_ACP_MCP_ACP: "1" },
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           authMethodId: "test",
           mcpServers: [{ type: "stdio", name: "liverary", command: "/usr/bin/node", args: [] }],
           acpMcpServers: [{ type: "acp", name: "liverary", serverId: "liverary" }],
-          extraRoots: ["/tmp/t3-tracked"],
+          extraRoots: ["/tmp/liverary-tracked"],
           requestLogger: (event) =>
             Effect.sync(() => {
               requestEvents.push(event);
@@ -493,7 +493,7 @@ describe("AcpSessionRuntime", () => {
           AcpSessionRuntime.layer({
             spawn: { command: mockAgentCommand, args: mockAgentArgs },
             cwd: process.cwd(),
-            clientInfo: { name: "t3-test", version: "0.0.0" },
+            clientInfo: { name: "liverary-test", version: "0.0.0" },
             authMethodId: "test",
             ...(acceptsUnadvertisedHttpMcp ? { acceptsUnadvertisedHttpMcp } : {}),
             mcpServers: [
@@ -565,7 +565,7 @@ describe("AcpSessionRuntime", () => {
             env: { LIVERARY_ACP_V2_MANAGEMENT: "1" },
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           authMethodId: "test",
           requestLogger: (event) =>
             Effect.sync(() => {
@@ -610,7 +610,7 @@ describe("AcpSessionRuntime", () => {
             },
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           requestLogger: (event) =>
             Effect.sync(() => {
               requestEvents.push(event);
@@ -648,7 +648,7 @@ describe("AcpSessionRuntime", () => {
             },
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           onInitialized: (initializeResult) =>
             Effect.sync(() => {
               advertisedAuthMethodName = initializeResult.authMethods?.[0]?.name;
@@ -712,7 +712,7 @@ describe("AcpSessionRuntime", () => {
             args: mockAgentArgs,
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           authMethodId: "test",
         }),
       ),
@@ -743,7 +743,7 @@ describe("AcpSessionRuntime", () => {
             args: mockAgentArgs,
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           authMethodId: "test",
         }),
       ),
@@ -793,7 +793,7 @@ describe("AcpSessionRuntime", () => {
             },
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           authMethodId: "test",
         }),
       ),
@@ -854,7 +854,7 @@ describe("AcpSessionRuntime", () => {
             },
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           authMethodId: "test",
         }),
       ),
@@ -901,7 +901,7 @@ describe("AcpSessionRuntime", () => {
             },
           },
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           authMethodId: "test",
         }),
       ),
@@ -994,7 +994,7 @@ describe("AcpSessionRuntime", () => {
           requestEvents.find((event) => event.method === method && event.status === "started")
             ?.payload,
         ).toMatchObject({
-          additionalDirectories: ["/tmp/t3-attachments", "/tmp/t3-tracked"],
+          additionalDirectories: ["/tmp/liverary-attachments", "/tmp/liverary-tracked"],
           _meta: { negotiated: "0.0.0" },
         });
       }
@@ -1009,13 +1009,13 @@ describe("AcpSessionRuntime", () => {
               LIVERARY_ACP_SESSION_LIFECYCLE: "1",
             },
           },
-          additionalDirectories: ["/tmp/t3-attachments"],
-          extraRoots: ["/tmp/t3-tracked"],
+          additionalDirectories: ["/tmp/liverary-attachments"],
+          extraRoots: ["/tmp/liverary-tracked"],
           sessionMeta: (initializeResult) => ({
             negotiated: initializeResult.agentInfo?.version ?? "none",
           }),
           cwd: process.cwd(),
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
           requestLogger: (event) =>
             Effect.sync(() => {
               requestEvents.push(event);
@@ -1047,7 +1047,7 @@ describe("AcpSessionRuntime", () => {
           },
           cwd: process.cwd(),
           resumeSessionId: "stale-session-id",
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
         }),
       ),
       Effect.scoped,
@@ -1084,7 +1084,7 @@ describe("AcpSessionRuntime", () => {
           },
           cwd: process.cwd(),
           resumeSessionId: "mock-session-1",
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
         }),
       ),
       Effect.scoped,
@@ -1118,7 +1118,7 @@ describe("AcpSessionRuntime", () => {
           cwd: process.cwd(),
           resumeSessionId: "mock-session-1",
           sessionLoadReplayIdleGap: "50 millis",
-          clientInfo: { name: "t3-test", version: "0.0.0" },
+          clientInfo: { name: "liverary-test", version: "0.0.0" },
         }),
       ),
       Effect.scoped,

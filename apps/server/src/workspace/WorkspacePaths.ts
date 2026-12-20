@@ -5,9 +5,9 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { routineSpan } from "@t3tools/shared/observability";
+import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { routineSpan } from "@liverary/shared/observability";
 
 /** Resolve candidate and root consistently before checking containment. */
 export const isWithinRoot = (path: Path.Path, candidate: string, root: string) => {

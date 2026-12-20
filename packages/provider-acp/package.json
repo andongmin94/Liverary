@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/provider-acp",
+  "name": "@liverary/provider-acp",
   "private": true,
   "type": "module",
   "exports": {
@@ -68,9 +68,9 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/provider-core": "workspace:*",
-    "@t3tools/shared": "workspace:*",
+    "@liverary/contracts": "workspace:*",
+    "@liverary/provider-core": "workspace:*",
+    "@liverary/shared": "workspace:*",
     "diff": "8.0.3",
     "effect": "catalog:"
   },

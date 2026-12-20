@@ -5,7 +5,7 @@ import {
   type ProjectId,
   type RuntimeMode,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { useMessages } from "gt-react";
 
 import { useManagedPolicy } from "../../state/managedPolicy";

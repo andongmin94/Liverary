@@ -5,11 +5,11 @@ import {
   ProviderInstanceId,
   RunId,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
   formatClaudeResumeCompactionQuestion,
-} from "@t3tools/shared/claudeCompaction";
+} from "@liverary/shared/claudeCompaction";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveResumeCompaction } from "./contextWindow.ts";

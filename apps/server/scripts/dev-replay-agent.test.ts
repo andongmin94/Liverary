@@ -4,12 +4,12 @@ import {
   ProviderInstanceId,
   ProviderSessionId,
   ThreadId,
-} from "@t3tools/contracts";
-import { AcpProviderCapabilities, makeAcpAdapter } from "@t3tools/provider-acp/server/adapter";
-import { extractAcpSubagentSessionEvent } from "@t3tools/provider-acp/server/subagentSessions";
-import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+} from "@liverary/contracts";
+import { AcpProviderCapabilities, makeAcpAdapter } from "@liverary/provider-acp/server/adapter";
+import { extractAcpSubagentSessionEvent } from "@liverary/provider-acp/server/subagentSessions";
+import * as AcpSessionRuntime from "@liverary/provider-acp/server/AcpSessionRuntime";
+import * as AdapterHarness from "@liverary/provider-testing/adapterHarness";
+import { resolveSelfInvocation } from "@liverary/shared/nodeRuntime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

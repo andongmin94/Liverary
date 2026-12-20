@@ -1,7 +1,7 @@
 import {
   detectPastedSecret,
   secretRequestPrivacyNote,
-} from "@t3tools/client-runtime/secret-request";
+} from "@liverary/client-runtime/secret-request";
 import { T, useGT, useMessages } from "gt-react";
 import {
   ChevronDownIcon,

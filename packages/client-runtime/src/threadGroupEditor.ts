@@ -4,8 +4,8 @@ import {
   type ProjectIconColor,
   type ProjectIconOverride,
   type ThreadGroup,
-} from "@t3tools/contracts";
-import { countProjectMonogramGraphemes, projectMonogram } from "@t3tools/shared/projectMonogram";
+} from "@liverary/contracts";
+import { countProjectMonogramGraphemes, projectMonogram } from "@liverary/shared/projectMonogram";
 import * as Schema from "effect/Schema";
 import emojiRegex from "emoji-regex";
 

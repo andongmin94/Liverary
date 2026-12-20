@@ -1,4 +1,4 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 
@@ -11,9 +11,9 @@ import type { MessageResolver } from "../../i18n/messages";
 import {
   deriveAvailableInstanceId,
   deriveInstanceId,
-} from "@t3tools/client-runtime/provider-instance-ids";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+} from "@liverary/client-runtime/provider-instance-ids";
+import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
+import type { ProviderClientDefinition } from "@liverary/provider-core/client";
 import {
   AuthProvidersManageScope,
   ProviderInstanceId,
@@ -21,7 +21,7 @@ import {
   type EnvironmentId,
   type ProviderInstanceConfig,
   isManagedDriverAllowed,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import {
   useEnvironmentSettings,

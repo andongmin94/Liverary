@@ -1,6 +1,6 @@
-import type { EnvironmentId, ServerConfig, ServerSelfUpdateCapability } from "@t3tools/contracts";
-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
-import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
+import type { EnvironmentId, ServerConfig, ServerSelfUpdateCapability } from "@liverary/contracts";
+import type { ServerUpdateState } from "@liverary/client-runtime/state/server";
+import { compareSemverVersions, parseSemver } from "@liverary/shared/semver";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";

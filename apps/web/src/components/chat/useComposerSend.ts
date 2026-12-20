@@ -1,7 +1,7 @@
 import * as Equal from "effect/Equal";
 import { useMessages, msg } from "gt-react";
 
-import { isForkComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
+import { isForkComposerCommand, parseSideChatCommand } from "@liverary/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -16,21 +16,21 @@ import {
   snapshotComposerSend,
   withMessageContext,
 } from "../ChatView.logic";
-import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
+import { isUsageLimitsCommand } from "@liverary/shared/usageLimits";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
   type ResponseContextRecord,
   type ThreadContextRecord,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   declinePendingApprovals,
   sendApprovalFeedback,
-} from "@t3tools/client-runtime/state/thread-requests";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+} from "@liverary/client-runtime/state/thread-requests";
+import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
 import { type SetStateAction, useRef } from "react";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { settlePromise, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { type ComposerSubmissionIntent } from "../../composer-logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
@@ -51,7 +51,7 @@ import {
   collectInlineContextIds,
   ensureInlineContextReferences,
   formatInlineContextReference,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@liverary/client-runtime/composer-editor/inline-context-references";
 import {
   previewAnnotationContextReference,
   responseContextReference,
@@ -74,8 +74,8 @@ import {
   FORK_UNAVAILABLE,
   type ComposerDispatchMode,
   type ForkLatest,
-} from "@t3tools/client-runtime/state/composer-dispatch";
-import { resolveComposerTextCommand } from "@t3tools/client-runtime/state/composer-dispatch";
+} from "@liverary/client-runtime/state/composer-dispatch";
+import { resolveComposerTextCommand } from "@liverary/client-runtime/state/composer-dispatch";
 import {
   readAttachmentUpload,
   releaseSubmittedDraftAttachments,
@@ -94,7 +94,7 @@ import { ensureWorktreeLayoutApproved } from "../../worktreeLayoutApproval";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   threadContextsOutsideEnvironment,
-} from "@t3tools/shared/composerContextReferences";
+} from "@liverary/shared/composerContextReferences";
 import {
   type ComposerTurn,
   type PreparedTurn,
@@ -110,7 +110,7 @@ import {
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
+} from "@liverary/client-runtime/state/shell";
 import type { Dispatch } from "react";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import type { ChatComposerHandle } from "../../composerHandleContext";

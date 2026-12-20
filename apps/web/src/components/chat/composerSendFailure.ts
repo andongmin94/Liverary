@@ -2,7 +2,7 @@ import type {
   ComposerContextRecord,
   OrchestrationMessageContext,
   ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -10,12 +10,12 @@ import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachmen
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
-} from "@t3tools/shared/composerContextClipboard";
+} from "@liverary/shared/composerContextClipboard";
 import { readAttachmentUpload } from "../../lib/attachmentUploadQueue";
 import {
   collectInlineContextIds,
   formatInlineContextReference,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@liverary/client-runtime/composer-editor/inline-context-references";
 import {
   asKnownContextRecord,
   copyableAttachmentContextRecord,

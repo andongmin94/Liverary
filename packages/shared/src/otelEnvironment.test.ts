@@ -16,13 +16,13 @@ describe("OtelEnvironment", () => {
   it.effect.each([
     { name: "spec true", env: { OTEL_SDK_DISABLED: "true" }, disabled: true, warnings: [SPEC_OFF] },
     {
-      name: "t3 1",
+      name: "liverary 1",
       env: { LIVERARY_OTEL_SDK_DISABLED: "1" },
       disabled: true,
       warnings: [LIVERARY_OFF],
     },
     {
-      name: "t3 false overrides spec true",
+      name: "liverary false overrides spec true",
       env: { LIVERARY_OTEL_SDK_DISABLED: "false", OTEL_SDK_DISABLED: "true" },
       disabled: false,
       warnings: [],
@@ -141,9 +141,9 @@ describe("OtelEnvironment", () => {
   });
 
   describe("resolveSignalEndpoint", () => {
-    const t3Export = {
+    const liveraryExport = {
       protocol: "http/json",
-      headers: { "x-key": "t3" },
+      headers: { "x-key": "liverary" },
       exportIntervalMs: 5_000,
     } as const;
     const withLogs = (logs: OtelEnvironment.OtelSignal, disabled = false) => ({
@@ -161,10 +161,10 @@ describe("OtelEnvironment", () => {
       {
         name: "LIVERARY_OTLP_*_URL wins over a signal the OTEL variables turned off",
         otel: withLogs(OtelEnvironment.OtelSignal.Off()),
-        t3Url: "http://t3:4318/v1/logs",
+        liveraryUrl: "http://liverary:4318/v1/logs",
         expected: {
-          url: "http://t3:4318/v1/logs",
-          export: t3Export,
+          url: "http://liverary:4318/v1/logs",
+          export: liveraryExport,
           source: "environment" as const,
           variable: "LIVERARY_OTLP_LOGS_URL",
         },
@@ -172,7 +172,7 @@ describe("OtelEnvironment", () => {
       {
         name: "an OTEL endpoint brings its headers and protocol over the fallback",
         otel: withLogs(otelExport),
-        t3Url: " ",
+        liveraryUrl: " ",
         expected: {
           url: "http://otel:4318/v1/logs",
           export: {
@@ -187,36 +187,36 @@ describe("OtelEnvironment", () => {
       {
         name: "a signal the OTEL variables turned off does not fall through",
         otel: withLogs(OtelEnvironment.OtelSignal.Off()),
-        t3Url: undefined,
+        liveraryUrl: undefined,
         expected: undefined,
       },
       {
         name: "an unset signal takes the first non-blank fallback, without the LIVERARY_OTLP_HEADERS",
         otel: withLogs(OtelEnvironment.OtelSignal.Unset()),
-        t3Url: undefined,
+        liveraryUrl: undefined,
         expected: {
           url: "http://settings:4318/v1/logs",
-          export: { ...t3Export, headers: undefined },
+          export: { ...liveraryExport, headers: undefined },
           source: "settings" as const,
         },
       },
       {
         name: "a desktop bootstrap URL that differs from the setting wins as the desktop's own",
         otel: withLogs(OtelEnvironment.OtelSignal.Unset()),
-        t3Url: undefined,
+        liveraryUrl: undefined,
         bootstrapUrl: "http://desktop:4318/v1/logs",
         expected: {
           url: "http://desktop:4318/v1/logs",
-          export: t3Export,
+          export: liveraryExport,
           source: "bootstrap" as const,
         },
       },
-    ])("$name", ({ otel, t3Url, bootstrapUrl = "", expected }) => {
+    ])("$name", ({ otel, liveraryUrl, bootstrapUrl = "", expected }) => {
       assert.deepStrictEqual(
         OtelEnvironment.resolveSignalEndpoint(
           otel,
           "logs",
-          { url: t3Url, export: t3Export },
+          { url: liveraryUrl, export: liveraryExport },
           { bootstrapUrl, settingsUrl: "http://settings:4318/v1/logs" },
         ),
         expected,

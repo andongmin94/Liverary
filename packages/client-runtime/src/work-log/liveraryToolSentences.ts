@@ -2,7 +2,7 @@ import { msg, select, part, type Msg } from "gt-i18n";
 
 /**
  * Whole sentences for each Liverary MCP tool row, keyed by the tool's labels from
- * `@t3tools/shared/liveraryMcpToolPresentation`.
+ * `@liverary/shared/liveraryMcpToolPresentation`.
  */
 export interface LiveraryToolSentence {
   readonly detail: (values: { status: string }) => string | Msg;

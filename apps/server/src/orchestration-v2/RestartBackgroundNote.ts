@@ -14,11 +14,14 @@ import {
   type OrchestrationV2TurnItem,
   type RunId,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
-import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentProjection";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@liverary/contracts";
+import { subagentHoldsCompletion } from "@liverary/provider-core/server/subagentProjection";
+import { backgroundWorkHoldsCompletion } from "@liverary/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
-import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import {
+  latestRootProviderFailure,
+  runRanAfter,
+} from "@liverary/shared/orchestrationV2ThreadError";
 
 type Work = OrchestrationV2RestartCancelledBackgroundWork;
 type Attempt = Pick<OrchestrationV2RunAttempt, "id" | "runId">;

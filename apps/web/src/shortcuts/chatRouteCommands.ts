@@ -1,4 +1,4 @@
-import { AuthPreviewOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthPreviewOperateScope, type EnvironmentId } from "@liverary/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg, type M } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
@@ -25,7 +25,7 @@ import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import {
   pickableProjectGroups,
   selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
+} from "@liverary/client-runtime/state/project-grouping";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {

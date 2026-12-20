@@ -2,8 +2,8 @@ import {
   type ModelCapabilities,
   ProviderDriverKind,
   type ProviderOptionDescriptor,
-} from "@t3tools/contracts";
-import { type CustomModelDefinition, createModelCapabilities } from "@t3tools/shared/model";
+} from "@liverary/contracts";
+import { type CustomModelDefinition, createModelCapabilities } from "@liverary/shared/model";
 import { msg, type M, type Msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

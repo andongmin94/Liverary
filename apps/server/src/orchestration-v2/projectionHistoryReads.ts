@@ -5,8 +5,8 @@ const encodeTimelineIntervals = Schema.encodeEffect(
   ),
 );
 import { projectTurnItemForWire } from "./WireProjection.ts";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
-import { RunId, ThreadId, TurnItemId, NodeId } from "@t3tools/contracts";
+import type { OrchestrationV2ProjectedTurnItem } from "@liverary/contracts";
+import { RunId, ThreadId, TurnItemId, NodeId } from "@liverary/contracts";
 import {
   localTimelineRow,
   type makeProjectionTimeline,

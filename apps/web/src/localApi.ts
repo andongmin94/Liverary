@@ -4,7 +4,7 @@ import type {
   ContextMenuItem,
   ContextMenuSource,
   LocalApi,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { getMessages, msg } from "gt-react";
 
 import { isWebUrl } from "./browser/webUrl";

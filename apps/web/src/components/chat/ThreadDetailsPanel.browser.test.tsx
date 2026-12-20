@@ -1,5 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef } from "@liverary/client-runtime/environment";
 import {
   AuthSourceControlWriteScope,
   EnvironmentId,
@@ -10,7 +10,7 @@ import {
   ThreadIssueLink,
   type ThreadPullRequestLink,
   type VcsRef,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -370,9 +370,9 @@ it("updates the draft base branch instead of checking out a previous worktree wh
     folder: worktreePath,
     hasServerThread: false,
     repo: {
-      currentBranch: "t3/previous",
+      currentBranch: "liverary/previous",
       refs: [
-        { name: "t3/previous", current: true, isDefault: false, worktreePath },
+        { name: "liverary/previous", current: true, isDefault: false, worktreePath },
         { name: "feature", current: false, isDefault: false, worktreePath: null },
         { name: "main", current: false, isDefault: true, worktreePath: "/work/repo" },
       ],
@@ -385,7 +385,7 @@ it("updates the draft base branch instead of checking out a previous worktree wh
     draftId,
   );
   store.setDraftThreadContext(draftId, {
-    branch: "t3/previous",
+    branch: "liverary/previous",
     worktreePath,
     envMode: "worktree",
   });
@@ -409,7 +409,7 @@ it("updates the draft base branch instead of checking out a previous worktree wh
   await setOpen(true);
 
   const branchTrigger = page.getByRole("combobox", { name: /^브랜치:/ });
-  await expect.element(branchTrigger).toHaveAccessibleName("브랜치: t3/previous에서");
+  await expect.element(branchTrigger).toHaveAccessibleName("브랜치: liverary/previous에서");
   expect(projectFileSubscriptions.size).toBeGreaterThan(0);
   await branchTrigger.click();
   await page.getByRole("option", { name: "feature", exact: true }).click();

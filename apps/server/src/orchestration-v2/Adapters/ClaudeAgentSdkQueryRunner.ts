@@ -25,8 +25,8 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { type OrchestrationV2ProviderSession, type ThreadId } from "@t3tools/contracts";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { type OrchestrationV2ProviderSession, type ThreadId } from "@liverary/contracts";
 import * as Cause from "effect/Cause";
 import * as Predicate from "effect/Predicate";
 
@@ -45,8 +45,8 @@ import {
   boundProviderEventForLogging,
   shouldPersistProviderEvent,
 } from "../../provider/EventNdjsonLogger.ts";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { providerProcessExitGuidance } from "@t3tools/provider-core/server/failure";
+import * as ProviderEventLoggers from "@liverary/provider-core/server/ProviderEventLoggers";
+import { providerProcessExitGuidance } from "@liverary/provider-core/server/failure";
 import { CLAUDE_PROVIDER } from "./ClaudeAdapterSupport.ts";
 import { makeClaudeProcessLauncher } from "./claudeProcess.ts";
 

@@ -17,10 +17,10 @@ import {
   VcsRepositoryDetectionError,
   VcsUnsupportedOperationError,
   type VcsError,
-} from "@t3tools/contracts";
-import { isMissingExecutable } from "@t3tools/source-control-core/server/discovery";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
+} from "@liverary/contracts";
+import { isMissingExecutable } from "@liverary/source-control-core/server/discovery";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { quoteGitPatchPath } from "@liverary/shared/gitPatchPath";
 import { parseGitfileTarget } from "../project/worktreeContainer.ts";
 import {
   makeGitVcsDriverCore,

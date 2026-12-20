@@ -6,7 +6,7 @@ import {
   latestExecutedRun,
   latestRootProviderFailure,
   runRanAfter,
-} from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@liverary/shared/orchestrationV2ThreadError";
 import {
   CommandId,
   isOrchestrationV2RunLive as isLiveRun,
@@ -23,7 +23,7 @@ import {
   type OrchestrationV2TurnItem,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { type makeMessageDelivery } from "./messageDelivery.ts";
 import { endPullRequestWatch } from "./threadPullRequestState.ts";
 import { deliveryRecords } from "./delegatedCompletion.ts";
@@ -35,7 +35,7 @@ import {
 import {
   derivePendingBackgroundWork,
   pendingBackgroundTurnItems,
-} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@liverary/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -45,7 +45,7 @@ import { CommandPolicyV2, isActiveRun } from "./CommandPolicy.ts";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { applyToProjection, emptyProjection, ProjectionStoreV2 } from "./ProjectionStore.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";
 import { type makeDelegatedTaskCommands } from "./delegatedTaskCommands.ts";

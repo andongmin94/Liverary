@@ -60,7 +60,7 @@ export function useComposerOverlayLayout({
     setScrollToEndClearance(scrollClearance(composerOverlayElement, next));
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a new conversation needs its composer inset before the timeline restores its position
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- a new conversation needs its composer inset before the timeline restores its position
   useLayoutEffect(() => {
     if (!composerOverlayElement) return;
     expandedHeight.current = 0;
@@ -73,7 +73,7 @@ export function useComposerOverlayLayout({
     publishComposerOverlayHeight,
   ]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the timeline and scroll button clear of the composer before paint
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- keeps the timeline and scroll button clear of the composer before paint
   useLayoutEffect(() => {
     if (!composerOverlayElement) return;
     const targets: HTMLElement[] = [composerOverlayElement];

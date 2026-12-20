@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as TestConsole from "effect/testing/TestConsole";
-import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
+import { fromJsonStringPretty } from "@liverary/shared/schemaJson";
 
 import {
   releasePackageFiles,
@@ -66,7 +66,7 @@ it.layer(ScriptTestLayer)("update-release-package-versions", (it) => {
       yield* writePackageJsonFixtures(baseDir, "0.0.1");
       const contractsManifest = path.join(baseDir, "packages/contracts/package.json");
       const contractsContent =
-        '{ "name": "@t3tools/contracts", "version": "0.0.1", "private": true }\n';
+        '{ "name": "@liverary/contracts", "version": "0.0.1", "private": true }\n';
       yield* fs.makeDirectory(path.dirname(contractsManifest), { recursive: true });
       yield* fs.writeFileString(contractsManifest, contractsContent);
 

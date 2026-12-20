@@ -1,5 +1,5 @@
-import type { EnvironmentId, PullRequestRef } from "@t3tools/contracts";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, PullRequestRef } from "@liverary/contracts";
+import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { useMessages, msg } from "gt-react";
 import { useState } from "react";

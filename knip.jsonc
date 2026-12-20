@@ -70,7 +70,7 @@
       // CLI archive and desktop sidecar stage them from this manifest.
       "ignoreDependencies": [
         "@effect/platform-node-shared",
-        "@t3tools/web",
+        "@liverary/web",
         "ffi-rs",
         "koffi",
         "speech-rule-engine",

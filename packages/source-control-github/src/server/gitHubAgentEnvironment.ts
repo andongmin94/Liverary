@@ -1,9 +1,9 @@
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import * as SourceControlHost from "@liverary/source-control-core/server/SourceControlHost";
 import {
   hostAccountsFor,
   readSourceControlHostSettings,
-} from "@t3tools/source-control-core/shared/definition";
+} from "@liverary/source-control-core/shared/definition";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";

@@ -1,5 +1,5 @@
 import { sha256 } from "@noble/hashes/sha2";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import JSZip from "jszip";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -8,7 +8,7 @@ import {
   importOpenVsxThemeExtension,
   searchOpenVsxThemes,
   type OpenVsxThemeExtension,
-} from "@t3tools/shared/openVsxThemes";
+} from "@liverary/shared/openVsxThemes";
 
 const ASSET_ROOT = "https://open-vsx.org/api/demo/theme/1.0.0/file";
 const EXTENSION: OpenVsxThemeExtension = {

@@ -2,8 +2,8 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type ScopedProjectRef,
   type LiveraryProjectFile,
-} from "@t3tools/contracts";
-import { resolveNewThreadEnvMode, resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@liverary/contracts";
+import { resolveNewThreadEnvMode, resolveProjectSettings } from "@liverary/shared/projectSettings";
 
 import type { DraftSessionState } from "../composerDraftStore";
 import { readProject, readThreadShells } from "../state/entities";

@@ -2,7 +2,7 @@ import { msg } from "gt-react";
 import { initializeI18n } from "../i18n/initializeI18n";
 import { m } from "../i18n/messages";
 
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@liverary/contracts";
 
 const DOWNLOAD_URL = "https://github.com/andongmin94/Liverary/releases";
 const ISSUE_URL = "https://github.com/andongmin94/Liverary/issues/new";
@@ -26,7 +26,7 @@ function launcherCommand(launcherPath: string) {
     : `'${launcherPath.replaceAll("'", `'"'"'`)}'`;
 }
 
-/** Use the bundled launcher so a different `t3` on PATH is never selected. */
+/** Use the bundled launcher so a different `liverary` on PATH is never selected. */
 export async function resolveTriageCommand(bridge: DesktopBridge | undefined) {
   try {
     const state = await bridge?.cliCommand.getState();

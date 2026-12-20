@@ -1,6 +1,6 @@
-import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
-import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
-import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
+import type { EnvironmentId, EnvironmentMachineKind } from "@liverary/contracts";
+import { groupIconFallbacks } from "@liverary/client-runtime/state/project-grouping";
+import { projectSearchPathTerm } from "@liverary/shared/paletteSearch";
 import { T, useGT } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { Fragment } from "react";

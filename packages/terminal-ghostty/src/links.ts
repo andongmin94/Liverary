@@ -1,6 +1,6 @@
-import { scriptPunctuationAfterAscii } from "@t3tools/shared/markdownLinks";
-import { parseFileUrlHref, resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
-import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { scriptPunctuationAfterAscii } from "@liverary/shared/markdownLinks";
+import { parseFileUrlHref, resolvePathLinkTarget } from "@liverary/shared/fileLinks";
+import { isMacPlatform } from "@liverary/shared/keybindings";
 
 export type TerminalLinkKind = "url" | "path";
 

@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopCliCommandState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopCliCommandState } from "@liverary/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { type BootErrorEnvironment, buildErrorReport, resolveTriageCommand } from "./bootError";
@@ -14,7 +14,7 @@ const notOnPath = (launcherPath: string | null): DesktopCliCommandState => ({
 });
 
 describe("resolveTriageCommand", () => {
-  it("uses the desktop launcher even when t3 is on PATH", async () => {
+  it("uses the desktop launcher even when liverary is on PATH", async () => {
     const onPath = { ...notOnPath("/home/me/.liverary/bin/liverary"), onPath: true };
     await expect(resolveTriageCommand(desktopWith(async () => onPath))).resolves.toBe(
       "/home/me/.liverary/bin/liverary triage",

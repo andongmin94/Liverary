@@ -1,9 +1,9 @@
-import type { SourceControlProviderKind } from "@t3tools/contracts";
+import type { SourceControlProviderKind } from "@liverary/contracts";
 import type {
   SourceControlDriver,
   SourceControlDriverInstance,
-} from "@t3tools/source-control-core/server/driver";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+} from "@liverary/source-control-core/server/driver";
+import * as SourceControlRateLimit from "@liverary/source-control-core/server/SourceControlRateLimit";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -46,8 +46,8 @@ type DriverImport = () => Promise<{ readonly driver: Pick<SourceControlDriver, "
 
 // Each driver is a large module graph, and most servers only ever talk to one host.
 const DRIVERS: Readonly<Record<string, DriverImport>> = {
-  github: () => import("@t3tools/source-control-github/server/driver"),
-  gitlab: () => import("@t3tools/source-control-gitlab/server/driver"),
+  github: () => import("@liverary/source-control-github/server/driver"),
+  gitlab: () => import("@liverary/source-control-gitlab/server/driver"),
 };
 
 /** @public */

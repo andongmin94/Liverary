@@ -1,5 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
+import { BearerConnectionTarget } from "@liverary/client-runtime/connection";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { assetEnvironment } from "../../state/assets";
@@ -10,7 +10,7 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ProjectedTurnItem,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { act, render } from "../../../test/render";
 import { makeStreamingTimelineFixture } from "../../test-fixtures";

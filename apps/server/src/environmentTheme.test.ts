@@ -1,5 +1,5 @@
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
-import { EnvironmentThemeFile } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@liverary/contracts";
+import { EnvironmentThemeFile } from "@liverary/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

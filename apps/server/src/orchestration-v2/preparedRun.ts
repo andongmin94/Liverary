@@ -7,8 +7,8 @@ import {
   type OrchestrationV2TurnItem,
   type RunId,
   type TurnItemId,
-} from "@t3tools/contracts";
-import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@liverary/contracts";
+import { latestExecutedRun } from "@liverary/shared/orchestrationV2ThreadError";
 import type * as DateTime from "effect/DateTime";
 import { isActiveRun } from "./CommandPolicy.ts";
 import type { UnallocatedDomainEvent as Event } from "./EventSink.ts";

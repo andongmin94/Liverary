@@ -13,10 +13,10 @@ import {
   isBenchmarkingAddressHost,
   isSharedAddressSpaceHost,
   isWildcardHost,
-} from "@t3tools/shared/hostClassification";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { QrCode } from "@t3tools/shared/qrCode";
-import { buildPairingAppLink } from "@t3tools/shared/remote";
+} from "@liverary/shared/hostClassification";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { QrCode } from "@liverary/shared/qrCode";
+import { buildPairingAppLink } from "@liverary/shared/remote";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

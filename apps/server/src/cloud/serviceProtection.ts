@@ -309,12 +309,12 @@ export const installedProtection = Effect.fn("ServiceProtection.installed")(func
 ) {
   const fs = yield* FileSystem.FileSystem;
   const serviceDropIn = plan.user.find(({ unit }) => unit.endsWith(".service"));
-  const t3CodeDropIn = `${userUnitDir}/${LEGACY_SERVICE_IDENTITY.systemdUnit}.d/${LEGACY_PROTECT_DROP_IN}`;
+  const upstreamDropIn = `${userUnitDir}/${LEGACY_SERVICE_IDENTITY.systemdUnit}.d/${LEGACY_PROTECT_DROP_IN}`;
   if (
     plan.dropInName === LEGACY_PROTECT_DROP_IN &&
     serviceDropIn !== undefined &&
-    serviceDropIn.path !== t3CodeDropIn &&
-    (yield* fs.exists(t3CodeDropIn).pipe(Effect.orElseSucceed(() => false)))
+    serviceDropIn.path !== upstreamDropIn &&
+    (yield* fs.exists(upstreamDropIn).pipe(Effect.orElseSucceed(() => false)))
   ) {
     return (yield* fs.exists(serviceDropIn.path).pipe(Effect.orElseSucceed(() => false)))
       ? { ...plan, system: [], user: [serviceDropIn], keepShared: true }

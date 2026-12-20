@@ -1,8 +1,8 @@
 import {
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
-} from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@liverary/contracts";
+import type * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";

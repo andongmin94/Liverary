@@ -1,4 +1,4 @@
-import { type OrchestrationV2ThreadLaunchInput } from "@t3tools/contracts";
+import { type OrchestrationV2ThreadLaunchInput } from "@liverary/contracts";
 import { msg, part, plural } from "gt-react";
 import { m } from "../i18n/messages";
 import { createMemoryHistory } from "@tanstack/react-router";
@@ -6,7 +6,7 @@ import {
   scopeProjectRef,
   scopedThreadKey,
   scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
+} from "@liverary/client-runtime/environment";
 import { draftFanoutSelectionsAtom } from "./chat/chatViewSend";
 import {
   ORCHESTRATION_V2_WS_METHODS,
@@ -21,8 +21,8 @@ import {
   ProviderDriverKind,
   missingWorkspaceMessage,
   type OrchestrationV2ProviderCapabilities,
-} from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+} from "@liverary/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -1675,7 +1675,11 @@ it("a delegated thread names its source by the environment's current name in bot
   // The source was renamed after it delegated, and this client is connected to it.
   const delegated = {
     ...threadWithHistory("thread-delegated", 1),
-    linkOrigin: { sessionId: "session-source", label: "T3 Code · old-name", access: "full-access" },
+    linkOrigin: {
+      sessionId: "session-source",
+      label: "Liverary · old-name",
+      access: "full-access",
+    },
     delegatedFrom: {
       environmentId: ENVIRONMENT_ID,
       threadId: ThreadId.make("parent"),

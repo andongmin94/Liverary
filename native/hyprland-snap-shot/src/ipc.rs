@@ -172,7 +172,7 @@ pub fn destination(windows: Vec<Window>, pid: u32, title: &str) -> Result<Option
 }
 
 pub fn activate(pid: u32, title: &str) -> Result<()> {
-    // Subscribe before looking up a newly mapped T3 window, so no map/title event is missed.
+    // Subscribe before looking up a newly mapped Liverary window, so no map/title event is missed.
     let socket = UnixStream::connect(session_directory()?.join(".socket2.sock"))?;
     let deadline = Instant::now() + Duration::from_secs(3);
     let mut events = BufReader::new(socket);
@@ -222,7 +222,7 @@ mod tests {
             address: "0x123456789abcdef".into(),
             pid,
             title: title.into(),
-            class: "t3".into(),
+            class: "liverary".into(),
             at: [-1920, 20],
             size: [1000, 800],
             mapped: true,
@@ -236,18 +236,18 @@ mod tests {
     #[test]
     fn destination_requires_unique_process_and_title() {
         assert!(
-            destination(vec![window(2, "T3")], 1, "T3")
+            destination(vec![window(2, "Liverary")], 1, "Liverary")
                 .unwrap()
                 .is_none()
         );
         assert!(
-            destination(vec![window(1, "other")], 1, "T3")
+            destination(vec![window(1, "other")], 1, "Liverary")
                 .unwrap()
                 .is_none()
         );
-        assert!(destination(vec![window(1, "T3"), window(1, "T3")], 1, "T3").is_err());
+        assert!(destination(vec![window(1, "Liverary"), window(1, "Liverary")], 1, "Liverary").is_err());
         assert!(
-            destination(vec![window(2, "T3"), window(1, "T3")], 1, "T3")
+            destination(vec![window(2, "Liverary"), window(1, "Liverary")], 1, "Liverary")
                 .unwrap()
                 .is_some()
         );
@@ -263,7 +263,7 @@ mod tests {
             next_event(&mut events, deadline).unwrap_err().to_string(),
             "Liverary did not become visible."
         );
-        hyprland.write_all(b"openwindow>>1,1,t3,Liverary\n").unwrap();
+        hyprland.write_all(b"openwindow>>1,1,liverary,Liverary\n").unwrap();
         assert!(next_event(&mut events, deadline).is_ok());
         drop(hyprland);
         assert_eq!(

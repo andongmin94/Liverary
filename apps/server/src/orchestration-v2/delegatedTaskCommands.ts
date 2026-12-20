@@ -10,7 +10,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   RunId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { type makeMessageDelivery } from "./messageDelivery.ts";
 import { providerTurnForRun } from "./messageDispatchRecords.ts";
 import {
@@ -28,10 +28,10 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { followUpOwnerRun, isActiveRun } from "./CommandPolicy.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";
-import { subagentThreadTitle } from "@t3tools/provider-core/server/subagentProjection";
+import { subagentThreadTitle } from "@liverary/provider-core/server/subagentProjection";
 import {
   OrchestratorDispatchError,
   OrchestratorProjectionError,

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./liverary.ts";
 
 const MATCH = "quartzneedle";
 const columns = Array.from({ length: 16 }, (_, index) => `DiagnosticsColumn${index + 1}`);
@@ -15,10 +15,14 @@ const TABLE = [
 test(
   "Find reveals a match in the last column of a wide table",
   WEB,
-  async ({ t3, app, screen, browser }) => {
-    const project = await t3.project("wide-table");
-    const thread = await t3.thread({ project, title: "Diagnostics table", messages: [TABLE] });
-    await t3.open(thread);
+  async ({ liverary, app, screen, browser }) => {
+    const project = await liverary.project("wide-table");
+    const thread = await liverary.thread({
+      project,
+      title: "Diagnostics table",
+      messages: [TABLE],
+    });
+    await liverary.open(thread);
     await screen.getByText("first fixture turn complete", { exact: false }).waitFor({
       timeout: 120_000,
     });

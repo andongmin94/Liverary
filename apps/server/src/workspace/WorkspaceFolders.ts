@@ -11,15 +11,15 @@ import {
   type WorkspaceListFoldersResult,
   type WorkspaceScanFoldersInput,
   type WorkspaceScanFoldersResult,
-} from "@t3tools/contracts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { normalizeFileMetadataPath } from "@t3tools/shared/path";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
+} from "@liverary/contracts";
+import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
+import { splitsSurrogatePair } from "@liverary/shared/assistantCitations";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { normalizeFileMetadataPath } from "@liverary/shared/path";
+import { fromLenientJson } from "@liverary/shared/schemaJson";
 import { readProjectFile } from "../project/LiveraryProjectFileLoader.ts";
 import * as Context from "effect/Context";
-import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+import { directoryCandidateNames } from "@liverary/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -324,7 +324,7 @@ const scanFolders = Effect.fn("WorkspaceFolders.scan")(function* (
   );
   const entries = yield* readEntries(root).pipe(
     Effect.mapError(
-      // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients show only this detail
+      // oxlint-disable-next-line liverary/require-error-cause -- RPC wire error with no cause field; clients show only this detail
       () => new WorkspaceFoldersError({ operation: "scan", detail: `Could not read ${root}.` }),
     ),
   );
@@ -513,7 +513,7 @@ const make = Effect.gen(function* () {
   const readProject = Effect.fn("WorkspaceFolders.readProject")(function* (projectId: ProjectId) {
     const row = yield* projects.get(projectId).pipe(
       Effect.mapError(
-        // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients show only this detail
+        // oxlint-disable-next-line liverary/require-error-cause -- RPC wire error with no cause field; clients show only this detail
         () => new WorkspaceFoldersError({ operation: "list", detail: "Failed to read project." }),
       ),
     );

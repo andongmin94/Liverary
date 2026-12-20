@@ -6,8 +6,8 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type PeerLinkSummary,
-} from "@t3tools/contracts";
-import { normalizeSearchText } from "@t3tools/shared/searchRanking";
+} from "@liverary/contracts";
+import { normalizeSearchText } from "@liverary/shared/searchRanking";
 import type * as DateTime from "effect/DateTime";
 
 export const FLEET_CLIENT_NODE_ID = "client";

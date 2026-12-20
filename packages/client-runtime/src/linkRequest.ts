@@ -9,8 +9,8 @@ import {
   type PeerLinkSummary,
   resolveEnvironmentMachineKind,
   type ServerConfig,
-} from "@t3tools/contracts";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+} from "@liverary/contracts";
+import { isLocalLoopbackHost } from "@liverary/shared/hostClassification";
 
 import {
   connectionErrorText,

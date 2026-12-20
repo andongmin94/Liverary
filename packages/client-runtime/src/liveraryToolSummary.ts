@@ -1,6 +1,6 @@
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
-import type { LiveraryMcpToolSummaryAction } from "@t3tools/shared/liveraryMcpToolPresentation";
+import type { LiveraryMcpToolSummaryAction } from "@liverary/shared/liveraryMcpToolPresentation";
 
 export interface LiveraryToolSummaryCall {
   readonly input: unknown;

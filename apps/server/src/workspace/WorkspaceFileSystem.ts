@@ -10,11 +10,11 @@ import type {
   ProjectReadFileResult,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
-} from "@t3tools/contracts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { writeFileStringAtomicallyAtResolvedPath } from "@t3tools/shared/atomicWrite";
-import { isNetworkPath } from "@t3tools/shared/path";
+} from "@liverary/contracts";
+import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { writeFileStringAtomicallyAtResolvedPath } from "@liverary/shared/atomicWrite";
+import { isNetworkPath } from "@liverary/shared/path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

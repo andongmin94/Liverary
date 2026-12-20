@@ -52,11 +52,11 @@ export function useComposerCollapse(isMobileViewport: boolean, activeRequestId: 
       setIsComposerFocused(false);
     });
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a dismissed question unmounts focused controls without a blur
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- a dismissed question unmounts focused controls without a blur
   useEffect(() => {
     if (activeRequestId === null) scheduleComposerCollapseCheck();
   }, [activeRequestId, scheduleComposerCollapseCheck]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancel pending focus frames on unmount
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- cancel pending focus frames on unmount
   useEffect(
     () => () => {
       cancelFrame(blurFrame);

@@ -1,8 +1,8 @@
 import { m } from "../i18n/messages";
 import { deriveChatCompaction } from "./ChatView.logic";
 import { deriveRevertTurnCountByUserMessageId } from "../session-logic";
-import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
-import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
+import { findRevertCheckpoint } from "@liverary/client-runtime/state/thread-checkpoints";
+import { rewindFileRestore } from "@liverary/client-runtime/state/thread-repositories";
 import { rewindToMessage } from "./chat/chatViewSend";
 import * as session from "../state/session";
 import {
@@ -14,7 +14,7 @@ import {
 import {
   environmentContextRecord,
   threadContextRecord,
-} from "@t3tools/shared/composerContextReferences";
+} from "@liverary/shared/composerContextReferences";
 import {
   messageContextForSend,
   planComposerTurn,
@@ -28,15 +28,15 @@ import {
   ProviderDriverKind,
   type ServerProvider,
   type WorktreeSetupSnapshot,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   deriveProactiveSubagentsKey,
   reconcileProjectedSubagent,
 } from "./chat/threadSubagentsPanel.logic";
-import { NodeId, TurnItemId } from "@t3tools/contracts";
+import { NodeId, TurnItemId } from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import { deriveProviderInstanceEntries } from "../providerInstances";
-import { ensureInlineContextReferences } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { ensureInlineContextReferences } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import {
   CheckpointId,
   CheckpointScopeId,
@@ -50,7 +50,7 @@ import {
   ProviderThreadId,
   ThreadId,
   RunId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Option from "effect/Option";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { AsyncResult, Atom } from "effect/reactivity";

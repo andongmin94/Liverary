@@ -7,7 +7,7 @@ import {
   OrchestrationV2ProviderSessionJson,
   StorageCleanupReportEntry,
   trimAsciiWhitespace,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -20,12 +20,12 @@ import type {
   StorageCleanupReport,
   TaskFolder,
   ThreadId,
-} from "@t3tools/contracts";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
-import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
-import { resolveWorktreeLiveraryHome } from "@t3tools/shared/devHome";
-import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
+} from "@liverary/contracts";
+import { writeFileStringAtomically } from "@liverary/shared/atomicWrite";
+import { unquoteGitPatchPath } from "@liverary/shared/gitPatchPath";
+import { resolveWorktreeCleanup } from "@liverary/shared/projectSettings";
+import { resolveWorktreeLiveraryHome } from "@liverary/shared/devHome";
+import { makeDrainableWorker } from "@liverary/shared/DrainableWorker";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Layer from "effect/Layer";
@@ -73,9 +73,9 @@ import {
 } from "./vcs/worktreeRemoval.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { isNetworkPath, isWslSharePath } from "@t3tools/shared/path";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
+import { isNetworkPath, isWslSharePath } from "@liverary/shared/path";
 
 const decodeCleanupThread = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJson),

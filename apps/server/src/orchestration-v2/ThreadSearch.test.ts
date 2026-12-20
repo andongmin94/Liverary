@@ -16,7 +16,7 @@ import {
   IssueTrackerKind,
   type ThreadIssueLink,
   type ThreadLinkedPullRequest,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -732,7 +732,7 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
       for (const hidden of [
         "src/pages",
         "src/routes",
-        "t3-thread",
+        "liverary-thread",
         "release.dev",
         "badge-artwork",
         "docs.example",

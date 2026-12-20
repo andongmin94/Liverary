@@ -5,9 +5,9 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   withMessageSenderNote,
-} from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@liverary/contracts";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import type { ProviderAdapterSessionRuntime } from "@liverary/provider-core/server/ProviderAdapter";
 
 export function delegatedCompletionText(taskIds: ReadonlyArray<string>): string {
   return taskIds.length === 1

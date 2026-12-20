@@ -1,15 +1,15 @@
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@liverary/contracts";
 import {
   DEFAULT_TIMEOUT_MS,
   parseCliVersionResult,
   providerProbeEnvironment,
   resolveProviderProbeTimeoutMs,
   spawnAndCollect,
-} from "@t3tools/provider-core/server/snapshotProbe";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { normalizePathForComparison } from "@t3tools/shared/path";
-import { compareSemverVersions } from "@t3tools/shared/semver";
-import { resolveCommandPaths, resolveSpawnCommand } from "@t3tools/shared/shell";
+} from "@liverary/provider-core/server/snapshotProbe";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { normalizePathForComparison } from "@liverary/shared/path";
+import { compareSemverVersions } from "@liverary/shared/semver";
+import { resolveCommandPaths, resolveSpawnCommand } from "@liverary/shared/shell";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

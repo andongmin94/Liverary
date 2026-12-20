@@ -6,8 +6,8 @@ import {
   ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUpdateState,
-} from "@t3tools/contracts";
-import { ServerProviderUpdateError } from "@t3tools/contracts";
+} from "@liverary/contracts";
+import { ServerProviderUpdateError } from "@liverary/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -25,8 +25,8 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { SpawnExecutableResolution } from "@liverary/shared/shell";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Settings from "../serverSettings.ts";
 import * as ProviderAutoUpdate from "./ProviderAutoUpdate.ts";
@@ -35,13 +35,13 @@ import * as ProviderRegistry from "./ProviderRegistry.ts";
 import * as ModelManifest from "./ModelManifest.ts";
 import { machineHasWork, workLease } from "./providerMaintenanceCommandCoordinator.ts";
 import * as ProviderMaintenanceRunner from "./providerMaintenanceRunner.ts";
-import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import * as ProviderLatestVersions from "@liverary/provider-core/server/ProviderLatestVersions";
 import {
   createProviderVersionAdvisory,
   makeManualOnlyProviderMaintenanceCapabilities,
   makeProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
-} from "@t3tools/provider-core/server/maintenanceResolver";
+} from "@liverary/provider-core/server/maintenanceResolver";
 const isServerProviderUpdateError = Schema.is(ServerProviderUpdateError);
 class ManagedInstallError extends Schema.TaggedError<ManagedInstallError>()("ManagedInstallError", {
   detail: Schema.String,
@@ -264,7 +264,7 @@ const makeTestRunner = (
     currentModels: {},
     compatibility: [CODEX_DRIVER, CLAUDE_DRIVER].map((driver) => ({
       driver,
-      t3CodeRange: ">=0.0.42",
+      liveraryRange: ">=0.0.42",
       ranges: [],
     })),
   },
@@ -1186,7 +1186,7 @@ it.effect("refuses incompatible latest versions and unapproved or unpinnable tar
     compatibility: [
       {
         driver: "codex",
-        t3CodeRange: ">=0.0.42",
+        liveraryRange: ">=0.0.42",
         recommendedVersion: "2.0.0",
         ranges: [
           { range: "=2.0.0", status: "supported" },
@@ -1278,7 +1278,7 @@ it.effect(
       compatibility: [
         {
           driver: CODEX_DRIVER,
-          t3CodeRange: ">=0.0.42",
+          liveraryRange: ">=0.0.42",
           recommendedVersion: "1.5.22",
           ranges: [{ range: "=1.5.25", status: "broken" }],
         },
@@ -1345,7 +1345,7 @@ it.effect(
       compatibility: [
         {
           driver: CODEX_DRIVER,
-          t3CodeRange: ">=0.0.42",
+          liveraryRange: ">=0.0.42",
           recommendedVersion: "1.5.22",
           ranges: [{ range: "=1.5.25", status: "broken" }],
         },
@@ -1371,7 +1371,7 @@ it.effect(
                 compatibility: [
                   {
                     driver: CODEX_DRIVER,
-                    t3CodeRange: ">=0.0.42",
+                    liveraryRange: ">=0.0.42",
                     recommendedVersion: "1.5.21",
                     ranges: [
                       { range: "=1.5.25", status: "broken" },

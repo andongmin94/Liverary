@@ -4,7 +4,7 @@ import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
 import type {
   AnyProviderDriver,
   ProviderUsageReaderEnv,
-} from "@t3tools/provider-core/server/driver";
+} from "@liverary/provider-core/server/driver";
 
 export type BuiltInDriversEnv = AntigravityDriverEnv | ClaudeDriverEnv | CodexDriverEnv;
 

@@ -4,7 +4,7 @@ import {
   type OrchestrationV2DomainEvent,
   isIntermediateCheckpointBaseline,
   repositoryRewindCheckpoint,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { providerTurnForRun } from "./messageDispatchRecords.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

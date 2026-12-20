@@ -1,4 +1,4 @@
-import { type OrchestrationV2ProviderTurn } from "@t3tools/contracts";
+import { type OrchestrationV2ProviderTurn } from "@liverary/contracts";
 import * as Cause from "effect/Cause";
 import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 import type {
@@ -7,7 +7,7 @@ import type {
   OrchestrationV2SearchThreadResult,
   OrchestrationV2ThreadHistoryPage,
   ProjectId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import {
   CommandId,
@@ -31,8 +31,8 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+} from "@liverary/contracts";
+import * as KeyedLock from "@liverary/shared/KeyedLock";
 
 import { makeMessageDelivery } from "./messageDelivery.ts";
 
@@ -82,7 +82,7 @@ import { EventSinkV2 } from "./EventSink.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { DispatchModeLimit, type RuntimeModeCeiling } from "./DispatchModeLimit.ts";
 import {

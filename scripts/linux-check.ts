@@ -171,7 +171,7 @@ if [ "$phase" = sync ]; then
   fi
   pnpm install --frozen-lockfile
   node apps/web/node_modules/playwright/cli.js install --only-shell chromium
-  ./node_modules/.bin/vp run --filter @t3tools/desktop ensure:electron
+  ./node_modules/.bin/vp run --filter @liverary/desktop ensure:electron
   pkg-config --exists libsecret-1 2>/dev/null ||
     echo "warning: libsecret-1-dev is missing (CI installs it): sudo apt-get install -y libsecret-1-dev pkg-config"
   command -v jq >/dev/null || echo "warning: jq is missing (CI runners have it; scripts/check-upstream.test.ts needs it): sudo apt-get install -y jq"
@@ -251,7 +251,7 @@ function printFailures(failures: Map<string, Array<string>>) {
 }
 
 async function main(argv: ReadonlyArray<string>): Promise<number> {
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone Node tooling has no Effect runtime.
+  // oxlint-disable-next-line liverary/no-global-process-runtime -- Standalone Node tooling has no Effect runtime.
   if (process.platform !== "win32") {
     console.error(
       "linux-check drives WSL from a Windows checkout. On Linux, run the check directly:\n" +

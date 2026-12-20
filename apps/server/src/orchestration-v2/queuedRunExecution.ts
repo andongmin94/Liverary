@@ -7,8 +7,8 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   type ProviderThreadId,
-} from "@t3tools/contracts";
-import type { IdAllocatorV2 } from "@t3tools/provider-core/server/IdAllocator";
+} from "@liverary/contracts";
+import type { IdAllocatorV2 } from "@liverary/provider-core/server/IdAllocator";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

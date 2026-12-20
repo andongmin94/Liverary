@@ -1,5 +1,5 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import { scopeProjectRef, scopeThreadRef } from "@liverary/client-runtime/environment";
+import { EnvironmentId, ProjectId, ProviderDriverKind, ThreadId } from "@liverary/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { composerTargetKey, DraftId, useComposerDraftStore } from "../../composerDraftStore";

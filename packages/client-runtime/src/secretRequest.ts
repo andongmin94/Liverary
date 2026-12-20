@@ -6,8 +6,8 @@ import {
   type SecretProviderId,
   type SecretRequestAnswerInput,
   type ServerSettings,
-} from "@t3tools/contracts";
-import { builtInSecretProviderDefinitions } from "@t3tools/secret-provider-definitions/registry";
+} from "@liverary/contracts";
+import { builtInSecretProviderDefinitions } from "@liverary/secret-provider-definitions/registry";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type Msg } from "gt-i18n";

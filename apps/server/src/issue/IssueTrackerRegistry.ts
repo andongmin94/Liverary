@@ -1,8 +1,8 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { SourceControlProviderKind, type IssueTrackerKind } from "@t3tools/contracts";
-import type { IssueTrackerApi } from "@t3tools/source-control-core/server/IssueTracker";
+import { SourceControlProviderKind, type IssueTrackerKind } from "@liverary/contracts";
+import type { IssueTrackerApi } from "@liverary/source-control-core/server/IssueTracker";
 
 import * as BuiltInDrivers from "../sourceControl/builtInDrivers.ts";
 

@@ -1,12 +1,12 @@
 import { copySnapshot } from "./copySnapshot";
-import type { ComposerContextRecord, ThreadId, EnvironmentId } from "@t3tools/contracts";
+import type { ComposerContextRecord, ThreadId, EnvironmentId } from "@liverary/contracts";
 import { useGT } from "gt-react";
 import { type useComposerThreadDraft } from "../../composerDraftStore";
 import type { useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 import {
   formatComposerContextReference,
   toKindScopedComposerContextId,
-} from "@t3tools/shared/composerContextReferences";
+} from "@liverary/shared/composerContextReferences";
 import {
   copyableAttachmentContextRecord,
   previewAnnotationContextId,
@@ -17,7 +17,7 @@ import {
   terminalContextRecord,
 } from "~/lib/composerContextRecords";
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
-import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
+import { encodeComposerContextFragment } from "@liverary/shared/composerContextClipboard";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { useQueuedRunEdit } from "./useQueuedRunEdit";
 

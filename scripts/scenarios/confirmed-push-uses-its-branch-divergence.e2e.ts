@@ -1,17 +1,17 @@
-import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
+import { writeFakeCli } from "@liverary/provider-testing/fakeCli";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { runPromise, test, WEB } from "./t3.ts";
+import { runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "A confirmed push checks for commits on the branch it names",
   WEB,
-  async ({ t3, app, screen, browser }) => {
-    const project = await t3.project("demo");
+  async ({ liverary, app, screen, browser }) => {
+    const project = await liverary.project("demo");
     const remote = `${project}/../remote.git`;
     const realGit = (await runPromise(run("sh", ["-c", "command -v git"]))).stdout.trim();
     const git = async (...args: string[]) =>
@@ -35,12 +35,12 @@ test(
     );
 
     const input = { project, title: "Push work", messages: ["Start"] };
-    const thread = await t3.thread({ ...input, model: "default" }).catch((error: unknown) => {
+    const thread = await liverary.thread({ ...input, model: "default" }).catch((error: unknown) => {
       if (!String(error).includes("Model default is not advertised by provider devReplay."))
         throw error;
-      return t3.thread(input);
+      return liverary.thread(input);
     });
-    await t3.open(thread, { threadDetailsItems: { gitActions: true } });
+    await liverary.open(thread, { threadDetailsItems: { gitActions: true } });
     await screen.getByRole("button", "Git action options").tap();
     await screen.getByRole("menuitem", "Push", { exact: true }).tap();
     const confirm = screen.getByRole("button", "Push to main", { exact: true });

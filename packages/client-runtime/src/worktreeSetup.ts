@@ -1,4 +1,4 @@
-import type { OrchestrationV2Run, ThreadId, WorktreeSetupSnapshot } from "@t3tools/contracts";
+import type { OrchestrationV2Run, ThreadId, WorktreeSetupSnapshot } from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 
 type SetupRun = Pick<OrchestrationV2Run, "startedAt" | "status" | "userMessageId" | "requestedAt">;

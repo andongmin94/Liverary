@@ -1,5 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Drives the real shell installer against a local GitHub fixture.
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
@@ -282,7 +282,7 @@ describe.skipIf(!installsFromScript)("install.sh liverary command", () => {
         NodePath.join(home, "runtime/versions/1.0.0/helper"),
       );
 
-      // An upgrade over an older version's link, written through a symlinked T3 home.
+      // An upgrade over an older version's link, written through a symlinked Liverary home.
       await NodeFSP.rm(link);
       await NodeFSP.symlink(NodePath.join(home, "runtime/versions/1.0.0/liverary"), link);
       await NodeFSP.symlink(home, NodePath.join(root, "alias"));
@@ -632,7 +632,7 @@ echo 'liverary v1.2.3'
                     ...process.env,
                     PATH: tools,
                     HOME: root,
-                    // T3 Code's variables never steer a Liverary install.
+                    // Liverary's variables never steer a Liverary install.
                     T3CODE_HOME: NodePath.join(root, "t3-code-home"),
                     T3CODE_VERSION: "9.9.9",
                     T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "t3-code-bin"),

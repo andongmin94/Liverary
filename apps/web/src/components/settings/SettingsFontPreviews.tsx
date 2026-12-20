@@ -1,6 +1,6 @@
 import { useGT, useMessages, msg } from "gt-react";
 
-import type { ServerProviderSkill } from "@t3tools/contracts";
+import type { ServerProviderSkill } from "@liverary/contracts";
 import { preloadPatchFile } from "@pierre/diffs/ssr";
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
@@ -17,7 +17,7 @@ import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { useDiffThemeName, type DiffThemeName } from "../../lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import { hasCommandForKeyDown } from "~/shortcuts/dispatcher";
-import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
+import { GhosttyTerminalSurface } from "@liverary/terminal-ghostty/surface";
 import { webGhosttyHost } from "~/terminal/ghostty/host";
 import { Skeleton } from "../ui/skeleton";
 
@@ -163,7 +163,7 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
   const [initialFont] = useState(() => previewTerminalFont(family, size));
 
   // The box grows with the font so the whole transcript shows without scrolling.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- applies the font to the Ghostty preview surface and resizes its DOM box to fit the rows
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- applies the font to the Ghostty preview surface and resizes its DOM box to fit the rows
   useEffect(() => {
     if (!surface) return;
     void surface.setFont(previewTerminalFont(family, size)).then(() => {
@@ -177,7 +177,7 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
   }, [surface, family, size]);
 
   // Palette changes may preserve light/dark mode; re-read terminal tokens for every theme change.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes theme tokens read from the DOM's computed styles into the Ghostty preview surface
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- pushes theme tokens read from the DOM's computed styles into the Ghostty preview surface
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount || !surface) return;

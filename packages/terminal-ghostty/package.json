@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/terminal-ghostty",
+  "name": "@liverary/terminal-ghostty",
   "private": true,
   "type": "module",
   "exports": {
@@ -34,6 +34,6 @@
     "./vendor/*": "./src/vendor/*"
   },
   "dependencies": {
-    "@t3tools/shared": "workspace:*"
+    "@liverary/shared": "workspace:*"
   }
 }

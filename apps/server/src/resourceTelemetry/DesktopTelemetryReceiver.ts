@@ -12,10 +12,10 @@ import {
   DesktopTelemetryControlMessage,
   type DesktopUpdateStatusReport,
   type ResourceTelemetrySourceStatus,
-} from "@t3tools/contracts";
-import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { applyShellEnvironment } from "@t3tools/shared/shell";
+} from "@liverary/contracts";
+import { resolveServerBackgroundActivitySettings } from "@liverary/shared/backgroundActivitySettings";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { applyShellEnvironment } from "@liverary/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

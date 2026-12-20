@@ -11,8 +11,8 @@ import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NetService from "@t3tools/shared/Net";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import * as NetService from "@liverary/shared/Net";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
@@ -165,15 +165,15 @@ it.layer(layerTest)("liverary uninstall command", (it) => {
           prefix: "liverary-uninstall-cli-test-",
         });
         const baseDir = path.join(home, homeName);
-        const t3Code = path.join(baseDir, "runtime/versions/0.0.50/t3");
+        const upstreamBinary = path.join(baseDir, "runtime/versions/0.0.50/t3");
         const liverary = path.join(baseDir, "runtime/versions/2.3.1/liverary");
         const binDir = path.join(home, ".local/bin");
-        const t3Launcher = path.join(binDir, "t3");
+        const upstreamLauncher = path.join(binDir, "t3");
         const liveraryLauncher = path.join(binDir, "liverary");
         for (const [file, contents] of [
-          [t3Code, ""],
+          [upstreamBinary, ""],
           [liverary, ""],
-          [t3Launcher, posixLauncherScript(t3Code)],
+          [upstreamLauncher, posixLauncherScript(upstreamBinary)],
           [liveraryLauncher, posixLauncherScript(liverary)],
         ] as const) {
           yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -203,8 +203,8 @@ it.layer(layerTest)("liverary uninstall command", (it) => {
           Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
         );
 
-        assert.isTrue(yield* fs.exists(t3Code));
-        assert.isTrue(yield* fs.exists(t3Launcher));
+        assert.isTrue(yield* fs.exists(upstreamBinary));
+        assert.isTrue(yield* fs.exists(upstreamLauncher));
         assert.isFalse(yield* fs.exists(path.dirname(liverary)));
         assert.isFalse(yield* fs.exists(liveraryLauncher));
       }),

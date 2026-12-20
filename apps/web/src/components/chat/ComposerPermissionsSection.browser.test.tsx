@@ -7,7 +7,7 @@ import {
   type RuntimeMode,
   type ServerConfig,
   type ManagedPolicySummary,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { environmentCatalog } from "../../connection/catalog";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { environmentProjects } from "../../state/projects";

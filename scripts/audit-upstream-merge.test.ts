@@ -19,6 +19,48 @@ import {
   uiLiterals,
 } from "./audit-upstream-merge.ts";
 import { partialResolutions } from "./lib/upstream-merge-hunks.ts";
+import { rewriteLiveraryNames } from "./liverary-names.ts";
+
+it.each([
+  ["apps/server/package.json", '"@t3tools/contracts"', '"@liverary/contracts"'],
+  ["vite.config.ts", '"oxlint-plugin-t3code"', '"oxlint-plugin-liverary"'],
+  ["apps/web/src/vite-env.d.ts", "t3dev?: {};", "liveraryDev?: {};"],
+  ["apps/web/src/index.ts", "// oxlint-disable t3code/no-log", "// oxlint-disable liverary/no-log"],
+  [
+    "scripts/scenarios/example.ts",
+    'import { T3 } from "./t3.ts";',
+    'import { Liverary } from "./liverary.ts";',
+  ],
+  [
+    "apps/server/src/provider/CodexProvider.ts",
+    'const CODEX_CLIENT_NAME = "T3 Code";',
+    'const CODEX_CLIENT_NAME = "Liverary";',
+  ],
+  ["apps/web/scripts/ghostty-write-pty.zig", "fn t3_write_pty()", "fn liverary_write_pty()"],
+  [
+    "apps/web/src/themePalette.ts",
+    'const T3_CHAT_THEME_ID = "t3-chat";',
+    'const LIVERARY_CHAT_THEME_ID = "liverary-chat";',
+  ],
+  [
+    "apps/web/src/themePalette.ts",
+    '"t3-chat": LIVERARY_CHAT_THEME_ID',
+    '"t3-chat": LIVERARY_CHAT_THEME_ID',
+  ],
+  ["apps/server/src/workflows/WorkflowRuntime.ts", "T3: liverary,", "T3: liverary,"],
+  ["scripts/scenarios/example.ts", "https://app.t3.codes", "https://app.t3.codes"],
+  ["apps/web/src/App.tsx", "T3 Code for GitHub", "T3 Code for GitHub"],
+  ["apps/web/src/App.tsx", "T3 Chat", "T3 Chat"],
+  [
+    "packages/shared/src/themePalettes.ts",
+    'id: "t3-chat", label: "T3 Chat"',
+    'id: "liverary-chat", label: "Liverary Chat"',
+  ],
+  ["README.md", "https://github.com/pingdotgg/t3code", "https://github.com/pingdotgg/t3code"],
+])("normalizes only owned names in %s (%s)", (path, input, expected) => {
+  expect(rewriteLiveraryNames(path, input)).toBe(expected);
+  expect(rewriteLiveraryNames(path, expected)).toBe(expected);
+});
 
 it("flags a divergent shared edit kept verbatim from just one side", () => {
   const changed = (path: string) => ({ path, status: "M" });
@@ -248,9 +290,9 @@ it.each([
   ["  t3Home: Schema.optional(Schema.String),", ["product identifier"]],
   ["parsed.t3codeCommitHash", ["product identifier"]],
   ["const result = { statusT302: 1 };", []],
-  ['import { x } from "@t3tools/contracts";', []],
+  ['import { x } from "@t3tools/contracts";', ["workspace package"]],
   ['name: "t3_thread_create",', ["t3 agent tool"]],
-  ["// oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reason", []],
+  ["// oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reason", ["t3code"]],
   ['readLegacy(".t3code/vcs.json", "t3.json")', []],
   ['"https://github.com/pingdotgg/t3code/issues"', []],
   ['"$schema": "https://t3.codes/schema.json"', []],
@@ -468,8 +510,26 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       "packages/provider-core/src/server/instructions.ts",
       "Link threads as t3-thread://v2/<env>/<id>.",
     ],
+    ["apps/server/src/provider/CodexProvider.ts", 'const CODEX_CLIENT_NAME = "T3 Code";'],
+    ["apps/server/src/provider/compatibility.ts", "const t3CodeVersion = release.version;"],
+    ["apps/web/src/components/T3AppIcon.tsx", "export function T3AppIcon() {"],
+    ["apps/server/src/provider/compatibility.ts", "const t3CodeRange = entry.range;"],
+    ["packages/shared/src/theme.ts", "export const T3_CHAT_THEME = { id: 't3-chat' };"],
+    [
+      "packages/terminal-ghostty/src/runtime.ts",
+      "        t3_write_pty: (_terminal: number, userdata: number, pointer: number, length: number) => {",
+    ],
+    ["apps/server/src/device/ExpoApi.graphql.ts", "export type T3ExpoViewer = {};"],
+    ["apps/server/src/notes.ts", "// Open the T3 home."],
+    ["apps/web/scripts/ghostty-write-pty.zig", 'extern "env" fn t3_write_pty() void;'],
+    ["apps/server/src/workflows/Example.test.ts", 'T3.workflow("todo", {});'],
+    ["scripts/scenarios/example.ts", 'import { T3 } from "./t3.ts";'],
+    [".github/workflows/ci.yml", "run: pnpm --filter @t3tools/web build"],
+    ["apps/web/src/index.ts", "// oxlint-disable t3code/namespace-import"],
+    ["package.json", '"oxlint-plugin-t3code": "workspace:*"'],
   ] as const;
   const allowed = [
+    ["apps/server/src/notes.ts", "// Legacy T3 home."],
     ["packages/shared/src/liveraryMcpToolPresentation.ts", '  "t3-code",'],
     ["packages/shared/src/threadLinks.ts", 'const RECORDED_THREAD_LINK_PROTOCOL = "t3-thread";'],
     ["apps/web/src/links.ts", 'const schema = "https://t3.codes/schema/t3.json";'],
@@ -491,7 +551,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       "apps/web/src/state/desktopCliCommand.test.ts",
       'expect(message).toBe("The t3 command is unavailable.")',
     ],
-    ["apps/server/src/provider/CodexProvider.ts", 'const CODEX_CLIENT_NAME = "T3 Code";'],
     ["apps/server/src/workflows/WorkflowRuntime.ts", "T3: liverary,"],
     ["apps/server/src/binCli.ts", '// Command.make("t3", flags) was the old entry point.'],
     [".github/ISSUE_TEMPLATE/via-triage.yml", "placeholder: claude via t3 triage"],
@@ -509,9 +568,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ],
     ["apps/web/src/i18n/translations/en.json", '"key": "Upstream package t3@{version}"'],
     ["apps/web/src/i18n/translations/ko.json", '"key": "T3 Code 기능 반영"'],
-    ["apps/server/src/provider/compatibility.ts", "const t3CodeVersion = release.version;"],
-    ["apps/web/src/components/T3AppIcon.tsx", "export function T3AppIcon() {"],
-    ["apps/server/src/provider/compatibility.ts", "const t3CodeRange = entry.range;"],
     ["packages/contracts/src/desktopBootstrap.ts", "  t3Home: Schema.optional(Schema.String),"],
     ["packages/contracts/src/resourceTelemetry.ts", "  allT3: ResourceTelemetryAggregate,"],
     [
@@ -526,7 +582,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       "apps/server/src/resourceTelemetry/HostResources.ts",
       "...(entry.isLiveraryStorage ? { isT3Storage: true } : {}),",
     ],
-    ["packages/shared/src/theme.ts", "export const T3_CHAT_THEME = { id: 't3-chat' };"],
     [
       "apps/server/src/project/config.ts",
       "const parseLiveraryProjectFile = Schema.decodeExit(schema);",
@@ -547,10 +602,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
       'const RECORDED_SESSION_MODE_OPTION_ID = "_t3/session-mode";',
     ],
     ["packages/provider-acp/src/server/sessionConfig.test.ts", 'read({ id: "_t3/session-mode" });'],
-    [
-      "packages/terminal-ghostty/src/runtime.ts",
-      "        t3_write_pty: (_terminal: number, userdata: number, pointer: number, length: number) => {",
-    ],
     ["apps/server/src/cli/pair.test.ts", 'const dir = yield* makeTempDir("liverary-pair-");'],
     ["scripts/audit-upstream-merge.test.ts", '["apps/foo.ts", \'prefix: "t3-legacy-"\']'],
     ["apps/server/src/git/Files.ts", 'prefix: "liverary-commit-index-"'],
@@ -584,17 +635,17 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     "apps/desktop/src/t3codeMetadata.ts",
     "scripts/run-t3.ps1",
     "packages/shared/src/t3McpToolPresentation.ts",
+    "apps/web/src/components/T3AppIcon.tsx",
+    "assets/prod/t3-black-web-apple-touch-180.png",
+    "scripts/scenarios/t3.ts",
+    "packages/shared/src/t3McpToolPresentation.test.ts",
+    "oxlint-plugin-t3code/rules/require-error-cause.ts",
   ];
   const paths = auditBranding(
     [],
     [
       ...newPaths,
-      "apps/web/src/components/T3AppIcon.tsx",
-      "assets/prod/t3-black-web-apple-touch-180.png",
       "apps/web/deps/pierre-words-0.2.2-t3.4-7c04b7f1.tgz",
-      "scripts/scenarios/t3.ts",
-      "packages/shared/src/t3McpToolPresentation.test.ts",
-      "oxlint-plugin-t3code/rules/require-error-cause.ts",
       "apps/web/src/components/Part3.tsx",
       "assets/custom/shot302.png",
       "apps/web/src/components/LiveraryLogo.tsx",
@@ -767,6 +818,8 @@ it("reads migration entries and newly added restricted dependencies", () => {
       generaltranslation: "1",
       "gt-reactive": "1",
       cache: "npm:@t3tools/task-cache@1",
+      renamedCache: "workspace:@liverary/task-cache@*",
+      renamedProvider: "npm:@liverary/provider-opencode@1",
       legacyProvider: "npm:@t3tools/provider-opencode@1",
       internalProvider: "workspace:@t3tools/provider-opencode@*",
       supportedProvider: "workspace:@t3tools/provider-codex@*",
@@ -779,6 +832,8 @@ it("reads migration entries and newly added restricted dependencies", () => {
     "@clerk/react",
     "react-native",
     "cache",
+    "renamedCache",
+    "renamedProvider",
     "legacyProvider",
     "internalProvider",
     "@cursor/sdk",

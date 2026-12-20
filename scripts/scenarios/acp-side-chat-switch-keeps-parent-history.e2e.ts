@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { makeState, rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 const PARENT_TOKEN = "PARENT_DECISION_ALPHA";
 const SIDE_TOKEN = "SIDE_ANSWER_BETA";
@@ -124,8 +124,8 @@ for await (const line of createInterface({ input: process.stdin })) {
 test(
   "Switching a natively forked side chat to another provider keeps parent history and side-chat framing",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo");
+  async ({ liverary, app, browser, screen }) => {
+    const project = await liverary.project("demo");
     const forkScript = NodePath.join(project, "fork-acp.mjs");
     const targetScript = NodePath.join(project, "target-acp.mjs");
     const settingsPath = NodePath.join(LIVERARY_HOME, "data/settings.json");
@@ -204,7 +204,7 @@ test(
         throw new Error(`Parent turn did not complete: ${started.stdout} ${started.stderr}`);
       }
 
-      await t3.open({ threadId: parent.threadId });
+      await liverary.open({ threadId: parent.threadId });
       await screen.getByText(PARENT_TOKEN, { exact: true }).waitFor({ timeout: 30_000 });
 
       const composer = screen.getByRole("textbox", "Message Main work");

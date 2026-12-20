@@ -2,7 +2,7 @@ import {
   suggestMcpServerName,
   type AgentMcpServer,
   type McpServerConfig,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { isAgentMcpServerInLiverary } from "./toolsSettings.logic";

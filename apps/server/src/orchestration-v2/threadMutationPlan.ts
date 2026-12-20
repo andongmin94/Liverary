@@ -1,9 +1,9 @@
-import { isListedThreadLineage } from "@t3tools/contracts";
-import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
+import { isListedThreadLineage } from "@liverary/contracts";
+import { countProjectMonogramGraphemes } from "@liverary/shared/projectMonogram";
 import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
-import { sameThreadGroup } from "@t3tools/contracts";
-import type { ThreadGroup } from "@t3tools/contracts";
-import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+import { sameThreadGroup } from "@liverary/contracts";
+import type { ThreadGroup } from "@liverary/contracts";
+import { latestExecutedRun } from "@liverary/shared/orchestrationV2ThreadError";
 import {
   ORCHESTRATION_V2_ACTIVE_RUN_STATUSES as ACTIVE_RUN_STATUSES,
   type OrchestrationV2ServerCommand,
@@ -11,7 +11,7 @@ import {
   type OrchestrationV2ThreadProjection,
   ThreadLinkedPullRequest,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type { makeTurnSessionPlan } from "./turnSessionPlan.ts";
 import { planThreadMutation, type ThreadMutationCommand } from "./threadMutation.ts";
 import {
@@ -22,7 +22,7 @@ import {
   validateThreadMutation,
 } from "./threadMutationGuards.ts";
 import { isLiveSession, threadSessionChangeReason } from "./providerSessionDetach.ts";
-import { backgroundWorkNeedsUserAction } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { backgroundWorkNeedsUserAction } from "@liverary/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

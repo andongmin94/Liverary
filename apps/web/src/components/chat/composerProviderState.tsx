@@ -5,8 +5,8 @@ import {
   type ProviderOptionSelection,
   type ScopedThreadRef,
   type ServerProviderModel,
-} from "@t3tools/contracts";
-import { getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@t3tools/shared/model";
+} from "@liverary/contracts";
+import { getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@liverary/shared/model";
 
 import type { DraftId } from "../../lib/draftId";
 import {

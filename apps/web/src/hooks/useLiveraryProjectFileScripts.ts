@@ -4,8 +4,8 @@ import {
   type EnvironmentId,
   type LiveraryProjectFile,
   type LiveraryProjectFileScript,
-} from "@t3tools/contracts";
-import { parseLiveraryProjectFile } from "@t3tools/shared/liveraryProjectFile";
+} from "@liverary/contracts";
+import { parseLiveraryProjectFile } from "@liverary/shared/liveraryProjectFile";
 
 import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
 

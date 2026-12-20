@@ -3,12 +3,12 @@ import {
   CodexSettings,
   ProviderDriverKind,
   ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
-import { AcpScript, makeAcpContractDriver } from "@t3tools/provider-acp/testing";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as AdapterContract from "@t3tools/provider-testing/adapterContract";
-import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+import { AcpScript, makeAcpContractDriver } from "@liverary/provider-acp/testing";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import * as AdapterContract from "@liverary/provider-testing/adapterContract";
+import { resolveSelfInvocation } from "@liverary/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

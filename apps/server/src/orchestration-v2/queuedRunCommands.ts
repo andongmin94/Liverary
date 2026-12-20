@@ -1,6 +1,6 @@
 import { guestShareAfterCancelledSend } from "./guestMessages.ts";
-import type { ProjectId, ServerSettings as ServerSettingsValue } from "@t3tools/contracts";
-import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+import type { ProjectId, ServerSettings as ServerSettingsValue } from "@liverary/contracts";
+import { latestExecutedRun } from "@liverary/shared/orchestrationV2ThreadError";
 import {
   type NodeId,
   type ModelSelection,
@@ -14,7 +14,7 @@ import {
   type ProviderThreadId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { ensureWithinTurnInputLimit, type makeMessageDelivery } from "./messageDelivery.ts";
 import { type MessageCommand } from "./messageDispatchRecords.ts";
 import { refuseMovedThread } from "./threadMutationGuards.ts";
@@ -23,14 +23,14 @@ import { outputRequestProblem } from "./runOutput.ts";
 import * as PreparedRun from "./preparedRun.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { worktreeSetupPending } from "./runReactions.ts";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import { isSlashCommand } from "@liverary/shared/composerTrigger";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { CheckpointServiceV2 } from "./CheckpointService.ts";
 import { isActiveRun } from "./CommandPolicy.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";
 import { type makeDelegatedTaskCommands } from "./delegatedTaskCommands.ts";

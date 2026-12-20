@@ -5,7 +5,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { makeState, runPromise, test, WEB } from "./t3.ts";
+import { makeState, runPromise, test, WEB } from "./liverary.ts";
 
 const SettingsJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
 const decodeSettings = Schema.decodeEffect(SettingsJson);
@@ -28,12 +28,12 @@ const threadRuntimeSettings = Effect.gen(function* () {
 test(
   "A queued message runs with the model chosen while editing it",
   WEB,
-  async ({ t3, app, screen, browser }) => {
+  async ({ liverary, app, screen, browser }) => {
     const settings = await runPromise(threadRuntimeSettings);
     try {
       await runPromise(settings.supervise);
-      const project = await t3.project("demo");
-      const thread = await t3.thread({
+      const project = await liverary.project("demo");
+      const thread = await liverary.thread({
         project,
         title: "Queued model",
         messages: ["Change the file"],
@@ -41,7 +41,7 @@ test(
       });
       const { cli } = makeState(LIVERARY_HOME);
       await runPromise(cli(["thread", "send", thread.threadId, "Queued message"]));
-      await t3.open(thread);
+      await liverary.open(thread);
       await screen.getByRole("button", "Edit queued message").tap();
       await browser.locator("[data-chat-provider-model-picker-label]").first().tap();
       await browser.keyboard.type("Showcase");

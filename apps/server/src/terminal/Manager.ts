@@ -44,16 +44,16 @@ import {
   ClaudeSettings,
   CodexSettings,
   ProviderInstanceId,
-} from "@t3tools/contracts";
-import { makeKeyedCoalescingWorker } from "@t3tools/shared/KeyedCoalescingWorker";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import { renameWithLockRetry } from "@t3tools/shared/atomicWrite";
-import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+} from "@liverary/contracts";
+import { makeKeyedCoalescingWorker } from "@liverary/shared/KeyedCoalescingWorker";
+import * as KeyedLock from "@liverary/shared/KeyedLock";
+import { AgentScope } from "@liverary/shared/AgentScope";
+import { renameWithLockRetry } from "@liverary/shared/atomicWrite";
+import { stripAppImageRuntimeEnv } from "@liverary/shared/appImageRuntimeEnv";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { SpawnExecutableResolution } from "@liverary/shared/shell";
 
-import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
+import { getTerminalLabel } from "@liverary/shared/terminalLabels";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -84,13 +84,13 @@ import { writeTerminalBrowserCommand } from "./browserCommand.ts";
 import {
   mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
+} from "@liverary/provider-core/server/instanceEnvironment";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
 import type { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { increment, terminalSessionsTotal } from "../observability/Metrics.ts";
-import { expandHomeVariable } from "@t3tools/provider-core/server/pathExpansion";
+import { expandHomeVariable } from "@liverary/provider-core/server/pathExpansion";
 import * as ProcessRunner from "../processRunner.ts";
 import * as WindowsProcessTable from "../process/windowsProcessTable.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
@@ -102,7 +102,7 @@ import {
   estimateTerminalAgentState,
   type TerminalAgentScreen,
 } from "./terminalAgentStatus.ts";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as PtyAdapter from "@liverary/shared/PtyAdapter";
 
 export {
   TerminalCwdError,

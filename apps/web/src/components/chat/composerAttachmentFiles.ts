@@ -3,15 +3,15 @@ import {
   type ExecutionEnvironmentCapabilities,
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   isDirectUploadConnection,
   type PreparedConnection,
-} from "@t3tools/client-runtime/connection";
+} from "@liverary/client-runtime/connection";
 import {
   directFileAttachmentUploadBytes,
   fileAttachmentTooLargeMessage,
-} from "@t3tools/client-runtime/state/attachments";
+} from "@liverary/client-runtime/state/attachments";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 
@@ -19,8 +19,8 @@ import type { ComposerFileAttachment, ComposerImageAttachment } from "../../comp
 import type { MessageResolver } from "../../i18n/messages";
 import { isHeicImageFile } from "../../lib/imageCompression";
 import { isVideoAttachment, videoMimeType } from "../../types";
-import { imageMimeType, isSvgAttachment } from "@t3tools/shared/image";
-import { isWorkspaceImagePreviewPath } from "@t3tools/shared/mediaPreview";
+import { imageMimeType, isSvgAttachment } from "@liverary/shared/image";
+import { isWorkspaceImagePreviewPath } from "@liverary/shared/mediaPreview";
 
 type ComposerAttachmentFileKind = "image" | "file" | "unsupported-image";
 

@@ -3,8 +3,8 @@ import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestKey,
   ThreadPullRequestLink,
-} from "@t3tools/contracts";
-import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
+} from "@liverary/contracts";
+import { visibleThreadPullRequests } from "@liverary/shared/threadPullRequests";
 
 import { legacyThreadPullRequestKey } from "./legacyThreadPullRequestKey.ts";
 import type { SourceControlDefinitionRegistry } from "./definition.ts";

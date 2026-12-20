@@ -1,13 +1,13 @@
-import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
-import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
-import type { AssistantCitation } from "@t3tools/contracts";
-import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
-import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import { collectComposerModelMentions } from "@liverary/client-runtime/composer-model-mentions";
+import { pastedSecretReferenceFiles } from "@liverary/client-runtime/secret-request";
+import type { AssistantCitation } from "@liverary/contracts";
+import { collectAssistantCitations } from "@liverary/shared/assistantCitations";
+import { collectComposerContextReferences } from "@liverary/shared/composerContextReferences";
 import {
   collectComposerInlineTokens,
   composerMathRanges,
   type ComposerInlineToken,
-} from "@t3tools/shared/composerInlineTokens";
+} from "@liverary/shared/composerInlineTokens";
 import { markdownMathRanges } from "./markdownMath.ts";
 
 export type ComposerPromptSegment =

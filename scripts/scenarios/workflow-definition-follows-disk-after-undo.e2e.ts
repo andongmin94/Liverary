@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 const FILE = `${LIVERARY_HOME}/workflows/notes.ts`;
 let workflowsEnabled: boolean | undefined;
@@ -20,15 +20,15 @@ afterEach(({ app }) =>
   ),
 );
 const definition = (comment: string) => `// ${comment}
-export default T3.workflow("notes", { version: 1, payload: Schema.Struct({}) },
+export default Liverary.workflow("notes", { version: 1, payload: Schema.Struct({}) },
   Effect.fn(function* () { return "Done"; }));
 `;
 
 test(
   "Undoing all edits shows the current workflow definition from disk",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    await t3.project("demo");
+  async ({ liverary, app, browser, screen }) => {
+    await liverary.project("demo");
     const write = (comment: string) =>
       runPromise(
         Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -48,7 +48,7 @@ test(
         yield* client["server.updateSettings"]({ patch: { workflowsEnabled: true } });
       }).pipe(Effect.scoped),
     );
-    await t3.open("/workflows?definitions=true&file=notes.ts");
+    await liverary.open("/workflows?definitions=true&file=notes.ts");
     await screen.getByRole("button", "Save", { exact: true }).waitFor();
     const focusEditor = () =>
       browser.evaluate(() => {

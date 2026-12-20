@@ -1,7 +1,7 @@
-import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
-import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
-import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { formatComposerModelMention } from "@liverary/client-runtime/composer-model-mentions";
+import { serializeComposerFileLink } from "@liverary/shared/composerTrigger";
+import { USAGE_LIMITS_COMMAND } from "@liverary/shared/usageLimits";
+import type { EnvironmentId } from "@liverary/contracts";
 
 import {
   type ComposerTrigger,
@@ -22,8 +22,8 @@ import {
 import {
   environmentContextRecord,
   threadContextRecord,
-} from "@t3tools/shared/composerContextReferences";
-import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+} from "@liverary/shared/composerContextReferences";
+import { formatInlineContextReference } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { readThreadShell } from "../../state/entities";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";

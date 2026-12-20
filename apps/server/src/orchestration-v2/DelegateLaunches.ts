@@ -5,15 +5,15 @@ import type {
   ServerProvider,
   ServerProviderUsageWindow,
   ThreadId,
-} from "@t3tools/contracts";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+} from "@liverary/contracts";
+import type { ProviderInstance } from "@liverary/provider-core/server/driver";
 import {
   type UsageReport,
   usageProbeTime,
   usageReports,
   workspaceUsage,
-} from "@t3tools/provider-core/server/usageLimits";
-import { exhaustedUsageWindow, windowLimitsModel } from "@t3tools/shared/usageLimits";
+} from "@liverary/provider-core/server/usageLimits";
+import { exhaustedUsageWindow, windowLimitsModel } from "@liverary/shared/usageLimits";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

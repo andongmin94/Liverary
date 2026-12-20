@@ -1,8 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { ProjectId } from "@t3tools/contracts";
+import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
+import { ProjectId } from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -3127,13 +3127,16 @@ it.effect("a withdrawn question ends unanswered, and its run goes on and can ask
         );
         // Already gone, so nothing to withdraw; a question that is still open is withdrawn once.
         assert.equal((yield* withdrawer("x2", "wanted"))[0], "not_open");
-        assert.equal(yield* workflows.withdraw(runId, "again", { by: "t3 CLI" }), "withdrawn");
-        assert.equal(yield* workflows.withdraw(runId, "again", { by: "t3 CLI" }), "not_open");
+        assert.equal(
+          yield* workflows.withdraw(runId, "again", { by: "liverary CLI" }),
+          "withdrawn",
+        );
+        assert.equal(yield* workflows.withdraw(runId, "again", { by: "liverary CLI" }), "not_open");
         const done = yield* workflows.waitFor(runId, status("completed"));
         assert.equal(done.result, "never");
         const again = (yield* workflows.get(runId)).steps.find((step) => step.name === "again");
-        assert.equal(again?.detail, "withdrawn by t3 CLI");
-        assert.deepStrictEqual(again?.result, { withdrawn: { by: "t3 CLI", reason: null } });
+        assert.equal(again?.detail, "withdrawn by liverary CLI");
+        assert.deepStrictEqual(again?.result, { withdrawn: { by: "liverary CLI", reason: null } });
       }),
     );
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),

@@ -11,15 +11,15 @@ import {
   EnvironmentThemeId,
   environmentThemeFileHasColors,
   THEME_CSS_MAX_LENGTH,
-} from "@t3tools/contracts";
-import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
-import type { StoredSidebarRowLayout } from "@t3tools/shared/sidebarRowLayout";
-import { themeCssLoadsRemoteFiles } from "@t3tools/shared/themeCss";
+} from "@liverary/contracts";
+import { fromJsonStringPretty } from "@liverary/shared/schemaJson";
+import type { StoredSidebarRowLayout } from "@liverary/shared/sidebarRowLayout";
+import { themeCssLoadsRemoteFiles } from "@liverary/shared/themeCss";
 import {
   SELECTABLE_THEME_IDS,
   STOCK_THEME_ID,
   UNPUBLISHABLE_THEME_IDS,
-} from "@t3tools/shared/themePalettes";
+} from "@liverary/shared/themePalettes";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

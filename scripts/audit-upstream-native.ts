@@ -1,4 +1,4 @@
-import { fromYaml } from "@t3tools/shared/schemaYaml";
+import { fromYaml } from "@liverary/shared/schemaYaml";
 import * as Schema from "effect/Schema";
 
 const releaseWorkflow = ".github/workflows/release.yml";

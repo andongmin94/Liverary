@@ -4,9 +4,9 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeReadlinePromises from "node:readline/promises";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
-import { resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { windowsSystem32Path } from "@liverary/shared/windowsSystem";
+import { resolveCommandPath, resolveSpawnCommand } from "@liverary/shared/shell";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -22,7 +22,7 @@ import {
   findClaudeDesktopExecutable,
 } from "../provider/ClaudeDesktopExecutable.ts";
 import { findCodexDesktopExecutable } from "../provider/CodexDesktopExecutable.ts";
-import { resolveProviderExecutables } from "@t3tools/provider-core/server/providerExecutables";
+import { resolveProviderExecutables } from "@liverary/provider-core/server/providerExecutables";
 import { buildTriageLaunchPrompt } from "../triage/triagePrompt.ts";
 import { describeServerProcess, writeTriageSession } from "../triage/triageSession.ts";
 import { baseDirFlag } from "./config.ts";

@@ -148,7 +148,7 @@ try {
   if (child?.pid !== undefined && child.exitCode === null && child.signalCode === null) {
     // Let the app quit cleanly, but a hung app never does; kill it so the job does not wait.
     const exited = new Promise((resolve) => child?.once("exit", resolve));
-    // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone Node launch check runs on the build host without an Effect runtime.
+    // oxlint-disable-next-line liverary/no-global-process-runtime -- Standalone Node launch check runs on the build host without an Effect runtime.
     if (process.platform === "win32" && child.pid !== undefined) {
       // Windows SIGTERM ends only Electron's main process. Its backend and renderers hold the profile open.
       NodeChildProcess.execFileSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], {

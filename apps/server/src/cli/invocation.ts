@@ -3,8 +3,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveCommandPaths } from "@t3tools/shared/shell";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { resolveCommandPaths } from "@liverary/shared/shell";
 
 export const resolveEntryPath = Effect.gen(function* () {
   if (yield* HostProcess.IsExecutable) return yield* HostProcess.ExecutablePath;

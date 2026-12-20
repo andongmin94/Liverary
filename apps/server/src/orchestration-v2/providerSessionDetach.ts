@@ -5,8 +5,8 @@ import type {
   OrchestrationV2ProviderThread,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
-import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
+} from "@liverary/contracts";
+import { threadToolOverridesEqual } from "@liverary/shared/agentTools";
 import type * as DateTime from "effect/DateTime";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";

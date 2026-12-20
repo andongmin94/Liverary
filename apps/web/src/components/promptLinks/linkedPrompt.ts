@@ -1,4 +1,4 @@
-import type { LinkedPrompt } from "@t3tools/shared/promptLinks";
+import type { LinkedPrompt } from "@liverary/shared/promptLinks";
 import { type M, msg, plural, part } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

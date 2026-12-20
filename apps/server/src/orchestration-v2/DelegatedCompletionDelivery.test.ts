@@ -10,7 +10,7 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -578,7 +578,7 @@ it.layer(layerTest)("delegated completion delivery repairs", (it) => {
           creationSource: outcome === "failed" ? "web" : "mcp",
           commandId: CommandId.make(`command:followup-send-${outcome}`),
           threadId: child.childThreadId,
-          // `t3 thread send` and unscoped MCP sessions carry no sender thread.
+          // `liverary thread send` and unscoped MCP sessions carry no sender thread.
           ...(outcome === "completed" ? {} : { senderThreadId: parentThreadId }),
           messageId,
           text: "Check the same work again.",

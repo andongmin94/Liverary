@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Git's index lock must cover a synchronous check and rename.
 import * as NodeFS from "node:fs";
 
-import { GitCommandError } from "@t3tools/contracts";
+import { GitCommandError } from "@liverary/contracts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

@@ -45,17 +45,17 @@ import {
   trimAsciiWhitespace,
   type VcsCreateWorktreeInput,
   type VcsRef,
-} from "@t3tools/contracts";
-import { createLegacyTextEncodingDetector } from "@t3tools/shared/filePreview";
-import { dedupeRemoteBranchesWithLocalMatches, refSearchMatches } from "@t3tools/shared/git";
-import { RAISE_OOM_SCORE_LINE } from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { compactTraceAttributes } from "@t3tools/shared/observability";
-import { decodeJsonResult } from "@t3tools/shared/schemaJson";
-import { resolveSpawnCommand, runsGitWithoutConsole } from "@t3tools/shared/shell";
-import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
-import { parseLiveraryProjectFile } from "@t3tools/shared/liveraryProjectFile";
+} from "@liverary/contracts";
+import { createLegacyTextEncodingDetector } from "@liverary/shared/filePreview";
+import { dedupeRemoteBranchesWithLocalMatches, refSearchMatches } from "@liverary/shared/git";
+import { RAISE_OOM_SCORE_LINE } from "@liverary/shared/AgentScope";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import * as KeyedLock from "@liverary/shared/KeyedLock";
+import { compactTraceAttributes } from "@liverary/shared/observability";
+import { decodeJsonResult } from "@liverary/shared/schemaJson";
+import { resolveSpawnCommand, runsGitWithoutConsole } from "@liverary/shared/shell";
+import { resolveProjectFileBackedSetting } from "@liverary/shared/projectSettings";
+import { parseLiveraryProjectFile } from "@liverary/shared/liveraryProjectFile";
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
 import { collapseBinaryFormatPatches } from "./binaryFormatDiff.ts";
 import { branchNameFromHeadRef } from "./gitRefs.ts";
@@ -2097,7 +2097,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         .filter(Boolean)
         .map((name) => name.toLowerCase()),
     );
-    // A branch nested under a name (`t3-fix/child`) blocks it as surely as one with the name.
+    // A branch nested under a name (`liverary-fix/child`) blocks it as surely as one with the name.
     const blockedNames = new Set(branches);
     for (const branch of branches) {
       const segments = branch.split("/");

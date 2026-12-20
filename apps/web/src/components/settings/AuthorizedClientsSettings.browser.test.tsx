@@ -1,11 +1,11 @@
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { managedCapabilityDenial } from "@liverary/client-runtime/contract-labels";
 import { m } from "../../i18n/messages";
 import { RegistryContext } from "@effect/atom-react";
 import {
   AuthStandardClientScopes,
   EnvironmentId,
   type ManagedPolicySummary,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type { Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";

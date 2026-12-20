@@ -2,7 +2,7 @@ import { resolveLiveraryMcpToolId } from "./liveraryMcpToolPresentation.ts";
 import {
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Predicate from "effect/Predicate";
 
 import {

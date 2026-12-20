@@ -1,4 +1,4 @@
-import { parseGoalCommand } from "@t3tools/contracts";
+import { parseGoalCommand } from "@liverary/contracts";
 import { unattendedSteerAllowed } from "./CommandPolicy.ts";
 import {
   isCompactionCommandMessage,
@@ -13,8 +13,8 @@ import {
   type OrchestrationV2TurnItem,
   liveQuestionRequestIds,
   ProviderInstanceId,
-} from "@t3tools/contracts";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+} from "@liverary/contracts";
+import { modelSelectionsEqual } from "@liverary/shared/model";
 import { type makeMessageDelivery } from "./messageDelivery.ts";
 import { makeSteeringPlan, type SteeringInput } from "./steeringPlan.ts";
 import {
@@ -23,13 +23,13 @@ import {
   userTurnItemFields,
 } from "./messageDispatchRecords.ts";
 import { modelSwitchSince } from "./modelSwitch.ts";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import { isSlashCommand } from "@liverary/shared/composerTrigger";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
-import { notificationTurnItem } from "@t3tools/provider-core/server/notification";
+import { notificationTurnItem } from "@liverary/provider-core/server/notification";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import { type makeCommandRecords } from "./commandRecords.ts";
 import { type makeDelegatedCompletionDelivery } from "./DelegatedCompletionDelivery.ts";

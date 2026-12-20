@@ -2,14 +2,14 @@ import {
   BearerConnectionTarget,
   PrimaryConnectionTarget,
   type PreparedConnection,
-} from "@t3tools/client-runtime/connection";
+} from "@liverary/client-runtime/connection";
 import {
   EnvironmentId,
   type EnvironmentSpeechModel,
   type EnvironmentSpeechStatus,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { useState } from "react";
-import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
+import type { VoiceInputState } from "@liverary/client-runtime/voice-input";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
@@ -30,7 +30,7 @@ vi.mock(import("../../state/session"), { spy: true });
 
 vi.mock("../../connection/runtime", async () => {
   const [rpc, { Atom }] = await Promise.all([
-    import("@t3tools/client-runtime/rpc"),
+    import("@liverary/client-runtime/rpc"),
     import("effect/reactivity"),
   ]);
   return {

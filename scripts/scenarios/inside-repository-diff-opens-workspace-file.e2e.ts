@@ -1,4 +1,4 @@
-import { CommandId, EnvironmentHttpApi } from "@t3tools/contracts";
+import { CommandId, EnvironmentHttpApi } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -7,13 +7,13 @@ import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
 import { run } from "./shell.ts";
-import { makeState, runPromise, test, WEB } from "./t3.ts";
+import { makeState, runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "A file inside the workspace opens in the right panel from a tracked repository diff",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo", { ".gitignore": "/api/\n" });
+  async ({ liverary, app, browser, screen }) => {
+    const project = await liverary.project("demo", { ".gitignore": "/api/\n" });
     const repository = `${project}/api`;
     const file = "api-notes.txt";
     await runPromise(
@@ -36,7 +36,7 @@ test(
         yield* fs.writeFileString(`${repository}/${file}`, "Updated API notes\n");
       }),
     );
-    await t3.open("/");
+    await liverary.open("/");
     await screen.getByRole("textbox").waitFor();
     await runPromise(
       Effect.gen(function* () {
@@ -62,8 +62,12 @@ test(
         });
       }).pipe(Effect.provide(FetchHttpClient.layer)),
     );
-    const thread = await t3.thread({ project, title: "Inspect API changes", messages: ["first"] });
-    await t3.open(thread);
+    const thread = await liverary.thread({
+      project,
+      title: "Inspect API changes",
+      messages: ["first"],
+    });
+    await liverary.open(thread);
 
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
     await screen.getByText("Diff", { exact: true }).tap();

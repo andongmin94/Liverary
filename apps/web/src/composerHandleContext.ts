@@ -11,7 +11,7 @@ import type {
   ScopedThreadRef,
   ServerProvider,
   ThreadContextRecord,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type { ComposerFileAttachment, ComposerImageAttachment } from "./composerDraftStore";
 import type { PastedComposerClipboard } from "./components/composerInlineTokenPaste";
 import type { AssistantCitationSourceAnchor } from "./lib/assistantTextSelection";

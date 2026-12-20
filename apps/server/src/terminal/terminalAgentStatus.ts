@@ -1,9 +1,9 @@
-import type { TerminalAgentStatus } from "@t3tools/contracts";
+import type { TerminalAgentStatus } from "@liverary/contracts";
 import {
   appendTerminalOutputScreen,
   EMPTY_TERMINAL_OUTPUT,
   type TerminalOutputScreenState,
-} from "@t3tools/shared/terminalOutput";
+} from "@liverary/shared/terminalOutput";
 
 export interface TerminalAgentScreen {
   readonly output: TerminalOutputScreenState;

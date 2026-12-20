@@ -1,4 +1,4 @@
-import type { OrchestrationV2ServerCommand, ThreadId } from "@t3tools/contracts";
+import type { OrchestrationV2ServerCommand, ThreadId } from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

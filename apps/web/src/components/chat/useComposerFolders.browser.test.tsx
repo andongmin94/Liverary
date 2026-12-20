@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
-import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts";
+import { BearerConnectionTarget } from "@liverary/client-runtime/connection";
+import { EnvironmentId } from "@liverary/contracts";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { msg } from "gt-react";

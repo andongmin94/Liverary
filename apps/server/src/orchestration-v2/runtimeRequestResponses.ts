@@ -16,8 +16,8 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2TurnItem,
   TrimmedNonEmptyString,
-} from "@t3tools/contracts";
-import type { IdAllocatorV2 } from "@t3tools/provider-core/server/IdAllocator";
+} from "@liverary/contracts";
+import type { IdAllocatorV2 } from "@liverary/provider-core/server/IdAllocator";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

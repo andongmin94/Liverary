@@ -17,7 +17,7 @@ import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 
 import * as ProcessRunner from "../processRunner.ts";
 import {
@@ -537,7 +537,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
           arch: "x64",
           httpClient: releaseHttpClient(checksums, requests),
           // A signed mirror URL keeps its query on every file it serves.
-          releaseBaseUrl: "https://updates.example.com/t3code/?token=abc",
+          releaseBaseUrl: "https://updates.example.com/liverary/?token=abc",
           requirePublishedRelease: true,
           runner: extractingRunner(fs, path),
           validate: () => Effect.void,
@@ -553,7 +553,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       assert.isTrue(yield* fs.exists(cached.entryPath));
       // Listed, so the cached runtime is used without downloading it again.
       assert.deepEqual(requests, [
-        `https://updates.example.com/t3code/v${version}/SHA256SUMS?token=abc`,
+        `https://updates.example.com/liverary/v${version}/SHA256SUMS?token=abc`,
       ]);
     }),
   );
@@ -677,9 +677,9 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       // Chained: the launcher reaches its runtime through a second link.
       yield* fs.symlink(
         path.join(versionsDir, "1.2.0", "liverary"),
-        path.join(baseDir, "alias-t3"),
+        path.join(baseDir, "alias-liverary"),
       );
-      yield* fs.symlink(path.join(baseDir, "alias-t3"), path.join(binDir, "liverary"));
+      yield* fs.symlink(path.join(baseDir, "alias-liverary"), path.join(binDir, "liverary"));
       yield* fs.symlink(
         path.join(versionsDir, "1.2.5", "liverary"),
         path.join(customBinDir, "liverary"),
@@ -826,7 +826,7 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         yield* fs.chmod(entry, 0o755);
         const link = path.join(baseDir, "liverary");
         yield* fs.symlink(entry, link);
-        // Its argv names only the link, as with `t3 serve` run from PATH. Removing the link after
+        // Its argv names only the link, as with `liverary serve` run from PATH. Removing the link after
         // spawning leaves the process's executable as the only reference.
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         yield* spawner.spawn(ChildProcess.make(link, ["-e", "setTimeout(() => {}, 30_000)"]));

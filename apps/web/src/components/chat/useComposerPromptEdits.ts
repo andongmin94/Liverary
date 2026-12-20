@@ -11,7 +11,7 @@ import {
   type ComposerCitationCommentRequest,
   type ComposerPromptEditorHandle,
 } from "../ComposerPromptEditorTiptap";
-import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { collectInlineContextIds } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { type usePendingUserInputDraft } from "./usePendingThreadRequests";
 import { useStableCallback } from "../../hooks/useStableCallback";
 

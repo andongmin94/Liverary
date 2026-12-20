@@ -73,17 +73,17 @@ import {
   resolveProjectProviderInstanceEnabled,
   liveQuestionRequestIds,
   SECRET_REQUEST_UNSAVED_NOTE,
-} from "@t3tools/contracts";
-import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
-import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
-import { formatThreadLink } from "@t3tools/shared/threadLinks";
-import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
-import { fileChangeOperation } from "@t3tools/shared/toolActivity";
+} from "@liverary/contracts";
+import { expandAssistantCitationsForProvider } from "@liverary/shared/assistantCitations";
+import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@liverary/shared/model";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import { backgroundWorkHoldsCompletion } from "@liverary/shared/orchestrationV2PendingBackgroundWork";
+import { runRanAfter } from "@liverary/shared/orchestrationV2ThreadError";
+import { resolveProjectSettings } from "@liverary/shared/projectSettings";
+import { resolveModelFavoriteSlug } from "@liverary/shared/serverSettings";
+import { formatThreadLink } from "@liverary/shared/threadLinks";
+import { threadPullRequestUpdatedAtMs } from "@liverary/shared/threadPullRequests";
+import { fileChangeOperation } from "@liverary/shared/toolActivity";
 import {
   normalizeThreadPullRequestKey,
   visibleThreadPullRequests,
@@ -110,7 +110,7 @@ import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
   monitorUpdateRunIds,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@liverary/provider-core/server/subagentProjection";
 import {
   DispatchModeLimit,
   type DispatchModeRefusal,

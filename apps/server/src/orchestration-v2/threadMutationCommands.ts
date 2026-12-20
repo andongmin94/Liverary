@@ -1,9 +1,9 @@
 import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
-import { isDelegatedAppThread, isProviderNativeSubagentThread } from "@t3tools/contracts";
+import { isDelegatedAppThread, isProviderNativeSubagentThread } from "@liverary/contracts";
 import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { type DispatchMessage } from "./messageDispatchRecords.ts";
 import { pendingThreadTitleGenerationEffect } from "./messageThreadUpdates.ts";
 import { planPullRequestWatchSync } from "./pullRequestWatchDelivery.ts";

@@ -1,6 +1,6 @@
 import * as ServerConfig from "../config.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -17,7 +17,7 @@ import { HttpClient } from "effect/http";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
-import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
+import { CLI_RELEASE_BASE_URL_ENV } from "@liverary/shared/cliRelease";
 
 import * as ProcessRunner from "../processRunner.ts";
 

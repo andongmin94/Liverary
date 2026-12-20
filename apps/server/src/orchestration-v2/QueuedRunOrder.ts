@@ -5,12 +5,12 @@ import type {
   OrchestrationV2Run,
   RunId,
   OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
   usageLimitBlockedRun,
-} from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@liverary/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";

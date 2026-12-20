@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useMessages } from "gt-react";
-import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
-import { AuthEnvironmentMaintainScope } from "@t3tools/contracts";
+import { hasFeatureFlag } from "@liverary/client-runtime/state/server";
+import { AuthEnvironmentMaintainScope } from "@liverary/contracts";
 
 import { isElectron } from "~/env";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";

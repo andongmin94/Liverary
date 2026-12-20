@@ -10,11 +10,11 @@ import {
   LEGACY_PROJECT_FILE_NAME,
   LIVERARY_PROJECT_FILE_NAME,
   type LiveraryProjectFile,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   parseLiveraryProjectFile,
   LiveraryProjectFileFromJson,
-} from "@t3tools/shared/liveraryProjectFile";
+} from "@liverary/shared/liveraryProjectFile";
 
 const decodeLiveraryProjectFileJson = Schema.decodeEffect(LiveraryProjectFileFromJson);
 

@@ -1,5 +1,5 @@
-import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
-import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
+import { tokenizeCliArgs } from "@liverary/shared/cliArgs";
+import { compareSemverVersions, parseSemver } from "@liverary/shared/semver";
 
 const CODEX_LAUNCH_ARGS_ENV = "LIVERARY_CODEX_LAUNCH_ARGS";
 

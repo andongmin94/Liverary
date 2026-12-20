@@ -1,5 +1,5 @@
-import { ThreadLinkedPullRequest, ThreadPullRequestLink } from "@t3tools/contracts";
-import { legacyThreadPullRequestKey } from "@t3tools/source-control-core/shared/legacyThreadPullRequestKey";
+import { ThreadLinkedPullRequest, ThreadPullRequestLink } from "@liverary/contracts";
+import { legacyThreadPullRequestKey } from "@liverary/source-control-core/shared/legacyThreadPullRequestKey";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";

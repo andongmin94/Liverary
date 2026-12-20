@@ -4,8 +4,8 @@ import * as NodePath from "node:path";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { migrateDirectoryWithLegacyAlias } from "@t3tools/shared/liveraryMigration";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { migrateDirectoryWithLegacyAlias } from "@liverary/shared/liveraryMigration";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

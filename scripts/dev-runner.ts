@@ -2,10 +2,10 @@
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as NetService from "@t3tools/shared/Net";
-import { resolveGitWorktreePath, resolveLiveStateDatabase } from "@t3tools/shared/devHome";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import * as NetService from "@liverary/shared/Net";
+import { resolveGitWorktreePath, resolveLiveStateDatabase } from "@liverary/shared/devHome";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { resolveSpawnCommand } from "@liverary/shared/shell";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -80,22 +80,22 @@ export const DEFAULT_LIVERARY_HOME = Effect.gen(function* () {
 const MODE_ARGS = {
   dev: [
     "run",
-    "--filter=@t3tools/contracts",
-    "--filter=@t3tools/web",
+    "--filter=@liverary/contracts",
+    "--filter=@liverary/web",
     "--filter=./apps/server",
     "--parallel",
     "dev",
   ],
   "dev:server": ["run", "--filter=./apps/server", "dev"],
-  "dev:web": ["run", "--filter=@t3tools/web", "dev"],
-  "dev:desktop": ["run", "--filter=@t3tools/desktop", "--filter=@t3tools/web", "dev"],
+  "dev:web": ["run", "--filter=@liverary/web", "dev"],
+  "dev:desktop": ["run", "--filter=@liverary/desktop", "--filter=@liverary/web", "dev"],
 } as const satisfies Record<string, ReadonlyArray<string>>;
 
 // `--built`: the web package rebuilds into apps/web/dist and the backend serves
 // it, so no Vite dev server runs.
 const BUILT_DEV_ARGS = [
   "run",
-  "--filter=@t3tools/web",
+  "--filter=@liverary/web",
   "--filter=./apps/server",
   "--parallel",
   "dev:built",

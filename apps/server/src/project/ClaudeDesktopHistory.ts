@@ -1,5 +1,5 @@
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { spawnAndCollect } from "@liverary/provider-core/server/snapshotProbe";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { claudeDesktopProfilePaths } from "../provider/ClaudeDesktopExecutable.ts";
 import { claudeAccountConfigPath } from "../provider/claudeResetCredits.ts";
-import type { NativeSessionState } from "@t3tools/provider-core/server/nativeSessions";
+import type { NativeSessionState } from "@liverary/provider-core/server/nativeSessions";
 
 const Uuid = Schema.String.check(Schema.isUUID());
 const isUuid = Schema.is(Uuid);

@@ -1,7 +1,7 @@
 import { useGT } from "gt-react";
 import { MoonIcon, SunIcon } from "lucide-react";
 import type { CSSProperties } from "react";
-import { THEME_PREVIEW_RENDER_SPECS } from "@t3tools/shared/themePreview";
+import { THEME_PREVIEW_RENDER_SPECS } from "@liverary/shared/themePreview";
 
 import { cn } from "../../lib/utils";
 import {

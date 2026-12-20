@@ -1,4 +1,4 @@
-import { EnvironmentId, ServerConfig, type ServerSelfUpdateOutcome } from "@t3tools/contracts";
+import { EnvironmentId, ServerConfig, type ServerSelfUpdateOutcome } from "@liverary/contracts";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";

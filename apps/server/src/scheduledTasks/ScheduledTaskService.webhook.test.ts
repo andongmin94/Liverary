@@ -11,7 +11,7 @@ import {
   ScheduledTaskUpsertInput,
   SecretRequestError,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

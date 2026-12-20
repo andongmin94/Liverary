@@ -1,13 +1,13 @@
 import { vi } from "vite-plus/test";
-import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
+import type { SourceControlDriverInstance } from "@liverary/source-control-core/server/driver";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { SourceControlProviderKind } from "@t3tools/contracts";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
-import { fakeSourceControlDriverInstance } from "@t3tools/source-control-testing/fakeSourceControlDriver";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import { SourceControlProviderKind } from "@liverary/contracts";
+import * as SourceControlRateLimit from "@liverary/source-control-core/server/SourceControlRateLimit";
+import * as TestSourceControlHost from "@liverary/source-control-testing/TestSourceControlHost";
+import { fakeSourceControlDriverInstance } from "@liverary/source-control-testing/fakeSourceControlDriver";
+import * as FeatureFlags from "@liverary/shared/FeatureFlags";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -38,11 +38,11 @@ const mock = vi.hoisted(() => ({
       >)
     | undefined,
 }));
-vi.mock("@t3tools/source-control-github/server/driver", async () => {
+vi.mock("@liverary/source-control-github/server/driver", async () => {
   const Effect = await import("effect/Effect");
   return { driver: { make: Effect.suspend(() => mock.make!("github")) } };
 });
-vi.mock("@t3tools/source-control-gitlab/server/driver", async () => {
+vi.mock("@liverary/source-control-gitlab/server/driver", async () => {
   const Effect = await import("effect/Effect");
   return { driver: { make: Effect.suspend(() => mock.make!("gitlab")) } };
 });

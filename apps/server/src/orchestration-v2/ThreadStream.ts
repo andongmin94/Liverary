@@ -8,14 +8,14 @@ import {
   type OrchestrationV2ThreadTextDelta,
   type PlanId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as Arr from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
-import { omitLocalVisibleTurnItems } from "@t3tools/shared/orchestrationV2BoundedSnapshot";
-import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
+import { omitLocalVisibleTurnItems } from "@liverary/shared/orchestrationV2BoundedSnapshot";
+import { dedupeSnapshotBodies } from "@liverary/shared/orchestrationV2DedupedBodies";
 
 import { extendsPrefix } from "./assistantStreaming.ts";
 import { estimateSerializedBytes } from "./LiveStreamBudget.ts";

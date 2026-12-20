@@ -2,9 +2,9 @@ import type { SDKAPIRetryMessage, SDKResultMessage } from "@anthropic-ai/claude-
 import type {
   OrchestrationV2ProviderFailure,
   OrchestrationV2ProviderTurn,
-} from "@t3tools/contracts";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import { compareSemverVersions } from "@t3tools/shared/semver";
+} from "@liverary/contracts";
+import { makeProviderFailure } from "@liverary/provider-core/server/failure";
+import { compareSemverVersions } from "@liverary/shared/semver";
 import * as DateTime from "effect/DateTime";
 import { withoutTrailingHighSurrogate } from "./claudeToolCalls.ts";
 

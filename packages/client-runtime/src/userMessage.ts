@@ -10,17 +10,17 @@ import {
   type OrchestrationV2UserMessageInputIntent,
   type ReviewCommentContextRecord,
   ScheduledTaskId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   collectComposerContextReferences,
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
-import { filePreviewKind } from "@t3tools/shared/filePreview";
-import { imageMimeType } from "@t3tools/shared/image";
-import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
+} from "@liverary/shared/composerContextReferences";
+import { filePreviewKind } from "@liverary/shared/filePreview";
+import { imageMimeType } from "@liverary/shared/image";
+import { isFileQuoteReviewComment } from "@liverary/shared/reviewCommentFormat";
 
-import { videoMimeType } from "@t3tools/shared/video";
+import { videoMimeType } from "@liverary/shared/video";
 import { msg } from "gt-i18n";
 
 /** The working row while Liverary's own compaction runs. */

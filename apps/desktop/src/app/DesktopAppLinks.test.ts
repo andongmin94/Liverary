@@ -1,5 +1,5 @@
 import * as NodeURL from "node:url";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -61,11 +61,11 @@ describe("DesktopAppLinks", () => {
 
       return Effect.gen(function* () {
         const appLinks = yield* DesktopAppLinks.DesktopAppLinks;
-        if (entry === "before configure") listeners.get("second-instance")?.({}, ["t3"]);
+        if (entry === "before configure") listeners.get("second-instance")?.({}, ["liverary"]);
         yield* appLinks.configure;
 
         assert.equal(quit.mock.calls.length, 0);
-        if (entry === "after configure") listeners.get("second-instance")!({}, ["t3"]);
+        if (entry === "after configure") listeners.get("second-instance")!({}, ["liverary"]);
         assert.isFalse(window.visible);
         ready.resolve();
         assert.strictEqual(yield* Effect.promise(() => revealed.promise), window);
@@ -106,8 +106,8 @@ describe("DesktopAppLinks", () => {
 
     return Effect.gen(function* () {
       const appLinks = yield* DesktopAppLinks.DesktopAppLinks;
-      listeners.get("second-instance")?.({}, ["t3", first]);
-      listeners.get("second-instance")?.({}, ["t3", second]);
+      listeners.get("second-instance")?.({}, ["liverary", first]);
+      listeners.get("second-instance")?.({}, ["liverary", second]);
       listeners.get("open-url")?.({ preventDefault: () => undefined }, launchPair);
       listeners.get("open-file")?.(fileEvent, startupFile);
       listeners.get("open-file")?.(fileEvent, "/tmp/notes.pdf");
@@ -116,7 +116,7 @@ describe("DesktopAppLinks", () => {
 
       yield* appLinks.configure;
       listeners.get("open-file")!(fileEvent, laterFile);
-      listeners.get("second-instance")!({}, ["t3", later]);
+      listeners.get("second-instance")!({}, ["liverary", later]);
       yield* Effect.promise(() => delivered.promise);
 
       assert.equal(fileEvent.preventDefault.mock.calls.length, 2);
@@ -165,7 +165,7 @@ it.effect("hands sanitized provider auth returns to the renderer", () => {
     assert.deepEqual(received, []);
     assert.equal(event.preventDefault.mock.calls.length, 0);
     listeners.get("second-instance")!({}, [
-      "t3",
+      "liverary",
       "liverary://app/settings/providers?instanceId=work&code=never-forward",
     ]);
     listeners.get("open-url")!(event, "liverary://app/welcome#agents:machine-id");
@@ -282,7 +282,7 @@ it.effect("hands web and app links to the renderer and leaves other links alone"
       ]);
     }).pipe(
       Effect.provide(layerDesktopAppLinks(listeners)),
-      Effect.provideService(HostProcess.Arguments, ["t3"]),
+      Effect.provideService(HostProcess.Arguments, ["liverary"]),
       Effect.provideService(ElectronApp.ElectronApp, electronApp),
       Effect.provideService(
         DesktopWindow.DesktopWindow,

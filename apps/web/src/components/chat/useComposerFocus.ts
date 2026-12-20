@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts";
 import { useEffect } from "react";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { subscribeSnapShotComposerFocus } from "../../lib/desktopSnapShot";
@@ -44,7 +44,7 @@ export function useComposerFocus(
     });
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
   useEffect(
     () => (embedded || view !== window ? undefined : subscribeSnapShotComposerFocus(focusComposer)),
     [embedded, view, focusComposer],
@@ -57,7 +57,7 @@ export function useComposerFocus(
     isCoarsePointer ? ignoreComposerFocus : focusComposer,
   );
   usePasteToFocusComposer(embedded ? null : activeThreadId, composerRef);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window focus listener that refocuses the composer after the window regains focus on a fine pointer
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- window focus listener that refocuses the composer after the window regains focus on a fine pointer
   useEffect(() => {
     if (embedded || !activeThreadId || terminalOpen || isMobileViewport || isCoarsePointer) {
       return;

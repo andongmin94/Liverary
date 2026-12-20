@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  canonicalThemePreference,
   getThemeColorsForMode,
   getThemeModes,
   getCustomThemes,
@@ -13,7 +14,7 @@ import {
   resolveDesktopTheme,
   resolveThemeAppearance,
   serializeThemeFile,
-  T3_CHAT_THEME,
+  LIVERARY_CHAT_THEME,
   updateCustomTheme,
   CUSTOM_THEMES_STORAGE_KEY,
   createVividThemeColors,
@@ -179,11 +180,13 @@ describe("theme files", () => {
       canvas: canonical("#101827"),
       text: canonical("#eef5ff"),
     });
-    expect(getThemeModes(T3_CHAT_THEME)).toEqual(["light", "dark"]);
-    expect(resolveThemeAppearance(T3_CHAT_THEME.id, true, true)).toBe("dark");
-    expect(resolveDesktopTheme(T3_CHAT_THEME.id, true)).toBe("system");
-    expect(resolveThemeAppearance(T3_CHAT_THEME.id, false, false, "dark")).toBe("dark");
-    expect(resolveDesktopTheme(T3_CHAT_THEME.id, false, "dark")).toBe("dark");
+    expect(canonicalThemePreference("t3-chat")).toBe("liverary-chat");
+    expect(canonicalThemePreference("t3-chat-dark")).toBe("t3-chat-dark");
+    expect(getThemeModes(LIVERARY_CHAT_THEME)).toEqual(["light", "dark"]);
+    expect(resolveThemeAppearance(LIVERARY_CHAT_THEME.id, true, true)).toBe("dark");
+    expect(resolveDesktopTheme(LIVERARY_CHAT_THEME.id, true)).toBe("system");
+    expect(resolveThemeAppearance(LIVERARY_CHAT_THEME.id, false, false, "dark")).toBe("dark");
+    expect(resolveDesktopTheme(LIVERARY_CHAT_THEME.id, false, "dark")).toBe("dark");
     expect(JSON.parse(serializeThemeFile(theme)).variants.dark).toMatchObject({
       canvas: canonical("#101827"),
       text: canonical("#eef5ff"),

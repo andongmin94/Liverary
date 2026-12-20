@@ -1,6 +1,6 @@
 import { msg, type Msg } from "gt-react";
 import { m } from "../../i18n/messages";
-import type { TerminalAgentStatus } from "@t3tools/contracts";
+import type { TerminalAgentStatus } from "@liverary/contracts";
 const terminalAgentStates: Record<TerminalAgentStatus["state"], Msg | string> = {
   working: msg("Working"),
   blocked: msg("Blocked"),

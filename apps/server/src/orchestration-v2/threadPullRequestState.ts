@@ -5,7 +5,7 @@ import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
   ThreadPullRequestWatch,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 
 import {

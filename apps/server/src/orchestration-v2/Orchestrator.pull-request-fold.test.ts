@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import type { ThreadPullRequestLink, ThreadPullRequestWatch } from "@t3tools/contracts";
+import type { ThreadPullRequestLink, ThreadPullRequestWatch } from "@liverary/contracts";
 
 import { foldDuplicatesInto } from "./threadPullRequestState.ts";
 

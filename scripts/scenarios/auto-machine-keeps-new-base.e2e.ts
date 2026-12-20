@@ -5,17 +5,17 @@ import * as Effect from "effect/Effect";
 import { LIVERARY_HOME } from "../e2e.config.ts";
 import { SECOND_HOME, startSecondServer } from "./second-server.ts";
 import { run } from "./shell.ts";
-import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { makeState, rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "Automatic routing keeps a base branch just created on the destination machine",
   WEB,
-  async ({ t3, app, screen, browser }) => {
+  async ({ liverary, app, screen, browser }) => {
     const repository = {
       ".git/config": '[remote "origin"]\n\turl = https://github.com/scenario/demo.git\n',
-      "t3.json": JSON.stringify({ defaultThreadEnvMode: "worktree" }),
+      "liverary.json": JSON.stringify({ defaultThreadEnvMode: "worktree" }),
     };
-    await t3.project("demo", repository);
+    await liverary.project("demo", repository);
     const configure = (home: string, origin: string) =>
       runPromise(
         Effect.scoped(
@@ -62,7 +62,7 @@ test(
         ),
       );
 
-      await t3.open();
+      await liverary.open();
       await screen
         .getByRole("combobox", /^Branch: (From )?main/)
         .first()

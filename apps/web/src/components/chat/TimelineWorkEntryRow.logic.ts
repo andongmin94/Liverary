@@ -1,7 +1,7 @@
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+import { splitsSurrogatePair } from "@liverary/shared/assistantCitations";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import type { MessageResolver } from "../../i18n/messages";
 import { type TimelineWorkEntry } from "./timelineRowContext";

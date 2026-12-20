@@ -1,15 +1,15 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
 import {
   defaultProviderContinuationIdentity,
   type ProviderInstance,
-} from "@t3tools/provider-core/server/driver";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
-import { fromRunner } from "@t3tools/provider-core/server/textGenerationOperations";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+} from "@liverary/provider-core/server/driver";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import { makeManualOnlyProviderMaintenanceCapabilities } from "@liverary/provider-core/server/maintenanceResolver";
+import { fromRunner } from "@liverary/provider-core/server/textGenerationOperations";
+import * as FeatureFlags from "@liverary/shared/FeatureFlags";
+import * as SourceControlRateLimit from "@liverary/source-control-core/server/SourceControlRateLimit";
 import {
   AuthEnvironmentScope,
   AuthSessionId,
@@ -30,7 +30,7 @@ import {
   type ServerProvider,
   type VcsStatusLocalResult,
   type VcsStatusRemoteResult,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Clock from "effect/Clock";
 import type * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

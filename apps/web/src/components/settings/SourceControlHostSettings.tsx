@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { SourceControlDefinition } from "@t3tools/client-runtime/source-control-clients";
+import type { EnvironmentId } from "@liverary/contracts";
+import type { SourceControlDefinition } from "@liverary/client-runtime/source-control-clients";
 import * as Equal from "effect/Equal";
 import { T, useGT } from "gt-react";
 import { useState } from "react";

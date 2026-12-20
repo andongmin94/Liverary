@@ -1,5 +1,5 @@
-import { markdownMathRanges } from "@t3tools/shared/markdownMath";
-import { speakTex, type SpeakMath } from "@t3tools/shared/read-aloud";
+import { markdownMathRanges } from "@liverary/shared/markdownMath";
+import { speakTex, type SpeakMath } from "@liverary/shared/read-aloud";
 import { getClientSettings } from "../hooks/useSettings";
 import { UI_LOCALE } from "../i18n/messages";
 

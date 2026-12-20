@@ -1,6 +1,6 @@
 import { msg } from "gt-react";
 import { m } from "../i18n/messages";
-import type { DesktopBridge } from "@t3tools/contracts";
+import type { DesktopBridge } from "@liverary/contracts";
 
 import {
   getDesktopUpdateDownloadedVersion,

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   findProjectByPath,
   resolveProjectPathForDispatch,
-} from "@t3tools/client-runtime/state/projects";
+} from "@liverary/client-runtime/state/projects";
 
 describe("projectPaths", () => {
   it("finds existing projects even when the input formatting differs", () => {

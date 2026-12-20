@@ -14,8 +14,8 @@ describe("DesktopEarlyElectronStartup", () => {
   it.each([
     {
       name: "explicit legacy path",
-      env: { LIVERARY_HOME: "/home/user/.t3-test" },
-      expected: "/home/user/.t3-test/data/desktop-settings.json",
+      env: { LIVERARY_HOME: "/home/user/.liverary-test" },
+      expected: "/home/user/.liverary-test/data/desktop-settings.json",
     },
     {
       name: "implicit production home",

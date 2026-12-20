@@ -1,11 +1,11 @@
-import { DEFAULT_TERMINAL_ID, ThreadId } from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID, ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 const PROBE = String.raw`import { watchFile, writeFileSync } from "node:fs";
 const file = (name) => new URL(name, import.meta.url);
@@ -43,9 +43,9 @@ const LINE = `echo ${"x".repeat(5_000)}`;
 test(
   "A long paste stays intact after answering a startup prompt",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const cwd = await t3.project("demo", { "startup.mjs": PROBE });
-    const thread = await t3.thread({
+  async ({ liverary, app, browser, screen }) => {
+    const cwd = await liverary.project("demo", { "startup.mjs": PROBE });
+    const thread = await liverary.thread({
       project: cwd,
       title: "Slow shell startup",
       messages: ["hello"],
@@ -78,7 +78,7 @@ test(
       ),
     );
     await expect.poll(() => read("ready")).toBe("ready");
-    await t3.open(thread);
+    await liverary.open(thread);
     await screen.getByRole("button", "Toggle terminal drawer").tap();
     const input = screen.getByLabel("Terminal input");
     await expect

@@ -11,18 +11,18 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderThread,
   type ProviderInstanceId,
-} from "@t3tools/contracts";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+} from "@liverary/contracts";
+import type { ProviderInstance } from "@liverary/provider-core/server/driver";
 import {
   NativeSessionError,
   type NativeSessionMessage,
   type NativeSessionState,
   type NativeSessionSummary,
   type ProviderNativeSessions,
-} from "@t3tools/provider-core/server/nativeSessions";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+} from "@liverary/provider-core/server/nativeSessions";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import { normalizeProjectPathForComparison } from "@liverary/shared/path";
+import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

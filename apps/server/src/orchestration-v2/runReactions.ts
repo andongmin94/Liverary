@@ -1,13 +1,13 @@
 import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
-import { voiceMessageDuration } from "@t3tools/shared/speech";
+} from "@liverary/shared/composerContextReferences";
+import { voiceMessageDuration } from "@liverary/shared/speech";
 import { pendingThreadTitleGenerationEffect } from "./messageThreadUpdates.ts";
 import type { makeRunStopCommands } from "./runStopCommands.ts";
 import type { makeDelegatedTaskLifecycle } from "./delegatedTaskLifecycle.ts";
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
-import { type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@liverary/contracts";
+import { type OrchestrationV2TurnItem } from "@liverary/contracts";
 import {
   CommandId,
   isOrchestrationV2RunActive as isActiveRun,
@@ -20,11 +20,11 @@ import {
   type OrchestrationV2ThreadProjection,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+} from "@liverary/contracts";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
+import * as KeyedLock from "@liverary/shared/KeyedLock";
+import { backgroundWorkHoldsCompletion } from "@liverary/shared/orchestrationV2PendingBackgroundWork";
+import { latestExecutedRun } from "@liverary/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";

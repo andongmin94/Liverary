@@ -10,9 +10,9 @@ import {
   type OrchestrationV2TurnItem,
   RUN_STOPPED_BY_PROVIDER_REASON,
   RUN_STOPPED_BY_USER_REASON,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type * as DateTime from "effect/DateTime";
-import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import type * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";

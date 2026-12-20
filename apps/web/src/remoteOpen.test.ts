@@ -3,8 +3,8 @@ import {
   PrimaryConnectionTarget,
   SshConnectionProfile,
   SshConnectionTarget,
-} from "@t3tools/client-runtime/connection";
-import { buildRemoteOpenUrl, EnvironmentId } from "@t3tools/contracts";
+} from "@liverary/client-runtime/connection";
+import { buildRemoteOpenUrl, EnvironmentId } from "@liverary/contracts";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Hex from "effect/encoding/Hex";

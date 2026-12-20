@@ -10,8 +10,8 @@ import {
   type ServerProvider,
   type UpstreamUpdateCheckResult,
   type UpstreamUpdateThreadResult,
-} from "@t3tools/contracts";
-import { createModelCapabilities } from "@t3tools/shared/model";
+} from "@liverary/contracts";
+import { createModelCapabilities } from "@liverary/shared/model";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";

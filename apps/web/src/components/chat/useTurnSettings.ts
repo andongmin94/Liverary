@@ -1,9 +1,9 @@
 import {
   mapAtomCommandResult,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { RuntimeMode } from "@t3tools/contracts";
+} from "@liverary/client-runtime/state/runtime";
+import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
+import type { RuntimeMode } from "@liverary/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";

@@ -1,4 +1,4 @@
-import type { ThreadSyncPhase } from "@t3tools/client-runtime/state/threads";
+import type { ThreadSyncPhase } from "@liverary/client-runtime/state/threads";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

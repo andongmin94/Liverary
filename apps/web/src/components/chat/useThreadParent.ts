@@ -1,11 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
+import type { EnvironmentThreadShell, ThreadStructure } from "@liverary/client-runtime/state/shell";
 import {
   resolveWorkflowOpening,
   workflowOpeningParentThreadId,
-} from "@t3tools/client-runtime/state/subagentRuntime";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+} from "@liverary/client-runtime/state/subagentRuntime";
+import type { ScopedThreadRef } from "@liverary/contracts";
 import { useGT, useMessages } from "gt-react";
 import { resolveThreadOpenRoute, type SideChatParentPanel } from "../../lib/sideChatPane";
 import { useOwnerWindow } from "../../lib/ownerWindow";

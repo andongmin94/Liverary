@@ -4,7 +4,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import type { ThreadStructureTurnItem } from "./models.ts";
 

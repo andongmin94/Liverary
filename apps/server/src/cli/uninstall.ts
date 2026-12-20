@@ -3,7 +3,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,7 +24,7 @@ import {
 import { projectLocationFlags } from "./config.ts";
 import * as CliService from "./service.ts";
 import { awaitDetachedSpawn } from "../process/windowsVerbatimSpawn.ts";
-import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
+import { windowsSystem32Path } from "@liverary/shared/windowsSystem";
 import { findWindowsShim } from "./update.ts";
 
 export class CliUninstallError extends Schema.TaggedError<CliUninstallError>()(
@@ -45,7 +45,7 @@ export interface UninstallPlan {
   readonly launchers: ReadonlyArray<string>;
   /** The runtime directory, or only Liverary's own versions in a home T3 Code also uses. */
   readonly runtimeDirs: ReadonlyArray<string>;
-  readonly sharedWithT3Code: boolean;
+  readonly sharedWithUpstream: boolean;
   readonly dataDir: string;
 }
 
@@ -53,29 +53,28 @@ export interface UninstallPlan {
  * The version directories holding only Liverary's executable when T3 Code also installed into this
  * home, undefined when the runtime directory is all Liverary's. Both products use the same layout.
  */
-const ownVersionsBesideT3Code = Effect.fn("cli.uninstall.own_versions_beside_t3_code")(function* (
-  baseDir: string,
-  versionsDir: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const suffix = (yield* HostProcess.Platform) === "win32" ? ".exe" : "";
-  const home = path.basename(baseDir).toLowerCase();
-  if (home === ".liverary") return undefined;
-  const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
-  const own: Array<string> = [];
-  let t3Code = home === ".t3";
-  for (const version of yield* fs
-    .readDirectory(versionsDir)
-    .pipe(Effect.orElseSucceed((): Array<string> => []))) {
-    const versionDir = path.join(versionsDir, version);
-    const liverary = yield* exists(path.join(versionDir, `liverary${suffix}`));
-    const t3 = yield* exists(path.join(versionDir, `t3${suffix}`));
-    if (liverary && !t3) own.push(versionDir);
-    if (t3 && !liverary) t3Code = true;
-  }
-  return t3Code ? own : undefined;
-});
+const ownVersionsBesideUpstream = Effect.fn("cli.uninstall.own_versions_beside_upstream")(
+  function* (baseDir: string, versionsDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const suffix = (yield* HostProcess.Platform) === "win32" ? ".exe" : "";
+    const home = path.basename(baseDir).toLowerCase();
+    if (home === ".liverary") return undefined;
+    const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+    const own: Array<string> = [];
+    let upstreamInstalled = home === ".t3";
+    for (const version of yield* fs
+      .readDirectory(versionsDir)
+      .pipe(Effect.orElseSucceed((): Array<string> => []))) {
+      const versionDir = path.join(versionsDir, version);
+      const liverary = yield* exists(path.join(versionDir, `liverary${suffix}`));
+      const upstream = yield* exists(path.join(versionDir, `t3${suffix}`));
+      if (liverary && !upstream) own.push(versionDir);
+      if (upstream && !liverary) upstreamInstalled = true;
+    }
+    return upstreamInstalled ? own : undefined;
+  },
+);
 
 /** Delete only launchers targeting this home's runtime/versions. */
 export const findOwnedLauncher = Effect.fn("cli.uninstall.find_launcher")(function* (input: {
@@ -98,7 +97,7 @@ export const findOwnedLauncher = Effect.fn("cli.uninstall.find_launcher")(functi
 const ownsLauncher = Effect.fn("cli.uninstall.owns_launcher")(function* (
   launcher: string,
   versionsDir: string,
-  sharedWithT3Code = false,
+  sharedWithUpstream = false,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -133,7 +132,7 @@ const ownsLauncher = Effect.fn("cli.uninstall.owns_launcher")(function* (
   return targets.some(
     (target) =>
       target !== undefined &&
-      (!sharedWithT3Code || /^liverary(?:\.exe)?$/i.test(path.basename(target))) &&
+      (!sharedWithUpstream || /^liverary(?:\.exe)?$/i.test(path.basename(target))) &&
       (isVersionExecutable(path, versionsDir, target) ||
         isVersionExecutable(path, realVersionsDir, target)),
   );
@@ -235,8 +234,8 @@ const planUninstall = Effect.fn("cli.uninstall.plan")(function* (input: {
   const runtimeDir = path.dirname(versionsDir);
   const launchedAs = (yield* HostProcess.IsExecutable) ? yield* resolveLauncherPath : undefined;
   const launchedFrom = yield* findOwnedLauncher({ launchedAs, versionsDir });
-  const ownVersions = yield* ownVersionsBesideT3Code(input.baseDir, versionsDir);
-  const sharedWithT3Code = ownVersions !== undefined;
+  const ownVersions = yield* ownVersionsBesideUpstream(input.baseDir, versionsDir);
+  const sharedWithUpstream = ownVersions !== undefined;
   const launchers = new Set([
     ...(launchedFrom === undefined ? [] : [launchedFrom]),
     ...(yield* findRecordedLaunchers(versionsDir)),
@@ -250,13 +249,13 @@ const planUninstall = Effect.fn("cli.uninstall.plan")(function* (input: {
         ? status.unitPath
         : undefined,
     versionsDir,
-    launchers: sharedWithT3Code
+    launchers: sharedWithUpstream
       ? yield* Effect.filter(launchers, (launcher) => ownsLauncher(launcher, versionsDir, true))
       : [...launchers],
     runtimeDirs:
       ownVersions ??
       ((yield* fs.exists(runtimeDir).pipe(Effect.orElseSucceed(() => false))) ? [runtimeDir] : []),
-    sharedWithT3Code,
+    sharedWithUpstream,
     dataDir: path.join(input.baseDir, "data"),
   };
   return plan;
@@ -322,10 +321,10 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
   for (const launcher of plan.launchers) yield* Console.log(`  the launcher at ${launcher}`);
   for (const dir of plan.runtimeDirs) {
     yield* Console.log(
-      plan.sharedWithT3Code ? `  ${dir}` : `  every downloaded version under ${dir}`,
+      plan.sharedWithUpstream ? `  ${dir}` : `  every downloaded version under ${dir}`,
     );
   }
-  if (plan.sharedWithT3Code) {
+  if (plan.sharedWithUpstream) {
     yield* Console.log(
       `T3 Code also uses ${input.baseDir}, so its versions and commands are kept.`,
     );
@@ -358,7 +357,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     yield* Console.log("Removed the background service.");
   }
   for (const launcher of plan.launchers) {
-    if (!(yield* ownsLauncher(launcher, plan.versionsDir, plan.sharedWithT3Code))) {
+    if (!(yield* ownsLauncher(launcher, plan.versionsDir, plan.sharedWithUpstream))) {
       yield* Console.log(`Left ${launcher}: it no longer runs this Liverary CLI.`);
       continue;
     }

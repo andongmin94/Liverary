@@ -26,7 +26,7 @@ import type {
   VcsStatusResult,
   WorktreeSubmodules,
   LiveraryProjectFileName,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 export interface ExecuteGitInput {
   readonly operation: string;

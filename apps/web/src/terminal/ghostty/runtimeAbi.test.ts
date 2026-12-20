@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import wasmDataUrl from "@t3tools/terminal-ghostty/vendor/ghostty-vt.wasm?inline";
+import writePtyUrl from "@liverary/terminal-ghostty/vendor/ghostty-write-pty.wasm?inline";
+import wasmDataUrl from "@liverary/terminal-ghostty/vendor/ghostty-vt.wasm?inline";
 import pinnedVersion from "../../../../../native/libghostty-vt/VERSION?raw";
+
+it("forwards PTY writes through the Liverary host callback", async () => {
+  const calls: number[][] = [];
+  const wasm = decodeWasmDataUrl(writePtyUrl);
+  const { instance } = await WebAssembly.instantiate(wasm.buffer as ArrayBuffer, {
+    env: { liverary_write_pty: (...args: number[]) => calls.push(args) },
+  });
+  (instance.exports.ghostty_write_pty as WasmFunction)(2, 7, 42, 128);
+  expect(calls).toEqual([[2, 7, 42, 128]]);
+});
 
 type WasmFunction = (...args: number[]) => number;
 

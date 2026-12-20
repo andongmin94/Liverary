@@ -11,7 +11,7 @@ import {
   OrchestrationV2ThreadBoundedSnapshot,
   OrchestrationV2ThreadTranscript,
   type OrchestrationV2ThreadHistoryPage,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

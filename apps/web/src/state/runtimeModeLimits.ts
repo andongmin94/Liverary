@@ -3,7 +3,7 @@ import type {
   ProjectId,
   ProviderInstanceId,
   ProviderRuntimeModeLimit,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { createContext } from "react";
 
 import { useEnvironmentQuery } from "./query";

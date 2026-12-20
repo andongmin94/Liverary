@@ -14,9 +14,9 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { buildRemoteNodeEnvScript } from "@t3tools/ssh/tunnel";
-import { satisfiesSemverRange } from "@t3tools/shared/semver";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { buildRemoteNodeEnvScript } from "@liverary/ssh/tunnel";
+import { satisfiesSemverRange } from "@liverary/shared/semver";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
@@ -131,7 +131,7 @@ export class DesktopWslEnvironment extends Context.Service<
       options?: EnsureWslNodePtyOptions,
     ) => Effect.Effect<EnsureWslNodePtyResult>;
   }
->()("@t3tools/desktop/wsl/DesktopWslEnvironment") {}
+>()("@liverary/desktop/wsl/DesktopWslEnvironment") {}
 
 const buildDistroArgs = (distro: string | null): ReadonlyArray<string> =>
   distro ? ["-d", distro] : [];
@@ -1218,7 +1218,7 @@ export function makeWslServiceRegistryReader(
 
 /** Reads the WSL service keys in-process; desktop main provides the koffi reader. */
 export const WslServiceRegistry = Context.Reference<WslServiceRegistryReader | undefined>(
-  "@t3tools/desktop/wsl/DesktopWslEnvironment/WslServiceRegistry",
+  "@liverary/desktop/wsl/DesktopWslEnvironment/WslServiceRegistry",
   { defaultValue: () => undefined },
 );
 

@@ -4,14 +4,14 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "IME typing in the composer does not run a letter shortcut",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("ime-typing");
-    const thread = await t3.thread({ project, title: "IME work", messages: ["Start"] });
+  async ({ liverary, app, browser, screen }) => {
+    const project = await liverary.project("ime-typing");
+    const thread = await liverary.thread({ project, title: "IME work", messages: ["Start"] });
     const restore = await runPromise(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -28,7 +28,7 @@ test(
     );
 
     try {
-      await t3.open(thread);
+      await liverary.open(thread);
       const composer = screen.getByTestId("composer-editor");
       await composer.fill("draft");
       await composer.tap();

@@ -1,17 +1,17 @@
-import { builtInSourceControlDefinitions } from "@t3tools/source-control-definitions/registry";
+import { builtInSourceControlDefinitions } from "@liverary/source-control-definitions/registry";
 import {
   HostCredentialSettings,
   readSourceControlHostSettings,
   type SourceControlAppSignIn,
   type SourceControlDefinition,
-} from "@t3tools/source-control-core/shared/definition";
+} from "@liverary/source-control-core/shared/definition";
 import {
   PullRequestUnavailableError,
   type ServerSettings,
   type SourceControlAppAccessInput,
   type SourceControlProviderKind,
-} from "@t3tools/contracts";
-import { parseGitRemoteRepository } from "@t3tools/shared/git";
+} from "@liverary/contracts";
+import { parseGitRemoteRepository } from "@liverary/shared/git";
 
 import * as Schema from "effect/Schema";
 
@@ -28,7 +28,7 @@ export {
   type SourceControlDefinition,
   type SourceControlHostCredentials,
   type SourceControlIcon,
-} from "@t3tools/source-control-core/shared/definition";
+} from "@liverary/source-control-core/shared/definition";
 
 export const sourceControlClients = builtInSourceControlDefinitions;
 

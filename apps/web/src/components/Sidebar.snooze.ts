@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
+import type { EnvironmentId } from "@liverary/contracts";
+import type { TimestampFormat } from "@liverary/contracts/settings";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import {
@@ -7,7 +7,7 @@ import {
   resolveSnoozePresets as resolveSharedSnoozePresets,
   snoozeWakeLabel,
   type SnoozePreset,
-} from "@t3tools/client-runtime/state/thread-settled";
+} from "@liverary/client-runtime/state/thread-settled";
 
 import type { MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";

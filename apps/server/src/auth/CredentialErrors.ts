@@ -1,4 +1,4 @@
-import { DpopFailureReason, EnvironmentAuthCredentialFailureReason } from "@t3tools/contracts";
+import { DpopFailureReason, EnvironmentAuthCredentialFailureReason } from "@liverary/contracts";
 import * as Schema from "effect/Schema";
 
 export const serverAuthInternalErrorContext = {

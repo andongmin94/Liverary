@@ -22,9 +22,9 @@ import {
   type DpopFailureReason as DpopFailureReasonType,
   type EnvironmentAuthCredentialFailureReason as EnvironmentAuthCredentialFailureReasonType,
   mcpClientScopes,
-} from "@t3tools/contracts";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
-import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
+} from "@liverary/contracts";
+import { isLocalLoopbackHost } from "@liverary/shared/hostClassification";
+import { encodeOAuthScope } from "@liverary/shared/oauthScope";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";

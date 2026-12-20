@@ -3,14 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 test(
   "Going back from an unsent draft reveals the reopened thread in the sidebar",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("first-project");
-    await t3.project("other-project");
+  async ({ liverary, app, browser, screen }) => {
+    const project = await liverary.project("first-project");
+    await liverary.project("other-project");
     await runPromise(
       Effect.gen(function* () {
         const client = yield* rpcClient(LIVERARY_HOME, app.baseUrl);
@@ -32,12 +32,12 @@ test(
         );
       }).pipe(Effect.scoped, Effect.timeout("30 seconds")),
     );
-    const thread = await t3.thread({
+    const thread = await liverary.thread({
       project,
       title: "First project conversation",
       messages: ["Resume earlier work"],
     });
-    await t3.open(thread);
+    await liverary.open(thread);
 
     const threadRow = browser.locator(`[data-sidebar-row$=":${thread.threadId}"]`);
     await threadRow.waitFor({ timeout: 120_000 });

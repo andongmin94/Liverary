@@ -1,4 +1,4 @@
-import { EnvironmentAuthInvalidError, EnvironmentScopeRequiredError } from "@t3tools/contracts";
+import { EnvironmentAuthInvalidError, EnvironmentScopeRequiredError } from "@liverary/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import { presentConnectionDiagnosis } from "./diagnosis.ts";
 import { mapRemoteEnvironmentError } from "./errors.ts";

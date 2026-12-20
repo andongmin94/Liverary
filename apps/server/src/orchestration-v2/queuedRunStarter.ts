@@ -9,7 +9,7 @@ import {
   isRuntimeModeAbove,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { type makeMessageDelivery } from "./messageDelivery.ts";
 import {
   readQueuedExecution,
@@ -35,13 +35,13 @@ import * as Ref from "effect/Ref";
 import { CheckpointServiceV2 } from "./CheckpointService.ts";
 import { isActiveRun } from "./CommandPolicy.ts";
 import { ContextHandoffServiceV2 } from "./ContextHandoffService.ts";
-import { notificationTurnItem } from "@t3tools/provider-core/server/notification";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { notificationTurnItem } from "@liverary/provider-core/server/notification";
+import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { type RuntimeModeCeiling } from "./DispatchModeLimit.ts";
 import { ProjectionStoreV2, type ProjectionRecordFilter } from "./ProjectionStore.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import { makeProviderFailure } from "@liverary/provider-core/server/failure";
 import { type makeCommandRecords } from "./commandRecords.ts";
 import { instanceDisabledForProject } from "./queuedRunCommands.ts";
 import {

@@ -8,14 +8,14 @@ import {
   type ProviderOptionSelection,
   type ServerProvider,
   type ServerProviderModel,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   createModelCapabilities,
   getProviderOptionDescriptors,
   resolveSelectableModel,
   withImplicitFastModeDefault,
-} from "@t3tools/shared/model";
+} from "@liverary/shared/model";
 
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],

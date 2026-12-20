@@ -1,16 +1,16 @@
-import type { ClaudeSettings, ServerProviderSkill } from "@t3tools/contracts";
-import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+import type { ClaudeSettings, ServerProviderSkill } from "@liverary/contracts";
+import { directoryCandidateNames } from "@liverary/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
-import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import { tokenizeCliArgs } from "@liverary/shared/cliArgs";
+import { fromLenientJson } from "@liverary/shared/schemaJson";
+import { SKILL_MENTION_PATTERN } from "@liverary/shared/composerInlineTokens";
 
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
 
 import { claudeAccountConfigPath, readClaudeOauthAccount } from "../claudeResetCredits.ts";
 import { parseGitfileTarget } from "../../project/worktreeContainer.ts";

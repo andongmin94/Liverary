@@ -6,9 +6,10 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
-import { fromYaml } from "@t3tools/shared/schemaYaml";
+import { fromYaml } from "@liverary/shared/schemaYaml";
 import * as Schema from "effect/Schema";
 import { auditNativeBuild } from "./audit-upstream-native.ts";
+import { rewriteLiveraryNames } from "./liverary-names.ts";
 import { diffHunkLines, partialResolutions } from "./lib/upstream-merge-hunks.ts";
 import {
   requiredKoreanCorrections,
@@ -39,17 +40,8 @@ const INTERNAL_PRODUCT_MARKER = /\b__t3(?:code|_)/i;
 const ACP_OPTION = /\b_t3\/(?:session-mode|empty)\b/;
 const SCRIPT_NAME = /@@T3_\w+@@|\bt3_\w+\(\)\s*\{|(?:^\s*|\bset\s+"?)t3_\w+=|%t3_\w+%/i;
 
-// External product names and upstream version metadata can still appear in the review list.
-const REFERENCE_DECLARATIONS = new Set([
-  "T3AppIcon",
-  "T3_CHAT_THEME",
-  "T3_CHAT_THEME_ID",
-  "LEGACY_T3_CHAT_DARK_THEME_ID",
-  "t3CodeVersion",
-  "t3CodeRange",
-]);
-
 export const brandingPatterns: ReadonlyArray<{ readonly id: string; readonly pattern: RegExp }> = [
+  { id: "workspace package", pattern: /@t3tools\//i },
   { id: "product declaration", pattern: PRODUCT_DECLARATION },
   { id: "product identifier", pattern: PRODUCT_IDENTIFIER },
   { id: "T3 Code", pattern: /\bT3 Code\b/i },
@@ -67,7 +59,7 @@ export const brandingPatterns: ReadonlyArray<{ readonly id: string; readonly pat
   { id: "versions/<v>/t3", pattern: /\bversions\/[^/\s"'`]+\/t3\b/ },
   { id: "com.t3tools", pattern: /\bcom\.t3tools\b/ },
   { id: "t3 CLI hint", pattern: CLI_HINT },
-  { id: "T3 environment variable", pattern: /(?<![A-Za-z0-9_])T3(?:CODE)?_(?!CHAT_THEME)[A-Z]/ },
+  { id: "T3 environment variable", pattern: /(?<![A-Za-z0-9_])T3(?:CODE)?_[A-Z]/ },
   { id: "t3 agent tool", pattern: /(?<![A-Za-z0-9])t3_[a-z]/ },
 ];
 
@@ -75,9 +67,6 @@ export const brandingAllowlist: ReadonlyArray<{
   readonly pattern: RegExp;
   readonly reason: string;
 }> = [
-  { pattern: /@t3tools\/[\w.-]*/g, reason: "workspace package scope" },
-  { pattern: /\bt3code\/(?:no-|require-|prefer-|max-)[\w-]+/g, reason: "lint rule id" },
-  { pattern: /\boxlint-plugin-t3code\b/g, reason: "lint plugin package" },
   { pattern: /\.t3code\/vcs\.json/g, reason: "legacy VCS selection reader" },
   { pattern: /\bT3 (?:Code for GitHub|Chat)\b/g, reason: "external product name" },
   { pattern: /\bpingdotgg\/t3code[\w./#-]*/g, reason: "upstream repository attribution" },
@@ -168,7 +157,7 @@ const MOBILE_TOOL = /^(?:scripts|\.github\/(?:scripts|workflows))\/mobile-/;
 const MOBILE_CLIENT_TOOL =
   /^(?:scripts\/mobile-(?:audit|behavior|e2e|native-client|native-static-check|showcase)|\.github\/workflows\/mobile-(?:android-apk|dev-client|eas|fingerprint|showcase)|\.github\/scripts\/mobile-(?:ios-preview|preview-comment))[./-]/;
 const RESTRICTED_DEPENDENCY =
-  /^(?:@clerk\/|expo(?:$|-)|@expo(?:\/|-)|react-native(?:$|-)|@react-native(?:\/|-)|@t3tools\/task-cache$|t3code-relay$)/;
+  /^(?:@clerk\/|expo(?:$|-)|@expo(?:\/|-)|react-native(?:$|-)|@react-native(?:\/|-)|@(?:t3tools|liverary)\/task-cache$|t3code-relay$)/;
 const TEST_PATH =
   /(?:^|\/)(?:test|tests|__tests__|testkit|fixtures|e2e)\/|\.(?:test|spec|story)\.[cm]?[jt]sx?$|TestHarness\.[cm]?[jt]sx?$/i;
 const MIGRATIONS_FILE = "apps/server/src/persistence/Migrations.ts";
@@ -315,7 +304,7 @@ const PRODUCT_OUTPUTS = [
 
 // Names a running T3 Code also sets or reads. Liverary uses its own for all of these.
 const RUNTIME_NAMES = [
-  /(?<![A-Za-z0-9_])T3(?:CODE)?_(?!CHAT_THEME)[A-Z]/,
+  /(?<![A-Za-z0-9_])T3(?:CODE)?_[A-Z]/,
   /(?<![A-Za-z0-9])t3_[a-z]/,
   /["'`]t3-code(?:-direct)?["'`]|\bmcp(?:_servers\.|_{1,2})t3[-_]?code/,
   /\bt3-(?:merge-base|pull-request|snap-shot-)|["'`]t3code-(?:server|desktop|web)["'`]/,
@@ -332,25 +321,10 @@ const RUNTIME_NAME_READERS =
   /^(?:apps\/server\/src\/(?:cloud\/service(?:Protocol|Protection)|provider\/antigravityAuthSupport|provider\/Drivers\/ClaudeHome|persistence\/Migrations\/(?:081|098)_\w+|scheduledTasks\/webhookTemplate|storageCleanup|vcs\/VcsDriver)|packages\/shared\/src\/(?:assistantCitations|composerContextReferences|liveraryMcpToolPresentation|htmlRender|markdownHast|mcpApp|threadLinks)|packages\/provider-acp\/src\/server\/sessionConfig)(?:\.test)?\.ts$|^scripts\/audit-upstream-merge(?:\.test)?\.ts$/;
 
 function requiresBrandingFix({ path, text }: AddedLine): boolean {
-  // The bundled Ghostty WASM imports this exact callback from the JavaScript host.
-  if (
-    path === "packages/terminal-ghostty/src/runtime.ts" &&
-    text.trim() ===
-      "t3_write_pty: (_terminal: number, userdata: number, pointer: number, length: number) => {"
-  )
-    return false;
   if (!RUNTIME_NAME_READERS.test(path) && RUNTIME_NAMES.some((pattern) => pattern.test(text)))
     return true;
   const declaration = PRODUCT_DECLARATION.exec(text)?.[1];
-  if (
-    declaration &&
-    /\.[cm]?[jt]sx?$/.test(path) &&
-    !REFERENCE_DECLARATIONS.has(declaration) &&
-    path !== "apps/server/src/device/ExpoApi.graphql.ts" &&
-    path !== "scripts/e2e.config.ts" &&
-    !path.startsWith("scripts/scenarios/")
-  )
-    return true;
+  if (declaration && /\.[cm]?[jt]sx?$/.test(path)) return true;
   // Local configuration and view models own their field names. Protocol fields stay review-only.
   if (
     /^apps\/(?:desktop\/src\/app|server\/src\/resourceTelemetry|web\/src\/components)\//.test(
@@ -366,12 +340,6 @@ function requiresBrandingFix({ path, text }: AddedLine): boolean {
     /\$\{home\}\/\.t3(?=\/|\x60)|\b(?:join|resolve)\(\s*home\s*,\s*["']\.t3["']/.test(text)
   )
     return true;
-  // The provider accepts this client identity.
-  if (
-    path === "apps/server/src/provider/CodexProvider.ts" &&
-    text.trim() === 'const CODEX_CLIENT_NAME = "T3 Code";'
-  )
-    return false;
   if (PRODUCT_OUTPUTS.some((pattern) => pattern.test(text))) return true;
   if (/(?:\/vite[./]|^scripts\/lib\/)/.test(path) && /\bname:\s*["'`]t3(?:code)?:/i.test(text))
     return true;
@@ -395,11 +363,6 @@ function requiresBrandingFix({ path, text }: AddedLine): boolean {
 
 // A binary asset or an empty file contributes no lines to the text diff.
 const PRODUCT_PATH = /(?:^|[/._ -])t-?3(?:-?code)?(?=$|[/._ -])/i;
-const REFERENCE_PATHS = new Set([
-  "apps/web/src/components/T3AppIcon.tsx",
-  "assets/prod/t3-black-web-apple-touch-180.png", // External GitHub app.
-  "scripts/scenarios/t3.ts", // Shared upstream scenario fixture.
-]);
 
 export function auditBranding(
   added: ReadonlyArray<AddedLine>,
@@ -409,26 +372,25 @@ export function auditBranding(
   const test: BrandingFinding[] = [];
   const required: BrandingFinding[] = [];
   for (const path of newPaths) {
-    // The lint package has a stable name. Its own files still need the same checks.
-    const productPath = path.replace(/^oxlint-plugin-t3code\//, "");
     if (
       excludedTreeOf(path) ||
       isBrandingSkipped(path) ||
-      REFERENCE_PATHS.has(path) ||
       (path.startsWith("apps/web/deps/") && path.endsWith(".tgz")) ||
-      (!PRODUCT_PATH.test(productPath) && !PRODUCT_IDENTIFIER.test(productPath))
+      (!PRODUCT_PATH.test(path) && !PRODUCT_IDENTIFIER.test(path))
     )
       continue;
     const finding = { at: path, patterns: ["product path"], comment: false, text: "new file" };
     if (isTestPath(path) || path.endsWith(".testkit.ts")) test.push(finding);
-    else {
-      source.push(finding);
-      required.push(finding);
-    }
+    else source.push(finding);
+    if (!(isTestPath(path) && path.endsWith("/t3.json"))) required.push(finding);
   }
   for (const entry of added) {
-    if (excludedTreeOf(entry.path) || isBrandingSkipped(entry.path)) continue;
+    if (excludedTreeOf(entry.path) || entry.path === "scripts/liverary-names.ts") continue;
+    const internal =
+      /t3/i.test(entry.text) && rewriteLiveraryNames(entry.path, entry.text) !== entry.text;
+    if (!internal && isBrandingSkipped(entry.path)) continue;
     const patterns = brandingMatches(entry.text);
+    if (internal && !patterns.length) patterns.push("internal name");
     // Only the compatibility constant owns this literal. Callers must select the actual file.
     const legacyFile =
       /^(?:apps|packages)\/[^/]+\/src\//.test(entry.path) &&
@@ -445,7 +407,21 @@ export function auditBranding(
     const isTest = isTestPath(entry.path) || entry.path.endsWith(".testkit.ts");
     const finding = { at, patterns, comment, text };
     (isTest ? test : source).push(finding);
-    if (comment) continue;
+    if (internal) {
+      required.push(finding);
+      continue;
+    }
+    if (comment) {
+      if (
+        /^(?:apps|packages|evals)\//.test(entry.path) &&
+        !REFERENCE_CONTEXT.test(text) &&
+        /\bT3(?:'s)? (?:home|tools?|threads?|turns?|server|client|workspace|app|process|session|settings)\b/i.test(
+          text,
+        )
+      )
+        required.push(finding);
+      continue;
+    }
     // Application and package tests create real temporary paths. Keep protocol fixtures
     // and the audit's own negative examples for review.
     const obsoleteOption =
@@ -618,10 +594,11 @@ const excludedProviderSdks = new Set([
 ]);
 
 function isRestrictedPackage(name: string) {
+  const workspace = /^@(?:liverary|t3tools)\/(.+)$/.exec(name)?.[1];
   return (
     RESTRICTED_DEPENDENCY.test(name) ||
     excludedProviderSdks.has(name) ||
-    (name.startsWith("@t3tools/") && isExcludedIntegration(name.slice("@t3tools/".length)))
+    (workspace !== undefined && isExcludedIntegration(workspace))
   );
 }
 

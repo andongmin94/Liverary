@@ -5,7 +5,7 @@ import "culori/css";
 import { converter, parse } from "culori/fn";
 
 import {
-  T3_CHAT_THEME,
+  LIVERARY_CHAT_THEME,
   LIVERARY_DARK_THEME_COLORS,
   LIVERARY_LIGHT_THEME_COLORS,
   THEME_COLOR_ROLES,
@@ -548,7 +548,7 @@ function standardMutedThemeText(
 }
 
 export function getDefaultThemeColors(appearance: ThemeAppearance): ThemeColors {
-  return appearance === "dark" ? T3_CHAT_THEME.variants!.dark! : T3_CHAT_THEME.colors;
+  return appearance === "dark" ? LIVERARY_CHAT_THEME.variants!.dark! : LIVERARY_CHAT_THEME.colors;
 }
 
 export function updateThemeColorFamily(

@@ -8,34 +8,34 @@ import {
   type ToolActivityIcon,
   type OrchestrationV2TurnItem,
   type ThreadId,
-} from "@t3tools/contracts";
-import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+} from "@liverary/contracts";
+import type { ToolCallVisibility } from "@liverary/contracts/settings";
 import {
   resolveLiveraryMcpSummaryAction,
   resolveLiveraryMcpToolDefinition,
   type LiveraryMcpToolDefinition,
   type LiveraryMcpToolSummaryAction,
-} from "@t3tools/shared/liveraryMcpToolPresentation";
-import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
-import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
-import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
-import { formatTokens } from "@t3tools/shared/usageFormat";
+} from "@liverary/shared/liveraryMcpToolPresentation";
+import { classifyMarkdownImageSource } from "@liverary/client-runtime/markdown-images";
+import { formatConjunctionList } from "@liverary/client-runtime/list-format";
+import { resolveMediaSource } from "@liverary/client-runtime/media-source";
+import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
+import { viewedImagePreviewPath } from "@liverary/shared/mediaPreview";
+import { formatTokens } from "@liverary/shared/usageFormat";
 import {
   classifyToolActivity,
   collectToolFilePaths,
   fileChangeOperation,
   formatSearchToolLabel,
-} from "@t3tools/shared/toolActivity";
-import { toolOutputIndicatesFailure } from "@t3tools/shared/toolOutput";
+} from "@liverary/shared/toolActivity";
+import { toolOutputIndicatesFailure } from "@liverary/shared/toolOutput";
 
 import {
   summarizeLiveraryToolCalls,
   liveraryToolOutcomeLabel,
   liveraryToolResultIndicatesFailure,
   type LiveraryToolSummaryCall,
-} from "@t3tools/client-runtime/liveraryToolSummary";
+} from "@liverary/client-runtime/liveraryToolSummary";
 import { mSource, msg, plural, part } from "gt-i18n";
 import { liveraryToolSentence } from "./liveraryToolSentences.ts";
 import type { M } from "gt-i18n";
@@ -101,7 +101,7 @@ export function contextCompactionLabel(
 }
 
 export interface WorkLogPresentationEntry {
-  readonly questionAnswer?: import("@t3tools/contracts").UserInputAttachmentAnswerPayload;
+  readonly questionAnswer?: import("@liverary/contracts").UserInputAttachmentAnswerPayload;
   readonly id: string;
   readonly createdAt: string;
   readonly label: string;

@@ -8,7 +8,7 @@ import {
   type AuthEnvironmentScope,
   type AuthSessionState,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -25,7 +25,7 @@ const state = vi.hoisted(() => ({
   onDone: vi.fn(),
 }));
 
-vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
+vi.mock(import("@liverary/client-runtime/state/session"), async (original) => {
   const actual = await original();
   return {
     ...actual,

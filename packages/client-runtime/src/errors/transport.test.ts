@@ -13,6 +13,8 @@ describe("isTransportConnectionErrorMessage", () => {
 
   it("recognizes environment transport errors without hiding provider authentication errors", () => {
     for (const sentence of [
+      "Unable to connect to the Liverary server WebSocket.",
+      "Unable to connect to the T3 server WebSocket.",
       "Remote environment disconnected.",
       "Remote environment stopped responding.",
       "Remote environment could not establish a WebSocket connection.",

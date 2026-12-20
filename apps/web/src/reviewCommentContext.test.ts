@@ -4,11 +4,11 @@ import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import {
   formatComposerContextReference,
   projectComposerContextForProvider,
-} from "@t3tools/shared/composerContextReferences";
+} from "@liverary/shared/composerContextReferences";
 import {
   isFileQuoteReviewComment,
   isUserAuthoredReviewComment,
-} from "@t3tools/shared/reviewCommentFormat";
+} from "@liverary/shared/reviewCommentFormat";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

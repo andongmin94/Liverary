@@ -1,7 +1,7 @@
 import { m } from "~/i18n/messages";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { PreviewViewportSetting, ScopedThreadRef } from "@t3tools/contracts";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
+import { runAtomCommand, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
+import type { PreviewViewportSetting, ScopedThreadRef } from "@liverary/contracts";
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
 

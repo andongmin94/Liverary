@@ -4,12 +4,12 @@ import type {
   ProviderInstanceId,
   ServerProvider,
   UsageLimitsReport,
-} from "@t3tools/contracts";
-import type { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+} from "@liverary/contracts";
+import type { resolveNewThreadModelSelection } from "@liverary/shared/usageLimits";
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import type { TimestampFormat } from "@liverary/contracts/settings";
+import { limitsNotice } from "@liverary/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { GaugeIcon } from "lucide-react";

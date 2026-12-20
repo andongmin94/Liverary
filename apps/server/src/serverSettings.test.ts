@@ -16,8 +16,8 @@ import {
   UsageLimitSourceId,
   type SettingsSecretValue,
   type SimlockDeviceHostConfig,
-} from "@t3tools/contracts";
-import { createModelSelection } from "@t3tools/shared/model";
+} from "@liverary/contracts";
+import { createModelSelection } from "@liverary/shared/model";
 import { assert, it, vi } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -35,8 +35,8 @@ import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import { sourceControlHostSecretName } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as ServerConfig from "./config.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
+import { writeFileStringAtomically } from "@liverary/shared/atomicWrite";
+import { redactConfiguredUrl } from "@liverary/shared/httpObservability";
 import * as ServerSettingsModule from "./serverSettings.ts";
 import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -326,7 +326,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           driver,
           config: { homePath: "~/.codex-liverary/codex_legacy", homeMode: "direct" },
         },
-        codex_custom: { driver, config: { shadowHomePath: "~/.codex-t3/work" } },
+        codex_custom: { driver, config: { shadowHomePath: "~/.codex-liverary/work" } },
         codex_previous: { driver, config: { setupMode: "existing", binaryPath: "/my/codex" } },
       };
       yield* fs.writeFileString(

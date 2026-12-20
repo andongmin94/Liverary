@@ -2,7 +2,7 @@ import type {
   DesktopAppBranding,
   DesktopRuntimeArch,
   DesktopRuntimeInfo,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -13,8 +13,8 @@ import * as Path from "effect/Path";
 import * as DesktopConfig from "./DesktopConfig.ts";
 import { resolveLinuxDesktopEntryName } from "./DesktopEarlyElectronStartup.ts";
 import { resolveDesktopBaseDir, resolveDesktopStateDir } from "./DesktopStatePaths.ts";
-import { CLIENT_SETTINGS_FILE_NAME } from "@t3tools/shared/clientSettingsFile";
-import type { OtlpProtocol } from "@t3tools/shared/observability";
+import { CLIENT_SETTINGS_FILE_NAME } from "@liverary/shared/clientSettingsFile";
+import type { OtlpProtocol } from "@liverary/shared/observability";
 
 export interface MakeDesktopEnvironmentInput {
   readonly dirname: string;
@@ -82,7 +82,7 @@ export class DesktopEnvironment extends Context.Service<
     readonly resolvePickFolderDefaultPath: (rawOptions: unknown) => Option.Option<string>;
     readonly resolveResourcePathCandidates: (fileName: string) => readonly string[];
   }
->()("@t3tools/desktop/app/DesktopEnvironment") {}
+>()("@liverary/desktop/app/DesktopEnvironment") {}
 
 const APP_BASE_NAME = "Liverary";
 // Electron uses the installed app's name to open the shared profile's OS keyring.

@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
-import { type EnvironmentId, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts";
+import { type EnvironmentId, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@liverary/contracts";
 import * as Option from "effect/Option";
-import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
+import { serializeComposerFileLink } from "@liverary/shared/composerTrigger";
 import { type FolderDropTarget, folderDropTarget, resolveLocalFilePath } from "./folderDrop";
 import { type RefObject, useState } from "react";
 import { useGT } from "gt-react";

@@ -1,19 +1,19 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@liverary/contracts";
 import type {
   EnvironmentThreadShell,
   EnvironmentThreadStructure,
-} from "@t3tools/client-runtime/state/shell";
+} from "@liverary/client-runtime/state/shell";
 import {
   filterNonRolledBackSubagentShells,
   hasAnyThreadSubagents,
   partitionProjectionSubagents,
-} from "@t3tools/client-runtime/state/thread-subagents";
+} from "@liverary/client-runtime/state/thread-subagents";
 import {
   deriveProactiveSubagentsKey,
   hasActiveFamilySubagents,
 } from "./threadSubagentsPanel.logic";
-import { subagentRequest } from "@t3tools/client-runtime/state/threads";
-import { type ScopedThreadRef } from "@t3tools/contracts";
+import { subagentRequest } from "@liverary/client-runtime/state/threads";
+import { type ScopedThreadRef } from "@liverary/contracts";
 import { useDescendantSubagentShells, useReopenedRemoteTasks } from "../../state/entities";
 
 export function useSubagentsPanelState({

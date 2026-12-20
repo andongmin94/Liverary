@@ -10,7 +10,7 @@ export function useComposerImagePersistence(
   target: ComposerThreadTarget,
   images: ReadonlyArray<ComposerImageAttachment>,
 ) {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads draft images as data URLs and persists them to the draft store, dropping stale results on cleanup
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- reads draft images as data URLs and persists them to the draft store, dropping stale results on cleanup
   useEffect(() => {
     const store = useComposerDraftStore.getState();
     const draft = store.getComposerDraft(target);

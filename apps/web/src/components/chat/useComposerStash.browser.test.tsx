@@ -1,8 +1,8 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { PersistedAttachmentVerification } from "@t3tools/client-runtime/state/attachments";
+import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts";
+import { scopeProjectRef, scopeThreadRef } from "@liverary/client-runtime/environment";
+import type { PersistedAttachmentVerification } from "@liverary/client-runtime/state/attachments";
 import { useLayoutEffect } from "react";
-import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
+import { toKindScopedComposerContextId } from "@liverary/shared/composerContextReferences";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";

@@ -2,7 +2,7 @@ import {
   DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
   useResizeImageAttachments,
 } from "../../hooks/useResizeImageAttachments";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { NotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
@@ -19,7 +19,7 @@ import {
   ProviderDriverKind,
   type ProviderInstanceId,
   type SidebarProjectGroupingMode,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   DEFAULT_UNIFIED_SETTINGS,
   type DiffLayout,
@@ -30,10 +30,10 @@ import {
   SidebarProjectSortOrder,
   ScreenReaderAnnouncements,
   ToolCallVisibility,
-} from "@t3tools/contracts/settings";
-import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
-import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
-import { resolvePastedPath } from "@t3tools/shared/path";
+} from "@liverary/contracts/settings";
+import { managedUpdatesDenial } from "@liverary/client-runtime/contract-labels";
+import { createModelSelection, pickModelSelection } from "@liverary/shared/model";
+import { resolvePastedPath } from "@liverary/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { DESKTOP_DOWNLOAD_URL, UPSTREAM_TAG } from "../../branding";

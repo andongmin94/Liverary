@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@liverary/contracts";
 import * as Schema from "effect/Schema";
 
 export class ProjectionStoreApplyEventError extends Schema.TaggedError<

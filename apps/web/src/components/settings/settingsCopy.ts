@@ -1,7 +1,7 @@
 import { mSource, msg, type Msg } from "gt-react";
-import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-labels";
+import { sourceControlInstallHintText } from "@liverary/client-runtime/contract-labels";
 import { m } from "../../i18n/messages";
-import type { ScheduledTask, SourceControlProviderAuth } from "@t3tools/contracts";
+import type { ScheduledTask, SourceControlProviderAuth } from "@liverary/contracts";
 
 // App-owned text arriving from the server. UI labels are translated where they are rendered.
 const settingsMessages = [

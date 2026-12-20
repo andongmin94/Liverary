@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey } from "@liverary/client-runtime/environment";
 import { composerTargetKey, type ComposerThreadTarget } from "../../composerDraftStore";
 import { draftFanoutSelectionsAtom } from "./chatViewSend";
 import { cancelHeldComposerSend } from "./preparingComposerImages";
@@ -17,8 +17,8 @@ import {
   type ScopedThreadRef,
   type ResolvedKeybindingsConfig,
   type RuntimeMode,
-} from "@t3tools/contracts";
-import type { EffortDisplay } from "@t3tools/contracts/settings";
+} from "@liverary/contracts";
+import type { EffortDisplay } from "@liverary/contracts/settings";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";

@@ -6,7 +6,7 @@ import {
   type OrchestrationV2InternalCommand,
   type OrchestrationV2ThreadProjection,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";
 import { planSessionDetach } from "./providerSessionDetach.ts";
@@ -14,7 +14,7 @@ import { planThreadWorkCancellation } from "./threadWorkCancellation.ts";
 import * as Effect from "effect/Effect";
 
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import type * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { mapDispatchError, OrchestratorProjectionError } from "./OrchestratorErrors.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 

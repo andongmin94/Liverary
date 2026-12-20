@@ -11,16 +11,16 @@ import {
   type McpServerConfig,
   type ProjectId,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   LIVERARY_TOOLS_TITLE,
   alwaysAllowedCount,
-} from "@t3tools/client-runtime/state/shared-settings";
+} from "@liverary/client-runtime/state/shared-settings";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { writeAgentMcpServerOff } from "@t3tools/client-runtime/state/server";
-import { isAgentMcpServerOff, isLiveraryMcpServer } from "@t3tools/shared/agentTools";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
+import { writeAgentMcpServerOff } from "@liverary/client-runtime/state/server";
+import { isAgentMcpServerOff, isLiveraryMcpServer } from "@liverary/shared/agentTools";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { BuildingIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -823,7 +823,7 @@ function McpGatewayServerRow({
   };
   const group = classifyMcpServerGroup(server);
   const offersSignIn = server.signIn === "signed-out" && server.unavailable === undefined;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the sign-in a save asked for starts once the environment reports the new server's status
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- the sign-in a save asked for starts once the environment reports the new server's status
   useEffect(() => {
     if (!signInNext) return;
     onSignInNextHandled?.();

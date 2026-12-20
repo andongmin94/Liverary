@@ -1,7 +1,7 @@
 import {
   commandHighlightLanguage,
   withVisibleControlCharacters,
-} from "@t3tools/client-runtime/work-log/command-label";
+} from "@liverary/client-runtime/work-log/command-label";
 import { msg, useGT, useMessages } from "gt-react";
 import { Suspense, useId, useState, type ReactNode } from "react";
 

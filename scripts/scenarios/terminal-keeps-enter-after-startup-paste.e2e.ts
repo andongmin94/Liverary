@@ -1,11 +1,11 @@
 /// <reference lib="dom" />
-import { DEFAULT_TERMINAL_ID, ThreadId } from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID, ThreadId } from "@liverary/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";
-import { rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./liverary.ts";
 
 const LINE = `echo ${"x".repeat(5_000)}`;
 
@@ -60,9 +60,13 @@ watchFile(file("start-line-editor"), { interval: 50 }, (current) => {
 test(
   "Enter submits a command pasted while the terminal is starting its line editor",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const cwd = await t3.project("demo", { "startup.mjs": PROBE });
-    const thread = await t3.thread({ project: cwd, title: "Startup paste", messages: ["hello"] });
+  async ({ liverary, app, browser, screen }) => {
+    const cwd = await liverary.project("demo", { "startup.mjs": PROBE });
+    const thread = await liverary.thread({
+      project: cwd,
+      title: "Startup paste",
+      messages: ["hello"],
+    });
     const withFs = <A, E>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E>) =>
       runPromise(Effect.flatMap(FileSystem.FileSystem, use));
     const read = (name: string) =>
@@ -89,7 +93,7 @@ test(
         Effect.scoped,
       ),
     );
-    await t3.open(thread);
+    await liverary.open(thread);
     await screen.getByRole("button", "Toggle terminal drawer").tap();
     const terminal = screen.getByLabel("Terminal input");
     await expect

@@ -1,5 +1,5 @@
-import { normalizeHost } from "@t3tools/source-control-core/server/pullRequestUtils";
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { normalizeHost } from "@liverary/source-control-core/server/pullRequestUtils";
+import { SourceControlProviderKind } from "@liverary/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -9,7 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as SourceControlRateLimit from "@liverary/source-control-core/server/SourceControlRateLimit";
 
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -30,7 +30,7 @@ export const PinnedGitHubCredential = Context.Reference<{
   readonly credentialFingerprint: string;
   readonly source?: GitHubCredentials.GitHubCredentialSource;
   readonly account?: string;
-} | null>("@t3tools/source-control-github/server/GitHubRequestPolicy/PinnedGitHubCredential", {
+} | null>("@liverary/source-control-github/server/GitHubRequestPolicy/PinnedGitHubCredential", {
   defaultValue: () => null,
 });
 
@@ -43,7 +43,7 @@ export const GitHubCredentialRepository = Context.Reference<{
   readonly host: string;
   readonly repository: string;
   readonly held: GitHubHeldCredential | undefined;
-} | null>("@t3tools/source-control-github/server/GitHubRequestPolicy/GitHubCredentialRepository", {
+} | null>("@liverary/source-control-github/server/GitHubRequestPolicy/GitHubCredentialRepository", {
   defaultValue: () => null,
 });
 
@@ -306,7 +306,7 @@ export class GitHubRequestPolicy extends Context.Service<
      */
     readonly credentialScope: (host: string, repository: string) => Effect.Effect<string>;
   }
->()("@t3tools/source-control-github/server/GitHubRequestPolicy") {}
+>()("@liverary/source-control-github/server/GitHubRequestPolicy") {}
 
 /** Where a credential came from and whose it is: safe to put in an error, unlike the token. */
 export interface GitHubCredentialOrigin {

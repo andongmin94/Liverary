@@ -33,8 +33,8 @@ import {
   type ImageAnnotationStatus,
 } from "./ImageAnnotationOverlay";
 import { composerFloatingLayerProps } from "./composerEventScope";
-import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
-import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
+import { mediaReferenceFileName } from "@liverary/client-runtime/media-reference";
+import { mediaMimeType, mediaMimeTypeFromExtension } from "@liverary/shared/mediaPreview";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export interface ExpandedImageDialogProps {

@@ -1,14 +1,14 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { RegistryContext } from "@effect/atom-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
+import { scopeProjectRef } from "@liverary/client-runtime/environment";
+import { availableScratchWorkspaceRoot } from "@liverary/client-runtime/operations/projects";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+} from "@liverary/client-runtime/state/runtime";
+import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
+import type { EnvironmentId } from "@liverary/contracts";
 import { useRouter } from "@tanstack/react-router";
 import type { AtomRegistry } from "effect/reactivity";
 import { getMessages, msg } from "gt-react";

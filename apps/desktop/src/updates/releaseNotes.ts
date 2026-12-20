@@ -1,6 +1,6 @@
-import type { DesktopUpdateReleaseNote } from "@t3tools/contracts";
+import type { DesktopUpdateReleaseNote } from "@liverary/contracts";
 
-import { isStableReleaseVersion } from "@t3tools/shared/cliRelease";
+import { isStableReleaseVersion } from "@liverary/shared/cliRelease";
 
 interface ElectronReleaseNoteInfo {
   readonly version: string;

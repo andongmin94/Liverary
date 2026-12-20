@@ -13,7 +13,7 @@ import {
   type OrchestrationProjectShell,
   type OrchestrationV2DomainEvent,
   type ThreadIssueLink,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
 import * as DateTime from "effect/DateTime";

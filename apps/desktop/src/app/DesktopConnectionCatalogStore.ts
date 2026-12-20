@@ -1,8 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import -- `node:crypto` names the backup of an undecryptable catalog by its content.
 import * as NodeCrypto from "node:crypto";
 
-import { ConnectionCatalogDocument as RuntimeConnectionCatalogDocument } from "@t3tools/client-runtime/platform";
-import { fromLenientJson } from "@t3tools/shared/schemaJson";
+import { ConnectionCatalogDocument as RuntimeConnectionCatalogDocument } from "@liverary/client-runtime/platform";
+import { fromLenientJson } from "@liverary/shared/schemaJson";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -134,7 +134,7 @@ export class DesktopConnectionCatalogStore extends Context.Service<
       DesktopConnectionCatalogStoreWriteError | DesktopConnectionCatalogStoreProtectionError
     >;
   }
->()("@t3tools/desktop/app/DesktopConnectionCatalogStore") {}
+>()("@liverary/desktop/app/DesktopConnectionCatalogStore") {}
 
 function decodeSecretBytes(
   catalogPath: string,

@@ -11,14 +11,14 @@ import type {
   OrchestrationV2ThreadProjection,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import {
   isOrchestrationV2RunLive as isLiveRun,
   isOrchestrationV2RunTerminal,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";
 
 type Projection = Pick<

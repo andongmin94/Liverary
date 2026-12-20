@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
@@ -221,9 +221,9 @@ it.effect("lowers no score before the manager default is in place, and undoes in
     yield* withSudo(ServiceProtection.applyProtection(plan), 0);
     const legacyFiles = () =>
       [legacy.managerDefaults, ...legacy.user].filter(({ path }) => NodeFS.existsSync(path)).length;
-    const t3CodeDropIn = NodePath.join(userUnitDir, "t3code.service.d", "90-t3code-protect.conf");
-    NodeFS.mkdirSync(NodePath.dirname(t3CodeDropIn), { recursive: true });
-    NodeFS.writeFileSync(t3CodeDropIn, "[Service]\nOOMScoreAdjust=-900\n");
+    const upstreamDropIn = NodePath.join(userUnitDir, "t3code.service.d", "90-t3code-protect.conf");
+    NodeFS.mkdirSync(NodePath.dirname(upstreamDropIn), { recursive: true });
+    NodeFS.writeFileSync(upstreamDropIn, "[Service]\nOOMScoreAdjust=-900\n");
     const own = yield* ServiceProtection.installedProtection(plan, userUnitDir);
     yield* withSudo(ServiceProtection.removeProtection(own!), 0);
     expect(present()).toEqual({ managerDefaults: false, user: 0 });
@@ -234,7 +234,7 @@ it.effect("lowers no score before the manager default is in place, and undoes in
     expect(left.exit._tag).toBe("Success");
     expect(left.atSudo).toBeUndefined();
     expect(legacyFiles()).toBe(legacy.user.length);
-    expect(NodeFS.existsSync(t3CodeDropIn)).toBe(true);
+    expect(NodeFS.existsSync(upstreamDropIn)).toBe(true);
     expect(yield* ServiceProtection.installedProtection(legacy, userUnitDir)).toBeUndefined();
   }).pipe(
     Effect.ensuring(Effect.sync(() => NodeFS.rmSync(home, { recursive: true, force: true }))),

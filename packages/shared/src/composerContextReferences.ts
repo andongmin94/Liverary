@@ -9,7 +9,7 @@ import {
   type ScopedThreadRef,
   type EnvironmentContextRecord,
   type ThreadContextRecord,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
@@ -625,10 +625,10 @@ export function threadContextsOutsideEnvironment(input: {
 }
 
 export function remapComposerContextAttachments(
-  context: import("@t3tools/contracts").OrchestrationMessageContext | undefined,
+  context: import("@liverary/contracts").OrchestrationMessageContext | undefined,
   before: ReadonlyArray<{ readonly id?: string | undefined }>,
   after: ReadonlyArray<{ readonly id: string }>,
-): import("@t3tools/contracts").OrchestrationMessageContext | undefined {
+): import("@liverary/contracts").OrchestrationMessageContext | undefined {
   if (context === undefined) return undefined;
   const ids = new Map(
     before.flatMap((attachment, index) => {

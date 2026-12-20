@@ -4,7 +4,7 @@ import type {
   MessageId,
   OrchestrationV2ThreadProjection,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useAssetUrls } from "../../assets/assetUrls";
 import type { useQuietThreadVisibleTurnItems } from "../../state/entities";
@@ -85,7 +85,7 @@ export function useOptimisticUserMessages({
     environmentId,
   );
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- release the previous thread's object URLs on navigation or unmount
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- release the previous thread's object URLs on navigation or unmount
   useEffect(
     () => () => previews.revokeThread(threadId, environmentId),
     [previews, threadId, environmentId],
@@ -120,7 +120,7 @@ export function useOptimisticUserMessages({
   for (const id of removed) next = dropOptimisticHandoff(next, threadId, id, environmentId);
   if (next !== held) setHeld(next);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- release URLs only after the replacement rows are committed and before another send
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- release URLs only after the replacement rows are committed and before another send
   useLayoutEffect(() => previews.reconcile(next), [next, previews]);
 
   return {

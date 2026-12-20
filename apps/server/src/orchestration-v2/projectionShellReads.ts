@@ -1,10 +1,10 @@
 import * as Digest from "effect/crypto/Digest";
-import { threadErrorSummary } from "@t3tools/shared/orchestrationV2ThreadError";
+import { threadErrorSummary } from "@liverary/shared/orchestrationV2ThreadError";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import type {
   OrchestrationV2ThreadShell,
   OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   IDLE_COMPACTION_TEXT,
   OrchestrationV2AppThreadJson as OrchestrationV2AppThreadJsonSchema,
@@ -14,18 +14,18 @@ import {
   NodeId,
   ProjectId,
   ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import {
   deriveBlockedOnThreadWait,
   derivePendingBackgroundWork,
   deriveRunningSubagentCount,
-} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+} from "@liverary/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
+import { normalizeProjectPathForComparison } from "@liverary/shared/path";
 import { ProjectionStoreReadError, ProjectionStoreSetupError } from "./ProjectionStoreErrors.ts";
 import { isNativeSessionListed } from "./nativeSessionVisibility.ts";
 import {

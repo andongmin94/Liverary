@@ -13,7 +13,7 @@ import {
   type Project as ProjectRecord,
   type RunId,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type { Tool } from "effect/ai";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -38,12 +38,12 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "@liverary/shared/usageLimits";
 import {
   resolveProjectFileBackedSetting,
   resolveProjectSettings,
-} from "@t3tools/shared/projectSettings";
-import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
+} from "@liverary/shared/projectSettings";
+import { resolveProjectScripts } from "@liverary/shared/projectScripts";
 import { readProjectFile } from "../../../project/LiveraryProjectFileLoader.ts";
 import {
   providerOptionDescriptors,

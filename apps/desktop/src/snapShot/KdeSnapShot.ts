@@ -8,7 +8,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as Schema from "effect/Schema";
-import type { DesktopCaptureHelperState } from "@t3tools/contracts";
+import type { DesktopCaptureHelperState } from "@liverary/contracts";
 
 import { escapeDesktopEntryExecArgument } from "../app/DesktopLinuxUrlHandler.ts";
 import type { LinuxWindowSnapshot } from "./LinuxSnapShot.ts";
@@ -121,7 +121,7 @@ async function regularFile(path: string): Promise<Buffer | undefined> {
   return NodeFSP.readFile(path);
 }
 
-/** Only the entry that runs Liverary's helper; T3 Code's entry has the same name and marker. */
+/** Only the entry that runs Liverary's helper; Liverary's entry has the same name and marker. */
 async function removeLegacyRegistration(paths: KdeCapturePaths) {
   const { legacyDesktop, legacyExecutable } = kdeCapturePaths(paths);
   const entry = await NodeFSP.readFile(legacyDesktop, "utf8").catch(() => "");

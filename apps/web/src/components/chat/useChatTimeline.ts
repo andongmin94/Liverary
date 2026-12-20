@@ -1,15 +1,15 @@
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { runAtomCommand } from "@liverary/client-runtime/state/runtime";
+import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
 import {
   isCompleteTurnItemRow,
   shouldShowLoadEarlierControl,
-} from "@t3tools/client-runtime/state/threads";
+} from "@liverary/client-runtime/state/threads";
 import {
   isOrchestrationV2RunTerminal,
   type MessageId,
   type OrchestrationV2ProjectedTurnItem,
   type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import { useGT } from "gt-react";
 import { useState } from "react";
 import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";

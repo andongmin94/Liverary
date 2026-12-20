@@ -1,6 +1,6 @@
-import { NativeSessionError } from "@t3tools/provider-core/server/nativeSessions";
-import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NativeSessionError } from "@liverary/provider-core/server/nativeSessions";
+import { spawnAndCollect } from "@liverary/provider-core/server/snapshotProbe";
+import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";

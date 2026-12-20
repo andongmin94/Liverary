@@ -1,9 +1,9 @@
-import type { SpeechSynthesisProvider, SpeechSynthesisRequest } from "@t3tools/contracts";
+import type { SpeechSynthesisProvider, SpeechSynthesisRequest } from "@liverary/contracts";
 import {
   encodeSpeechPcmRequest,
   speechPcm16ToFloat32,
   type SpeechPcm,
-} from "@t3tools/shared/speech";
+} from "@liverary/shared/speech";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -14,7 +14,7 @@ import {
   SPEECH_STREAM_PATH,
   SPEECH_SYNTHESIS_AUDIO_PATH,
   SpeechSynthesisError,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 import type {
   CloudSpeechModelId,
   CloudSpeechProvider,
@@ -24,7 +24,7 @@ import type {
   SpeechModelUnloadTimeout,
   SpeechTranscriptionOptions,
   SpeechPostProcessingOptions,
-} from "@t3tools/contracts";
+} from "@liverary/contracts";
 
 import type { PreparedConnection } from "../connection/model.ts";
 import {

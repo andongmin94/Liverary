@@ -4,11 +4,11 @@ import {
   MAX_HANDOFF_SUBAGENT_BRANCHES,
   VcsProcessTimeoutError,
   type WorktreeSubmodules,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { resolveProjectFileBackedSetting } from "@t3tools/shared/projectSettings";
-import { parseLiveraryProjectFile } from "@t3tools/shared/liveraryProjectFile";
+} from "@liverary/contracts";
+import * as HostProcess from "@liverary/shared/HostProcess";
+import * as KeyedLock from "@liverary/shared/KeyedLock";
+import { resolveProjectFileBackedSetting } from "@liverary/shared/projectSettings";
+import { parseLiveraryProjectFile } from "@liverary/shared/liveraryProjectFile";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
