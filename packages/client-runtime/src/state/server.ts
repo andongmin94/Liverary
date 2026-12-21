@@ -1617,6 +1617,11 @@ export function createServerEnvironmentAtoms<R, E>(
     checkUpstreamUpdate: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:liverary:upstream-update",
       tag: WS_METHODS.liveraryCheckUpstreamUpdate,
+      execute: (input, _emit, previous) =>
+        request(
+          WS_METHODS.liveraryCheckUpstreamUpdate,
+          Option.isSome(previous) ? { refresh: true } : input,
+        ),
       idleTtlMs: 0,
       staleTimeMs: 0,
     }),

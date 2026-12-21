@@ -96,6 +96,8 @@ import {
   composerTargetKey,
   readComposerDraft,
   resolveLiveComposerDraftTarget,
+  retryComposerDraftSave,
+  useComposerDraftSaveFailed,
   useComposerDraftStore,
   useComposerThreadDraft,
 } from "../../composerDraftStore";
@@ -208,7 +210,7 @@ import { observeResize } from "~/lib/observeResize";
 
 import { toastManager } from "../ui/toast";
 
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon, TriangleAlertIcon } from "lucide-react";
 
 import { assistantCitationLabel } from "@liverary/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
@@ -2092,12 +2094,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
+  const draftSaveFailed = useComposerDraftSaveFailed();
+  const baseBanners: ComposerBannerStackItem[] = [...props.bannerItems, ...replyBannerItems];
+  if (draftSaveFailed) {
+    baseBanners.push({
+      id: "draft-save-failed",
+      group: "environment",
+      variant: "warning",
+      icon: <TriangleAlertIcon />,
+      title: gt`Could not save draft changes on this device. Keep this window open until they are saved.`,
+      actions: (
+        <Button type="button" size="xs" variant="ghost" onClick={retryComposerDraftSave}>
+          {gt`Retry save`}
+        </Button>
+      ),
+    });
+  }
   const bannerItems: readonly ComposerBannerStackItem[] =
     runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems]
+      ? baseBanners
       : [
-          ...props.bannerItems,
-          ...replyBannerItems,
+          ...baseBanners,
           {
             id: "managed-runtime-mode",
             variant: "warning",

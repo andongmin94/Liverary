@@ -513,6 +513,15 @@ it("falls back to local file paths when files exceed attachment limits", async (
     `메시지당 최대 ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS}개 파일을 첨부할 수 있습니다.`,
   );
 
+  reservedCount = 0;
+  const empty = new File([], "empty.txt", { type: "text/plain" });
+  const mixed = await act(() => intake.stageComposerAttachments([empty, synthetic]));
+  expect(mixed.staged).toBe(0);
+  const rejection = setThreadError.mock.lastCall?.[1];
+  expect(rejection).toContain("파일 2개");
+  expect(rejection).toContain("empty.txt");
+  expect(rejection).toContain("synthetic.bin");
+
   // With one slot left and no local path, an image too large to compress does not take the slot from a valid one.
   reservedCount = PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1;
   compression.prepare.mockReset().mockImplementation(compress);

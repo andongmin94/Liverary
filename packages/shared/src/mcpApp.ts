@@ -253,6 +253,8 @@ export function injectMcpAppCookieBootstrap(html: string): string {
   return `${prefix}${bootstrap}${html.slice(prefix.length)}`;
 }
 
+export const MCP_APP_BRIDGE_PARAM = "liverary-bridge";
+export const LEGACY_MCP_APP_DOCUMENT_KEY = "t3";
 export const MCP_APP_DOCUMENT_MESSAGE = "liverary-mcp-app-document";
 export const MCP_APP_DOCUMENT_TIMEOUT_MS = 5_000;
 
@@ -293,7 +295,8 @@ port.onmessage=function(event){
     window.dispatchEvent(relayed);
   }
 };
-host.postMessage({t3:${JSON.stringify(MCP_APP_DOCUMENT_MESSAGE)},proof:${JSON.stringify(proof ?? null).replace(/</g, "\\u003c")}},"*",[channel.port2]);
+var key=new URLSearchParams(location.search).has(${JSON.stringify(MCP_APP_BRIDGE_PARAM)})?"liverary":${JSON.stringify(LEGACY_MCP_APP_DOCUMENT_KEY)};
+host.postMessage({[key]:${JSON.stringify(MCP_APP_DOCUMENT_MESSAGE)},proof:${JSON.stringify(proof ?? null).replace(/</g, "\\u003c")}},"*",[channel.port2]);
 })();</script>`;
   // Preserve captured CSP ahead of executable code, including this bootstrap.
   const prefix =

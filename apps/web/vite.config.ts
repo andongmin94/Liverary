@@ -535,11 +535,15 @@ export default defineConfig(({ command, mode }) => {
             groups: [
               { name: "react", test: /[/\\]node_modules[/\\]react[/\\]/ },
               {
-                // The icon picker and saved-icon lookup both need the full catalog.
-                // Bundle only icons shared with another view in the UI chunk.
+                // The picker, thread group editor and saved-icon lookup share the full catalog.
+                // Only icons used outside those three entries belong in the shared UI chunk.
                 name: "ui-icons",
                 test: /[/\\]lucide-react[/\\]dist[/\\]esm[/\\]icons[/\\]/,
-                minShareCount: 3,
+                minShareCount: 4,
+              },
+              {
+                name: "picker-icons",
+                test: /[/\\]lucide-react[/\\]dist[/\\]esm[/\\]icons[/\\]/,
               },
               { name: "locale", test: /[/\\]web[/\\]src[/\\]i18n[/\\]messages\.ts$/ },
               { name: "react-dom", test: /[/\\]node_modules[/\\]react-dom[/\\]/ },

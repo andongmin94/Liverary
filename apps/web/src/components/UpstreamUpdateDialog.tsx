@@ -12,6 +12,7 @@ import {
   type ModelSelection,
   type ProjectId,
   type ThreadId,
+  type UpstreamUpdateCheckResult,
 } from "@liverary/contracts";
 import { useRef, useState } from "react";
 
@@ -27,6 +28,7 @@ import {
   usePrimaryEnvironmentId,
 } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
+import { formatDateTimeTimestamp } from "~/timestampFormat";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { ProviderModelPicker } from "./chat/ProviderModelPicker";
@@ -48,6 +50,19 @@ import {
 import { Label } from "./ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "./ui/select";
 import { stackedThreadToast, toastManager } from "./ui/toast";
+
+export function UpstreamReleaseStatus({ result }: { readonly result: UpstreamUpdateCheckResult }) {
+  const gt = useGT();
+  if (result.status === "up-to-date")
+    return gt`The latest stable T3 Code release is already included in the latest published Liverary.`;
+  if (result.status === "available")
+    return gt`${{ release: `T3 Code ${result.upstream.tag}` }} can be integrated into the Liverary source.`;
+  if (!result.integrated)
+    return gt`A Liverary release was requested. Changes from upstream ${{ version: result.upstream.tag }} have yet to be integrated.`;
+  return result.releaseRequested
+    ? gt`The latest source is integrated. A Liverary release has been requested.`
+    : gt`The latest source is integrated. A Liverary release has yet to be requested.`;
+}
 
 export function UpstreamUpdateDialog({ onClose }: { readonly onClose: () => void }) {
   const gt = useGT();
@@ -284,11 +299,7 @@ function UpstreamUpdateContent({
           ) : result ? (
             <div className="space-y-3">
               <p className="text-sm" role="status">
-                {result.status === "up-to-date"
-                  ? gt`The latest stable T3 Code release is already included in the latest published Liverary.`
-                  : result.status === "pending"
-                    ? gt`Source integration and release work is not finished. The agent will continue checking.`
-                    : gt`${{ release: `T3 Code ${result.upstream.tag}` }} can be integrated into the Liverary source.`}
+                <UpstreamReleaseStatus result={result} />
               </p>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-muted-foreground">{gt`Latest stable T3 Code release`}</dt>
@@ -313,6 +324,16 @@ function UpstreamUpdateContent({
                     {result.published.tag}
                   </a>
                 </dd>
+                {result.checkedAt ? (
+                  <>
+                    <dt className="text-muted-foreground">{gt`Last checked`}</dt>
+                    <dd>
+                      <time dateTime={result.checkedAt}>
+                        {formatDateTimeTimestamp(result.checkedAt, settings.timestampFormat)}
+                      </time>
+                    </dd>
+                  </>
+                ) : null}
               </dl>
             </div>
           ) : null}

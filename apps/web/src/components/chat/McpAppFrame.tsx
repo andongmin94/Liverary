@@ -13,6 +13,7 @@ import {
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import {
   clampMcpAppHeight,
+  MCP_APP_BRIDGE_PARAM,
   MCP_APP_COLOR_SCHEME_PARAM,
   MCP_APP_DEFAULT_HEIGHT,
   MCP_APP_MAX_HEIGHT,
@@ -149,6 +150,7 @@ export function McpAppFrame(props: {
     // The app paints before `ui/initialize`, so it reads the initial scheme from its URL.
     const url = new URL(asset.url);
     url.searchParams.set(MCP_APP_COLOR_SCHEME_PARAM, theme.appearance);
+    url.searchParams.set(MCP_APP_BRIDGE_PARAM, "1");
     setAppDocument({ src: url.toString(), proof: asset.mcpAppDocumentProof });
   }
 

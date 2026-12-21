@@ -6,6 +6,7 @@ import {
   UpstreamUpdateError,
   type ProjectId,
   type PublishedLiveraryResult,
+  type UpstreamUpdateCheckInput,
   type UpstreamUpdateCheckResult,
   type UpstreamUpdateLaunchInput,
   type UpstreamUpdateLaunchResult,
@@ -16,6 +17,7 @@ import * as KeyedLock from "@liverary/shared/KeyedLock";
 import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -103,7 +105,9 @@ function maintenancePrompt(status: UpstreamUpdateCheckResult): string {
 export class UpstreamUpdateService extends Context.Service<
   UpstreamUpdateService,
   {
-    readonly check: () => Effect.Effect<UpstreamUpdateCheckResult, UpstreamUpdateError>;
+    readonly check: (
+      input?: UpstreamUpdateCheckInput,
+    ) => Effect.Effect<UpstreamUpdateCheckResult, UpstreamUpdateError>;
     /** One request, so nothing about T3 Code can hide a new Liverary release. */
     readonly getPublishedRelease: () => Effect.Effect<PublishedLiveraryResult, UpstreamUpdateError>;
     readonly getThread: (
@@ -240,6 +244,7 @@ const make = Effect.gen(function* () {
     );
     const releaseRequested = isNewerVersion(request.version, published.tag.slice(1));
     return {
+      checkedAt: DateTime.formatIso(yield* DateTime.now),
       status:
         publishedIncludesUpstream && !releaseRequested
           ? "up-to-date"
@@ -428,8 +433,11 @@ const make = Effect.gen(function* () {
   });
 
   return UpstreamUpdateService.of({
-    check: Effect.fn("UpstreamUpdateService.checkCached")(function () {
-      return Cache.get(checkCache, undefined);
+    check: Effect.fn("UpstreamUpdateService.checkCached")(function* (
+      input?: UpstreamUpdateCheckInput,
+    ) {
+      if (input?.refresh) yield* Cache.invalidate(checkCache, undefined);
+      return yield* Cache.get(checkCache, undefined);
     }),
     getPublishedRelease: Effect.fn("UpstreamUpdateService.getPublishedRelease")(() =>
       readLatestTag(FORK).pipe(Effect.map((release) => ({ tag: release.tag_name }))),

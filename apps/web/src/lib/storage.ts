@@ -10,7 +10,7 @@ export interface DeferredStorage<TValue> {
   getItem: (name: string) => string | null | Promise<string | null>;
   setItem: (name: string, value: TValue) => void;
   removeItem: (name: string) => void;
-  /** Returns false when `serialize` deferred the pending write. */
+  /** A deferred serialization or an explicit false from the writer leaves the value pending. */
   flush: () => boolean;
 }
 
@@ -89,7 +89,7 @@ export function createDeferredStorage<TValue>(
     if (!pending) return true;
     const text = serialize(pending.value);
     if (text === null) return false;
-    resolvedStorage.setItem(pending.name, text);
+    if (resolvedStorage.setItem(pending.name, text) === false) return false;
     pending = undefined;
     return true;
   };

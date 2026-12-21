@@ -23,6 +23,22 @@ import { rewriteLiveraryNames } from "./liverary-names.ts";
 
 it.each([
   ["apps/server/package.json", '"@t3tools/contracts"', '"@liverary/contracts"'],
+  [
+    "packages/contracts/src/rpc.ts",
+    "t3/contracts/RpcScopeAuthorization",
+    "liverary/contracts/RpcScopeAuthorization",
+  ],
+  [
+    "packages/shared/src/mcpApp.ts",
+    'host.postMessage({t3:"t3-mcp-app-document"',
+    'host.postMessage({liverary:"liverary-mcp-app-document"',
+  ],
+  ["apps/web/src/components/chat/mcpAppDocumentLink.ts", "event.data?.t3", "event.data?.liverary"],
+  [
+    "packages/shared/src/mcpApp.ts",
+    'const LEGACY_MCP_APP_DOCUMENT_KEY = "t3";',
+    'const LEGACY_MCP_APP_DOCUMENT_KEY = "t3";',
+  ],
   ["vite.config.ts", '"oxlint-plugin-t3code"', '"oxlint-plugin-liverary"'],
   ["apps/web/src/vite-env.d.ts", "t3dev?: {};", "liveraryDev?: {};"],
   [

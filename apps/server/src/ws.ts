@@ -3640,7 +3640,7 @@ const layerWsRpc = (
                   ),
               ),
             ),
-          [WS_METHODS.liveraryCheckUpstreamUpdate]: (_input) => upstreamUpdates.check(),
+          [WS_METHODS.liveraryCheckUpstreamUpdate]: (input) => upstreamUpdates.check(input),
           [WS_METHODS.liveraryGetPublishedRelease]: () => upstreamUpdates.getPublishedRelease(),
           [WS_METHODS.liveraryGetUpstreamUpdateThread]: (input) => upstreamUpdates.getThread(input),
           [WS_METHODS.liveraryLaunchUpstreamUpdate]: (input) => upstreamUpdates.launch(input),

@@ -469,7 +469,7 @@ describe("Liverary upstream update", () => {
     await act(() => fixture.registry.set(fixture.lookup, AsyncResult.success(release("pending"))));
     await expect
       .element(sourceStatus)
-      .toMatchTextContent(/소스 반영·릴리스 작업이 아직 완료되지 않았습니다/);
+      .toMatchTextContent(/최신 소스를 반영했고 Liverary 릴리스를 요청했습니다/);
     await expect.element(sourceButton).toBeEnabled();
     await act(() =>
       fixture.registry.set(fixture.lookup, AsyncResult.success(release("available"))),
@@ -655,13 +655,38 @@ describe("Liverary upstream update", () => {
     await expect
       .element(page.getByRole("button", { name: "반영 작업 시작" }))
       .not.toBeInTheDocument();
-    await act(() => fixture.registry.set(fixture.lookup, AsyncResult.success(release("pending"))));
+    await act(() =>
+      fixture.registry.set(
+        fixture.lookup,
+        AsyncResult.success({
+          ...release("pending"),
+          integrated: false,
+          checkedAt: "2026-12-21T14:00:00.000Z",
+        }),
+      ),
+    );
     await expect
       .element(
         page.getByText(
-          "소스 반영·릴리스 작업이 아직 완료되지 않았습니다. 에이전트가 이어서 확인합니다.",
+          "Liverary 릴리스를 요청했습니다. 원본 v0.1.7의 변경 사항은 아직 반영하지 않았습니다.",
         ),
       )
+      .toBeVisible();
+    await expect.element(page.getByText("마지막 확인", { exact: true })).toBeVisible();
+    await act(() =>
+      fixture.registry.set(
+        fixture.lookup,
+        AsyncResult.success({ ...release("pending"), releaseRequested: false }),
+      ),
+    );
+    await expect
+      .element(
+        page.getByText("최신 소스를 반영했습니다. 아직 Liverary 릴리스를 요청하지 않았습니다."),
+      )
+      .toBeVisible();
+    await act(() => fixture.registry.set(fixture.lookup, AsyncResult.success(release("pending"))));
+    await expect
+      .element(page.getByText("최신 소스를 반영했고 Liverary 릴리스를 요청했습니다."))
       .toBeVisible();
     await expect.element(page.getByLabelText("소스 프로젝트")).toBeVisible();
     await expect.element(page.getByRole("button", { name: "반영 작업 시작" })).toBeDisabled();

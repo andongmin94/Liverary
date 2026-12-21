@@ -2365,7 +2365,7 @@ const WsLiveraryCheckUpstreamUpdateRpc = Rpc.make(WS_METHODS.liveraryCheckUpstre
 });
 
 const WsLiveraryGetPublishedReleaseRpc = Rpc.make(WS_METHODS.liveraryGetPublishedRelease, {
-  payload: UpstreamUpdateCheckInput,
+  payload: Schema.Struct({}),
   success: PublishedLiveraryResult,
   error: Schema.Union([UpstreamUpdateError, EnvironmentAuthorizationError]),
 });
@@ -2525,7 +2525,7 @@ const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTel
 });
 
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
-  "t3/contracts/RpcScopeAuthorization",
+  "liverary/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
 ) {}
 

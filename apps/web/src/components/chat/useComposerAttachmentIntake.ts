@@ -283,7 +283,16 @@ export function useComposerAttachmentIntake(input: {
       | undefined;
     const acceptedImages: File[] = [];
     const acceptedFiles: ComposerFileAttachment[] = [];
-    let error: string | null = null;
+    const errors: string[] = [];
+    const showErrors = () => {
+      const message =
+        errors.length > 1
+          ? [m(msg`Could not attach ${{ count: errors.length }} files.`), ...errors].join("\n")
+          : (errors[0] ?? null);
+      setThreadError(threadId, message);
+    };
+    const fileError = (name: string, reason: string) =>
+      files.length === 1 ? reason : `${name}: ${reason}`;
     const attachmentLimitError = m(
       msg`You can attach up to ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }} files per message.`,
     );
@@ -309,14 +318,14 @@ export function useComposerAttachmentIntake(input: {
         attachmentKind === "file" ? composerFileAttachmentMimeType(file) : file.type;
       // Rejected before it reserves a slot that a readable image later in the batch needs.
       if (attachmentKind === "image" && file.size === 0) {
-        error = m(msg`'${{ name: file.name }}' could not be read as an image.`);
+        errors.push(m(msg`'${{ name: file.name }}' could not be read as an image.`));
         continue;
       }
       const normalizedImage =
         attachmentKind === "image" ? normalizeComposerImageFileMimeType(file) : null;
       const unstageableError =
         attachmentKind === "file" && fileStagingLimit === null
-          ? m(msg("This server does not support file attachments."))
+          ? fileError(file.name, m(msg("This server does not support file attachments.")))
           : attachmentKind === "file" && fileStagingLimit !== null && file.size > fileStagingLimit
             ? fileAttachmentTooLargeMessage(file.name, fileStagingLimit, m)
             : attachmentKind === "unsupported-image"
@@ -366,26 +375,18 @@ export function useComposerAttachmentIntake(input: {
         replacedReattachMarkerIds.add(matchingReattachMarker.id);
       }
       if (!matchingReattachMarker && reservedCount >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
-        error = attachmentLimitError;
+        errors.push(fileError(file.name, attachmentLimitError));
         continue;
       }
-      if (attachmentKind !== "file" && unstageableError !== null) {
-        error = unstageableError;
+      if (unstageableError !== null) {
+        errors.push(unstageableError);
         continue;
       }
       if (normalizedImage !== null) {
         acceptedImages.push(normalizedImage);
       } else {
-        if (fileStagingLimit === null) {
-          error = unstageableError;
-          continue;
-        }
         if (file.size <= 0) {
-          error = m(msg`'${{ name: file.name }}' is empty or could not be read.`);
-          continue;
-        }
-        if (file.size > fileStagingLimit) {
-          error = unstageableError;
+          errors.push(m(msg`'${{ name: file.name }}' is empty or could not be read.`));
           continue;
         }
         acceptedFiles.push(fileAttachment(file));
@@ -394,7 +395,7 @@ export function useComposerAttachmentIntake(input: {
         reservedCount += 1;
       }
     }
-    setThreadError(threadId, error);
+    showErrors();
     let insertedAny = false;
     let stagedCount = 0;
     const addFilesToDraft = (
@@ -461,7 +462,8 @@ export function useComposerAttachmentIntake(input: {
           if (drop) continue;
           // Another paste may have taken the last slot during the read.
           if (addFilesToDraft([file], undefined, { allowDuplicates: true }).length === 0) {
-            setThreadError(threadId, attachmentLimitError);
+            errors.push(fileError(file.name, attachmentLimitError));
+            showErrors();
             storedAll = false;
           }
         }
@@ -490,13 +492,13 @@ export function useComposerAttachmentIntake(input: {
         // A path that could not be used, such as one in another WSL distro, leaves its file to
         // upload. Slots are counted now: a path took none, and the draft may have changed.
         const uploads: ComposerFileAttachment[] = [];
-        let failure: string | undefined;
+        const priorErrorCount = errors.length;
         let reservedNow = countReservedAttachments();
         for (const entry of fallbackResult.failedEntries) {
           if (!entry.file) {
-            failure = entry.fallbackError;
+            errors.push(entry.fallbackError);
           } else if (reservedNow >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
-            failure = attachmentLimitError;
+            errors.push(fileError(entry.file.name, attachmentLimitError));
           } else {
             reservedNow += 1;
             uploads.push(fileAttachment(entry.file));
@@ -513,9 +515,7 @@ export function useComposerAttachmentIntake(input: {
             insertedAny || promptRef.current !== promptBeforeInsert ? undefined : selection,
           );
         }
-        if (failure !== undefined) {
-          setThreadError(threadId, failure);
-        }
+        if (errors.length > priorErrorCount) showErrors();
         return stagedCount - stagedBefore === localPathFallbacks.length;
       });
     };
@@ -616,8 +616,7 @@ export function useComposerAttachmentIntake(input: {
     );
     const completionErrors = [...compressionErrors]
       .filter(([id]) => isPreparingComposerImage(completionTargetKey, id))
-      .map(([, message]) => message)
-      .slice(-1);
+      .map(([, message]) => message);
     // Keep the placeholders until the draft decides whether the recovered images fit,
     // so a held send can be cancelled before the last placeholder disappears.
     const stillPreparingIds = removePreparingComposerImages(
@@ -648,15 +647,16 @@ export function useComposerAttachmentIntake(input: {
     // now other work (a failed send, an overlapping paste) may have set a
     // thread error this call knows nothing about, and clearing it would
     // swallow that message.
-    if (unrestoredImageNames.length > 0) {
-      completionErrors.push(
-        m(
-          msg`${{ names: unrestoredImageNames.join(", ") }} could not be restored: the composer is at its ${{ limit: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }}-attachment limit.`,
-        ),
-      );
-    }
-    if (completionErrors.length > 0) {
-      setThreadError(threadId, completionErrors.join("\n"));
+    if (completionErrors.length > 0 || unrestoredImageNames.length > 0) {
+      errors.push(...completionErrors);
+      for (const names of unrestoredImageNames) {
+        errors.push(
+          m(
+            msg`${{ names }} could not be restored: the composer is at its ${{ limit: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }}-attachment limit.`,
+          ),
+        );
+      }
+      showErrors();
     }
     if (movedThread && storedImages.length > 0) {
       const serialized = await serializeComposerImages(storedImages, []);

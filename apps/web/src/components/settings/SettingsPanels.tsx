@@ -130,7 +130,7 @@ import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { PullRequestLinksOpenInAppSetting } from "./IntegrationsSettings";
 import { StorageCleanupSections } from "./StorageSettings";
-import { UpstreamUpdateDialog } from "../UpstreamUpdateDialog";
+import { UpstreamUpdateDialog, UpstreamReleaseStatus } from "../UpstreamUpdateDialog";
 import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
@@ -326,19 +326,15 @@ function AboutVersionSection() {
                 ? gt`A newer Liverary is available to download.`
                 : null;
   const upstreamUpToDate = upstream.isSuccess && upstream.data?.status === "up-to-date";
-  const upstreamStatus = !checkEnvironment
-    ? gt`No execution environment is connected to check releases.`
-    : upstream.isPending
-      ? gt`Checking stable T3 Code releases…`
-      : upstream.error
-        ? gt`Could not check stable T3 Code releases.`
-        : upstreamUpToDate
-          ? gt`The latest stable T3 Code release is already included in the latest published Liverary.`
-          : upstream.data?.status === "pending"
-            ? gt`Source integration and release work is not finished. The agent will continue checking.`
-            : upstream.data
-              ? gt`${{ release: `T3 Code ${upstream.data.upstream.tag}` }} can be integrated into the Liverary source.`
-              : null;
+  const upstreamStatus = !checkEnvironment ? (
+    gt`No execution environment is connected to check releases.`
+  ) : upstream.isPending ? (
+    gt`Checking stable T3 Code releases…`
+  ) : upstream.error ? (
+    gt`Could not check stable T3 Code releases.`
+  ) : upstream.data ? (
+    <UpstreamReleaseStatus result={upstream.data} />
+  ) : null;
   const upstreamVersion = !checkEnvironment ? (
     <span>{gt`No execution environment is connected to check releases.`}</span>
   ) : upstream.error ? (

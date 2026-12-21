@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import type { ServerProvider } from "./server.ts";
 
@@ -11,8 +11,13 @@ const UpstreamUpdateRelease = Schema.Struct({
   url: TrimmedNonEmptyString,
 });
 
-export const UpstreamUpdateCheckInput = Schema.Struct({});
+export const UpstreamUpdateCheckInput = Schema.Struct({
+  refresh: Schema.optionalKey(Schema.Boolean),
+});
+export type UpstreamUpdateCheckInput = typeof UpstreamUpdateCheckInput.Type;
+
 export const UpstreamUpdateCheckResult = Schema.Struct({
+  checkedAt: Schema.optionalKey(IsoDateTime),
   status: Schema.Literals(["up-to-date", "available", "pending"]),
   upstream: UpstreamUpdateRelease,
   published: UpstreamUpdateRelease,

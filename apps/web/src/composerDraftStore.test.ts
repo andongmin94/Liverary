@@ -836,6 +836,40 @@ describe("composerDraftStore context persistence", () => {
     });
   });
 
+  it("keeps the newest prompt pending after a failed write and warns only while it is unsaved", async () => {
+    const storage = createMemoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("window", new EventTarget());
+    vi.useFakeTimers();
+    vi.resetModules();
+    try {
+      const tab = await import("./composerDraftStore");
+      const store = tab.useComposerDraftStore.getState();
+      store.setPrompt(threadRef, "saved");
+      await vi.advanceTimersByTimeAsync(300);
+
+      const write = vi.spyOn(storage, "setItem").mockImplementation(() => {
+        throw new Error("Storage full");
+      });
+      store.setPrompt(threadRef, "updated");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(tab.useComposerDraftSaveFailed.getState()).toBe(true);
+      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+
+      store.setPrompt(threadRef, "newest");
+      await vi.advanceTimersByTimeAsync(300);
+      write.mockRestore();
+      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+      expect(tab.useComposerDraftSaveFailed.getState()).toBe(false);
+      const saved = JSON.parse(storage.getItem(COMPOSER_DRAFT_STORAGE_KEY) as string);
+      expect(saved.state.draftsByThreadKey[scopedThreadKey(threadRef)]?.prompt).toBe("newest");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it("keeps a new image saved when its verification flush cannot read storage", async () => {
     const sharedStorage = createMemoryStorage();
     vi.stubGlobal("localStorage", sharedStorage);

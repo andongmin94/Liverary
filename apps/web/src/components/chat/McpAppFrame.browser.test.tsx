@@ -245,7 +245,32 @@ parent.postMessage({ jsonrpc: "2.0", id: "init", method: "ui/initialize", params
 });
 
 describe("McpApp document link", () => {
-  it("closes a port with the wrong document proof", () => {
+  it("accepts an older server's document with a matching proof", () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const channel = new MessageChannel();
+    const send = vi.spyOn(channel.port1, "postMessage");
+    const stop = vi.fn();
+    const link = attachMcpAppDocumentLink(frame, DOCUMENT_PROOF, vi.fn(), stop);
+    try {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: frame.contentWindow,
+          data: { t3: MCP_APP_DOCUMENT_MESSAGE, proof: DOCUMENT_PROOF },
+          ports: [channel.port1],
+        }),
+      );
+      link.post("ready");
+      expect(send).toHaveBeenCalledWith({ message: "ready", origin: window.location.origin });
+      expect(stop).not.toHaveBeenCalled();
+    } finally {
+      link.dispose();
+      channel.port2.close();
+      frame.remove();
+    }
+  });
+
+  it.each(["liverary", "t3"])("closes a %s port with the wrong document proof", (key) => {
     const frame = document.createElement("iframe");
     document.body.append(frame);
     const channel = new MessageChannel();
@@ -257,7 +282,7 @@ describe("McpApp document link", () => {
       window.dispatchEvent(
         new MessageEvent("message", {
           source: frame.contentWindow,
-          data: { t3: MCP_APP_DOCUMENT_MESSAGE, proof: "other-document" },
+          data: { [key]: MCP_APP_DOCUMENT_MESSAGE, proof: "other-document" },
           ports: [channel.port1],
         }),
       );

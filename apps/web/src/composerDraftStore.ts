@@ -2698,11 +2698,17 @@ function toHydratedDraftThreadState(
   };
 }
 
+// Persistence status must not itself schedule a draft write.
+export const useComposerDraftSaveFailed = create<boolean>(() => false);
+
 const draftStorage = createComposerDraftStorage(
   partializeComposerDraftStoreState,
   composerDraftHasUserContent,
   confirmWrittenAttachments,
+  useComposerDraftSaveFailed.setState,
 );
+
+export const retryComposerDraftSave = draftStorage.flush;
 
 const composerDraftStore = create<ComposerDraftStoreState>()(
   persist(

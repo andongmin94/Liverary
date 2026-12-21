@@ -1,21 +1,15 @@
 import { use, type CSSProperties } from "react";
 
 import {
+  embeddedScripts,
   keyedLines,
+  withEmbeddedScripts,
   wordsOf,
   type SyntaxToken,
 } from "@liverary/client-runtime/work-log/embedded-scripts";
 
 import { useDiffThemeName } from "../../lib/diffRendering";
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
-
-let embeddedScriptsModule:
-  | Promise<typeof import("@liverary/client-runtime/work-log/embedded-scripts")>
-  | undefined;
-function loadEmbeddedScripts() {
-  embeddedScriptsModule ??= import("@liverary/client-runtime/work-log/embedded-scripts");
-  return embeddedScriptsModule;
-}
 
 function syntaxTokenStyle(token: SyntaxToken): CSSProperties {
   const fontStyle = token.fontStyle ?? 0;
@@ -40,8 +34,7 @@ export function HighlightedTokens({
   wordClassName?: string;
 }) {
   const themeName = useDiffThemeName(theme);
-  const scripts = language === "shellscript" ? use(loadEmbeddedScripts()) : null;
-  const embedded = scripts?.embeddedScripts(code) ?? [];
+  const embedded = language === "shellscript" ? embeddedScripts(code) : [];
   const highlighter = use(getSyntaxHighlighterPromise(language));
   for (const script of embedded) use(getSyntaxHighlighterPromise(script.language));
   const tokenize = (text: string, lang: string) =>
@@ -49,7 +42,7 @@ export function HighlightedTokens({
   const tokens = tokenize(code, language);
   const lines = keyedLines(
     code,
-    scripts ? scripts.withEmbeddedScripts(code, tokens, embedded, tokenize) : tokens,
+    embedded.length > 0 ? withEmbeddedScripts(code, tokens, embedded, tokenize) : tokens,
   );
 
   // The compiler requires JSX to recognize this component; `use` alone does not suffice.

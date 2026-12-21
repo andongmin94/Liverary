@@ -288,6 +288,14 @@ describe("upstream release status", () => {
         yield* TestClock.adjust("1 second");
         expect((yield* service.check()).status).toBe("up-to-date");
         expect(h.requests).toHaveLength(16);
+
+        h.state.publishedIncludes = false;
+        yield* TestClock.adjust("1 second");
+        const fresh = yield* service.check({ refresh: true });
+        expect(fresh.status).toBe("pending");
+        expect(fresh.checkedAt).not.toBe(results[0].checkedAt);
+        expect(yield* service.check()).toEqual(fresh);
+        expect(h.requests).toHaveLength(24);
       }).pipe(Effect.provide(h.layer), Effect.scoped);
     }),
   );

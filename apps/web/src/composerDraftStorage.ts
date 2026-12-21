@@ -256,6 +256,7 @@ export function createComposerDraftStorage(
   ) => PersistedComposerDraftStoreState,
   composerDraftHasUserContent: (draft: ComposerThreadDraftState | undefined) => boolean,
   confirmWrittenAttachments: (written: PersistedComposerDraftStoreState) => void,
+  setSaveFailed: (failed: boolean) => void,
 ) {
   type ComposerPersistState =
     | { capturedState: ComposerDraftStoreState }
@@ -294,6 +295,7 @@ export function createComposerDraftStorage(
       stored = baseline ? readStoredComposerDraftState() : null;
     } catch {
       // A failed read can hide drafts saved by other tabs. Retry the merge on the next flush.
+      setSaveFailed(true);
       return null;
     }
     const local = partializeComposerDraftStoreState(value.state.capturedState, baseline, stored);
@@ -325,15 +327,17 @@ export function createComposerDraftStorage(
       setItem: (name, text) => {
         try {
           composerDraftBaseStorage.setItem(name, text);
-          if (composerDraftPendingWrite?.text === text) {
-            composerDraftLastWrite = composerDraftPendingWrite;
-            for (const key of composerDraftPendingWrite.cleared)
-              composerDraftClearedKeys.delete(key);
-            confirmWrittenAttachments(composerDraftLastWrite.merged);
-          }
         } catch {
-          // Leave composerDraftLastWrite unchanged so attachment verification detects failed writes.
+          setSaveFailed(true);
+          return false;
         }
+        setSaveFailed(false);
+        if (composerDraftPendingWrite?.text === text) {
+          composerDraftLastWrite = composerDraftPendingWrite;
+          for (const key of composerDraftPendingWrite.cleared) composerDraftClearedKeys.delete(key);
+          confirmWrittenAttachments(composerDraftLastWrite.merged);
+        }
+        return true;
       },
       removeItem: (name) => {
         try {
@@ -344,6 +348,7 @@ export function createComposerDraftStorage(
         composerDraftLoadedState = null;
         composerDraftLastWrite = null;
         composerDraftClearedKeys.clear();
+        setSaveFailed(false);
       },
     },
     serializeComposerDraftState,
@@ -363,8 +368,8 @@ export function createComposerDraftStorage(
   };
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-    window.addEventListener("beforeunload", () => {
-      composerDebouncedStorage.flush();
+    window.addEventListener("beforeunload", (event) => {
+      if (!composerDebouncedStorage.flush()) event.preventDefault();
     });
   }
 

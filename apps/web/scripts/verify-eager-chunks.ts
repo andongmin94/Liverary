@@ -17,6 +17,7 @@ const Manifest = Schema.Record(
   Schema.String,
   Schema.Struct({
     file: Schema.String,
+    name: Schema.optionalKey(Schema.String),
     imports: Schema.optional(Schema.Array(Schema.String)),
   }),
 );
@@ -85,6 +86,12 @@ export const verifyEagerChunks = Effect.fn("verifyEagerChunks")(function* () {
     .pipe(Effect.mapError((cause) => new ManifestReadError({ manifestPath, cause })));
   const manifest = yield* decodeManifest(raw);
   const files = yield* eagerChunkFiles(manifest);
+  const picker = Object.values(manifest).find((chunk) => chunk.name === "picker-icons");
+  if (!picker || files.includes(picker.file)) {
+    return yield* Effect.fail(
+      "Keep the full icon picker catalog in its own lazy chunk. Check ui-icons minShareCount.",
+    );
+  }
   yield* Console.log(`The app loads ${files.length} chunks at startup (budget ${maxEagerChunks}).`);
   if (files.length > maxEagerChunks) {
     return yield* new EagerChunkBudgetError({ files, budget: maxEagerChunks });

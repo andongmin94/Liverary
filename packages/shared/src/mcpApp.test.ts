@@ -5,6 +5,8 @@ import {
   injectMcpAppCsp,
   injectMcpAppCookieBootstrap,
   injectMcpAppDocumentBootstrap,
+  MCP_APP_BRIDGE_PARAM,
+  MCP_APP_DOCUMENT_MESSAGE,
   mcpAppContentSecurityPolicy,
   mcpAppToolCallableByApp,
   mcpAppToolResourceUri,
@@ -45,7 +47,10 @@ describe("injectMcpAppCsp", () => {
 });
 
 describe("injectMcpAppDocumentBootstrap", () => {
-  it("stops processing port messages once the document's listeners are cleared", () => {
+  it.each([
+    [`?${MCP_APP_BRIDGE_PARAM}=1`, "liverary"],
+    ["", "t3"],
+  ])("hands off the document to a %s host and stops when listeners are cleared", (search, key) => {
     const html = injectMcpAppDocumentBootstrap("<p>App</p>", "document-proof");
     const script = html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>"));
     const listeners = new Map<string, (event: Event) => void>();
@@ -59,7 +64,10 @@ describe("injectMcpAppDocumentBootstrap", () => {
         closes += 1;
       },
     };
+    const handoffs: unknown[] = [];
     NodeVM.runInNewContext(script, {
+      URLSearchParams,
+      location: { search },
       Event,
       MessageEvent: class {
         readonly data: unknown;
@@ -72,7 +80,7 @@ describe("injectMcpAppDocumentBootstrap", () => {
         port2 = {};
       },
       window: {
-        parent: { postMessage: () => {} },
+        parent: { postMessage: (message: unknown) => handoffs.push(message) },
         addEventListener: () => {},
         dispatchEvent: (event: { data: unknown }) => delivered.push(event.data),
       },
@@ -83,6 +91,7 @@ describe("injectMcpAppDocumentBootstrap", () => {
         dispatchEvent: (event: Event) => listeners.get(event.type)?.(event),
       },
     });
+    expect(handoffs).toEqual([{ [key]: MCP_APP_DOCUMENT_MESSAGE, proof: "document-proof" }]);
     const receive = (data: unknown) => port.onmessage!({ data });
     receive({ alive: 1 });
     receive({ message: "hello" });
@@ -114,6 +123,8 @@ describe("injectMcpAppDocumentBootstrap", () => {
       dispatchEvent: (event: { data: unknown; source: unknown }) => delivered.push(event),
     };
     NodeVM.runInNewContext(script, {
+      URLSearchParams,
+      location: { search: "" },
       Event,
       // Firefox: the sandboxed frame's parent is a cross-origin WindowProxy, which this init rejects.
       MessageEvent: class {

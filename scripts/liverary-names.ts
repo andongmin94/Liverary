@@ -18,6 +18,21 @@ export function rewriteLiveraryNames(path: string, text: string): string {
     .replaceAll("@t3tools/", "@liverary/")
     .replaceAll(plugin, "oxlint-plugin-liverary")
     .replaceAll(/\bt3code\/(?=(?:no|require|max|prefer|namespace)-)/g, "liverary/");
+  if (path === "packages/contracts/src/rpc.ts") {
+    result = result.replaceAll(
+      "t3/contracts/RpcScopeAuthorization",
+      "liverary/contracts/RpcScopeAuthorization",
+    );
+  }
+  if (
+    path === "packages/shared/src/mcpApp.ts" ||
+    path === "apps/web/src/components/chat/mcpAppDocumentLink.ts"
+  ) {
+    result = result
+      .replaceAll(/\bt3-(?=mcp-app-document\b|color-scheme\b)/g, "liverary-")
+      .replaceAll(/(\{\s*)t3(\s*:)/g, "$1liverary$2")
+      .replaceAll(/(\bdata\??\.)t3\b/g, "$1liverary");
+  }
   if (path.startsWith(plugin + "/") || path.startsWith("oxlint-plugin-liverary/")) {
     result = result.replaceAll('name: "t3code"', 'name: "liverary"');
   }
