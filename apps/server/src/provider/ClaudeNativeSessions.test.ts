@@ -386,6 +386,59 @@ describe("ClaudeNativeSessions", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  it.live("reads only what was added to a transcript, and all of one that was rewritten", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      const file = f.path.join(f.projectDir, `${nativeId(1)}.jsonl`);
+      const line = (n: number, text = `Message ${n} \u2014 \ud55c\uae00`) =>
+        encodeJson({
+          type: "user",
+          uuid: userId(n),
+          parentUuid: n === 1 ? null : userId(n - 1),
+          sessionId: nativeId(1),
+          cwd: f.cwd,
+          timestamp: startedAt,
+          isSidechain: false,
+          message: { role: "user", content: text },
+        });
+      const offsets: number[] = [];
+      const sessions = yield* f.make().pipe(
+        Effect.provideService(
+          FileSystem.FileSystem,
+          FileSystem.FileSystem.of({
+            ...f.fs,
+            stream: (path, options) => {
+              offsets.push(Number(options?.offset));
+              return f.fs.stream(path, options);
+            },
+          }),
+        ),
+      );
+      const texts = sessions.read!({ nativeId: nativeId(1), cwd: f.cwd }).pipe(
+        Effect.map((messages) => messages.map(({ text }) => text.split(" ")[1])),
+      );
+      const append = (text: string) => f.fs.writeFileString(file, text, { flag: "a" });
+
+      yield* f.fs.writeFileString(file, `${line(1)}\n${line(2)}\n`);
+      expect(yield* texts).toEqual(["1", "2"]);
+      // A line can be read while Claude is still writing it.
+      yield* append(line(3).slice(0, 40));
+      expect(yield* texts).toEqual(["1", "2"]);
+      yield* append(`${line(3).slice(40)}\n`);
+      expect(yield* texts).toEqual(["1", "2", "3"]);
+      const bytes = (text: string) => new TextEncoder().encode(text).length;
+      const second = bytes(`${line(1)}\n`);
+      expect(offsets).toEqual([0, second, second + bytes(`${line(2)}\n`)]);
+
+      yield* f.fs.writeFileString(
+        file,
+        `${line(1, "Rewritten one")}\n${line(2)}\n${line(3, "Message three longer than before it was")}\n`,
+      );
+      expect(yield* texts).toEqual(["one", "2", "three"]);
+      expect(offsets.at(-1)).toBe(0);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   // Claude Desktop keeps listing a session after its transcript was cleaned up.
   it.live("reads a deleted transcript as empty but fails on one it cannot open", () =>
     Effect.gen(function* () {

@@ -78,6 +78,11 @@ const decodeQueuedPrompt = Schema.decodeUnknownOption(
 );
 const queuedPromptId = (attachment: unknown) =>
   Option.map(decodeQueuedPrompt(attachment), ({ source_uuid }) => source_uuid);
+const decodeBlocks = Schema.decodeUnknownOption(
+  Schema.Struct({
+    content: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+  }),
+);
 const decodeText = Schema.decodeUnknownOption(
   Schema.Struct({ type: Schema.Literal("text"), text: Schema.String }),
 );
@@ -89,6 +94,33 @@ const ENTRYPOINT = /"entrypoint": ?"([^"\\]*)"/g;
 const PROGRAMMATIC_ENTRYPOINTS = new Set(["sdk-cli", "sdk-ts", "sdk-py"]);
 const DAEMON_SESSION = /"sessionKind": ?"daemon(?:-worker)?"/;
 const ENTRYPOINT_WINDOW_BYTES = 64 * 1024;
+const REMEMBERED_TRANSCRIPTS = 16;
+
+/** Keeps what orders and shows a conversation; tool data is most of a long transcript. */
+function transcriptEntry(line: string): SessionStoreEntry | undefined {
+  const entry = Option.getOrUndefined(decodeTranscriptEntry(line));
+  if (entry === undefined) return undefined;
+  const blocks = Option.getOrUndefined(decodeBlocks(entry.message));
+  return {
+    ...entry,
+    toolUseResult: undefined,
+    ...(entry.attachment === undefined || Option.isSome(queuedPromptId(entry.attachment))
+      ? {}
+      : { attachment: undefined }),
+    ...(blocks === undefined
+      ? {}
+      : {
+          message: {
+            ...(entry.message as object),
+            content: blocks.content.map((block) =>
+              block.type === "text"
+                ? block
+                : { type: block.type, id: block.id, tool_use_id: block.tool_use_id },
+            ),
+          },
+        }),
+  };
+}
 
 function messageText(content: unknown, role: "user" | "assistant"): string {
   const texts =
@@ -232,6 +264,57 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
     }
     return files;
   });
+  const transcripts = new Map<
+    string,
+    {
+      readonly file: string;
+      readonly entries: ReadonlyArray<SessionStoreEntry>;
+      /** The last line and where it starts, which shows the file only grew since it was read. */
+      readonly line: string;
+      readonly offset: number;
+      /** Conversations that ended in a compaction, by how many entries come before their end. */
+      readonly chains: Map<number, Effect.Success<ReturnType<typeof decodeMessages>>>;
+    }
+  >();
+  const parseTranscript = Effect.fn("ClaudeNativeSessions.parseTranscript")(function* (
+    nativeId: string,
+    file: string,
+  ) {
+    const known = transcripts.get(nativeId);
+    const previous = known?.file === file ? known : undefined;
+    const entries = [...(previous?.entries ?? [])];
+    const chains: NonNullable<typeof previous>["chains"] = previous?.chains ?? new Map();
+    let position = previous?.offset ?? 0;
+    let last = { line: "", offset: position, count: entries.length };
+    let continues = previous === undefined;
+    yield* fs.stream(file, { offset: position }).pipe(
+      Stream.decodeText,
+      Stream.splitLines,
+      Stream.takeWhile((line) => (continues ||= line.startsWith(previous!.line))),
+      Stream.runForEach((line) =>
+        Effect.sync(() => {
+          if (line !== "") last = { line, offset: position, count: entries.length };
+          position += Buffer.byteLength(line) + 1;
+          const entry = transcriptEntry(line);
+          if (entry !== undefined) entries.push(entry);
+        }),
+      ),
+    );
+    transcripts.delete(nativeId);
+    if (!continues) return undefined;
+    if (last.line !== "") {
+      transcripts.set(nativeId, {
+        file,
+        entries: entries.slice(0, last.count),
+        line: last.line,
+        offset: last.offset,
+        chains,
+      });
+      if (transcripts.size > REMEMBERED_TRANSCRIPTS)
+        transcripts.delete(transcripts.keys().next().value!);
+    }
+    return { entries, chains };
+  });
   // The SDK reads a locked transcript as an empty conversation, so the file is read here.
   const readTranscript = Effect.fn("ClaudeNativeSessions.readTranscript")(function* (
     nativeId: string,
@@ -241,19 +324,11 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
       const modified = Option.getOrUndefined((yield* fs.stat(file)).mtime)?.getTime() ?? 0;
       if (newest === undefined || modified > newest.modified) newest = { file, modified };
     }
-    if (newest === undefined) return [];
-    return yield* fs.stream(newest.file).pipe(
-      Stream.decodeText,
-      Stream.splitLines,
-      Stream.runFold(
-        (): SessionStoreEntry[] => [],
-        (entries, line) => {
-          const entry = Option.getOrUndefined(decodeTranscriptEntry(line));
-          // Tool output is never shown here and is most of a long transcript.
-          if (entry !== undefined) entries.push({ ...entry, toolUseResult: undefined });
-          return entries;
-        },
-      ),
+    if (newest === undefined) return { entries: [], chains: new Map() };
+    return (
+      (yield* parseTranscript(nativeId, newest.file)) ??
+      // A rewritten transcript is forgotten by the attempt to continue it, so this reads all of it.
+      (yield* parseTranscript(nativeId, newest.file)) ?? { entries: [], chains: new Map() }
     );
   });
   const readChain = Effect.fn("ClaudeNativeSessions.readChain")(
@@ -389,7 +464,7 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
     ),
     read: Effect.fn("ClaudeNativeSessions.read")(
       function* ({ nativeId }) {
-        const transcript = yield* readTranscript(nativeId);
+        const { entries: transcript, chains } = yield* readTranscript(nativeId);
         let entries = transcript;
         const history = [yield* readChain(nativeId, entries)];
         // A compaction starts a new chain; its boundary names the last message of the one before.
@@ -406,7 +481,9 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
           );
           if (boundary === -1 || end === -1 || end >= boundary) break;
           entries = entries.slice(0, end + 1);
-          history.unshift(yield* readChain(nativeId, entries));
+          const chain = chains.get(entries.length) ?? (yield* readChain(nativeId, entries));
+          chains.set(entries.length, chain);
+          history.unshift(chain);
         }
         const fromLiverary = new Set(
           transcript.flatMap(({ uuid, entrypoint, attachment }) =>
