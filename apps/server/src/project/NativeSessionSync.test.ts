@@ -380,6 +380,32 @@ const makeHarness = Effect.fn("NativeSessionSync.test.makeHarness")(function* (
   };
 });
 
+// regression: Claude's own notices were listed as messages the user had sent.
+it.effect("leaves out notices a provider recorded as user turns", () =>
+  Effect.gen(function* () {
+    const native = catalog([summary("native")]);
+    const notice = "<task-notification>\n<task-id>a</task-id>\n</task-notification>";
+    native.histories.set("native", [
+      message("question", "user"),
+      message("notice", "user", notice),
+      message("event", "user", "<side-sessions-event>Ended.</side-sessions-event>"),
+      message("output", "user", "<local-command-stdout>Compacted</local-command-stdout>\n"),
+      message("about", "user", `What does ${notice} mean?`),
+      message("quoted", "assistant", notice),
+    ]);
+    const f = yield* makeHarness([instance("codex", "codex", native.capability)]);
+    yield* f.service.sync;
+    const stored = yield* f.sql<{ readonly id: string }>`
+      SELECT message_id AS id FROM orchestration_v2_projection_messages
+    `;
+    expect(stored.map(({ id }) => id.split(":").at(-1)).toSorted()).toEqual([
+      "about",
+      "question",
+      "quoted",
+    ]);
+  }).pipe(Effect.provide(persistence)),
+);
+
 it.effect(
   "updates an existing cross-provider owner without duplicating local or repeated external messages",
   () =>

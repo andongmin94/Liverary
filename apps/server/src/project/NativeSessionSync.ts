@@ -64,6 +64,11 @@ type Binding = {
   readonly continued: number;
 };
 
+// Claude records its own notices as user turns, and Codex keeps them in conversations moved from Claude.
+const NOTICE = /^<(task-notification|side-sessions-event|local-command-stdout)>[\s\S]*<\/\1>$/;
+const isNotice = ({ role, text }: NativeSessionMessage) =>
+  role === "user" && NOTICE.test(text.trim());
+
 function indexBindings(bindings: ReadonlyArray<Binding>) {
   const byNativeId = new Map<string, number>();
   const byCatalogId = new Map<string, number>();
@@ -862,7 +867,12 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
       if (misplaced.length === 0) return;
     }
     const messages = yield* capability.read({ nativeId: summary.nativeId, cwd: summary.cwd });
-    yield* appendHistory(binding, messages, summary, continuationKey);
+    yield* appendHistory(
+      binding,
+      messages.filter((message) => !isNotice(message)),
+      summary,
+      continuationKey,
+    );
   });
 
   const sync = Effect.fn("NativeSessionSync.sync")(function* (
