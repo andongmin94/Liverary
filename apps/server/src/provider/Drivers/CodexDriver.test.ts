@@ -156,6 +156,56 @@ it.layer(layerTest)("CodexDriver", (it) => {
       }),
   );
 
+  // regression: v0.1.17 opened sessions with plain `codex`, which fails when only the desktop app has it.
+  it.effect("opens conversations with the CLI found in the desktop app", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const base = yield* fs.makeTempDirectoryScoped();
+      const desktop = path.join(base, "OpenAI", "Codex", "bin", "codex.exe");
+      yield* fs.makeDirectory(path.dirname(desktop), { recursive: true });
+      yield* fs.writeFileString(desktop, "");
+      const binaries: Array<string> = [];
+      const instance = yield* CodexDriver.create({
+        instanceId: ProviderInstanceId.make("codex-desktop"),
+        displayName: "Desktop",
+        enabled: false,
+        environment: [],
+        config: { ...CodexDriver.defaultConfig(), homePath: path.join(base, "home") },
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.Environment, {
+          LOCALAPPDATA: base,
+          Path: "",
+          PATHEXT: ".EXE;.CMD",
+        }),
+        Effect.provideService(
+          CodexAdapterSupport.CodexAppServerClientFactory,
+          CodexAdapterSupport.CodexAppServerClientFactory.of({
+            open: (launch) =>
+              Effect.sync(() => binaries.push(launch.settings.binaryPath)).pipe(
+                Effect.andThen(Effect.die("The fixture stops after recording the launch")),
+              ),
+          }),
+        ),
+        Effect.provide(noAppxPackage),
+      );
+      yield* instance.orchestrationAdapter
+        .openSession({
+          threadId: ThreadId.make("desktop-thread"),
+          providerSessionId: ProviderSessionId.make("desktop-session"),
+          modelSelection: { instanceId: instance.instanceId, model: "gpt-5.4" },
+          runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            cwd: base,
+          }),
+        })
+        .pipe(Effect.scoped, Effect.exit);
+      expect(binaries).toEqual([desktop]);
+    }).pipe(Effect.scoped),
+  );
+
   // regression: the sidebar Update button and "Check for updates" read versionAdvisory.
 
   const standaloneExecutable = windowsHost ? "codex.EXE" : "codex";

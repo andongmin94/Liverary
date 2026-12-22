@@ -27,6 +27,7 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as Semaphore from "effect/Semaphore";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -1754,6 +1755,36 @@ export const layer = Layer.effect(
       const instance = live.get(instanceId);
       if (instance) yield* refreshOneUsage(instance, fresh);
     });
+
+    let missingPaths = new Set<string>();
+    const rebuildMoved = Effect.gen(function* () {
+      const missing = yield* Effect.filter(yield* Ref.get(providersRef), (provider) =>
+        provider.enabled && provider.resolvedBinaryPath !== undefined
+          ? fileSystem.exists(provider.resolvedBinaryPath).pipe(
+              Effect.map((exists) => !exists),
+              Effect.orElseSucceed(() => false),
+            )
+          : Effect.succeed(false),
+      );
+      const moved = missing.filter(({ resolvedBinaryPath }) =>
+        missingPaths.has(resolvedBinaryPath!),
+      );
+      missingPaths = new Set(missing.map(({ resolvedBinaryPath }) => resolvedBinaryPath!));
+      if (moved.length === 0) return;
+      yield* instanceRegistryMutator.rebuild(moved.map((provider) => provider.instanceId));
+      yield* Effect.forEach(moved, (provider) => refreshInstance(provider.instanceId), {
+        concurrency: "unbounded",
+        discard: true,
+      });
+    }).pipe(Effect.catchCause(recoverRefreshFailure));
+    // A desktop app update moves its CLI to a new folder. Rebuilding stops live sessions, so a file
+    // that an updater only replaces must stay missing for two checks.
+    if ((yield* HostProcess.Platform) === "win32") {
+      yield* rebuildMoved.pipe(
+        Effect.schedule(Schedule.spaced("1 minute")),
+        Effect.forkIn(serviceScope),
+      );
+    }
 
     return {
       getProviders: Ref.get(providersRef),

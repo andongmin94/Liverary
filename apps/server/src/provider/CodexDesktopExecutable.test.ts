@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@liverary/shared/HostProcess";
+import { SpawnExecutableResolution } from "@liverary/shared/shell";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -158,6 +159,10 @@ it.layer(NodeServices.layer)("Codex Desktop CLI", (it) => {
           Effect.provideService(HostProcess.Platform, "darwin"),
           Effect.provideService(HostProcess.HomeDirectory, home),
           Effect.provideService(HostProcess.Environment, { PATH: "" }),
+          // Windows has no executable bit for the default lookup to read.
+          Effect.provideService(SpawnExecutableResolution, (command) =>
+            command === binary ? command : undefined,
+          ),
         ),
       ).toBe(binary);
     }),

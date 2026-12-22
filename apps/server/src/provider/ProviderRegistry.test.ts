@@ -6,6 +6,7 @@ import type { ModelInfo } from "@anthropic-ai/claude-agent-sdk";
 import { describe, it, assert, expect } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -21,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import {
   EnvironmentId,
   ClaudeSettings,
@@ -2275,6 +2277,111 @@ it.layer(
             ),
           );
         }),
+    );
+
+    it.effect("finds a CLI again after a Windows app update moved it", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const folder = yield* fs.makeTempDirectoryScoped();
+        const oldPath = path.join(folder, "codex-1.exe");
+        const newPath = path.join(folder, "codex-2.exe");
+        let moved = false;
+        const instanceId = ProviderInstanceId.make("codex");
+        const driver = ProviderDriverKind.make("codex");
+        const makeInstance = (resolvedBinaryPath: string): ProviderInstance => {
+          const provider = {
+            instanceId,
+            driver,
+            status: "ready",
+            enabled: true,
+            installed: true,
+            auth: { status: "unknown" },
+            checkedAt: "1970-01-01T00:00:00.000Z",
+            version: null,
+            models: [],
+            slashCommands: [],
+            skills: [],
+            resolvedBinaryPath,
+          } as const satisfies ServerProvider;
+          return {
+            instanceId,
+            driverKind: driver,
+            continuationIdentity: { driverKind: driver, continuationKey: "codex:codex" },
+            displayName: undefined,
+            enabled: true,
+            snapshot: {
+              resolveMaintenance: () =>
+                Effect.succeed(
+                  makeManualOnlyProviderMaintenanceCapabilities({
+                    provider: driver,
+                    packageName: null,
+                  }),
+                ),
+              getSnapshot: Effect.succeed(provider),
+              refresh: Effect.succeed(provider),
+              streamChanges: Stream.empty,
+              applyUsageLimits: () => Effect.void,
+            },
+            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+            textGeneration: {} as ProviderInstance["textGeneration"],
+          };
+        };
+        let current = makeInstance(oldPath);
+        const rebuilt = yield* Queue.unbounded<ReadonlyArray<ProviderInstanceId>>();
+        const changes = yield* PubSub.unbounded<void>();
+        const context = yield* Layer.build(
+          ProviderRegistry.layer.pipe(
+            Layer.provide(
+              Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({
+                rebuild: (ids) =>
+                  Effect.suspend(() => {
+                    current = makeInstance(newPath);
+                    return Queue.offer(rebuilt, [...ids]).pipe(Effect.asVoid);
+                  }),
+              }),
+            ),
+            Layer.provideMerge(
+              Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+                getInstance: () => Effect.sync(() => current),
+                listInstances: Effect.sync(() => [current]),
+                listUnavailable: Effect.succeed([]),
+                streamChanges: Stream.fromPubSub(changes),
+                subscribeChanges: PubSub.subscribe(changes),
+              }),
+            ),
+            Layer.provideMerge(
+              ServerConfig.layerTest(process.cwd(), {
+                prefix: "liverary-provider-registry-moved-",
+              }),
+            ),
+            Layer.provideMerge(
+              Layer.succeed(FileSystem.FileSystem, {
+                ...fs,
+                // Answers at once, so the next check is scheduled before the clock moves again.
+                exists: (file) => (file === oldPath ? Effect.sync(() => !moved) : fs.exists(file)),
+              }),
+            ),
+            Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+          ),
+        );
+        const registry = Context.get(context, ProviderRegistry.ProviderRegistry);
+        const found = yield* registry.streamChanges.pipe(
+          Stream.filter((providers) => providers[0]?.resolvedBinaryPath === newPath),
+          Stream.runHead,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        moved = true;
+        yield* TestClock.adjust("1 minute");
+        assert.strictEqual(yield* Queue.size(rebuilt), 0);
+        yield* TestClock.adjust("1 minute");
+        assert.deepStrictEqual(yield* Queue.take(rebuilt), [instanceId]);
+        yield* Fiber.join(found);
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.Environment, { PATH: "" }),
+        Effect.provideService(WindowsShellEnvironment, () => Effect.succeed({})),
+      ),
     );
 
     it.effect("scans a cwd whose folder came back while its fallback scan was running", () =>

@@ -2051,3 +2051,32 @@ it.effect(
       expect(f.errors.get(claudeInstance.instanceId)).toBeNull();
     }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
+
+it.effect("follows a title changed in the provider until it is renamed in Liverary", () =>
+  Effect.gen(function* () {
+    const native = catalog([summary("native", { title: "First line" })]);
+    const f = yield* makeHarness([instance("codex", "codex", native.capability)]);
+    const threadId = ThreadId.make("shared:codex:native");
+    const title = f.projection.getThread(threadId).pipe(Effect.map((thread) => thread.title));
+    yield* f.service.sync;
+    for (const renamed of ["Named by Codex", "Named again"]) {
+      native.state.sessions = [summary("native", { title: renamed })];
+      yield* f.service.sync;
+      expect(yield* title).toBe(renamed);
+    }
+    yield* f.sink.write({
+      events: [
+        {
+          id: EventId.make("renamed-in-liverary"),
+          type: "thread.metadata-updated",
+          threadId,
+          occurredAt: now,
+          payload: { ...(yield* f.projection.getThread(threadId)), title: "Mine" },
+        },
+      ],
+    });
+    native.state.sessions = [summary("native", { title: "Renamed by Codex later" })];
+    yield* f.service.sync;
+    expect(yield* title).toBe("Mine");
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);

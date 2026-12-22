@@ -35,10 +35,6 @@
       "types": "./src/server/nativeLogging.ts",
       "import": "./src/server/nativeLogging.ts"
     },
-    "./server/nativeSessions": {
-      "types": "./src/server/nativeSessions.ts",
-      "import": "./src/server/nativeSessions.ts"
-    },
     "./server/posixProcessTree": {
       "types": "./src/server/posixProcessTree.ts",
       "import": "./src/server/posixProcessTree.ts"

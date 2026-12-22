@@ -56,6 +56,8 @@ type Binding = {
   readonly state: NativeSessionState | null;
   readonly updatedAt: string | null;
   readonly revision: string | null;
+  /** The provider's title when it was last read. */
+  readonly title: string | null;
   readonly continuationKey: string | null;
   readonly excluded: number;
   /** The thread ran in Liverary, so it stays listed whatever the provider's catalog says. */
@@ -91,6 +93,7 @@ const continuationKeyFor = (instance: ProviderInstance) =>
   `${instance.driverKind}:${instance.continuationIdentity.continuationKey}`;
 const stateOf = (thread: OrchestrationV2AppThread): NativeSessionState =>
   thread.deletedAt !== null ? "deleted" : thread.archivedAt !== null ? "archived" : "active";
+const titleOf = (summary: NativeSessionSummary) => summary.title.trim() || "Untitled thread";
 const messageIdFor = (providerThreadId: ProviderThreadId, nativeId: string) =>
   MessageId.make(`native-session:${providerThreadId}:${nativeId}`);
 
@@ -217,6 +220,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
       CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.native_state END AS state,
       CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.native_updated_at END AS updatedAt,
       CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.native_revision END AS revision,
+      CASE WHEN s.native_id = json_extract(p.payload_json, '$.nativeThreadRef.nativeId') THEN s.native_title END AS title,
       EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.thread_id = p.thread_id) AS continued
     FROM orchestration_v2_projection_provider_threads p
     LEFT JOIN native_session_sync s ON s.provider_thread_id = p.provider_thread_id
@@ -234,12 +238,13 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
     continuationKey: string,
   ) =>
     sql`
-    INSERT INTO native_session_sync (provider_thread_id, catalog_id, native_id, native_state, native_updated_at, native_revision, continuation_key)
-    VALUES (${providerThreadId}, ${summary.catalogId ?? null}, ${summary.nativeId}, ${summary.state}, ${summary.updatedAt}, ${summary.revision ?? null}, ${continuationKey})
+    INSERT INTO native_session_sync (provider_thread_id, catalog_id, native_id, native_state, native_updated_at, native_revision, native_title, continuation_key)
+    VALUES (${providerThreadId}, ${summary.catalogId ?? null}, ${summary.nativeId}, ${summary.state}, ${summary.updatedAt}, ${summary.revision ?? null}, ${titleOf(summary)}, ${continuationKey})
     ON CONFLICT(provider_thread_id) DO UPDATE SET
       catalog_id = COALESCE(excluded.catalog_id, native_session_sync.catalog_id),
       native_id = excluded.native_id, native_state = excluded.native_state,
       native_updated_at = excluded.native_updated_at, native_revision = excluded.native_revision,
+      native_title = excluded.native_title,
       continuation_key = excluded.continuation_key, catalog_excluded = 0
   `.pipe(Effect.asVoid);
 
@@ -348,7 +353,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
       createdBy: "system",
       creationSource: "server",
       projectId: project.id,
-      title: summary.title.trim() || "Untitled thread",
+      title: titleOf(summary),
       providerInstanceId: instance.instanceId,
       modelSelection: {
         instanceId: instance.instanceId,
@@ -411,6 +416,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
           state: null,
           updatedAt: null,
           revision: null,
+          title: null,
           continuationKey: null,
           excluded: 0,
           continued: 0,
@@ -470,6 +476,40 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
             },
           ],
         });
+      }),
+    );
+  });
+
+  const followTitle = Effect.fn("NativeSessionSync.followTitle")(function* (
+    binding: Binding,
+    title: string,
+  ) {
+    if (binding.title === title) return;
+    yield* sink.withProviderBatch(
+      Effect.gen(function* () {
+        const thread = yield* projection.getThread(binding.threadId);
+        // A title that differs from the provider's last one was chosen in Liverary.
+        if (
+          thread.deletedAt === null &&
+          thread.createdBy === "system" &&
+          thread.historyOrigin === "v1_import" &&
+          thread.title === binding.title
+        )
+          yield* sink.write({
+            events: [
+              {
+                id: yield* ids.allocate.event({ threadId: binding.threadId }),
+                type: "thread.metadata-updated",
+                threadId: binding.threadId,
+                occurredAt: yield* DateTime.now,
+                payload: { ...thread, title },
+              },
+            ],
+          });
+        yield* sql`
+          UPDATE native_session_sync SET native_title = ${title}
+          WHERE provider_thread_id = ${binding.providerThreadId} AND native_id = ${binding.nativeId}
+        `;
       }),
     );
   });
@@ -790,6 +830,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
       );
       return;
     }
+    yield* followTitle(binding, titleOf(summary));
     if (!capability.read) {
       yield* remember(binding.providerThreadId, summary, continuationKey);
       return;

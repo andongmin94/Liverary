@@ -325,7 +325,7 @@ export const CodexDriver: ProviderDriver<
             accentColor,
             environment,
             enabled,
-            config: homeConfig,
+            config: { ...homeConfig, binaryPath: effectiveConfig.binaryPath },
           },
           {
             onUsageLimits: (update) => snapshot.applyUsageLimits(update),

@@ -4,9 +4,11 @@ import * as CodexClient from "effect-codex-app-server/client";
 import * as CodexReplay from "effect-codex-app-server/replay";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makeCodexNativeSessions } from "./CodexNativeSessions.ts";
 
@@ -617,4 +619,23 @@ it.effect.each([true, false])("surfaces archive-operation failures (archived: %s
     assert.isNotTrue(error.notFound);
     assert.strictEqual(error.detail, "Thread has an active writer");
   }),
+);
+
+it.effect("stops waiting for an app-server that never answers", () =>
+  Effect.gen(function* () {
+    const native = sessions([
+      {
+        type: "expect_outbound",
+        frame: {
+          id: 1,
+          method: "thread/list",
+          params: { archived: false, modelProviders: [], useStateDbOnly: true },
+        },
+      },
+    ]);
+    const listing = yield* native.list({}).pipe(Effect.flip, Effect.forkChild);
+    yield* TestClock.adjust("1 minute");
+    const error = yield* Fiber.join(listing);
+    assert.include(error.message, "did not answer");
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
