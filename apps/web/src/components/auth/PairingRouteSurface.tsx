@@ -8,6 +8,7 @@ import {
   peekPairingTokenFromUrl,
   stripPairingTokenFromUrl,
   submitServerAuthCredential,
+  takePairingTokenFromUrl,
 } from "../../environments/primary";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -83,6 +84,18 @@ export function PairingRouteSurface({
     stripPairingTokenFromUrl();
     autoSubmit(autoPairToken);
   }, [autoPairToken]);
+
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- a pairing link opened in a tab already on this page changes only the URL hash
+  useEffect(() => {
+    const pairFromHash = () => {
+      const token = takePairingTokenFromUrl();
+      if (!token) return;
+      setCredential(token);
+      autoSubmit(token);
+    };
+    window.addEventListener("hashchange", pairFromHash);
+    return () => window.removeEventListener("hashchange", pairFromHash);
+  }, []);
 
   return (
     <StandalonePage>
