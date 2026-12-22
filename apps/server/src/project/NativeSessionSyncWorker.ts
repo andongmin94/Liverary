@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { NativeSessionSync } from "./NativeSessionSync.ts";
 
 const TICKS_PER_FULL_SYNC = 20;
@@ -12,6 +13,7 @@ const TICKS_PER_FULL_SYNC = 20;
 /** Files invalidate the catalog; only the provider's own APIs determine session state. */
 export const run = Effect.gen(function* () {
   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+  const providers = yield* ProviderRegistry.ProviderRegistry;
   const sync = yield* NativeSessionSync;
   const fs = yield* FileSystem.FileSystem;
   const instanceChanges = yield* registry.subscribeChanges;
@@ -47,6 +49,8 @@ export const run = Effect.gen(function* () {
   const pending = { full: false, changed: new Set<ProviderInstanceId>() };
   // A change seen while its thread was running is skipped, so it is checked once more later.
   const recheck = new Set<ProviderInstanceId>();
+  // A sync skips providers not known to be installed, and their checks finish after startup.
+  const installed = new Set<ProviderInstanceId>();
   let ticks = 0;
   const changes = Stream.mergeAll(
     [
@@ -57,6 +61,21 @@ export const run = Effect.gen(function* () {
             return retryFailed;
           }),
         ),
+      ),
+      providers.streamChanges.pipe(
+        Stream.filter((snapshots) => {
+          let found = false;
+          for (const snapshot of snapshots) {
+            if (!snapshot.installed) installed.delete(snapshot.instanceId);
+            else if (!installed.has(snapshot.instanceId)) {
+              installed.add(snapshot.instanceId);
+              pending.changed.add(snapshot.instanceId);
+              found = true;
+            }
+          }
+          return found;
+        }),
+        Stream.map(() => undefined),
       ),
       // Providers without filesystem notifications and newly configured paths are polled.
       Stream.tick("30 seconds").pipe(

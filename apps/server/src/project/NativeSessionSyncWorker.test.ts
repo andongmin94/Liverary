@@ -8,6 +8,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { NativeSessionSync } from "./NativeSessionSync.ts";
 import * as NativeSessionSyncWorker from "./NativeSessionSyncWorker.ts";
 
@@ -37,6 +38,7 @@ it.effect(
               ] as never),
               subscribeChanges: PubSub.subscribe(changes),
             }),
+            Layer.mock(ProviderRegistry.ProviderRegistry)({ streamChanges: Stream.never }),
             Layer.mock(NativeSessionSync)({
               retryFailedLifecycle: Effect.gen(function* () {
                 attempts++;
@@ -88,6 +90,7 @@ it.effect("syncs a change made while the startup sync was still reading", () =>
             ] as never),
             subscribeChanges: PubSub.unbounded<void>().pipe(Effect.flatMap(PubSub.subscribe)),
           }),
+          Layer.mock(ProviderRegistry.ProviderRegistry)({ streamChanges: Stream.never }),
           Layer.mock(NativeSessionSync)({
             retryFailedLifecycle: Effect.void,
             sync: Deferred.succeed(reading, undefined).pipe(
@@ -115,5 +118,47 @@ it.effect("syncs a change made while the startup sync was still reading", () =>
     yield* Deferred.await(changed);
     yield* Effect.forkScoped(Effect.forever(TestClock.adjust("1 second")));
     expect(yield* Queue.take(synced)).toEqual(["claude"]);
+  }).pipe(Effect.scoped),
+);
+
+// regression: a provider whose check finished after the startup sync waited ten minutes to be listed.
+it.effect("syncs a provider once its check finds it installed", () =>
+  Effect.gen(function* () {
+    const snapshots = yield* Queue.unbounded<never>();
+    const started = yield* Deferred.make<void>();
+    const synced = yield* Queue.unbounded<ReadonlyArray<string>>();
+    const publish = (installed: boolean) =>
+      Queue.offer(snapshots, [{ instanceId: "codex", installed }] as never);
+    yield* NativeSessionSyncWorker.run.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+            listInstances: Effect.succeed([
+              {
+                instanceId: "codex",
+                enabled: true,
+                nativeSessions: { watchPaths: ["/codex"] },
+              },
+            ] as never),
+            subscribeChanges: PubSub.unbounded<void>().pipe(Effect.flatMap(PubSub.subscribe)),
+          }),
+          Layer.mock(ProviderRegistry.ProviderRegistry)({
+            streamChanges: Stream.fromQueue(snapshots),
+          }),
+          Layer.mock(NativeSessionSync)({
+            retryFailedLifecycle: Effect.void,
+            sync: Deferred.succeed(started, undefined).pipe(Effect.asVoid),
+            syncInstances: (ids) => Queue.offer(synced, [...ids]).pipe(Effect.asVoid),
+          }),
+          FileSystem.layerNoop({ watch: () => Stream.never }),
+        ),
+      ),
+      Effect.forkScoped,
+    );
+    yield* Deferred.await(started);
+    yield* publish(false);
+    yield* publish(true);
+    yield* Effect.forkScoped(Effect.forever(TestClock.adjust("1 second")));
+    expect(yield* Queue.take(synced)).toEqual(["codex"]);
   }).pipe(Effect.scoped),
 );
