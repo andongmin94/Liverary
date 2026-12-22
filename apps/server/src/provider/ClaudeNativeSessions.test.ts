@@ -106,6 +106,28 @@ const fixture = Effect.fn("ClaudeNativeSessions.test.fixture")(function* () {
 });
 
 describe("ClaudeNativeSessions", () => {
+  // regression: the SDK summarizes an untitled session as its last prompt, so its title changed every turn.
+  it.live("keeps the first prompt as an untitled session's title until Claude names it", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      yield* f.writeSession(1, { entrypoint: "cli" });
+      const native = yield* f.make();
+      const append = (entry: object) =>
+        f.fs.writeFileString(
+          f.path.join(f.projectDir, `${nativeId(1)}.jsonl`),
+          `${encodeJson({ ...entry, sessionId: nativeId(1) })}\n`,
+          { flag: "a" },
+        );
+      const title = native
+        .list({})
+        .pipe(Effect.map(({ sessions }) => sessions.map((session) => session.title)));
+      yield* append({ type: "last-prompt", lastPrompt: "A later question" });
+      expect(yield* title).toEqual(["Question 1"]);
+      yield* append({ type: "ai-title", aiTitle: "Named by Claude" });
+      expect(yield* title).toEqual(["Named by Claude"]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.live(
     "shares native history with stable IDs and distinguishes desktop lifecycle and rewind aliases",
     () =>

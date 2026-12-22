@@ -38,6 +38,8 @@ const decodeSessions = Schema.decodeUnknownEffect(
     Schema.Struct({
       sessionId: Schema.String,
       summary: Schema.String,
+      customTitle: Schema.optional(Schema.String),
+      firstPrompt: Schema.optional(Schema.String),
       cwd: Schema.optional(Schema.String),
       createdAt: Schema.optional(Schema.Number),
       lastModified: Schema.Number,
@@ -316,7 +318,8 @@ export const makeClaudeNativeSessions = Effect.fn("ClaudeNativeSessions.make")(f
               {
                 nativeId: session.sessionId,
                 cwd: session.cwd ?? "",
-                title: session.summary,
+                // Without a title, `summary` is the last prompt and changes every turn.
+                title: session.customTitle ?? session.firstPrompt ?? session.summary,
                 createdAt: DateTime.formatIso(
                   DateTime.makeUnsafe(session.createdAt ?? session.lastModified),
                 ),
