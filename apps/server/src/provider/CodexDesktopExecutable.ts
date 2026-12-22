@@ -27,6 +27,20 @@ export const findCodexDesktopExecutable = Effect.fn("CodexDesktop.findExecutable
   }
   if (platform !== "win32") return undefined;
 
+  const fs = yield* FileSystem.FileSystem;
+  const local = env.LOCALAPPDATA ?? path.join(home, "AppData", "Local");
+  // The package query below can exceed its time limit on a busy PC; an alias names the same folder.
+  const aliases = path.join(local, "Microsoft", "WindowsApps", "OpenAI.Codex_2p2nqsd0c76g0");
+  for (const alias of yield* fs.readDirectory(aliases).pipe(Effect.orElseSucceed(() => []))) {
+    const target = yield* fs
+      .readLink(path.join(aliases, alias))
+      .pipe(Effect.orElseSucceed(() => ""));
+    const install = /^.*[\\/]OpenAI\.Codex_[^\\/]+(?=[\\/])/.exec(target)?.[0];
+    if (!install) continue;
+    const cli = yield* executable(path.join(install, "app", "resources", "codex.exe"));
+    if (cli) return cli;
+  }
+
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const powershell = path.join(
     env.SystemRoot ?? env.SYSTEMROOT ?? "C:\\Windows",
@@ -58,8 +72,6 @@ export const findCodexDesktopExecutable = Effect.fn("CodexDesktop.findExecutable
     if (cli) return cli;
   }
 
-  const fs = yield* FileSystem.FileSystem;
-  const local = env.LOCALAPPDATA ?? path.join(home, "AppData", "Local");
   const bin = path.join(local, "OpenAI", "Codex", "bin");
   const builds = yield* fs.readDirectory(bin).pipe(Effect.orElseSucceed(() => []));
   let current: { path: string; modified: number } | undefined;

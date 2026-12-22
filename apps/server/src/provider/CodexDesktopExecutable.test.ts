@@ -73,6 +73,40 @@ it.layer(NodeServices.layer)("Codex Desktop CLI", (it) => {
     }),
   );
 
+  it.effect("finds the Windows package through its app alias when the package query fails", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const local = yield* fs.makeTempDirectoryScoped();
+      const resources = path.join(local, "Program Files", "OpenAI.Codex_1", "app", "resources");
+      const binary = path.join(resources, "codex.exe");
+      yield* fs.makeDirectory(resources, { recursive: true });
+      yield* fs.writeFileString(binary, "");
+      const aliases = path.join(local, "Microsoft", "WindowsApps", "OpenAI.Codex_2p2nqsd0c76g0");
+      yield* fs.makeDirectory(aliases, { recursive: true });
+      const alias = path.join(aliases, "codex-core-command-runner.exe");
+      yield* fs.writeFileString(alias, "");
+      expect(
+        yield* findCodexDesktopExecutable().pipe(
+          Effect.provideService(HostProcess.Platform, "win32"),
+          Effect.provideService(HostProcess.Environment, { LOCALAPPDATA: local, PATH: "" }),
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fs,
+            readLink: (file) =>
+              file === alias
+                ? Effect.succeed(path.join(resources, "codex-command-runner.exe"))
+                : fs.readLink(file),
+          }),
+          Effect.provide(
+            Layer.mock(ChildProcessSpawner.ChildProcessSpawner)({
+              string: () => Effect.succeed(""),
+            }),
+          ),
+        ),
+      ).toBe(binary);
+    }),
+  );
+
   it.effect("cancels an unresponsive Windows package query so server startup can continue", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
