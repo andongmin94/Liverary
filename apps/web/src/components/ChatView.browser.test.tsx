@@ -547,6 +547,27 @@ it.each(["new", "existing"] as const)(
   },
 );
 
+// regression: the editor sat outside the padded body, so its text touched the composer's border.
+it("the prompt editor sits inside the composer's padding", async () => {
+  const thread = threadWithHistory("thread-composer-padding", 1);
+  using _environment = installFakeEnvironment([thread]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  const editor = page.getByTestId("composer-editor");
+  await expect.element(editor).toBeVisible();
+  expect(editor.element().closest('[data-chat-composer-body="true"]')).not.toBeNull();
+});
+
 it("a file picked after the phone composer collapses still attaches", async () => {
   const thread = threadWithHistory("thread-40993", 1);
   using _environment = installFakeEnvironment([thread]);
