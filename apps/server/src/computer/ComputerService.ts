@@ -41,9 +41,11 @@ const NativeElement = Schema.Struct({
   index: Schema.Int,
   runtimeId: Schema.Array(Schema.Int),
 });
+// A Store app is named by its window title, which changes; bundleId is its process name.
+const NativeApp = Schema.Struct({ ...ComputerApp.fields, bundleId: Schema.String });
 const NativeSnapshot = Schema.Struct({
   snapshotId: Schema.String,
-  app: ComputerApp,
+  app: NativeApp,
   windowId: Schema.Int,
   windowTitle: Schema.String,
   windowBounds: Schema.NullOr(WindowBounds),
@@ -68,6 +70,32 @@ type SavedSnapshot = Pick<
   | "screenshotScale"
 >;
 const SnapshotResponse = Schema.Struct({ snapshot: NativeSnapshot });
+const ActionResponse = Schema.Struct({
+  ...SnapshotResponse.fields,
+  action: Schema.optional(
+    Schema.Struct({
+      verification: Schema.optional(
+        Schema.NullOr(Schema.Struct({ reason: Schema.optional(Schema.String) })),
+      ),
+    }),
+  ),
+});
+const TEXT_MISMATCH =
+  "The field does not hold the text that was sent. Check its value in this tree before continuing.";
+/** Helper outcomes the agent must know about; the others only say the result could not be read. */
+const ACTION_WARNINGS = new Map([
+  ["value_mismatch", TEXT_MISMATCH],
+  ["text_mismatch", TEXT_MISMATCH],
+  [
+    "accessibility_action_unasserted",
+    "The field did not change after the text was sent. Check its value in this tree before retrying.",
+  ],
+  ["window_changed", "The target window closed. This state shows the app's main window instead."],
+  [
+    "clipboard_not_restored",
+    "The text was pasted, but the user's previous clipboard could not be put back. Tell the user.",
+  ],
+]);
 const Envelope = Schema.Struct({ ok: Schema.Boolean, error: Schema.optional(Schema.String) });
 const decodeEnvelope = Schema.decodeUnknownEffect(Envelope);
 /** Snapshots kept at once; an agent whose snapshot was dropped reads the window again. */
@@ -105,9 +133,11 @@ export class ComputerService extends Context.Service<
     readonly actionTarget: (
       threadId: ThreadId,
       input: ComputerActionInput,
-    ) => Effect.Effect<{ readonly app: string; readonly approved: boolean } | undefined>;
+    ) => Effect.Effect<
+      { readonly app: string; readonly approvalKey: string; readonly approved: boolean } | undefined
+    >;
     /** Keeps the person's approval of one app for this thread until the server restarts. */
-    readonly approveApp: (threadId: ThreadId, app: string) => Effect.Effect<void>;
+    readonly approveApp: (threadId: ThreadId, approvalKey: string) => Effect.Effect<void>;
   }
 >()("liverary-server/computer/ComputerService") {}
 
@@ -121,13 +151,13 @@ export const make = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1);
   const snapshots = new Map<ThreadId, SavedSnapshot>();
   const approvedApps = new Map<ThreadId, Set<string>>();
-  const approve = (threadId: ThreadId, app: string) => {
+  const approve = (threadId: ThreadId, approvalKey: string) => {
     const apps = approvedApps.get(threadId) ?? new Set<string>();
-    apps.add(app.toLowerCase());
+    apps.add(approvalKey.toLowerCase());
     approvedApps.set(threadId, apps);
   };
-  const isApproved = (threadId: ThreadId, app: string) =>
-    approvedApps.get(threadId)?.has(app.toLowerCase()) === true;
+  const isApproved = (threadId: ThreadId, approvalKey: string) =>
+    approvedApps.get(threadId)?.has(approvalKey.toLowerCase()) === true;
 
   const status = Effect.gen(function* (): Effect.fn.Return<ComputerStatus> {
     if (platform !== "win32") {
@@ -318,7 +348,7 @@ export const make = Effect.gen(function* () {
     return {
       snapshot: {
         snapshotId,
-        app,
+        app: { name: app.name, pid: app.pid },
         windowId,
         windowTitle: snapshot.windowTitle,
         coordinateSpace: "screenshot",
@@ -397,7 +427,7 @@ export const make = Effect.gen(function* () {
       const launched = yield* run(
         { tool: "launch_app", app: input.app, activate: input.foreground === true },
         Schema.Struct({
-          app: ComputerApp,
+          app: NativeApp,
           windowId: Schema.optional(Schema.NullOr(Schema.Int)),
           matchesRequest: Schema.Boolean,
         }),
@@ -405,7 +435,7 @@ export const make = Effect.gen(function* () {
       // The launched process can carry another name than the one the person approved. A window that
       // merely opened around the launch may be another app, which needs its own approval.
       if (launched.matchesRequest && isApproved(threadId, input.app))
-        approve(threadId, launched.app.name);
+        approve(threadId, launched.app.bundleId);
       return yield* readState(threadId, {
         app: `pid:${launched.app.pid}`,
         ...(launched.windowId == null ? {} : { windowId: launched.windowId }),
@@ -489,8 +519,10 @@ export const make = Effect.gen(function* () {
     const operation = yield* operationFor();
     // A failed input can already have changed the window, so its old snapshot cannot be reused.
     snapshots.delete(threadId);
-    const result = yield* run(operation, SnapshotResponse);
-    return saveSnapshot(threadId, result.snapshot);
+    const result = yield* run(operation, ActionResponse);
+    const state = saveSnapshot(threadId, result.snapshot);
+    const actionWarning = ACTION_WARNINGS.get(result.action?.verification?.reason ?? "");
+    return actionWarning === undefined ? state : { ...state, actionWarning };
   });
 
   return ComputerService.of({
@@ -508,16 +540,20 @@ export const make = Effect.gen(function* () {
     actionTarget: Effect.fn("ComputerService.actionTarget")((threadId, input) =>
       Effect.sync(() => {
         if (input.action === "launch_app") {
-          return { app: input.app, approved: isApproved(threadId, input.app) };
+          return {
+            app: input.app,
+            approvalKey: input.app,
+            approved: isApproved(threadId, input.app),
+          };
         }
         const snapshot = snapshots.get(threadId);
-        return snapshot?.snapshotId === input.snapshotId
-          ? { app: snapshot.app.name, approved: isApproved(threadId, snapshot.app.name) }
-          : undefined;
+        if (snapshot?.snapshotId !== input.snapshotId) return undefined;
+        const { name, bundleId } = snapshot.app;
+        return { app: name, approvalKey: bundleId, approved: isApproved(threadId, bundleId) };
       }),
     ),
-    approveApp: Effect.fn("ComputerService.approveApp")((threadId, app) =>
-      Effect.sync(() => approve(threadId, app)),
+    approveApp: Effect.fn("ComputerService.approveApp")((threadId, approvalKey) =>
+      Effect.sync(() => approve(threadId, approvalKey)),
     ),
   });
 });

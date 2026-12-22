@@ -53,7 +53,7 @@ const requireAppApproval = Effect.fn("mcp.computer.requireAppApproval")(function
   const app = `"${target.app.replaceAll(/[\s"]+/g, " ")}"`;
   const answer = yield* McpClientInput.askApproval({
     key: "computer-app",
-    state: `computer-app ${target.app}`,
+    state: `computer-app ${target.approvalKey}`,
     message: `에이전트가 ${app} 앱을 마우스와 키보드로 조작하도록 허용할까요? 허용하면 이 스레드에서는 Liverary를 다시 시작할 때까지 같은 앱을 다시 묻지 않습니다.`,
   });
   if (answer !== "accepted") {
@@ -62,7 +62,19 @@ const requireAppApproval = Effect.fn("mcp.computer.requireAppApproval")(function
       message: REFUSED[answer],
     });
   }
-  yield* service.approveApp(threadId, target.app);
+  yield* service.approveApp(threadId, target.approvalKey);
+});
+
+const requireActingMode = Effect.fn("mcp.computer.requireActingMode")(function* () {
+  const { limits } = yield* loadCaller();
+  if (limits.interactionMode === "plan") {
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message:
+        "Computer actions are unavailable in plan mode. Read the screen with computer_get_state instead.",
+    });
+  }
+  return limits;
 });
 
 export const layerStandard = McpToolAccess.toLayer(ComputerStandardToolkit, {
@@ -99,16 +111,11 @@ export const layerAction = McpToolAccess.toLayer(ComputerActionToolkit, {
   computer_action: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
       const { threadId, service } = yield* access;
-      const caller = yield* loadCaller();
-      if (caller.limits.interactionMode === "plan") {
-        return yield* new OrchestratorMcpFailure({
-          code: "capability_denied",
-          message:
-            "Computer actions are unavailable in plan mode. Read the screen with computer_get_state instead.",
-        });
-      }
-      if (caller.limits.runtimeMode !== "full-access") {
+      const limits = yield* requireActingMode();
+      if (limits.runtimeMode !== "full-access") {
         yield* requireAppApproval(service, threadId, input);
+        // The person can switch the thread to plan mode while the question is open.
+        yield* requireActingMode();
       }
       return yield* service.action(threadId, input);
     }),

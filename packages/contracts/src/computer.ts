@@ -66,6 +66,7 @@ export const ComputerStateResult = Schema.Struct({
     }),
   ),
   screenshotError: Schema.NullOr(Schema.String),
+  actionWarning: Schema.optional(Schema.String),
 });
 export type ComputerStateResult = typeof ComputerStateResult.Type;
 

@@ -56,7 +56,7 @@ const state: ComputerStateResult = {
 const layer = (
   result = state,
   plan = false,
-  supervised?: { readonly approved: Set<string>; readonly sent: string[] },
+  supervised?: { readonly approved: Set<string>; readonly sent: string[]; plan?: boolean },
 ) =>
   McpHttpServer.layerComputerToolkit.pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
@@ -70,7 +70,12 @@ const layer = (
           ? liveThreadsLayer
           : Layer.mock(ThreadManagement.ThreadManagementService)({
               getThreadShell: (id) =>
-                Effect.succeed(liveThreadShell(id, { runtimeMode: "approval-required" })),
+                Effect.sync(() =>
+                  liveThreadShell(id, {
+                    runtimeMode: "approval-required",
+                    interactionMode: supervised.plan === true ? "plan" : "default",
+                  }),
+                ),
             }),
     ),
     Layer.provide(
@@ -101,6 +106,7 @@ const layer = (
         actionTarget: () =>
           Effect.succeed({
             app: app.name,
+            approvalKey: app.name,
             approved: supervised?.approved.has(app.name) === true,
           }),
         approveApp: (_caller, name) => Effect.sync(() => supervised?.approved.add(name)),
@@ -195,11 +201,11 @@ it.effect("allows observing in plan mode but refuses native input", () =>
 );
 
 it.effect("asks the person before controlling an app below full access", () => {
-  const supervised = { approved: new Set<string>(), sent: [] as string[] };
+  const supervised = { approved: new Set<string>(), sent: [] as string[], plan: false };
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     const asked: string[] = [];
-    const act = (reply?: "accept" | "decline") =>
+    const act = (reply?: "accept" | "decline", onAsk = () => {}) =>
       server
         .callTool({
           name: "computer_action",
@@ -215,6 +221,7 @@ it.effect("asks the person before controlling an app below full access", () => {
               elicit: (request: { readonly message: string }) =>
                 Effect.sync(() => {
                   asked.push(request.message);
+                  onAsk();
                   return { action: reply, content: {} };
                 }),
             }),
@@ -229,6 +236,17 @@ it.effect("asks the person before controlling an app below full access", () => {
     expect((yield* act("decline")).isError).toBe(false);
     expect(asked).toHaveLength(2);
     expect(supervised.sent).toEqual(["click", "click"]);
+
+    // Switching to plan mode while the question is open still blocks the input.
+    supervised.approved.clear();
+    const switched = yield* act("accept", () => {
+      supervised.plan = true;
+    });
+    expect(switched.structuredContent).toMatchObject({
+      error: { message: expect.stringContaining("plan mode") },
+    });
+    expect(supervised.sent).toHaveLength(2);
+    supervised.plan = false;
 
     // A client that cannot ask a person sends nothing.
     supervised.approved.clear();

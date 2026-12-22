@@ -929,7 +929,7 @@ function Assert-OrcaInputAllowed($Process) {
     $ownLevel = [OrcaDesktopWin32]::GetProcessIntegrityLevel($PID)
     # Why: UIPI silently drops input to a higher-integrity process; unknown levels proceed as before.
     if ($targetLevel -lt 0 -or $ownLevel -lt 0 -or $targetLevel -le $ownLevel) { return }
-    throw "target_elevated: $(Get-OrcaAppName $Process) runs as administrator, so Windows blocks input to it from Orca; no input was sent"
+    throw "target_elevated: $(Get-OrcaAppName $Process) runs as administrator, so Windows blocks input to it from Liverary; no input was sent"
 }
 
 function Get-OrcaWindowFrame([IntPtr]$WindowHandle, $RootElement) {
@@ -957,10 +957,13 @@ function Get-OrcaAppName($Process) {
 }
 
 function New-OrcaAppRecord($Process) {
+    $name = Get-OrcaAppName $Process
+    # Why: these processes host unrelated Store apps, so only the title tells one app from another.
+    $bundleId = if ($Process.ProcessName -in @("WWAHost", "ApplicationFrameHost")) { "$($Process.ProcessName):$name" } else { $Process.ProcessName }
     [pscustomobject]@{
-        name = Get-OrcaAppName $Process
-        bundleIdentifier = $Process.ProcessName
-        bundleId = $Process.ProcessName
+        name = $name
+        bundleIdentifier = $bundleId
+        bundleId = $bundleId
         pid = [int]$Process.Id
     }
 }
@@ -1018,29 +1021,28 @@ function Assert-OrcaKeyboardFocus([IntPtr]$WindowHandle, $Operation, $RestoreFai
     if (Test-OrcaWindowFocused $WindowHandle) { return }
     if ([bool]$Operation.restoreWindow) {
         $reason = if ($null -ne $RestoreFailure) { " ($RestoreFailure)" } else { "" }
-        throw "window_not_focused: keyboard input requires the target window to be focused; restoreWindow was requested but the target window is still not focused$reason, so nothing was sent; ask the user to bring it forward or check desktop permissions"
+        throw "window_not_focused: keyboard input requires the target window to be focused; foreground was requested but the target window is still not focused$reason, so nothing was sent; ask the user to bring it forward or check desktop permissions"
     }
-    $verb = ([string]$Operation.tool) -replace "_", "-"
     $alternative = if ($Operation.tool -in @("type_text", "paste_text")) {
-        "To enter text in the background, use type-text --element-index <field> or set-value."
+        "To enter text in the background, use type_text with elementIndex, or set_value."
     } else {
-        "To press a button in the background, click it with click --element-index; to enter text, use type-text --element-index <field>."
+        "To press a button in the background, use click with elementIndex; to enter text, use type_text with elementIndex."
     }
-    throw (New-OrcaForegroundRefusal $Process "$verb sends keys, which go only to the window in front" $alternative "takes the user's keyboard")
+    throw (New-OrcaForegroundRefusal $Process "$($Operation.tool) sends keys, which go only to the window in front" $alternative "takes the user's keyboard")
 }
 
 # Raises the target for real mouse input, then returns its frame read after the raise (restoring moves it).
 function Restore-OrcaPointerWindow($Process, [IntPtr]$WindowHandle, $RootElement) {
     $failure = Restore-OrcaWindow $WindowHandle $RootElement
     if ($null -ne $failure) {
-        throw "window_not_focused: restoreWindow was requested but $(Get-OrcaAppName $Process) did not come to the front ($failure); no pointer input was sent"
+        throw "window_not_focused: foreground was requested but $(Get-OrcaAppName $Process) did not come to the front ($failure); no pointer input was sent"
     }
     Get-OrcaWindowFrame $WindowHandle $RootElement
 }
 
 function New-OrcaForegroundRefusal($Process, [string]$Need, [string]$Alternative = "", [string]$Takes = "moves the user's pointer") {
     $hint = if ([string]::IsNullOrEmpty($Alternative)) { "" } else { " $Alternative" }
-    "background_unavailable: $Need, which on Windows brings $(Get-OrcaAppName $Process) to the front and $Takes; nothing was sent.$hint Ask the user before retrying with --restore-window."
+    "background_unavailable: $Need, which on Windows brings $(Get-OrcaAppName $Process) to the front and $Takes; nothing was sent.$hint Ask the user before retrying with foreground:true."
 }
 
 function Get-OrcaCursorPosition {
@@ -1149,7 +1151,7 @@ function Assert-OrcaWindowOwner([IntPtr]$Handle, [int]$ProcessId) {
         [void][OrcaDesktopWin32]::GetWindowThreadProcessId($Handle, [ref]$owner)
     }
     if ($owner -ne $ProcessId) {
-        throw "stale element: the control's window no longer belongs to the target app; run get-app-state again and use a fresh element index"
+        throw "stale element: the control's window no longer belongs to the target app; call computer_get_state again and use a fresh element index"
     }
 }
 
@@ -1187,7 +1189,7 @@ function Invoke-OrcaEditTextInsertion($Edit, [int]$Index, [string]$Text, [switch
     }
     Assert-OrcaWindowOwner $Edit.handle $Edit.processId
     if (-not [OrcaDesktopWin32]::ReplaceEditSelection($Edit.handle, $insert)) {
-        throw "window_not_responding: the text field did not answer the insertion in time; the text may still land, so run get-app-state before retrying"
+        throw "window_not_responding: the text field did not answer the insertion in time; the text may still land, so call computer_get_state before retrying"
     }
     $action = [pscustomobject]@{ path = "accessibility"; actionName = "EM_REPLACESEL"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "readback_unsupported" } }
     $after = if ($null -eq $before) { $null } else { [OrcaDesktopWin32]::GetEditText($Edit.handle, $EditReadbackLimit) }
@@ -1205,7 +1207,7 @@ function Invoke-OrcaEditTextInsertion($Edit, [int]$Index, [string]$Text, [switch
     if ($null -ne $expected -and $actual -ceq $expected) {
         $action.verification = [pscustomobject]@{ state = "verified"; property = "elementText" }
     } elseif ($after -ceq $before) {
-        throw "text_insertion_unconfirmed: element $Index did not change after the insertion; run get-app-state to check the field before retrying"
+        throw "text_insertion_unconfirmed: element $Index did not change after the insertion; call computer_get_state to check the field before retrying"
     } elseif ($null -ne $expected) {
         $action.verification = [pscustomobject]@{ state = "unverified"; reason = "text_mismatch" }
     }
@@ -1250,7 +1252,7 @@ function Invoke-OrcaValueTextInsertion($Element, [int]$Index, [string]$Text) {
     # Why: Chromium applies a value write as replaced inner text, which editors with their own model miss or revert.
     if ((Get-OrcaProperty $Element "FrameworkId") -eq "Chrome") { return $null }
     if (Test-OrcaSensitiveElement $Element) {
-        throw "element $Index text is not settable at its caret: it is a password field, whose text can't be read; use set-value to replace it"
+        throw "element $Index text is not settable at its caret: it is a password field, whose text can't be read; use set_value to replace it"
     }
     $current = [string]$pattern.Current.Value
     $selection = Get-OrcaTextSelectionOffsets $Element
@@ -1289,7 +1291,7 @@ function Test-OrcaTextPatternReadOnly($Element) {
 
 function Invoke-OrcaElementTextInsertion($Element, $Record, $Process, [IntPtr]$WindowHandle, $RootElement, $Operation, [string]$Text) {
     if ($null -eq $Element) {
-        throw "stale element: element $($Record.index) is gone; run get-app-state again and use a fresh element index"
+        throw "stale element: element $($Record.index) is gone; call computer_get_state again and use a fresh element index"
     }
     $index = [int]$Record.index
     # Why: edit messages bypass a disabled field's lock, which set-value's UI Automation write honours.
@@ -1759,7 +1761,7 @@ function Get-OrcaBoundedScreenshotPayload([System.Drawing.Bitmap]$Bitmap, $Reque
     [pscustomobject]@{
         error = [pscustomobject]@{
             code = "screenshot_failed"
-            message = "screenshot exceeded the computer-use payload cap after downscaling; retry with --no-screenshot or target a smaller window"
+            message = "screenshot exceeded the computer-use payload cap after downscaling; use the accessibility tree or target a smaller window"
         }
     }
 }
@@ -1804,7 +1806,7 @@ function New-OrcaSnapshot([string]$Query, $ScreenshotRequest, $WindowId = $null,
     if ($null -ne $TreeRoot) {
         $walkRoot = Find-OrcaElement $root $TreeRoot
         if ($null -eq $walkRoot) {
-            throw "stale element: element $($TreeRoot.index) is gone; run get-app-state again and use a fresh element index"
+            throw "stale element: element $($TreeRoot.index) is gone; call computer_get_state again and use a fresh element index"
         }
     }
     $tree = Render-OrcaTree $walkRoot $windowFrame (Test-OrcaBrowserProcess $process)
@@ -1955,6 +1957,23 @@ function Find-OrcaRunningLaunchTarget([string]$ProcessName, [string]$ExecutableP
     $running
 }
 
+# Starts an app that may take the foreground, which one started under the desktop shell may not.
+function Start-OrcaForegroundProcess([string]$Executable) {
+    # Why: the server ends this helper's whole process tree; a starter that has exited leaves the app outside it.
+    $env:LIVERARY_LAUNCH_EXECUTABLE = $Executable
+    try {
+        $started = & (Join-Path $PSHOME "powershell.exe") -NoLogo -NoProfile -NonInteractive -Command {
+            $executable = $env:LIVERARY_LAUNCH_EXECUTABLE
+            Remove-Item Env:LIVERARY_LAUNCH_EXECUTABLE
+            try { (Start-Process -FilePath $executable -PassThru -ErrorAction Stop).Id } catch { $_.Exception.GetBaseException().Message }
+        }
+    } finally {
+        Remove-Item Env:LIVERARY_LAUNCH_EXECUTABLE
+    }
+    if ($started -isnot [int]) { throw [string]$started }
+    $started
+}
+
 function Invoke-OrcaLaunchApp($Operation) {
     $query = ([string]$Operation.app).Trim()
     $activate = [bool]$Operation.activate
@@ -2000,7 +2019,7 @@ function Invoke-OrcaLaunchApp($Operation) {
         $processId = if ($null -ne $appId) {
             [OrcaDesktopWin32]::ActivatePackagedApp($appId)
         } elseif ($activate) {
-            (Start-Process -FilePath $executable -PassThru).Id
+            Start-OrcaForegroundProcess $executable
         } else {
             [OrcaDesktopWin32]::LaunchWithoutForeground($executable, [System.IO.Path]::GetDirectoryName($executable))
         }
@@ -2009,7 +2028,7 @@ function Invoke-OrcaLaunchApp($Operation) {
     }
     $launched = Wait-OrcaLaunchedWindow $processId $stubName $startedAt $knownWindows 10000
     if ($null -eq $launched) {
-        throw "app_launch_failed: the process started for '$query' exited without opening a window; if it handed off to a running app, find that one with list-apps"
+        throw "app_launch_failed: the process started for '$query' exited without opening a window; if it handed off to a running app, find that one with computer_list_apps"
     }
     Assert-OrcaProcessAllowed $launched.process
     $result = New-OrcaLaunchResult $launched.process $launched.window $true $activate
@@ -2112,9 +2131,9 @@ function Invoke-OrcaPrimaryAction($Element, $Index, $Process) {
             # Why: PowerShell wraps exceptions from method calls, so match the provider's own exception.
             $failure = $_.Exception.GetBaseException()
             if ($failure -is [Windows.Automation.ElementNotEnabledException]) {
-                throw "element_not_enabled: element $Index is disabled, so no input was sent; do what enables it first, then run get-app-state and retry once its line no longer lists disabled"
+                throw "element_not_enabled: element $Index is disabled, so no input was sent; do what enables it first, then call computer_get_state and retry once its line no longer lists disabled"
             }
-            throw "UI Automation $name failed on element ${Index}: $($failure.Message); no mouse click was sent in its place. Run get-app-state to check whether it took effect before retrying"
+            throw "UI Automation $name failed on element ${Index}: $($failure.Message); no mouse click was sent in its place. Call computer_get_state to check whether it took effect before retrying"
         }
     }
     $false
@@ -2195,7 +2214,7 @@ function Set-OrcaNativeComboValue($Element, $Process, [string]$Value) {
     # CB_SETCURSEL changes the selection without opening the list; CBN_SELCHANGE runs the app's own change handler.
     Assert-OrcaWindowOwner $combo ([int]$Process.Id)
     if ($null -eq [OrcaDesktopWin32]::SendControlMessage($combo, 0x014E, [IntPtr]$exact[0], [IntPtr]::Zero)) {
-        throw "window_not_responding: the combo box did not answer in time; the selection may still change, so run get-app-state before retrying"
+        throw "window_not_responding: the combo box did not answer in time; the selection may still change, so call computer_get_state before retrying"
     }
     $parent = [OrcaDesktopWin32]::GetParent($combo)
     if ($parent -ne [IntPtr]::Zero) {
@@ -2242,7 +2261,7 @@ function Set-OrcaElementValue($Element, $Process, [int]$Index, [string]$Value) {
         # Why: these write native controls without focusing them; a disabled one is locked against the user, so it is refused.
         $native = (Test-OrcaEditClass (Get-OrcaProperty $Element "ClassName")) -or (Test-OrcaNativeClass (Get-OrcaProperty $Element "ClassName") "ComboBox")
         if ($native -and (Test-OrcaElementDisabled $Element)) {
-            throw "element_not_enabled: element $Index is disabled, so no input was sent; do what enables it first, then run get-app-state and retry once its line no longer lists disabled"
+            throw "element_not_enabled: element $Index is disabled, so no input was sent; do what enables it first, then call computer_get_state and retry once its line no longer lists disabled"
         }
         $combo = Set-OrcaNativeComboValue $Element $Process $Value
         if ($null -ne $combo) { return $combo }
@@ -2421,7 +2440,7 @@ function Invoke-OrcaNativeListScroll($Element, $RootElement, $Process, [string]$
     # Why: at that end already there is nothing left to move, as ScrollPattern reports at the end of its content.
     if ($target -eq $top) { return $true }
     if ($null -eq [OrcaDesktopWin32]::SendControlMessage($list, 0x0197, [IntPtr][int]$target, [IntPtr]::Zero)) {
-        throw "window_not_responding: the list did not answer in time; it may still scroll, so run get-app-state before retrying"
+        throw "window_not_responding: the list did not answer in time; it may still scroll, so call computer_get_state before retrying"
     }
     $true
 }
@@ -2489,14 +2508,14 @@ function Get-OrcaRequiredString($Value, [string]$Name) {
 }
 
 function Assert-OrcaElementFound($Element, $Record) {
-    if ($null -ne $Record -and $null -eq $Element) { throw "stale element frame; run get-app-state again and use a fresh element index" }
+    if ($null -ne $Record -and $null -eq $Element) { throw "stale element frame; call computer_get_state again and use a fresh element index" }
 }
 
 # Screen point for real mouse input: the element's center when the request names one, else window-local x/y.
 function Get-OrcaPointerPoint($Element, $Record, $X, $Y, [string]$XName, [string]$YName, $WindowFrame) {
     if ($null -ne $Record) {
         $point = Get-OrcaElementScreenPoint $Element
-        if ($null -eq $point) { throw "stale element frame; run get-app-state again and use a fresh element index" }
+        if ($null -eq $point) { throw "stale element frame; call computer_get_state again and use a fresh element index" }
         return $point
     }
     @{
@@ -2685,21 +2704,42 @@ function ConvertTo-OrcaSendKeysModifier([string]$Modifier) {
     }
 }
 
+# Returns $null for an empty clipboard and throws when its content cannot be kept.
+function Copy-OrcaClipboard {
+    $source = [System.Windows.Forms.Clipboard]::GetDataObject()
+    if ($null -eq $source -or @($source.GetFormats($false)).Count -eq 0) { return $null }
+    # Why: the clipboard's own object reads it live, so its data is gone once the pasted text replaces it.
+    $copy = New-Object System.Windows.Forms.DataObject
+    # Why: the last three keep a password manager's secret out of clipboard history and cloud sync.
+    foreach ($format in @("UnicodeText", "Text", "HTML Format", "Rich Text Format", "Csv", "FileDrop", "Preferred DropEffect", "PNG", "DeviceIndependentBitmap", "Bitmap", "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard")) {
+        if (-not $source.GetDataPresent($format, $false)) { continue }
+        $data = $source.GetData($format, $false)
+        if ($null -ne $data) { $copy.SetData($format, $false, $data) }
+    }
+    if (@($copy.GetFormats($false)).Count -eq 0) { throw "unsupported clipboard content" }
+    # Why: PowerShell would otherwise unroll the object's formats.
+    , $copy
+}
+
 function Send-OrcaPasteText([IntPtr]$WindowHandle, [string]$Text) {
-    $previous = $null
-    $hadPrevious = $false
-    try { $previous = [System.Windows.Forms.Clipboard]::GetDataObject() } catch {}
-    $hadPrevious = $null -ne $previous
+    $previous = try { Copy-OrcaClipboard } catch {
+        throw "clipboard_unavailable: the user's clipboard could not be saved first, so nothing was sent; use type_text instead"
+    }
+    $restored = $false
     try {
         Set-Clipboard -Value $Text
         Send-OrcaHotkey $WindowHandle "Ctrl+v"
+        # Why: the app reads the clipboard only when it handles the keys, and Windows gives no signal when it has.
+        Start-Sleep -Milliseconds 200
+        [void][OrcaDesktopWin32]::IsWindowHung($WindowHandle, $WindowResponseTimeoutMilliseconds)
     } finally {
-        if ($hadPrevious) {
-            try { [System.Windows.Forms.Clipboard]::SetDataObject($previous, $true) } catch {}
-        } else {
-            try { [System.Windows.Forms.Clipboard]::Clear() } catch {}
-        }
+        try {
+            if ($null -eq $previous) { [System.Windows.Forms.Clipboard]::Clear() }
+            else { [System.Windows.Forms.Clipboard]::SetDataObject($previous, $true, 10, 100) }
+            $restored = $true
+        } catch {}
     }
+    $restored
 }
 
 function Invoke-OrcaOperation($Operation) {
@@ -2748,7 +2788,7 @@ function Invoke-OrcaOperation($Operation) {
             if ($button -notin @("left", "right", "middle")) { throw "unsupported mouse button: $($Operation.mouse_button)" }
             [void](Get-OrcaClickModifierVirtualKeys $Operation.modifiers)
             if ($null -ne $element -and (Test-OrcaElementDisabled $element)) {
-                throw "element_not_enabled: element $($Operation.element.index) is disabled, so no input was sent; do what enables it first, then run get-app-state and retry once its line no longer lists disabled"
+                throw "element_not_enabled: element $($Operation.element.index) is disabled, so no input was sent; do what enables it first, then call computer_get_state and retry once its line no longer lists disabled"
             }
             $pointerNeed = if (-not [string]::IsNullOrWhiteSpace([string]$Operation.modifiers)) { "a click with modifiers needs the real mouse and keyboard" }
                 elseif ($button -eq "right") { "a right-click needs the real mouse" }
@@ -2756,14 +2796,14 @@ function Invoke-OrcaOperation($Operation) {
                 elseif ($clickCount -gt 1) { "a double or multi-click needs the real mouse" }
                 elseif ($null -eq $Operation.element) { "a click by coordinates needs the real mouse" }
                 else { $null }
-            $alternative = if ($null -eq $Operation.element) { "Click an element by --element-index instead when it lists Invoke, Select or Toggle." } else { "" }
+            $alternative = if ($null -eq $Operation.element) { "Click by elementIndex instead when it lists Invoke, Select or Toggle." } else { "" }
             if ($null -eq $pointerNeed) {
                 if (Invoke-OrcaPrimaryAction $element $Operation.element.index $process) {
                     $action = [pscustomobject]@{ path = "accessibility"; actionName = "primaryAction"; fallbackReason = $null }
                     break
                 }
                 $pointerNeed = "element $($Operation.element.index) has no Invoke, Select or Toggle action, so clicking it needs the real mouse"
-                $alternative = "For a text field, use set-value instead."
+                $alternative = "For a text field, use set_value instead."
             }
             if ($validatePointsBeforeRaise) { [void](Get-OrcaPointerPoint $element $Operation.element $Operation.x $Operation.y "x" "y" $windowFrame) }
             if (-not $restoreWindow) {
@@ -2867,8 +2907,8 @@ function Invoke-OrcaOperation($Operation) {
             $action = [pscustomobject]@{ path = "synthetic"; actionName = "hotkey"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "synthetic_input" } }
         }
         "paste_text" {
-            Send-OrcaPasteText $handle (Get-OrcaRequiredString $Operation.text "text")
-            $action = [pscustomobject]@{ path = "clipboard"; actionName = "paste"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "clipboard_paste" } }
+            $restored = Send-OrcaPasteText $handle (Get-OrcaRequiredString $Operation.text "text")
+            $action = [pscustomobject]@{ path = "clipboard"; actionName = "paste"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = $(if ($restored) { "clipboard_paste" } else { "clipboard_not_restored" }) } }
         }
         "set_value" {
             $written = if ($null -ne $element) { Set-OrcaElementValue $element $process ([int]$Operation.element.index) ([string]$Operation.value) } else { $null }

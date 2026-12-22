@@ -19,7 +19,7 @@ const threadA = ThreadId.make("computer-thread-a");
 const threadB = ThreadId.make("computer-thread-b");
 const nativeSnapshot = {
   snapshotId: "snapshot-a",
-  app: { name: "notepad", pid: 41 },
+  app: { name: "notepad", pid: 41, bundleId: "notepad" },
   windowId: 5001,
   windowTitle: "Notes",
   windowBounds: { x: -1400, y: 20, width: 2000, height: 1000 },
@@ -171,7 +171,7 @@ describe("ComputerService", () => {
           snapshot: {
             ...nativeSnapshot,
             snapshotId: "snapshot-b",
-            app: { name: "notepad", pid: 52 },
+            app: { name: "notepad", pid: 52, bundleId: "notepad" },
             windowId: 6001,
             elements: [{ index: 3, runtimeId: [88, 9] }],
           },
@@ -300,6 +300,63 @@ describe("ComputerService", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect("keeps a Store app approved when its window title changes", () =>
+    Effect.gen(function* () {
+      const titled = (name: string, bundleId: string) => ({
+        ok: true,
+        snapshot: { ...nativeSnapshot, app: { name, pid: 41, bundleId } },
+      });
+      const { service } = yield* fixture([
+        titled("Inbox - Mail", "HxOutlook"),
+        titled("Sent - Mail", "HxOutlook"),
+        titled("Inbox - Mail", "OtherMail"),
+      ]);
+      const observe = Effect.gen(function* () {
+        const state = yield* service.getState(threadA, { app: "pid:41" });
+        expect(state.snapshot.app).not.toHaveProperty("bundleId");
+        return yield* service.actionTarget(threadA, {
+          action: "click",
+          snapshotId: "snapshot-a",
+          target: { elementIndex: 3 },
+        });
+      });
+      const first = yield* observe;
+      expect(first).toMatchObject({ app: "Inbox - Mail", approved: false });
+      yield* service.approveApp(threadA, first!.approvalKey);
+      expect(yield* observe).toMatchObject({ app: "Sent - Mail", approved: true });
+      expect(yield* observe).toMatchObject({ app: "Inbox - Mail", approved: false });
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect.each([
+    { reason: "value_mismatch", warning: "does not hold the text" },
+    { reason: "text_mismatch", warning: "does not hold the text" },
+    { reason: "accessibility_action_unasserted", warning: "did not change" },
+    { reason: "window_changed", warning: "window closed" },
+    { reason: "clipboard_not_restored", warning: "clipboard" },
+    { reason: "readback_unsupported", warning: undefined },
+  ])("tells the agent when an action did not land as sent (%j)", ({ reason, warning }) =>
+    Effect.gen(function* () {
+      const { service } = yield* fixture([
+        { ok: true, snapshot: nativeSnapshot },
+        {
+          ok: true,
+          action: { path: "accessibility", verification: { state: "unverified", reason } },
+          snapshot: nativeSnapshot,
+        },
+      ]);
+      yield* service.getState(threadA, { app: "notepad" });
+      const result = yield* service.action(threadA, {
+        action: "set_value",
+        snapshotId: "snapshot-a",
+        elementIndex: 3,
+        value: "hello",
+      });
+      if (warning === undefined) expect(result).not.toHaveProperty("actionWarning");
+      else expect(result.actionWarning).toContain(warning);
+    }).pipe(Effect.provide(layer)),
+  );
+
   it.effect.each([
     { matchesRequest: true, approved: true },
     { matchesRequest: false, approved: false },
@@ -307,9 +364,10 @@ describe("ComputerService", () => {
     "passes a launch approval only to the app that was asked for (%j)",
     ({ matchesRequest, approved }) =>
       Effect.gen(function* () {
+        const mail = { name: "Inbox", pid: 41, bundleId: "mail" };
         const { service } = yield* fixture([
-          { ok: true, app: { name: "mail", pid: 41 }, windowId: null, matchesRequest },
-          { ok: true, snapshot: { ...nativeSnapshot, app: { name: "mail", pid: 41 } } },
+          { ok: true, app: mail, windowId: null, matchesRequest },
+          { ok: true, snapshot: { ...nativeSnapshot, app: mail } },
         ]);
         yield* service.approveApp(threadA, "calc");
         yield* service.action(threadA, { action: "launch_app", app: "calc" });
@@ -318,7 +376,7 @@ describe("ComputerService", () => {
           snapshotId: "snapshot-a",
           target: { elementIndex: 3 },
         });
-        expect(target).toEqual({ app: "mail", approved });
+        expect(target).toEqual({ app: "Inbox", approvalKey: "mail", approved });
       }).pipe(Effect.provide(layer)),
   );
 
@@ -333,7 +391,7 @@ describe("ComputerService", () => {
     ({ windowId, observe }) =>
       Effect.gen(function* () {
         const { service, requests } = yield* fixture([
-          { ok: true, app: { name: "notepad", pid: 41 }, windowId, matchesRequest: true },
+          { ok: true, app: nativeSnapshot.app, windowId, matchesRequest: true },
           { ok: true, snapshot: nativeSnapshot },
         ]);
         const result = yield* service.action(threadA, { action: "launch_app", app: "notepad.exe" });
