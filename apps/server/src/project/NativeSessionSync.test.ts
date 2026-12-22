@@ -101,6 +101,7 @@ function catalog(initial: ReadonlyArray<NativeSessionSummary>) {
     sessions: initial,
     excludedNativeIds: [] as string[],
     complete: true,
+    warning: undefined as string | undefined,
     listCalls: 0,
   };
   const histories = new Map<string, ReadonlyArray<NativeSessionMessage>>();
@@ -116,6 +117,7 @@ function catalog(initial: ReadonlyArray<NativeSessionSummary>) {
           sessions: state.sessions,
           excludedNativeIds: state.excludedNativeIds,
           complete: state.complete,
+          ...(state.warning === undefined ? {} : { warning: state.warning }),
         };
       }),
     read: ({ nativeId }) =>
@@ -994,6 +996,68 @@ it.effect("confirms missing sessions through read even when the catalog is incom
     expect((yield* f.projection.getThread(owner.threadId)).deletedAt).not.toBeNull();
     expect(f.commands).toEqual(["thread.native-session.deleted", "thread.native-session.deleted"]);
     expect(f.errors.get(provider.instanceId)).toBeNull();
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("does not probe missing sessions when reads cannot report them missing", () =>
+  Effect.gen(function* () {
+    const native = catalog([summary("native")]);
+    const provider = instance("claude", "claudeAgent", {
+      ...native.capability,
+      reportsMissing: false,
+    });
+    yield* seedOwner([{ instance: provider, nativeId: "native" }]);
+    const f = yield* makeHarness([provider]);
+    yield* f.service.sync;
+    expect(native.reads).toEqual(["native"]);
+    native.state.sessions = [];
+    native.state.complete = false;
+    yield* f.service.sync;
+    expect(native.reads).toEqual(["native"]);
+    expect(f.errors.get(provider.instanceId)).toBeNull();
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("reports a partly read catalog while sharing the sessions it returned", () =>
+  Effect.gen(function* () {
+    const native = catalog([summary("native")]);
+    native.state.warning = "The Desktop session list could not be read.";
+    native.histories.set("native", [message("question", "user")]);
+    const provider = instance("claude", "claudeAgent", native.capability);
+    const owner = yield* seedOwner([{ instance: provider, nativeId: "native" }]);
+    const f = yield* makeHarness([provider]);
+    yield* f.service.sync;
+    expect(f.errors.get(provider.instanceId)).toContain("Desktop session list");
+    const records = yield* f.projection.getThreadRecords(owner.threadId, ["messages"]);
+    expect(records.messages.map((entry) => entry.text)).toEqual(["question"]);
+    native.state.warning = undefined;
+    yield* f.service.sync;
+    expect(f.errors.get(provider.instanceId)).toBeNull();
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("places newly read earlier history before the messages already imported", () =>
+  Effect.gen(function* () {
+    const native = catalog([summary("native")]);
+    const recent = [message("third", "user"), message("fourth", "assistant")];
+    native.histories.set("native", [recent[0]!, message("rewound", "assistant"), recent[1]!]);
+    const provider = instance("claude", "claudeAgent", native.capability);
+    const owner = yield* seedOwner([{ instance: provider, nativeId: "native" }]);
+    const f = yield* makeHarness([provider]);
+    yield* f.service.sync;
+    native.histories.set("native", [
+      message("first", "user"),
+      message("second", "assistant"),
+      ...recent,
+    ]);
+    native.state.sessions = [summary("native", { revision: "2" })];
+    yield* f.service.sync;
+    const records = yield* f.projection.getThreadRecords(owner.threadId, ["turnItems"]);
+    expect(
+      records.turnItems
+        .toSorted((a, b) => a.ordinal - b.ordinal)
+        .map((item) => ("text" in item ? item.text : "")),
+    ).toEqual(["first", "second", "third", "rewound", "fourth"]);
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );
 

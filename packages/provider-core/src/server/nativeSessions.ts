@@ -27,6 +27,8 @@ export interface NativeSessionMessage {
   readonly role: "user" | "assistant";
   readonly text: string;
   readonly createdAt: string;
+  /** The provider's own record says Liverary ran this turn. */
+  readonly fromLiverary?: boolean;
 }
 
 export class NativeSessionError extends Schema.TaggedError<NativeSessionError>()(
@@ -53,6 +55,8 @@ export interface ProviderNativeSessions {
   readonly scope: "global" | "workspace";
   /** This integration uses a separate store from the provider's desktop/IDE application. */
   readonly isolatedStore?: boolean;
+  /** False when `read` never reports notFound, so reading a session the catalog omits proves nothing. */
+  readonly reportsMissing?: boolean;
   readonly watchPaths?: ReadonlyArray<string>;
   /** The event path is relative to the watched root. */
   readonly isSessionChange?: (event: FileSystem.WatchEvent) => boolean;
@@ -69,6 +73,8 @@ export interface ProviderNativeSessions {
        * Missing known sessions still require a read that explicitly reports notFound.
        */
       readonly complete: boolean;
+      /** What this listing left out although it succeeded, shown as the provider's sync error. */
+      readonly warning?: string;
     },
     NativeSessionError
   >;

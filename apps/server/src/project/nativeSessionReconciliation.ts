@@ -36,6 +36,8 @@ export function reconcileNativeMessages(input: {
     readonly nativeId: string;
     readonly userMessageId: string | null;
   }>;
+  /** When this thread's first local run was requested, in epoch milliseconds. */
+  readonly localSince?: number;
 }) {
   const seen = new Set(input.seen.map((entry) => entry.nativeId));
   const claimed = new Set(
@@ -72,6 +74,14 @@ export function reconcileNativeMessages(input: {
     if (existing) {
       claimed.add(existing.id);
       acknowledgements.push({ nativeId: message.id, messageId: existing.id });
+    } else if (
+      message.fromLiverary &&
+      message.role === "user" &&
+      input.localSince !== undefined &&
+      Date.parse(message.createdAt) >= input.localSince
+    ) {
+      // Attachments and effort prefixes change the submitted text, so a local prompt may not match.
+      acknowledgements.push({ nativeId: message.id, messageId: null });
     } else {
       append.push(message);
     }

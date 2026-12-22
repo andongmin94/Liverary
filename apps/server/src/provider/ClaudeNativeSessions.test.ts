@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { makeClaudeNativeSessions } from "./ClaudeNativeSessions.ts";
 
@@ -157,8 +158,20 @@ describe("ClaudeNativeSessions", () => {
         );
         for (const uuid of [desktopId(3).slice("local_".length), nativeId(8)])
           yield* f.fs.writeFileString(f.path.join(f.catalogDir, `deleted_${uuid}`), "");
-        const sessions = yield* f.make();
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        let workers = 0;
+        const sessions = yield* f.make().pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, {
+            ...spawner,
+            spawn: (command) => {
+              workers += 1;
+              return spawner.spawn(command);
+            },
+          }),
+        );
         const listed = yield* sessions.list({});
+        expect(workers).toBe(1);
+        expect(listed.warning).toBeUndefined();
         expect(listed.complete).toBe(false);
         expect(listed.sessions.map((session) => [session.nativeId, session.state]).sort()).toEqual(
           [
@@ -266,7 +279,103 @@ describe("ClaudeNativeSessions", () => {
         ]);
         expect(listed.excludedNativeIds ?? []).toEqual([]);
         expect(listed.complete).toBe(false);
+        expect(listed.warning).toContain("Claude Desktop");
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("reads a compacted conversation back to its first message", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      const entry = (n: number, parent: number | null, extra: object = {}) => ({
+        type: "user",
+        uuid: userId(n),
+        parentUuid: parent === null ? null : userId(parent),
+        sessionId: nativeId(1),
+        cwd: f.cwd,
+        timestamp: startedAt,
+        isSidechain: false,
+        message: { role: "user", content: `Message ${n}` },
+        ...extra,
+      });
+      const boundary = (n: number, last: number, extra: object = {}) =>
+        entry(n, null, {
+          type: "system",
+          subtype: "compact_boundary",
+          message: undefined,
+          logicalParentUuid: userId(last),
+          ...extra,
+        });
+      const compactSummary = { isCompactSummary: true, isVisibleInTranscriptOnly: true };
+      yield* f.fs.writeFileString(
+        f.path.join(f.projectDir, `${nativeId(1)}.jsonl`),
+        [
+          entry(1, null, { entrypoint: "liverary" }),
+          entry(2, 1),
+          // An abandoned branch stays out of the history.
+          entry(3, 1),
+          entry(4, 2),
+          boundary(5, 4),
+          entry(6, 5, compactSummary),
+          entry(7, 6),
+          // Messages kept verbatim are linked after the summary but stored once.
+          entry(8, 7),
+          boundary(9, 8, {
+            compactMetadata: {
+              preservedSegment: {
+                headUuid: userId(8),
+                anchorUuid: userId(10),
+                tailUuid: userId(8),
+              },
+            },
+          }),
+          entry(10, 9, compactSummary),
+          entry(11, 10),
+          // A prompt sent while Claude works is recorded as an attachment naming the prompt's id.
+          entry(12, 11, {
+            type: "attachment",
+            message: undefined,
+            entrypoint: "liverary",
+            attachment: {
+              type: "queued_command",
+              commandMode: "prompt",
+              prompt: "Message 13",
+              source_uuid: userId(13),
+            },
+          }),
+        ]
+          .map((message) => encodeJson(message))
+          .join("\n") + "\n",
+      );
+      const sessions = yield* f.make();
+      // The transcript is found even when the conversation's folder is no longer the project's.
+      const messages = yield* sessions.read!({ nativeId: nativeId(1), cwd: f.home });
+      expect(messages.map((message) => message.text)).toEqual(
+        [1, 2, 4, 7, 8, 11, 13].map((n) => `Message ${n}`),
+      );
+      expect(messages.map((message) => message.fromLiverary === true)).toEqual([
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  // Claude Desktop keeps listing a session after its transcript was cleaned up.
+  it.live("reads a deleted transcript as empty but fails on one it cannot open", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      const sessions = yield* f.make();
+      expect(yield* sessions.read!({ nativeId: nativeId(1), cwd: f.cwd })).toEqual([]);
+      yield* f.fs.makeDirectory(f.path.join(f.projectDir, `${nativeId(1)}.jsonl`));
+      const error = yield* Effect.flip(sessions.read!({ nativeId: nativeId(1), cwd: f.cwd }));
+      expect(error._tag).toBe("NativeSessionError");
+      expect(error.notFound).toBeUndefined();
+      expect(sessions.reportsMissing).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
   it.live(

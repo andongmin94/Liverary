@@ -36,6 +36,30 @@ it("links existing messages once and retains a later repeated external message",
   expect(next.append.map((entry) => entry.id)).toEqual(["native-2"]);
 });
 
+it("does not import a prompt that this thread sent with changed text", () => {
+  const prompt = (id: string, createdAt: string, fromLiverary: boolean) => ({
+    id,
+    role: "user" as const,
+    text: "Look at this\n\n/attachments/shot.png",
+    createdAt,
+    fromLiverary,
+  });
+  const result = reconcileNativeMessages({
+    messages: [
+      prompt("other-install", "2026-11-12T00:00:00Z", true),
+      prompt("local", "2026-11-12T00:02:00Z", true),
+      prompt("external", "2026-11-12T00:03:00Z", false),
+    ],
+    existing: [{ id: "local-user", role: "user", text: "Look at this" }],
+    seen: [],
+    nativeItems: [],
+    nativeTurns: [],
+    localSince: Date.parse("2026-11-12T00:01:00Z"),
+  });
+  expect(result.append.map((entry) => entry.id)).toEqual(["other-install", "external"]);
+  expect(result.acknowledgements).toEqual([{ nativeId: "local", messageId: null }]);
+});
+
 it("recognizes a locally completed native turn without importing its injected context again", () => {
   const result = reconcileNativeMessages({
     messages: [

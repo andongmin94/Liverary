@@ -518,7 +518,15 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
               : [],
           ),
         );
+        const localRuns = current.runs.filter((run) => run.providerThreadId === providerThread.id);
         const result = reconcileNativeMessages({
+          ...(localRuns.length === 0
+            ? {}
+            : {
+                localSince: Math.min(
+                  ...localRuns.map((run) => DateTime.toEpochMillis(run.requestedAt)),
+                ),
+              }),
           messages,
           existing: current.messages.filter((message) => matchingMessageIds.has(message.id)),
           seen,
@@ -566,24 +574,47 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
         const currentMessages = new Map(current.messages.map((entry) => [entry.id, entry]));
         const currentItems = new Map(current.turnItems.map((entry) => [entry.id, entry]));
         const appended = new Set(result.append);
-        const imports = messages.filter(
-          (message) =>
-            appended.has(message) ||
-            currentMessages.has(messageIdFor(providerThread.id, message.id)),
-        );
+        const imports: Array<{ readonly id: string; readonly createdAt?: string }> = messages
+          .filter(
+            (message) =>
+              appended.has(message) ||
+              currentMessages.has(messageIdFor(providerThread.id, message.id)),
+          )
+          .map(({ id, createdAt }) => ({
+            id: messageIdFor(providerThread.id, id),
+            createdAt,
+          }));
+        // Imported messages a rewind removed from the history keep their place beside their neighbors.
+        const importIds = new Set(imports.map(({ id }) => id));
+        const removed = current.turnItems
+          .filter(
+            ({ id }) =>
+              id.startsWith(messageIdFor(providerThread.id, "")) &&
+              currentMessages.has(MessageId.make(id)) &&
+              !importIds.has(id),
+          )
+          .toSorted((a, b) => a.ordinal - b.ordinal);
+        for (const item of removed) {
+          const next = imports.findIndex(
+            ({ id }) => (currentItems.get(TurnItemId.make(id))?.ordinal ?? -1) > item.ordinal,
+          );
+          const last = imports.findLastIndex(({ id }) => currentItems.has(TurnItemId.make(id)));
+          imports.splice(next === -1 ? last + 1 : next, 0, { id: item.id });
+        }
         const lastOrdinals = new Map<number, number>();
         for (const item of current.turnItems) {
           const base = Math.floor(item.ordinal / 1_000_000) * 1_000_000;
           lastOrdinals.set(base, Math.max(lastOrdinals.get(base) ?? base, item.ordinal));
         }
+        const placed = new Map<number, number>();
         const ordinals = new Map<MessageId, number>();
         const moved = new Set<MessageId>();
         for (const message of imports) {
-          const id = messageIdFor(providerThread.id, message.id);
+          const id = MessageId.make(message.id);
           const previous = currentItems.get(TurnItemId.make(id));
           // Replay-only providers timestamp old history with each catalog refresh.
           const createdAt = DateTime.toEpochMillis(
-            previous?.startedAt ?? DateTime.makeUnsafe(message.createdAt),
+            previous?.startedAt ?? DateTime.makeUnsafe(message.createdAt ?? summary.createdAt),
           );
           const base = current.runs.reduce(
             (previous, run) =>
@@ -593,10 +624,14 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
             0,
           );
           const ordinal =
-            previous && previous.ordinal > base && previous.ordinal < base + 1_000_000
+            previous &&
+            // Earlier history can arrive after later messages, which then move behind it.
+            previous.ordinal > (placed.get(base) ?? base) &&
+            previous.ordinal < base + 1_000_000
               ? previous.ordinal
               : (lastOrdinals.get(base) ?? base) + 1;
           lastOrdinals.set(base, Math.max(lastOrdinals.get(base) ?? base, ordinal));
+          placed.set(base, ordinal);
           ordinals.set(id, ordinal);
           if (previous?.ordinal !== ordinal) moved.add(id);
         }
@@ -615,6 +650,19 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
             ordinals.get(messageIdFor(providerThread.id, message.id))!,
           ),
         );
+        for (const item of removed) {
+          const ordinal = ordinals.get(MessageId.make(item.id))!;
+          if (ordinal === item.ordinal) continue;
+          events.push({
+            id: yield* ids.allocate.event({ threadId: binding.threadId }),
+            type: "turn-item.updated",
+            threadId: binding.threadId,
+            driver: providerThread.driver,
+            providerInstanceId: providerThread.providerInstanceId,
+            occurredAt: at,
+            payload: { ...item, ordinal },
+          });
+        }
         for (const message of messages) {
           const id = messageIdFor(providerThread.id, message.id);
           const previous = currentMessages.get(id);
@@ -861,6 +909,10 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
             yield* reportFailure(catalog.failure);
             continue;
           }
+          if (catalog.success.warning !== undefined)
+            yield* reportFailure(
+              new NativeSessionError({ operation: "list", detail: catalog.success.warning }),
+            );
           const encountered = new Set<ProviderThreadId>();
           for (const summary of catalog.success.sessions) {
             yield* Effect.gen(function* () {
@@ -893,7 +945,7 @@ export const makeFromSources = Effect.fn("NativeSessionSync.make")(function* ({
               Effect.catch(reportFailure),
             );
           }
-          if (capability.read === undefined) continue;
+          if (capability.read === undefined || capability.reportsMissing === false) continue;
           for (const binding of bindings) {
             if (
               encountered.has(binding.providerThreadId) ||
