@@ -6,12 +6,15 @@ export interface StateStorage<R = unknown> {
   removeItem: (name: string) => R;
 }
 
+/** "deferred" and "failed" both leave the value pending; only "failed" reached the writer. */
+export type DeferredStorageFlush = "saved" | "deferred" | "failed";
+
 export interface DeferredStorage<TValue> {
   getItem: (name: string) => string | null | Promise<string | null>;
   setItem: (name: string, value: TValue) => void;
   removeItem: (name: string) => void;
-  /** A deferred serialization or an explicit false from the writer leaves the value pending. */
-  flush: () => boolean;
+  /** Serialization defers by returning null; the writer fails by returning false. */
+  flush: () => DeferredStorageFlush;
 }
 
 export function createMemoryStorage(): StateStorage {
@@ -85,13 +88,13 @@ export function createDeferredStorage<TValue>(
 ): DeferredStorage<TValue> {
   const resolvedStorage = resolveStorage(baseStorage);
   let pending: { name: string; value: TValue } | undefined;
-  const writePending = () => {
-    if (!pending) return true;
+  const writePending = (): DeferredStorageFlush => {
+    if (!pending) return "saved";
     const text = serialize(pending.value);
-    if (text === null) return false;
-    if (resolvedStorage.setItem(pending.name, text) === false) return false;
+    if (text === null) return "deferred";
+    if (resolvedStorage.setItem(pending.name, text) === false) return "failed";
     pending = undefined;
-    return true;
+    return "saved";
   };
   const debouncedSetItem = new Debouncer(writePending, { wait: debounceMs });
 

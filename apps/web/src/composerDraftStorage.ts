@@ -257,6 +257,7 @@ export function createComposerDraftStorage(
   composerDraftHasUserContent: (draft: ComposerThreadDraftState | undefined) => boolean,
   confirmWrittenAttachments: (written: PersistedComposerDraftStoreState) => void,
   setSaveFailed: (failed: boolean) => void,
+  dropUnsavedAttachments: () => void,
 ) {
   type ComposerPersistState =
     | { capturedState: ComposerDraftStoreState }
@@ -329,6 +330,7 @@ export function createComposerDraftStorage(
           composerDraftBaseStorage.setItem(name, text);
         } catch {
           setSaveFailed(true);
+          dropUnsavedAttachments();
           return false;
         }
         setSaveFailed(false);
@@ -369,7 +371,7 @@ export function createComposerDraftStorage(
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("beforeunload", (event) => {
-      if (!composerDebouncedStorage.flush()) event.preventDefault();
+      if (composerDebouncedStorage.flush() !== "saved") event.preventDefault();
     });
   }
 

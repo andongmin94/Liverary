@@ -2475,7 +2475,7 @@ function verifyPersistedAttachments(
   let saved: ReadonlyArray<PersistedComposerImageAttachment> = [];
   let deferred = false;
   try {
-    deferred = !draftStorage.flush();
+    deferred = draftStorage.flush() === "deferred";
     if (!deferred) saved = readPersistedAttachmentsFromStorage(threadKey);
   } catch {}
   set((state) => {
@@ -2490,6 +2490,7 @@ function verifyPersistedAttachments(
       ({ id, dataUrl }) => savedUrls.get(id) === dataUrl,
     );
     // A deferred write still carries the unconfirmed records; it clears their warning when it lands.
+    // A failed one must drop them, or a record too large for storage blocks every draft's save.
     const persistedAttachments = deferred ? ownedAttachments : confirmedAttachments;
     const persistedIdSet = new Set(confirmedAttachments.map(({ id }) => id));
     const nonPersistedImageIds: string[] = [];
@@ -2534,6 +2535,22 @@ function confirmWrittenAttachments(written: PersistedComposerDraftStoreState): v
       if (nonPersistedImageIds.length === draft.nonPersistedImageIds.length) continue;
       nextDraftsByThreadKey ??= { ...state.draftsByThreadKey };
       nextDraftsByThreadKey[threadKey] = { ...draft, nonPersistedImageIds };
+    }
+    return nextDraftsByThreadKey ? { draftsByThreadKey: nextDraftsByThreadKey } : state;
+  });
+}
+
+/** A record kept for a retry must not keep failing every draft's save once storage refuses it. */
+function dropUnsavedAttachments(): void {
+  composerDraftStore.setState((state) => {
+    let nextDraftsByThreadKey: Record<string, ComposerThreadDraftState> | null = null;
+    for (const [threadKey, draft] of Object.entries(state.draftsByThreadKey)) {
+      const persistedAttachments = draft.persistedAttachments.filter(
+        ({ id }) => !draft.nonPersistedImageIds.includes(id),
+      );
+      if (persistedAttachments.length === draft.persistedAttachments.length) continue;
+      nextDraftsByThreadKey ??= { ...state.draftsByThreadKey };
+      nextDraftsByThreadKey[threadKey] = { ...draft, persistedAttachments };
     }
     return nextDraftsByThreadKey ? { draftsByThreadKey: nextDraftsByThreadKey } : state;
   });
@@ -2706,6 +2723,7 @@ const draftStorage = createComposerDraftStorage(
   composerDraftHasUserContent,
   confirmWrittenAttachments,
   useComposerDraftSaveFailed.setState,
+  dropUnsavedAttachments,
 );
 
 export const retryComposerDraftSave = draftStorage.flush;

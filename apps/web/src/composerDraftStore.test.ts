@@ -870,6 +870,63 @@ describe("composerDraftStore context persistence", () => {
     }
   });
 
+  it.each([
+    ["", false],
+    [" after its first save could not read storage", true],
+  ])("saves every draft's text when one image does not fit%s", async (_name, failRead) => {
+    const storage = createMemoryStorage();
+    const write = storage.setItem;
+    vi.spyOn(storage, "setItem").mockImplementation((name, value) => {
+      if (value.length > 5_000) throw new Error("Storage full");
+      write(name, value);
+    });
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("window", new EventTarget());
+    vi.useFakeTimers();
+    vi.resetModules();
+    try {
+      const tab = await import("./composerDraftStore");
+      const store = tab.useComposerDraftStore.getState();
+      const otherRef = scopeThreadRef(threadRef.environmentId, ThreadId.make("thread-other"));
+      const image = makeImage({ id: "img-large", previewUrl: "blob:img-large" });
+      store.setPrompt(threadRef, "with a large image");
+      if (failRead) {
+        await vi.advanceTimersByTimeAsync(300);
+        vi.spyOn(storage, "getItem").mockImplementationOnce(() => {
+          throw new Error("Storage temporarily unavailable");
+        });
+      }
+      store.addImage(threadRef, image);
+      await store.syncPersistedAttachments(threadRef, [
+        {
+          id: image.id,
+          name: image.name,
+          mimeType: image.mimeType,
+          sizeBytes: image.sizeBytes,
+          dataUrl: `data:image/png;base64,${"A".repeat(6_000)}`,
+        },
+      ]);
+      store.setPrompt(otherRef, "another thread");
+      await vi.advanceTimersByTimeAsync(600);
+
+      const { draftsByThreadKey } = tab.useComposerDraftStore.getState();
+      expect(draftsByThreadKey[scopedThreadKey(threadRef)]).toMatchObject({
+        images: [{ id: image.id }],
+        nonPersistedImageIds: [image.id],
+      });
+      const saved = JSON.parse(storage.getItem(COMPOSER_DRAFT_STORAGE_KEY) as string).state;
+      expect(saved.draftsByThreadKey[scopedThreadKey(threadRef)]?.prompt).toBe(
+        "with a large image",
+      );
+      expect(saved.draftsByThreadKey[scopedThreadKey(otherRef)]?.prompt).toBe("another thread");
+      expect(tab.useComposerDraftSaveFailed.getState()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
   it("keeps a new image saved when its verification flush cannot read storage", async () => {
     const sharedStorage = createMemoryStorage();
     vi.stubGlobal("localStorage", sharedStorage);
