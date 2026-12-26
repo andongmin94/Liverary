@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { withoutPromptLinkParams } from "@liverary/shared/promptLinks";
 import { parseThreadLinkPrompt } from "@liverary/shared/promptLinksCopy";
 import { useLocation, useNavigate } from "@tanstack/react-router";

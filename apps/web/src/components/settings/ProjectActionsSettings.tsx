@@ -2,8 +2,9 @@ import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 
 import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
 import { scopedSettingsTargetMember } from "./scopedSettings";
-import { AuthSettingsWriteScope } from "@liverary/contracts";
-import { EnvironmentId, type LiveraryProjectFileScript } from "@liverary/contracts";
+import { AuthSettingsWriteScope } from "@liverary/contracts/auth";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { LiveraryProjectFileScript } from "@liverary/contracts/liveraryProjectFile";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,

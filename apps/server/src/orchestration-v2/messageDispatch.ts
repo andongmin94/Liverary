@@ -1,3 +1,8 @@
+import { BACKGROUND_WORK_REFUSALS } from "./UserFacingErrors.ts";
+import { extendQueuedApproval } from "./pullRequestWatch.ts";
+import { expandAssistantCitationsForProvider } from "@liverary/shared/assistantCitations";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@liverary/contracts/chatAttachment";
+import type { ThreadId } from "@liverary/contracts";
 import { latestExecutedRun } from "@liverary/shared/orchestrationV2ThreadError";
 import {
   type OrchestrationV2ProviderCapabilities,
@@ -67,6 +72,7 @@ import {
   pendingMergeBackTransfersForThread,
   latestContextTransfer,
   dispatchProviderThread,
+  askingScheduledSession,
 } from "./messageContext.ts";
 
 export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")(function* (
@@ -114,7 +120,19 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
   {
     stopRunForQueuedCommand,
     dispatchSteerIntoRun,
+    rewindStarts,
+    changesProviderThread,
+    ensureProviderCanChange,
   }: {
+    rewindStarts: ReadonlyMap<ThreadId, { runId: RunId }>;
+    changesProviderThread: (
+      thread: OrchestrationV2ThreadProjection["thread"],
+      next: OrchestrationV2ThreadProjection["providerThreads"][number],
+    ) => boolean;
+    ensureProviderCanChange: (
+      command: MessageCommand,
+      thread: OrchestrationV2ThreadProjection["thread"],
+    ) => Effect.Effect<void, OrchestratorDispatchError>;
     readonly stopRunForQueuedCommand: Effect.Success<
       ReturnType<typeof makeRunStopCommands>
     >["stopRunForQueuedCommand"];
@@ -143,12 +161,12 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       readonly stop: { readonly runId: RunId; readonly reason: string } | undefined;
     },
   ) {
-    const { command, modelSelection, delegatedCompletion } = dispatch;
+    const { command, modelSelection, delegatedCompletion, notification } = dispatch;
     const { behind: queueBehindRun, steerWhenReadyRunId, stop: queuedRunStop } = queue;
     const freshContext = command.freshContext === true;
     const activeProviderThread = dispatchProviderThread(
       projection,
-      { ...command, delegatedCompletion },
+      { ...command, delegatedCompletion, askingProviderThreadId: dispatch.askingProviderThreadId },
       freshContext,
     );
     if (pendingMergeBackTransfersForThread(projection).length > 0) {
@@ -157,6 +175,28 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
         commandType: command.type,
         cause: `Thread ${command.threadId} has a pending merge-back transfer; queued merge-back consumption is not implemented yet.`,
       });
+    }
+    if (notification?.source.kind === "monitor" && notification.source.approvalBatch) {
+      const combined = extendQueuedApproval(projection, notification.source);
+      if (
+        combined &&
+        expandAssistantCitationsForProvider(combined.text).length <=
+          PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+      ) {
+        const now = yield* DateTime.now;
+        yield* emit(
+          events,
+          command,
+        )({
+          type: "message.updated",
+          threadId: command.threadId,
+          ...(combined.runId !== null && { runId: combined.runId }),
+          ...(combined.nodeId !== null && { nodeId: combined.nodeId }),
+          occurredAt: now,
+          payload: { ...combined, updatedAt: now },
+        });
+        return;
+      }
     }
     const queueProviderThread =
       activeProviderThread ??
@@ -319,7 +359,7 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
     const freshContext = command.freshContext === true;
     const activeProviderThread = dispatchProviderThread(
       projection,
-      { ...command, delegatedCompletion },
+      { ...command, delegatedCompletion, askingProviderThreadId: dispatch.askingProviderThreadId },
       freshContext,
     );
     const pendingMergeBackTransfers = pendingMergeBackTransfersForThread(projection);
@@ -395,8 +435,8 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
         commandId: command.commandId,
         commandType: command.type,
         cause: freshContext
-          ? "The current session is still running background agents or commands, and a fresh session would end them. Wait for them to finish, or press Stop, then send the message again."
-          : "The previous provider is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then send the message again.",
+          ? BACKGROUND_WORK_REFUSALS.freshSession
+          : BACKGROUND_WORK_REFUSALS.providerSwitch,
       });
     }
     const canResumeAcrossInstances = resumeFrom !== undefined;
@@ -455,6 +495,8 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
             lastRunOrdinal: ordinal,
             updatedAt: now,
           };
+    if (changesProviderThread(projection.thread, providerThread))
+      yield* ensureProviderCanChange(command, projection.thread);
     const providerThreadId = providerThread.id;
     const context = yield* prepareMessageContext({
       command,
@@ -611,6 +653,10 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
     command: MessageCommand,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+    options?: {
+      readonly preserveQueueHold: boolean;
+      readonly askingProviderThreadId?: MessageDispatch["askingProviderThreadId"];
+    },
   ) {
     yield* ensureWithinTurnInputLimit(command, command.text);
     let projection = yield* readMessageProjection(command, events);
@@ -624,8 +670,15 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
     if (titleEffect) yield* Ref.update(effects, (pending) => [...pending, titleEffect]);
 
     let modelSelection = command.modelSelection ?? projection.thread.modelSelection;
+    const askedOn =
+      options?.askingProviderThreadId ??
+      (command.steerFollowUpOfRunId === undefined
+        ? undefined
+        : projection.messages.find((message) => message.id === command.messageId)
+            ?.askingProviderThreadId);
+    const askingProviderThreadId = askingScheduledSession(projection, askedOn)?.id;
     const {
-      dispatchMode,
+      dispatchMode: resolvedMode,
       queuedRunStop,
       steerWhenReadyRunId,
       delegatedCompletion,
@@ -634,6 +687,13 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       outputSchema,
       sourcePlan,
     } = yield* resolveMessageDelivery(command, projection, modelSelection);
+    const dispatchMode =
+      resolvedMode.type === "steer_active" &&
+      askingProviderThreadId !== undefined &&
+      projection.runs.find((run) => run.id === resolvedMode.targetRunId)?.providerThreadId !==
+        askingProviderThreadId
+        ? { type: "queue_after_active" as const }
+        : resolvedMode;
     if (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") {
       yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
       yield* dispatchSteerIntoRun({
@@ -648,6 +708,7 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
               modelSelection),
         targetRunId: dispatchMode.targetRunId,
         message: userMessageContent({
+          askingProviderThreadId,
           command,
           text: dispatchText,
           notification,
@@ -691,7 +752,12 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       command.steerFollowUpOfRunId === undefined
         ? undefined
         : projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
-    const queueBehindRun = activeRun ?? worktreeMissingRun ?? steerFollowUpSource;
+    const rewind = rewindStarts.get(command.threadId);
+    const rewindRun =
+      rewind === undefined || command.restartContinuationOfRunId !== undefined
+        ? undefined
+        : projection.runs.find((run) => run.id === rewind.runId && run.status === "queued");
+    const queueBehindRun = activeRun ?? worktreeMissingRun ?? steerFollowUpSource ?? rewindRun;
     const incomingMessage = { ...command, delegatedCompletion };
     const followsQueue =
       queueBehindRun !== undefined &&
@@ -724,7 +790,7 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       (command.creationSource === "web" || command.creationSource === "mobile") &&
       command.scheduledTaskId === undefined;
     const heldRunsToRelease =
-      sentByUserFromClient && !worktreeSetupUnresolved
+      sentByUserFromClient && !options?.preserveQueueHold && !worktreeSetupUnresolved
         ? projection.runs.filter((run) => run.status === "queued" && run.queueHeld === true)
         : [];
     if (heldRunsToRelease.length > 0) {
@@ -751,6 +817,7 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
         : run.id === taskSourceRunId,
     )?.delegatedTaskId;
     const dispatch = {
+      askingProviderThreadId,
       command,
       modelSelection,
       text: dispatchText,
@@ -769,12 +836,12 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
     );
     // Buffered wakes need a Liverary run for output the CLI already started producing.
     // Stop still holds wakes that arrive before the active run settles.
-    const wakeSkipsHold =
+    const skipsInheritedHold =
       !worktreeSetupUnresolved &&
       activeRun !== undefined &&
       queueIsHeld &&
-      command.createdBy === "agent" &&
-      command.creationSource === "provider" &&
+      ((sentByUserFromClient && options?.preserveQueueHold) ||
+        (command.createdBy === "agent" && command.creationSource === "provider")) &&
       !(yield* stopReachedRun(command, command.threadId, activeRun.id));
     // A cancelled run may have read a steer, so only the user can release that follow-up.
     const held =
@@ -782,7 +849,7 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       steerFollowUpSource?.status === "cancelled" ||
       (heldRunsToRelease.length === 0 &&
         queueIsHeld &&
-        !wakeSkipsHold &&
+        !skipsInheritedHold &&
         queuedRunStop?.skipsHeldQueue !== true);
     return yield* dispatchQueuedMessage(dispatch, projection, events, effects, {
       behind: queueBehindRun,

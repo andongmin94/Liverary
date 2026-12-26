@@ -7,11 +7,11 @@ import {
   EventId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
   ProviderThreadId,
   RunId,
   ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

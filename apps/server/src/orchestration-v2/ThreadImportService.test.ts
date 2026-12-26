@@ -4,11 +4,10 @@ import {
   type CommandId,
   EnvironmentId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ThreadId,
-  threadMoveMessageId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/baseSchemas";
+import { threadMoveMessageId } from "@liverary/contracts/orchestratorMcp";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import type * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

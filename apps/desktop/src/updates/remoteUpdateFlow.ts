@@ -1,7 +1,8 @@
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 
-import type { DesktopUpdateRemoteOutcome, DesktopUpdateState } from "@liverary/contracts";
+import type { DesktopUpdateState } from "@liverary/contracts/ipc";
+import type { DesktopUpdateRemoteOutcome } from "@liverary/contracts/resourceTelemetry";
 
 export type RemoteDesktopUpdateStep =
   | { readonly action: "check" }

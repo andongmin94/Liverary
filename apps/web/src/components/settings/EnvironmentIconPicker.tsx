@@ -1,11 +1,10 @@
+import { AuthSettingsWriteScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
-  AuthSettingsWriteScope,
   ENVIRONMENT_MACHINE_KINDS,
   isEnvironmentMachineKind,
-  resolveEnvironmentMachineKind,
-  type EnvironmentId,
-  type ServerConfig,
-} from "@liverary/contracts";
+} from "@liverary/contracts/environment";
+import { resolveEnvironmentMachineKind, type ServerConfig } from "@liverary/contracts/server";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

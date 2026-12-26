@@ -1,18 +1,18 @@
 import { RegistryContext } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
-  DEFAULT_UNIFIED_SETTINGS,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderDriverKind,
-  type ServerProvider,
-  type UnifiedSettings,
   ScheduledTaskId,
   ThreadId,
-  type ScheduledTask,
-} from "@liverary/contracts";
+} from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId, ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ScheduledTask } from "@liverary/contracts/scheduledTask";
+import type { ServerProvider } from "@liverary/contracts/server";
+import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@liverary/contracts/settings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -62,6 +62,7 @@ const threadFamilyRead = {
 
 const state = vi.hoisted(() => ({
   connected: true,
+  pendingPhase: null as "connecting" | "connected" | null,
   tasksLoaded: true,
   remove: vi.fn(),
   tasks: [] as ScheduledTask[],
@@ -85,6 +86,7 @@ function taskList(id: string) {
 
 function setup() {
   state.connected = true;
+  state.pendingPhase = null;
   state.tasksLoaded = true;
   state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
   state.tasks = [task];
@@ -113,7 +115,7 @@ function environment() {
     environmentId,
     label: "Laptop",
     entry: { target: { _tag: "PrimaryConnectionTarget" } },
-    connection: { phase: state.connected ? "connected" : "disconnected" },
+    connection: { phase: state.pendingPhase ?? (state.connected ? "connected" : "disconnected") },
     serverConfig: state.connected
       ? { environment: { platform: "linux", capabilities: { oneTimeSchedules: true } } }
       : null,
@@ -295,7 +297,7 @@ describe("ScheduledTasksSettings", () => {
       await fillTitleAndPrompt();
       await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
       await page.getByRole("option", { name: /GPT-5.4/ }).click();
-      await expect.element(page.getByRole("button", { name: "High", exact: true })).toBeVisible();
+      await expect.element(page.getByRole("button", { name: "높음", exact: true })).toBeVisible();
       await page.getByRole("button", { name: editing ? "작업 저장" : "작업 만들기" }).click();
       await vi.waitFor(() =>
         expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
@@ -310,9 +312,9 @@ describe("ScheduledTasksSettings", () => {
     const selection = setupEffortTask();
     await using screen = await render(<ScheduledTasksSettings taskId={task.id} />);
     await fillTitleAndPrompt();
-    await page.getByRole("button", { name: "High", exact: true }).click();
+    await page.getByRole("button", { name: "높음", exact: true }).click();
     await page.getByRole("menuitemradio", { name: /^Low/ }).click();
-    await expect.element(page.getByRole("button", { name: "Low", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "낮음", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "작업 저장" }).click();
     await vi.waitFor(() =>
       expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
@@ -330,7 +332,7 @@ describe("ScheduledTasksSettings", () => {
     await screen.rerender(<ScheduledTasksSettings taskId={task.id} />);
     await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
     await page.getByRole("option", { name: /Plain model/ }).click();
-    expect(page.getByRole("button", { name: "High", exact: true }).query()).toBeNull();
+    expect(page.getByRole("button", { name: "높음", exact: true }).query()).toBeNull();
     await page.getByRole("button", { name: "작업 저장" }).click();
     await vi.waitFor(() =>
       expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
@@ -341,6 +343,46 @@ describe("ScheduledTasksSettings", () => {
       }),
     );
   });
+
+  it.each([
+    { runs: "in new threads", threadId: null, hidden: "gpt-5.4", name: "GPT-5.4" },
+    { runs: "in one thread", threadId: task.threadId, hidden: "gpt-5.5", name: "Bound model" },
+  ])("names the hidden model of a task that runs $runs", async ({ threadId, hidden, name }) => {
+    const selection = setupEffortTask();
+    state.tasks = [{ ...task, threadId, modelSelection: selection }];
+    state.settings = {
+      ...state.settings,
+      providerModelPreferences: {
+        [selection.instanceId]: { hiddenModels: [hidden], modelOrder: [] },
+      },
+    };
+    await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    await expect.element(page.getByRole("button", { name: "작업 저장" })).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name, exact: true }), { timeout: 3_000 })
+      .toBeVisible();
+  });
+
+  it("shows loading instead of disconnected while a machine's config is pending", async () => {
+    setup();
+    state.connected = false;
+    await using screen = await render(<ScheduledTasksSettings />);
+    for (const phase of ["connecting", "connected"] as const) {
+      state.pendingPhase = phase;
+      await screen.rerender(<ScheduledTasksSettings key={phase} />);
+      await expect
+        .element(screen.getByRole("status", { name: "예약된 작업 불러오는 중…" }))
+        .toBeVisible();
+      await expect.element(screen.getByText("환경 연결 끊김")).not.toBeInTheDocument();
+    }
+    state.secondary = true;
+    await screen.rerender(<ScheduledTasksSettings key="multi" />);
+    await expect.element(screen.getByText(/Not connected/)).not.toBeInTheDocument();
+    state.pendingPhase = null;
+    await screen.rerender(<ScheduledTasksSettings key="disconnected" />);
+    await expect.element(screen.getByText(/연결되지 않음: Laptop/)).toBeVisible();
+  });
+
   it("creates on a permitted secondary and reacts to permission changes", async () => {
     setup();
     state.secondary = true;

@@ -1,8 +1,5 @@
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ThreadId,
-} from "@liverary/contracts";
+import { AuthOrchestrationOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,

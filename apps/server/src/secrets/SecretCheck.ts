@@ -1,4 +1,5 @@
-import type { SecretReference, SecretSourceCheckResult } from "@liverary/contracts";
+import type { SecretReference } from "@liverary/contracts/secretReference";
+import type { SecretSourceCheckResult } from "@liverary/contracts/settingsSecretValue";
 import * as SecretResolver from "@liverary/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

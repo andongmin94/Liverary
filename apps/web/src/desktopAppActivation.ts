@@ -1,16 +1,15 @@
-import { msg } from "gt-react";
-import { m } from "./i18n/messages";
-
+import type { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
 import type {
   DesktopAppActivationFailure,
   DesktopAppActivationRequest,
   DesktopAppActivationResponse,
-  EnvironmentId,
+} from "@liverary/contracts/desktopAppActivation";
+import type {
   ExecutionEnvironmentPlatformOs,
-  ProjectId,
   ScopedProjectRef,
-  ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/environment";
+import { msg } from "gt-react";
+import { m } from "./i18n/messages";
 
 export interface DesktopAppActivationProject {
   readonly id: ProjectId;

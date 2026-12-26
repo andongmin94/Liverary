@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import type { FakeHost } from "../FakeHost.ts";
 import { doStep } from "./Actors.ts";
 import type { HostRef, StoryStep } from "./Runner.ts";

@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@liverary/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../connection/catalog";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -46,4 +46,8 @@ export function startHostEnvironmentLookup(): void {
     ?.getHostEnvironmentId?.()
     .then((environmentId) => appAtomRegistry.set(hostEnvironmentIdAtom, environmentId))
     .catch(() => {});
+}
+
+export function readHostEnvironmentId(): string | null {
+  return appAtomRegistry.get(hostEnvironmentIdAtom);
 }

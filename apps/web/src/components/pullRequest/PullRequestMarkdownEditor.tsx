@@ -1,10 +1,8 @@
 import { T, useGT } from "gt-react";
 import { useState } from "react";
-import {
-  AuthSourceControlWriteScope,
-  type EnvironmentId,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+import { AuthSourceControlWriteScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 
 import { cn } from "~/lib/utils";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";

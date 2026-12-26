@@ -1,4 +1,5 @@
-import type { EnvironmentId, PullRequestRef } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestRef } from "@liverary/contracts/pullRequest";
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { useMessages, msg } from "gt-react";

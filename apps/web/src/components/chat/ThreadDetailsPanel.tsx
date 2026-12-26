@@ -1,14 +1,14 @@
-import { lazy, Suspense, type ComponentProps, useState } from "react";
-import { useClientSettings } from "../../hooks/useSettings";
-import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
-import { Spinner } from "../ui/spinner";
+import { useState, type ComponentProps, lazy, Suspense } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
-import type { ThreadDetailsInput } from "./ThreadDetailsContents";
 import {
   resolveThreadDetailsOrder,
   resolveThreadDetailsVisibility,
   THREAD_DETAILS_ITEMS,
 } from "./threadDetailsItems";
+import { useClientSettings } from "../../hooks/useSettings";
+import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
+import { Spinner } from "../ui/spinner";
+import type { ThreadDetailsInput } from "./ThreadDetailsContents";
 
 const ThreadDetailsContents = lazy(() =>
   trackRequiredChunkLoad(() => import("./ThreadDetailsContents")),
@@ -29,7 +29,7 @@ export function ThreadDetailsPanel({ anchor, handle, ...props }: ThreadDetailsPa
       handle={handle}
       contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
         .map((item) => item.id)
-        .join()}`}
+        .join()}:${visible.changes}`}
       onContextMenu={(event) => {
         // Popups the card opens bubble here through React; they, fields, links, and selected text
         // keep their own menus.

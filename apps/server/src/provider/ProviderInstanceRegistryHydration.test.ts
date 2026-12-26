@@ -1,12 +1,11 @@
+import { ProjectId } from "@liverary/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { SecretProviderId } from "@liverary/contracts/secretReference";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  SecretProviderId,
   SecretProviderKind,
   type ServerSettings,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import { it as effectIt } from "@effect/vitest";

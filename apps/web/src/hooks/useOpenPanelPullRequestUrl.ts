@@ -1,7 +1,9 @@
 import { pullRequestReferenceHostTarget } from "@liverary/client-runtime/change-request-links";
 import { scopeProjectRef } from "@liverary/client-runtime/environment";
-import { EnvironmentId, ProjectId, type ScopedThreadRef } from "@liverary/contracts";
-import { AsyncResult, type AtomRegistry } from "effect/reactivity";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { resolvePullRequestReferenceHost } from "../components/pullRequest/pullRequestDetail.logic";
 import { readPullRequestDetailSnapshot, snapshotStorage } from "../state/pullRequestSnapshots";

@@ -1,4 +1,8 @@
-import type { IssueAssigneeCandidate, IssueDetail, IssueLabelCandidate } from "@liverary/contracts";
+import type {
+  IssueAssigneeCandidate,
+  IssueDetail,
+  IssueLabelCandidate,
+} from "@liverary/contracts/issue";
 import { foldSearchText } from "@liverary/shared/path";
 import { foldPullRequestCompletionSearch } from "@liverary/shared/pullRequestComposerTrigger";
 

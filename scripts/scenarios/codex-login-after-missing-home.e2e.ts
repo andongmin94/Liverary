@@ -1,4 +1,4 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { writeFakeCli } from "@liverary/provider-testing/fakeCli";
 import { expect } from "e2e";
 import * as Duration from "effect/Duration";

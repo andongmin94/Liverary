@@ -2,9 +2,9 @@ import {
   type AuthMcpApprovalDecision,
   type AuthMcpApprovalDetails,
   type AuthMcpClientAccess,
-  isRuntimeModeAbove,
   parseMcpApprovalCode,
-} from "@liverary/contracts";
+} from "@liverary/contracts/auth";
+import { isRuntimeModeAbove } from "@liverary/contracts/providerPolicy";
 import { isLoopbackHost } from "@liverary/shared/preview";
 
 /**

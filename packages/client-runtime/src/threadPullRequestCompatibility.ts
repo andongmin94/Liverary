@@ -1,8 +1,6 @@
-import type {
-  ExecutionEnvironmentCapabilities,
-  ThreadId,
-  ThreadPullRequestKey,
-} from "@liverary/contracts";
+import type { ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ExecutionEnvironmentCapabilities } from "@liverary/contracts/environment";
+import type { ThreadPullRequestKey } from "@liverary/contracts/threadPullRequest";
 import type { EnvironmentThreadShell } from "./state/models.ts";
 import { normalizeThreadPullRequestKey } from "./threadPullRequests.ts";
 

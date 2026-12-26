@@ -1,7 +1,5 @@
-import type { UsageProviderKind } from "@liverary/contracts";
-
-import { ProviderDriverKind } from "@liverary/contracts";
-
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { UsageProviderKind } from "@liverary/contracts/usage";
 import type { UsageMetric } from "./usageShortcuts";
 
 type UsageProviderPresentation = {

@@ -3,13 +3,10 @@ import {
   scopedThreadKey,
   scopeProjectRef,
 } from "@liverary/client-runtime/environment";
-import {
-  type EnvironmentId,
-  INCOGNITO_BROWSER_PROFILE_ID,
-  type PreviewSessionSnapshot,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@liverary/contracts/browserProfile";
+import type { ScopedProjectRef, ScopedThreadRef } from "@liverary/contracts/environment";
+import type { PreviewSessionSnapshot } from "@liverary/contracts/preview";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 

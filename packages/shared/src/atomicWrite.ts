@@ -34,21 +34,22 @@ const replacedMode = (fs: FileSystem.FileSystem, targetPath: string) =>
     ),
   );
 
-type AtomicWriteInput = {
+type AtomicWriteInput<E = never, R = never> = {
   readonly filePath: string;
   readonly contents: string | Iterable<string>;
+  readonly beforeRename?: Effect.Effect<void, E, R>;
 };
 
 /** Resolves symlink targets before renaming so writes preserve the link. Iterable contents stream in bounded batches. */
-export const writeFileStringAtomically = (input: AtomicWriteInput) =>
+export const writeFileStringAtomically = <E = never, R = never>(input: AtomicWriteInput<E, R>) =>
   resolveSymlinkTarget(input.filePath).pipe(
     Effect.flatMap((filePath) => writeFileStringAtomicallyAtResolvedPath({ ...input, filePath })),
   );
 
 /** Renames onto an already resolved destination; a replacement symlink cannot redirect the write. */
-export const writeFileStringAtomicallyAtResolvedPath = Effect.fn(
+const writeFileStringAtomicallyAtResolvedPath = Effect.fn(
   "atomicWrite.writeFileStringAtomicallyAtResolvedPath",
-)(function* (input: AtomicWriteInput) {
+)(function* <E = never, R = never>(input: AtomicWriteInput<E, R>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
@@ -96,6 +97,7 @@ export const writeFileStringAtomicallyAtResolvedPath = Effect.fn(
       yield* file.sync;
     }),
   );
+  if (input.beforeRename !== undefined) yield* input.beforeRename;
   yield* renameWithLockRetry(fs, platform, tempPath, targetPath);
   if (platform !== "win32") {
     // Once renamed, a directory sync error must not make callers roll back a successful write.

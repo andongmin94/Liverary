@@ -1,5 +1,6 @@
-import { type RuntimeRequestId, type ScopedThreadRef } from "@liverary/contracts";
-import { markdownProseDirection, textDirection } from "~/textDirection";
+import type { RuntimeRequestId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import { markdownFieldsDirection, markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
 import {
   memo,
@@ -104,6 +105,13 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
     return clearAutoAdvance;
   }, [activeQuestion?.id, responseDisabled]);
 
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- typing replaces the picked option, so it stops that option's auto-advance timer
+  useEffect(() => {
+    if (progress.customAnswer.length === 0 || autoAdvanceTimerRef.current === null) return;
+    window.clearTimeout(autoAdvanceTimerRef.current);
+    autoAdvanceTimerRef.current = null;
+  }, [progress.customAnswer]);
+
   // The panel's own window: a thread pop-out has its own keys and focus.
   const ownerDocument = useOwnerWindow().document;
 
@@ -190,14 +198,12 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
     return null;
   }
 
-  const promptDirection = markdownProseDirection(
-    prompt.questions
-      .flatMap((question) => [
-        question.header,
-        question.question,
-        ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
-      ])
-      .join(" "),
+  const promptDirection = markdownFieldsDirection(
+    prompt.questions.flatMap((question) => [
+      question.header,
+      question.question,
+      ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
+    ]),
   );
   const questionTextAlign = promptDirection === "rtl" ? "text-right" : "text-left";
 

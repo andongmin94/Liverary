@@ -1,28 +1,22 @@
-import { m } from "~/i18n/messages";
 import { runAtomCommand } from "@liverary/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
-import { providerClients } from "@liverary/client-runtime/provider-clients";
 import {
-  type EnvironmentId,
-  type ModelSelection,
-  type ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderModel,
-  type ServerSettings,
-  TextGeneratorError,
-  type TextGeneratorConfig,
-  type TextGeneratorKind,
-  type TextGeneratorModel,
-} from "@liverary/contracts";
-import * as Cause from "effect/Cause";
-import * as Effect from "effect/Effect";
-import { getMessages, msg, useMessages } from "gt-react";
-import { m as koreanMessages } from "~/i18n/messages";
-import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
-
+  createTextGeneratorModelAtoms,
+  textGeneratorBrand,
+  textGeneratorDisplayName,
+  textGeneratorModelsKey,
+} from "@liverary/client-runtime/text-generators";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProvider, ServerProviderModel } from "@liverary/contracts/server";
+import type {
+  ServerSettings,
+  TextGeneratorConfig,
+  TextGeneratorModel,
+} from "@liverary/contracts/settings";
+import { getMessages, useMessages } from "gt-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   deriveProviderInstanceEntries,
   type ProviderInstanceEntry,
@@ -32,196 +26,21 @@ import type { MessageResolver } from "./i18n/messages";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { formatEnvironmentQueryError } from "./state/query";
 import { serverEnvironment } from "./state/server";
-
-export interface TextGeneratorPreset {
-  readonly id: "openai" | "openrouter" | "anthropic" | "custom";
-  readonly label: string;
-  readonly kind: TextGeneratorKind;
-  /** Empty for a custom server, whose URL the user enters. */
-  readonly baseUrl: string;
-}
-
-export const TEXT_GENERATOR_PRESETS: ReadonlyArray<TextGeneratorPreset> = [
-  { id: "openai", label: "OpenAI", kind: "openaiCompatible", baseUrl: "https://api.openai.com/v1" },
-  {
-    id: "openrouter",
-    label: "OpenRouter",
-    kind: "openaiCompatible",
-    baseUrl: "https://openrouter.ai/api/v1",
-  },
-  {
-    id: "anthropic",
-    label: "Anthropic",
-    kind: "anthropic",
-    baseUrl: "https://api.anthropic.com/v1",
-  },
-  {
-    id: "custom",
-    label: msg("Custom (OpenAI-compatible)"),
-    kind: "openaiCompatible",
-    baseUrl: "",
-  },
-];
-
-export function textGeneratorDisplayName(
-  config: TextGeneratorConfig,
-  resolve: MessageResolver = koreanMessages,
-): string {
-  if (config.label) return config.label;
-  const preset = TEXT_GENERATOR_PRESETS.find(
-    (candidate) => candidate.baseUrl === config.baseUrl && candidate.kind === config.kind,
-  );
-  if (preset) return resolve(preset.label);
-  try {
-    return new URL(config.baseUrl).host;
-  } catch {
-    return config.baseUrl;
-  }
-}
-
-/**
- * The service a text generator reaches, which picks its picker icon. It stands in for the driver
- * kind in picker entries only, so generators of one service share an icon and get instance badges.
- */
-export function textGeneratorBrand(config: Pick<TextGeneratorConfig, "kind" | "baseUrl">) {
-  if (config.kind === "anthropic") return ProviderDriverKind.make("anthropic");
-  let url: URL | null = null;
-  try {
-    url = new URL(config.baseUrl);
-  } catch {}
-  const host = url?.hostname ?? "";
-  if (host === "openrouter.ai" || host.endsWith(".openrouter.ai")) {
-    return ProviderDriverKind.make("openrouter");
-  }
-  if (host === "api.openai.com") return ProviderDriverKind.make("openai");
-  if (url?.port === "11434" || host.includes("ollama")) return ProviderDriverKind.make("ollama");
-  return ProviderDriverKind.make("openaiCompatible");
-}
-
-/**
- * A new text generator id. Selections name a text generator by the same id as a provider
- * instance, so it must not match a configured instance, a driver's default instance, or
- * another text generator.
- */
-export function nextTextGeneratorId(
-  base: string,
-  settings: Pick<ServerSettings, "providerInstances" | "textGenerators">,
-  providers: ReadonlyArray<Pick<ServerProvider, "instanceId">>,
-): ProviderInstanceId {
-  const taken = new Set<string>([
-    ...Object.keys(settings.providerInstances),
-    ...Object.keys(settings.textGenerators),
-    ...providers.map((provider) => provider.instanceId),
-    ...providerClients.definitions.map((definition) => definition.driverKind),
-  ]);
-  let id = base;
-  for (let suffix = 2; taken.has(id); suffix += 1) {
-    id = `${base}-${suffix}`;
-  }
-  return ProviderInstanceId.make(id);
-}
+import { m } from "~/i18n/messages";
+import * as Cause from "effect/Cause";
+import { msg } from "gt-react";
+import * as Schema from "effect/Schema";
+import { TextGeneratorError } from "@liverary/contracts";
 
 const isTextGeneratorError = Schema.is(TextGeneratorError);
 
-function formatGeneratorError(cause: Cause.Cause<unknown>, resolve: MessageResolver = m): string {
-  const error = Cause.squash(cause);
-  if (!isTextGeneratorError(error)) return formatEnvironmentQueryError(cause, resolve);
-  if (error.http) {
-    const { label, status, providerMessage } = error.http;
-    const reason =
-      status === 401 || status === 403
-        ? resolve(msg("Rejected the API key"))
-        : status === 404
-          ? resolve(msg("Could not find that model or endpoint"))
-          : status === 429
-            ? resolve(msg("Rate-limiting requests"))
-            : resolve(msg`Returned HTTP ${{ value0: String(status) }}`);
-    return resolve(
-      msg`${{ value0: label }}: ${{ reason }}${{ value2: providerMessage ? `: ${providerMessage}` : "." }}`,
-    );
-  }
-  const text = error.detail;
-  switch (text) {
-    case "Couldn't read this environment's settings.":
-      return resolve(msg("Couldn't read this environment's settings."));
-    case "Your organization's provider policy turns off text generators.":
-      return resolve(msg("Your organization's provider policy turns off text generators."));
-    case "That text generator no longer exists.":
-      return resolve(msg("That text generator no longer exists."));
-  }
-  const generatorOff = /^(.+) is off\. Turn it on in Settings → Providers\.$/.exec(text);
-  if (generatorOff)
-    return resolve(
-      msg`${{ value0: String(generatorOff[1]) }} is off. Turn it on in Settings → Providers.`,
-    );
-  const generatorModels = /^(.+) lists no models to test with\.$/.exec(text);
-  if (generatorModels)
-    return resolve(msg`${{ value0: String(generatorModels[1]) }} lists no models to test with.`);
-  const generatorReach = /^Couldn't reach (.+)\. Check the base URL and your connection\.$/.exec(
-    text,
-  );
-  if (generatorReach)
-    return resolve(
-      msg`Could not reach ${{ value0: String(generatorReach[1]) }}. Check the base URL and your connection.`,
-    );
-  const generatorReply = /^(.+) returned a reply Liverary couldn't read\.$/.exec(text);
-  if (generatorReply)
-    return resolve(
-      msg`${{ value0: String(generatorReply[1]) }} returned a reply Liverary could not read.`,
-    );
-  const generatorTimeout = /^(.+) took too long to respond\.$/.exec(text);
-  if (generatorTimeout)
-    return resolve(msg`${{ value0: String(generatorTimeout[1]) }} took too long to respond.`);
-  const generatorLimit = /^(.+) reached its output limit\.$/.exec(text);
-  if (generatorLimit)
-    return resolve(msg`${{ value0: String(generatorLimit[1]) }} reached its output limit.`);
-  const generatorEmpty = /^(.+) returned no text\.$/.exec(text);
-  if (generatorEmpty)
-    return resolve(msg`${{ value0: String(generatorEmpty[1]) }} returned no text.`);
-  return text;
-}
-
-type ModelsKey = readonly [
-  environmentId: EnvironmentId,
-  id: ProviderInstanceId,
-  // The connection settings, so editing them asks again instead of reusing a stale list.
-  kind: TextGeneratorKind,
-  baseUrl: string,
-  apiKey: TextGeneratorConfig["apiKey"],
-];
-
-const refreshCountAtom = Atom.family((key: string) =>
-  Atom.make(0).pipe(Atom.keepAlive, Atom.withLabel(`text-generator-refresh:${key}`)),
+const textGeneratorModels = createTextGeneratorModelAtoms(
+  serverEnvironment.listTextGeneratorModels,
 );
 
-const textGeneratorModelsAtom = Atom.family((key: string) => {
-  const [environmentId, id] = JSON.parse(key) as ModelsKey;
-  return Atom.make((get) => {
-    // Read again after a refresh; the server's cache already holds the new list by then.
-    get(refreshCountAtom(`${environmentId}:${id}`));
-    return serverEnvironment.listTextGeneratorModels
-      .run(get.registry, { environmentId, input: { id } })
-      .pipe(
-        Effect.map((result) => result.models),
-        Effect.catchCause((cause) => Effect.fail(formatGeneratorError(cause))),
-      );
-  }).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`text-generator-models:${key}`));
-});
-
-const textGeneratorCatalogAtom = Atom.family((keys: string) =>
-  Atom.make((get) =>
-    (JSON.parse(keys) as ReadonlyArray<string>).map((key) => get(textGeneratorModelsAtom(key))),
-  ).pipe(Atom.withLabel(`text-generator-catalog:${keys}`)),
-);
-
-/**
- * Has open pickers ask the server again. Needed after a saved key changes: clients only see the
- * redaction marker, so the cache key does not change with it.
- */
-export function rereadTextGeneratorModels(environmentId: EnvironmentId, id: ProviderInstanceId) {
-  const atom = refreshCountAtom(`${environmentId}:${id}`);
-  appAtomRegistry.set(atom, appAtomRegistry.get(atom) + 1);
-}
+/** Has open pickers ask the server again, as after a saved key changed. */
+export const rereadTextGeneratorModels = (environmentId: EnvironmentId, id: ProviderInstanceId) =>
+  textGeneratorModels.reread(appAtomRegistry, environmentId, id);
 
 /**
  * Asks the API for its model list again, skipping the server's cache, then has open pickers
@@ -285,15 +104,7 @@ export function useTextGeneratorModels(
   config: TextGeneratorConfig,
 ): AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, unknown> {
   return useAtomValue(
-    textGeneratorModelsAtom(
-      JSON.stringify([
-        environmentId,
-        id,
-        config.kind,
-        config.baseUrl,
-        config.apiKey,
-      ] satisfies ModelsKey),
-    ),
+    textGeneratorModels.modelsAtom(textGeneratorModelsKey(environmentId, id, config)),
   );
 }
 
@@ -370,16 +181,10 @@ export function useTextGenerationTargets(input: {
           .map(([id, config]) => ({
             id,
             config,
-            key: JSON.stringify([
-              environmentId,
-              id,
-              config.kind,
-              config.baseUrl,
-              config.apiKey,
-            ] satisfies ModelsKey),
+            key: textGeneratorModelsKey(environmentId, id, config),
           }));
   const results = useAtomValue(
-    textGeneratorCatalogAtom(JSON.stringify(generators.map((generator) => generator.key))),
+    textGeneratorModels.catalogAtom(JSON.stringify(generators.map((generator) => generator.key))),
   );
   const generatorProviders = generators.map(({ id, config }, index) =>
     textGeneratorSnapshot(
@@ -403,4 +208,62 @@ export function useTextGenerationTargets(input: {
       ...deriveProviderInstanceEntries(generatorProviders),
     ],
   };
+}
+
+function formatGeneratorError(cause: Cause.Cause<unknown>, resolve: MessageResolver = m): string {
+  const error = Cause.squash(cause);
+  if (!isTextGeneratorError(error)) return formatEnvironmentQueryError(cause, resolve);
+  if (error.http) {
+    const { label, status, providerMessage } = error.http;
+    const reason =
+      status === 401 || status === 403
+        ? resolve(msg("Rejected the API key"))
+        : status === 404
+          ? resolve(msg("Could not find that model or endpoint"))
+          : status === 429
+            ? resolve(msg("Rate-limiting requests"))
+            : resolve(msg`Returned HTTP ${{ value0: String(status) }}`);
+    return resolve(
+      msg`${{ value0: label }}: ${{ reason }}${{ value2: providerMessage ? `: ${providerMessage}` : "." }}`,
+    );
+  }
+  const text = error.detail;
+  switch (text) {
+    case "Couldn't read this environment's settings.":
+      return resolve(msg("Couldn't read this environment's settings."));
+    case "Your organization's provider policy turns off text generators.":
+      return resolve(msg("Your organization's provider policy turns off text generators."));
+    case "That text generator no longer exists.":
+      return resolve(msg("That text generator no longer exists."));
+  }
+  const generatorOff = /^(.+) is off\. Turn it on in Settings → Providers\.$/.exec(text);
+  if (generatorOff)
+    return resolve(
+      msg`${{ value0: String(generatorOff[1]) }} is off. Turn it on in Settings → Providers.`,
+    );
+  const generatorModels = /^(.+) lists no models to test with\.$/.exec(text);
+  if (generatorModels)
+    return resolve(msg`${{ value0: String(generatorModels[1]) }} lists no models to test with.`);
+  const generatorReach = /^Couldn't reach (.+)\. Check the base URL and your connection\.$/.exec(
+    text,
+  );
+  if (generatorReach)
+    return resolve(
+      msg`Could not reach ${{ value0: String(generatorReach[1]) }}. Check the base URL and your connection.`,
+    );
+  const generatorReply = /^(.+) returned a reply Liverary couldn't read\.$/.exec(text);
+  if (generatorReply)
+    return resolve(
+      msg`${{ value0: String(generatorReply[1]) }} returned a reply Liverary could not read.`,
+    );
+  const generatorTimeout = /^(.+) took too long to respond\.$/.exec(text);
+  if (generatorTimeout)
+    return resolve(msg`${{ value0: String(generatorTimeout[1]) }} took too long to respond.`);
+  const generatorLimit = /^(.+) reached its output limit\.$/.exec(text);
+  if (generatorLimit)
+    return resolve(msg`${{ value0: String(generatorLimit[1]) }} reached its output limit.`);
+  const generatorEmpty = /^(.+) returned no text\.$/.exec(text);
+  if (generatorEmpty)
+    return resolve(msg`${{ value0: String(generatorEmpty[1]) }} returned no text.`);
+  return text;
 }

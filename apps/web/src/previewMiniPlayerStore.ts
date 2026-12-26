@@ -1,5 +1,7 @@
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
-import type { DevicePlatform, ScopedThreadRef, ThreadId } from "@liverary/contracts";
+import type { ThreadId } from "@liverary/contracts/baseSchemas";
+import type { DevicePlatform } from "@liverary/contracts/device";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { create } from "zustand";
 
 export interface PreviewMiniPlayerPosition {

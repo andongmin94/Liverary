@@ -1,10 +1,10 @@
-import { EnvironmentId, ServerConfig, type ServerSelfUpdateOutcome } from "@liverary/contracts";
-import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { ServerConfig, ServerSelfUpdateOutcome } from "@liverary/contracts/server";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { serverEnvironment } from "~/state/server";
-import { environmentSession } from "~/state/session";
 import { toastManager } from "../ui/toast";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 import type { UpdateEverythingRun } from "./updateEverything.logic";
@@ -13,6 +13,8 @@ import {
   setUpdateEverythingRun,
   startDesktopUpdateLaunchNotice,
 } from "./updateEverythingRun";
+import * as Schema from "effect/Schema";
+import { environmentSession } from "~/state/session";
 
 const decodeConfig = Schema.decodeUnknownSync(ServerConfig);
 

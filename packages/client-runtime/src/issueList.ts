@@ -1,5 +1,5 @@
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   IssueListCursors,
   IssueListEntry,
   IssueListProjectError,
@@ -7,9 +7,8 @@ import type {
   IssueListSort,
   IssueScopeRef,
   IssueTrackerSummary,
-  ProjectId,
-  SourceControlProviderKind,
-} from "@liverary/contracts";
+} from "@liverary/contracts/issue";
+import type { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 
 import { splitsSurrogatePair } from "@liverary/shared/assistantCitations";
 import { pullRequestFilterProjects } from "./pullRequestProjectFilter.ts";
@@ -238,6 +237,9 @@ function issueOrder(sort: IssueListSort) {
   return (left: IssueListEntry, right: IssueListEntry) => date(right) - date(left);
 }
 
+const issueScopeKey = ({ host, scope }: Pick<IssueScopeRef, "host" | "scope">) =>
+  `${host} ${scope}`.toLowerCase();
+
 export function groupIssues(
   held: ReadonlyMap<EnvironmentId, HeldIssuePage>,
   query: string,
@@ -254,6 +256,12 @@ export function groupIssues(
     }
   >();
   const listed = new Set<string>();
+  // A saved list can be weeks old, so it adds nothing to a scope that another environment answered.
+  const answered = new Set(
+    [...held.values()].flatMap(({ answer }) =>
+      "saved" in answer ? [] : (answer.scopes ?? answer.entries).map(issueScopeKey),
+    ),
+  );
   const reported = new Map<string, EnvironmentId>();
   const needle = query.toLowerCase();
   for (const [environmentId, page] of held) {
@@ -269,7 +277,7 @@ export function groupIssues(
     for (const entry of page.entries) {
       const key = issueTrackerKey(entry);
       const group = byTracker.get(key);
-      if (!group) continue;
+      if (!group || ("saved" in page.answer && answered.has(issueScopeKey(entry)))) continue;
       // A tracker that cannot search is narrowed here instead.
       if (
         needle.length > 0 &&
@@ -317,6 +325,8 @@ export function issueFilterScopes(
   const scopes: Array<{ readonly environmentId: EnvironmentId; readonly input: IssueScopeRef }> =
     [];
   for (const [environmentId, page] of held) {
+    // Offering a saved scope would ask its tracker before the list has answered.
+    if ("saved" in page.answer) continue;
     for (const project of projects) {
       if (project.environmentId !== environmentId) continue;
       for (const { tracker: kind, host, scope } of sourceControlClients.issueBindings(

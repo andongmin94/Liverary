@@ -1,4 +1,5 @@
-import type { EnvironmentId, ThreadContextRecord } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ThreadContextRecord } from "@liverary/contracts/composerContext";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../../i18n/messages";

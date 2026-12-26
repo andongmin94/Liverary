@@ -1,3 +1,4 @@
+import { stepAttemptId } from "./projectionPayloads.ts";
 import { ThreadId, TurnItemId } from "@liverary/contracts";
 import type { makeProjectionTurnFolds } from "./projectionTurnFolds.ts";
 import * as Effect from "effect/Effect";
@@ -62,11 +63,7 @@ export function makeProjectionWindowReader(
                   LEFT JOIN orchestration_v2_projection_nodes AS node
                     ON ${deferWorkEnabled ? 1 : 0} = 1 AND node.node_id = item.node_id
                   LEFT JOIN orchestration_v2_projection_run_attempts AS attempt
-                    ON ${deferWorkEnabled ? 1 : 0} = 1 AND attempt.attempt_id = (
-                      SELECT attempt_id FROM orchestration_v2_projection_run_attempts
-                      WHERE run_id = item.run_id AND root_node_id = COALESCE(node.root_node_id, item.node_id)
-                      ORDER BY attempt_ordinal DESC LIMIT 1
-                    )
+                    ON ${deferWorkEnabled ? 1 : 0} = 1 AND attempt.attempt_id = (${stepAttemptId(sql)})
                   WHERE item.thread_id = ${threadId}
                     AND ${indexPredicate}
                     AND item.ordinal <= COALESCE(

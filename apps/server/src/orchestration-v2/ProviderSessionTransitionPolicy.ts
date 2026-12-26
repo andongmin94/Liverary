@@ -1,9 +1,6 @@
-import type {
-  ModelSelection,
-  ProviderDriverKind,
-  ProviderInteractionMode,
-  RuntimeMode,
-} from "@liverary/contracts";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ProviderInteractionMode, RuntimeMode } from "@liverary/contracts/providerPolicy";
 import { modelSelectionsEqual } from "@liverary/shared/model";
 
 import type { ProviderContinuationIdentity } from "@liverary/provider-core/server/driver";

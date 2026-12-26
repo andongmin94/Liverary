@@ -4,7 +4,7 @@ import type {
   AdvertisedEndpointReachability,
   AdvertisedEndpointSource,
   AdvertisedEndpointStatus,
-} from "@liverary/contracts";
+} from "@liverary/contracts/remoteAccess";
 
 export interface CreateAdvertisedEndpointInput {
   readonly id: string;

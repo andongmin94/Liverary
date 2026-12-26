@@ -1,6 +1,5 @@
 import * as Equal from "effect/Equal";
 import { useMessages, msg } from "gt-react";
-
 import { isForkComposerCommand, parseSideChatCommand } from "@liverary/shared/composerTrigger";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, readFreshSessionArm } from "./freshSessionArms";
@@ -8,44 +7,38 @@ import {
   mergeDirectPreviewAnnotation,
   shouldDockDraftHeroForSubmission,
   deriveComposerSendState,
-  messageContextForSend,
-  type ComposerSendSnapshot,
   formatOutgoingPrompt,
   planComposerTurn,
   deriveComposerSendTitle,
   snapshotComposerSend,
   withMessageContext,
+  messageContextForSend,
+  type ComposerSendSnapshot,
 } from "../ChatView.logic";
 import { isUsageLimitsCommand } from "@liverary/shared/usageLimits";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ResponseContextRecord,
-  type ThreadContextRecord,
-  type ThreadId,
-} from "@liverary/contracts";
+import { AuthOrchestrationOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type {
+  ResponseContextRecord,
+  ThreadContextRecord,
+} from "@liverary/contracts/composerContext";
 import {
   declinePendingApprovals,
   sendApprovalFeedback,
 } from "@liverary/client-runtime/state/thread-requests";
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
-import { type SetStateAction, useRef } from "react";
+import { type SetStateAction, useRef, type Dispatch } from "react";
 import { settlePromise, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { type ComposerSubmissionIntent } from "../../composer-logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import {
-  composerDraftContentChanged,
-  composerSendSettingsChanged,
-  sameDraftWorkspace,
-} from "../../lib/composerDraftChanges";
-import {
-  composerDraftHasNonPromptContent,
-  readComposerDraft,
   composerTargetKey,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   useComposerDraftStore,
+  composerDraftHasNonPromptContent,
+  readComposerDraft,
 } from "../../composerDraftStore";
 import {
   collectInlineContextIds,
@@ -67,27 +60,28 @@ import {
   multipleModelSendBlock,
   referencedThreadContexts,
 } from "./composerSend.logic";
-import { shouldSteerQueuedEdit } from "./composerSubmission";
+import {
+  composerDraftContentChanged,
+  composerSendSettingsChanged,
+  sameDraftWorkspace,
+} from "../../lib/composerDraftChanges";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
   FORK_UNAVAILABLE,
   type ComposerDispatchMode,
   type ForkLatest,
+  resolveComposerTextCommand,
 } from "@liverary/client-runtime/state/composer-dispatch";
-import { resolveComposerTextCommand } from "@liverary/client-runtime/state/composer-dispatch";
 import {
   readAttachmentUpload,
-  releaseSubmittedDraftAttachments,
   retryAttachmentUpload,
   startAttachmentUpload,
+  releaseSubmittedDraftAttachments,
 } from "../../lib/attachmentUploadQueue";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import {
-  countPreparingComposerImages,
-  holdComposerSend,
-  watchComposerSendEdits,
-} from "./preparingComposerImages";
+import { countPreparingComposerImages } from "./preparingImageStore";
+import { holdComposerSend, watchComposerSendEdits } from "./preparingComposerImages";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { readEnvironmentScope } from "../../state/session";
 import { ensureWorktreeLayoutApproved } from "../../worktreeLayoutApproval";
@@ -96,32 +90,32 @@ import {
   threadContextsOutsideEnvironment,
 } from "@liverary/shared/composerContextReferences";
 import {
-  type ComposerTurn,
-  type PreparedTurn,
-  warnExpiredContexts,
   draftFanoutSelectionsAtom,
   draftSendState,
-  liveAttachmentCapabilities,
   type MultipleModelTarget,
   resolveMultipleModelTargets,
   prepareTurnAttachments,
   restoreComposerDraft,
+  type ComposerTurn,
+  type PreparedTurn,
+  warnExpiredContexts,
+  liveAttachmentCapabilities,
 } from "./chatViewSend";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@liverary/client-runtime/state/shell";
-import type { Dispatch } from "react";
 import type { ProviderInstanceEntry } from "../../providerInstances";
-import type { ChatComposerHandle } from "../../composerHandleContext";
 import type { useLogicalProjectEnvironments } from "../../hooks/useLogicalProjectEnvironments";
-import type { useComposerFeedback } from "./ComposerFeedback";
 import type { useDraftEnvironmentRouting } from "./useDraftEnvironmentRouting";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
 import type { usePendingThreadRequests } from "./usePendingThreadRequests";
 import type { useQueuedRunEdit } from "./useQueuedRunEdit";
 import type { useUsageLimitsPanel } from "./useUsageLimitsPanel";
 import type { useWorktreeSetup } from "./useWorktreeSetup";
+import { shouldSteerQueuedEdit } from "./composerSubmission";
+import type { ChatComposerHandle } from "../../composerHandleContext";
+import type { useComposerFeedback } from "./ComposerFeedback";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { useSingleModelSend, type SingleModelSendInput } from "./useSingleModelSend";
 
@@ -400,8 +394,7 @@ export function useComposerSend(input: ComposerSendInput) {
     if (sendsDraft) {
       clearComposerDraftContent(composerDraftTarget);
       if (isCurrentRouteThread()) {
-        promptRef.current = "";
-        composerRef.current?.resetCursorState();
+        writeToEditor("");
       }
     }
     const started = await settlePromise(async () => {
@@ -416,6 +409,7 @@ export function useComposerSend(input: ComposerSendInput) {
       if (!isCurrentRouteThread()) return false;
       return start({
         attachments,
+        draftAttachments: snapshot.attachments,
         ...withMessageContext({
           text: snapshot.messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
           context: messageContextForSend(snapshot, attachments),
@@ -445,8 +439,7 @@ export function useComposerSend(input: ComposerSendInput) {
       }
       if (!startedOk && isSendingDraftOpen()) {
         const prompt = readDraft()?.prompt ?? promptAtSend;
-        promptRef.current = prompt;
-        composerRef.current?.resetCursorState({ prompt });
+        writeToEditor(prompt);
       }
       return;
     }
@@ -519,8 +512,7 @@ export function useComposerSend(input: ComposerSendInput) {
         keepSavedUntil,
       });
       if (cleared && sourceIsActive) {
-        promptRef.current = "";
-        composerRef.current?.resetCursorState();
+        writeToEditor("");
       }
       return cleared;
     };
@@ -996,8 +988,7 @@ export function useComposerSend(input: ComposerSendInput) {
         clearComposerDraftContent(composerDraftTarget);
         if (replyTo) useComposerDraftStore.getState().setReplyTo(composerDraftTarget, replyTo);
         if (isCurrentRouteThread()) {
-          promptRef.current = "";
-          composerRef.current?.resetCursorState();
+          writeToEditor("");
         }
       };
       if (localCommand.type === "feedback") {
@@ -1039,6 +1030,18 @@ export function useComposerSend(input: ComposerSendInput) {
     });
   };
 
+  // After a wait the composer can show another draft: another thread's, a question's answer, or a
+  // queued message opened for an edit. Then only the store takes the prompt.
+  const writeToEditor = (
+    prompt: string,
+    cursorState?: { readonly cursor: number; readonly detectTrigger: boolean },
+  ) => {
+    const composer = composerRef.current;
+    if (composer?.getAttachmentTargetKey() !== composerTargetKey(composerDraftTarget)) return false;
+    promptRef.current = prompt;
+    composer.resetCursorState({ prompt, ...cursorState });
+    return true;
+  };
   const onSend = async (
     e?: { preventDefault: () => void },
     dispatchMode: ComposerDispatchMode = "auto",
@@ -1075,8 +1078,7 @@ export function useComposerSend(input: ComposerSendInput) {
           return false;
         setComposerDraftPrompt(composerDraftTarget, "");
         if (isCurrentRouteThread()) {
-          promptRef.current = "";
-          composerRef.current?.resetCursorState();
+          writeToEditor("");
         }
         return true;
       };
@@ -1246,6 +1248,10 @@ export function useComposerSend(input: ComposerSendInput) {
   };
 
   const onSendLatest = useStableCallback(onSend);
+  const notSentToastId = `chat-send-draft-not-sent:${draftId}`;
+  // Auto balance can move a draft to another machine, and so to another key, while it stays open.
+  const isStillOpen = () => currentRouteThreadKeyRef.current !== null;
+
   const sendWithEnvironmentRefresh = async (...args: Parameters<typeof onSend>) => {
     const refresh =
       args[3] || sendInFlightRef.current || readPendingEnvironmentChange() !== null
@@ -1254,18 +1260,20 @@ export function useComposerSend(input: ComposerSendInput) {
     if (refresh === null) return onSend(...args);
     const { result, draftReady } = await waitBeforeSend(refresh);
     if (!draftReady) return;
-    if (result === "changed") return reportDraftChangedBeforeSend();
+    if (result === "changed" || !isStillOpen()) return reportDraftChangedBeforeSend();
     if (result) return onSendLatest(...args);
   };
   const sendWithEnvironmentRefreshLatest = useStableCallback(sendWithEnvironmentRefresh);
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
+    toastManager.close(notSentToastId);
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
     const { result, draftReady, sameRoute } = await waitBeforeSend(workspaceDefault);
     if (result === "moved") reportDraftChangedBeforeSend();
-    if (result === false || result === "moved" || !draftReady || !sameRoute) return;
+    if (result === false || result === "moved" || !draftReady) return;
+    if (!sameRoute) return reportDraftChangedBeforeSend();
     return sendWithEnvironmentRefreshLatest(...args);
   };
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the

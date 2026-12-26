@@ -313,6 +313,8 @@ it.each([
   ["const icon = value.isT3Storage;", ["product identifier"]],
   ["cause.raisedByT3 !== true", ["product identifier"]],
   ['const marker = "__T3_ANTIGRAVITY_AUTH_URL__";', ["internal product marker"]],
+  ["declare const __T3CODE_SERVER_ASSETS__: Record<string, string>;", ["internal product marker"]],
+  ["merged.groups.allT3.currentCpuPercent", ["product identifier"]],
   ["  t3Home: Schema.optional(Schema.String),", ["product identifier"]],
   ["parsed.t3codeCommitHash", ["product identifier"]],
   ["const result = { statusT302: 1 };", []],
@@ -554,6 +556,11 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     [".github/workflows/ci.yml", "run: pnpm --filter @t3tools/web build"],
     ["apps/web/src/index.ts", "// oxlint-disable t3code/namespace-import"],
     ["package.json", '"oxlint-plugin-t3code": "workspace:*"'],
+    ["packages/contracts/src/resourceTelemetry.ts", "  allT3: ResourceTelemetryAggregate,"],
+    [
+      "apps/server/src/resourceTelemetry/Model.ts",
+      "allT3: aggregate(ordered, counters.liveraryProcesses),",
+    ],
   ] as const;
   const allowed = [
     ["apps/server/src/notes.ts", "// Legacy T3 home."],
@@ -596,11 +603,6 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["apps/web/src/i18n/translations/en.json", '"key": "Upstream package t3@{version}"'],
     ["apps/web/src/i18n/translations/ko.json", '"key": "T3 Code 기능 반영"'],
     ["packages/contracts/src/desktopBootstrap.ts", "  t3Home: Schema.optional(Schema.String),"],
-    ["packages/contracts/src/resourceTelemetry.ts", "  allT3: ResourceTelemetryAggregate,"],
-    [
-      "apps/server/src/resourceTelemetry/Model.ts",
-      "allT3: aggregate(ordered, counters.liveraryProcesses),",
-    ],
     [
       "packages/contracts/src/resourceTelemetry.ts",
       "  isT3Storage: Schema.optionalKey(Schema.Boolean),",

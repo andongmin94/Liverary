@@ -1,4 +1,4 @@
-import type { IssueState, IssueTrackerKind } from "@liverary/contracts";
+import type { IssueState, IssueTrackerKind } from "@liverary/contracts/issue";
 import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
 import { CircleCheckIcon, CircleDotIcon, CircleSlashIcon, TicketIcon } from "lucide-react";
 

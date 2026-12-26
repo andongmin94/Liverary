@@ -6,9 +6,11 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { type ClaudeSettings, TextGenerationError } from "@liverary/contracts";
+import { TextGenerationError } from "@liverary/contracts/git";
+import type { ClaudeSettings } from "@liverary/contracts/settings";
 import { imageMimeTypeFromBytes } from "@liverary/shared/image";
 import { resolveSpawnCommand } from "@liverary/shared/shell";
 import { deepMerge } from "@liverary/shared/Struct";
@@ -37,8 +39,10 @@ import {
   hasClaudeManagedMcpConfig,
   makeClaudeEnvironment,
 } from "../provider/Drivers/ClaudeHome.ts";
-import { readClaudeUserSettings } from "../provider/Drivers/ClaudeSkills.ts";
-import { readClaudeLaunchArgSettings } from "../orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
+import {
+  readClaudeLaunchArgSettings,
+  readClaudeUserSettings,
+} from "../provider/Drivers/ClaudeSkills.ts";
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 

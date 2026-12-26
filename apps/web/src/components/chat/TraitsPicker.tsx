@@ -13,15 +13,11 @@ import {
   selectableProviderOptionChoices,
   isReasoningSelect,
 } from "@liverary/client-runtime/model-traits";
-import {
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
-  type ScopedThreadRef,
-  type ServerProviderModel,
-} from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@liverary/contracts/model";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProviderModel } from "@liverary/contracts/server";
 import {
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,

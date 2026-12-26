@@ -1,5 +1,5 @@
-import type { ExecutionEnvironmentCapabilities } from "@liverary/contracts";
-import { ThreadId } from "@liverary/contracts";
+import { ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ExecutionEnvironmentCapabilities } from "@liverary/contracts/environment";
 import { describe, expect, it } from "@effect/vitest";
 import {
   canStartThreadPullRequestWatch,

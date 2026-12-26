@@ -1,6 +1,6 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { settlePromise } from "@liverary/client-runtime/state/runtime";
-import type { DesktopSshPasswordPromptRequest } from "@liverary/contracts";
+import type { DesktopSshPasswordPromptRequest } from "@liverary/contracts/ipc";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import { type M, msg, T, useGT, Var, useMessages } from "gt-react";

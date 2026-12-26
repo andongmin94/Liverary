@@ -1,33 +1,35 @@
-import type { ModelPreferences } from "@liverary/contracts/settings";
+import type { McpServerName, McpServerProjectOverride } from "@liverary/contracts/agentTools";
+import type { ProjectId } from "@liverary/contracts/baseSchemas";
 import {
-  codexMcpToolApprovalKey,
   DEFAULT_MODEL_BY_PROVIDER,
-  SUPPORTED_PROVIDER_DRIVERS,
-  isSupportedProviderDriver,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
+} from "@liverary/contracts/model";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import {
   defaultInstanceIdForDriver,
-  globalIdleCompaction,
-  type IdleCompactionMode,
+  ProviderDriverKind,
+  ProviderInstanceId,
+} from "@liverary/contracts/providerInstance";
+import {
   isProviderAvailable,
   isProviderCheckoutInvestigationCapable,
+  isProviderTextGenerationCapable,
+  type ServerProvider,
+} from "@liverary/contracts/server";
+import {
+  type ModelPreferences,
+  type IdleCompactionMode,
+  type ServerSettingsPatch,
+  codexMcpToolApprovalKey,
+  globalIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   textGeneratorForSelection,
-  isProviderTextGenerationCapable,
-  type McpServerName,
-  type McpServerProjectOverride,
-  type ModelSelection,
-  type ProjectId,
-  type ProjectSettingsOverrideKey,
   ProjectSettingsOverrides,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
   ServerSettings,
-  type ServerSettingsPatch,
   withIdleCompaction,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -40,6 +42,8 @@ import {
   normalizeServerBackgroundActivitySettings,
   resolveBackgroundActivitySettings,
 } from "./backgroundActivitySettings.ts";
+import { isSupportedProviderDriver, type ProjectSettingsOverrideKey } from "@liverary/contracts";
+import { SUPPORTED_PROVIDER_DRIVERS } from "@liverary/contracts";
 
 // Only observability: a value the server migrates on load elsewhere in the file must not drop it.
 const ServerObservabilitySettingsJson = fromLenientJson(
@@ -340,7 +344,10 @@ function patchedIdleCompaction(
   return globalIdleCompaction(current) === "off" ? "off" : "onReturn";
 }
 
-/** `settings` with one server in a project's overrides set, or removed with `null`; the rest is kept. */
+/**
+ * `settings` with one server in a project's overrides set, or removed with `null`; the rest is kept.
+ * A server saved without a startup choice keeps its stored one, which a policy lock hides from callers.
+ */
 export function setProjectMcpServer(
   settings: ServerSettings,
   projectId: ProjectId,
@@ -349,17 +356,26 @@ export function setProjectMcpServer(
 ): ServerSettings {
   const entry = settings.projectSettingsOverrides[projectId];
   if (server === null && !Object.hasOwn(entry?.mcpServers ?? {}, name)) return settings;
-  const { [name]: _replaced, ...others } = entry?.mcpServers ?? {};
+  const { [name]: replaced, ...others } = entry?.mcpServers ?? {};
+  const kept =
+    server?.transport && server.eager === undefined && replaced?.eager !== undefined
+      ? { ...server, eager: replaced.eager }
+      : server;
   return {
     ...settings,
     projectSettingsOverrides: {
       ...settings.projectSettingsOverrides,
       [projectId]: {
         ...entry,
-        mcpServers: server === null ? others : { ...others, [name]: server },
+        mcpServers: kept === null ? others : { ...others, [name]: kept },
       },
     },
   };
+}
+
+function setMembership(names: readonly string[], name: string, include: boolean) {
+  if (names.includes(name) === include) return names;
+  return include ? [...names, name] : names.filter((entry) => entry !== name);
 }
 
 export function applyServerSettingsPatch(
@@ -387,9 +403,11 @@ export function applyServerSettingsPatch(
     usageModelAliases: usageModelAliasesPatch,
     mcpServers: mcpServersPatch,
     removeProjectMcpServer,
+    setProjectMcpServer: projectMcpServer,
     rememberCodexMcpToolApproval,
     revokeCodexMcpToolApprovals,
     setAgentMcpServerOff,
+    setMcpServerEager,
     // Entry replacement: deepMerge would keep keys the client meant to clear.
     projectSettingsOverrides: projectSettingsOverridesPatch,
     projectSettingsOverrideKeysToClear,
@@ -496,16 +514,18 @@ export function applyServerSettingsPatch(
     };
   }
   const next = deepMerge(current, patchForMerge);
-  const disabled = next.disabledAgentMcpServers;
   const nextWithReplacementsBase = {
     ...next,
-    disabledAgentMcpServers:
-      !setAgentMcpServerOff ||
-      disabled.includes(setAgentMcpServerOff.name) === setAgentMcpServerOff.off
-        ? disabled
-        : setAgentMcpServerOff.off
-          ? [...disabled, setAgentMcpServerOff.name]
-          : disabled.filter((name) => name !== setAgentMcpServerOff.name),
+    disabledAgentMcpServers: setAgentMcpServerOff
+      ? setMembership(
+          next.disabledAgentMcpServers,
+          setAgentMcpServerOff.name,
+          setAgentMcpServerOff.off,
+        )
+      : next.disabledAgentMcpServers,
+    eagerMcpServers: setMcpServerEager
+      ? setMembership(next.eagerMcpServers, setMcpServerEager.name, setMcpServerEager.eager)
+      : next.eagerMcpServers,
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined
@@ -693,12 +713,14 @@ export function applyServerSettingsPatch(
     providerHealthRefreshInterval: resolvedBackgroundActivity.providerHealthRefreshInterval,
     backgroundActivityProfile: resolvedBackgroundActivity.profile,
   };
-  const nextWithReplacements = removeProjectMcpServer
+  const projectServer =
+    projectMcpServer ?? (removeProjectMcpServer && { ...removeProjectMcpServer, server: null });
+  const nextWithReplacements = projectServer
     ? setProjectMcpServer(
         updated,
-        removeProjectMcpServer.projectId,
-        removeProjectMcpServer.name,
-        null,
+        projectServer.projectId,
+        projectServer.name,
+        projectServer.server,
       )
     : updated;
   if (!selectionPatch) {

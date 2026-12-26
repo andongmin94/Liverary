@@ -5,13 +5,15 @@ import {
   PlanId,
   RunId,
   TurnItemId,
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2TurnItem,
   ProjectId,
-  ProviderInstanceId,
   ThreadId,
-  type OrchestrationV2ThreadProjection,
-} from "@liverary/contracts";
+} from "@liverary/contracts/baseSchemas";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2TurnItem,
+  OrchestrationV2ThreadProjection,
+} from "@liverary/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 
 import type { ChatMessage, Thread } from "./types";

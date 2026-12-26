@@ -1,18 +1,21 @@
+import { ThreadId } from "@liverary/contracts/baseSchemas";
+import { VcsListRefsInput, VcsListRefsResult } from "@liverary/contracts/git";
 import {
-  WorktreeMcpFailure,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-  VcsListRefsInput,
-  VcsListRefsResult,
+} from "@liverary/contracts/orchestratorMcp";
+import {
+  WorktreeMcpFailure,
   WorktreeMcpHandoffInput,
   WorktreeMcpHandoffResult,
   WorktreeMcpStatusResult,
-  ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/worktreeMcp";
 import * as Schema from "effect/Schema";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as WorktreeMcpService from "../../WorktreeMcpService.ts";

@@ -1,4 +1,5 @@
-import type { ProviderDriverKind, ServerProvider } from "@liverary/contracts";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { BotIcon, type LucideIcon } from "lucide-react";

@@ -5,9 +5,9 @@ import {
   v2ItemSupportEqual,
   type V2ItemSupport,
 } from "@liverary/client-runtime/state/item-support";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@liverary/contracts";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@liverary/contracts/baseSchemas";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentThreadDetails } from "./threads";
 

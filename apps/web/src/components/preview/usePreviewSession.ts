@@ -4,15 +4,12 @@ import {
   scopeThreadRef,
   scopedThreadKey,
 } from "@liverary/client-runtime/environment";
-import {
-  type EnvironmentId,
-  type PreviewEvent,
-  type PreviewListResult,
-  type ScopedThreadRef,
-  ThreadId,
-} from "@liverary/contracts";
+import { type EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { PreviewEvent, PreviewListResult } from "@liverary/contracts/preview";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import {
   applyPreviewServerEvent,

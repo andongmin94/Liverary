@@ -1,4 +1,4 @@
-import { DesktopThemeSchema, type DesktopTheme } from "@liverary/contracts";
+import { DesktopThemeSchema, type DesktopTheme } from "@liverary/contracts/ipc";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

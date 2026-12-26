@@ -1,4 +1,5 @@
-import type { ProviderDriverKind, ServerProviderCompatibilityAdvisory } from "@liverary/contracts";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ServerProviderCompatibilityAdvisory } from "@liverary/contracts/server";
 import * as Effect from "effect/Effect";
 
 /** Rates a detected provider version against the host's compatibility policy. */

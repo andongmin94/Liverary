@@ -10,14 +10,10 @@ import {
   resolvedQuestionDraftKeys,
   userInputDraftKey,
 } from "@liverary/client-runtime/state/thread-requests";
-import {
-  type EnvironmentId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type RuntimeRequestId,
-  type ScopedThreadRef,
-  type ThreadContextRecord,
-  type ThreadId,
-} from "@liverary/contracts";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@liverary/contracts/chatAttachment";
+import type { ThreadContextRecord } from "@liverary/contracts/composerContext";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { create } from "zustand";
 import { movePendingKeys, pendingKeyOwners } from "./components/chat/pendingKeys";
 import {
@@ -28,11 +24,11 @@ import {
   useComposerDraftStore,
 } from "./composerDraftStore";
 import {
-  cancelPreparingComposerImages,
   countPreparingComposerImages,
   getPreparingComposerImages,
   movePreparingComposerImagesToThread,
-} from "./components/chat/preparingComposerImages";
+} from "./components/chat/preparingImageStore";
+import { cancelPreparingComposerImages } from "./components/chat/preparingComposerImages";
 import { releaseDraftAttachments } from "./lib/attachmentUploadQueue";
 import {
   carryDisplacedCustomAnswerIntoPrompt,
@@ -382,7 +378,7 @@ function pruneResolvedQuestionAttachmentDrafts(
 }
 
 /**
- * Stop cancels an open question and a provider timeout expires it; neither sent
+ * A question closed by Stop, a provider timeout or a dismissal never sent
  * the typed answers, so they move to the thread's own draft (not a queued-message
  * edit the composer may be showing) with the thread chips they reference and
  * every file or image attached to them.

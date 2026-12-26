@@ -1,4 +1,6 @@
-import { ChatAttachmentId, ComposerContextId, EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { ChatAttachmentId } from "@liverary/contracts/chatAttachment";
+import { ComposerContextId } from "@liverary/contracts/composerContext";
 import { describe, expect, it } from "vite-plus/test";
 
 import { composerFileNeedsReattach } from "~/composerDraftStore";

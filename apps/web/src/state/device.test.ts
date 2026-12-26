@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { needsDeviceSetup } from "../components/chat/useRightPanelActions";

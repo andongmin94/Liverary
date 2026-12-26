@@ -1,8 +1,5 @@
-import type {
-  PullRequestListEntry,
-  PullRequestSummary,
-  ScopedThreadRef,
-} from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { PullRequestListEntry, PullRequestSummary } from "@liverary/contracts/pullRequest";
 import { textDirection } from "~/textDirection";
 import {
   ArrowLeftIcon,
@@ -20,12 +17,10 @@ import {
   sourceControlClients,
   type ChangeRequestTerminology,
 } from "@liverary/client-runtime/source-control-clients";
-
 import { useOpenLink } from "~/browser/useOpenLink";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 import { RelativeTime } from "~/components/RelativeTime";
-
 import { Button, InlineButton } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { PullRequestCopyableCode } from "./PullRequestCopyableCode";
@@ -43,7 +38,6 @@ import {
   resolvePullRequestState,
 } from "./pullRequestPresentation";
 import { resolveFilterOptions } from "./pullRequestListOptions";
-
 import { changeRequestTermKind } from "./changeRequestTerm";
 
 export function GhostBar({ className }: { className?: string | undefined }) {
@@ -58,10 +52,22 @@ const DEFAULT_DETAIL_TABS = [
   { value: "code", label: msg({ context: "pull request tab" })`Code` },
 ] as const;
 
-export function PullRequestListGhost({ rows = 7, caption }: { rows?: number; caption?: string }) {
+export function PullRequestListGhost({
+  rows = 7,
+  caption,
+  ariaLabel,
+}: {
+  rows?: number;
+  caption?: string;
+  ariaLabel?: string;
+}) {
   const gt = useGT();
   return (
-    <div role="status" aria-label={caption ?? gt`Loading pull requests`} className="space-y-0.5">
+    <div
+      role="status"
+      aria-label={ariaLabel ?? caption ?? gt`Loading pull requests`}
+      className="space-y-0.5"
+    >
       {/* Outside the pulse so the explanation stays readable. */}
       {caption ? (
         <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">{caption}</p>

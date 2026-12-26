@@ -1,5 +1,6 @@
 import { pastedSecretReference } from "@liverary/client-runtime/secret-request";
-import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@liverary/contracts";
+import type { AssistantCitation } from "@liverary/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { serializeAssistantCitation } from "@liverary/shared/assistantCitations";
 import { composerMathRanges } from "@liverary/shared/composerInlineTokens";
 import { describe, expect, it } from "vite-plus/test";

@@ -3,7 +3,9 @@ import {
   EnvironmentRegistry,
   type SupervisorConnectionState,
 } from "@liverary/client-runtime/connection";
-import { type ClientActivityReportInput, EnvironmentId, WS_METHODS } from "@liverary/contracts";
+import type { ClientActivityReportInput } from "@liverary/contracts/background";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { WS_METHODS } from "@liverary/contracts/rpc";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";

@@ -60,7 +60,7 @@ function timestamp(milliseconds: number) {
 }
 
 function messageFromItem(
-  item: CodexSchema.V2ThreadItemsListResponse__ThreadItem,
+  item: CodexSchema.V2ThreadItem,
   turnId: string,
   createdAtMs: number,
 ): NativeSessionMessage | undefined {
@@ -119,7 +119,7 @@ export function makeCodexNativeSessions<E>(input: {
         const sessions = new Map<string, NativeSessionSummary>();
         const excludedNativeIds = new Set<string>();
         const desktopExcluded = readCodexDesktopExcludedNativeIds(input.homePath);
-        const nativeThreads = new Map<string, CodexSchema.V2ThreadListResponse__Thread>();
+        const nativeThreads = new Map<string, CodexSchema.V2Thread>();
         for (const sourceKinds of [undefined, ["exec"] as const]) {
           for (const archived of [false, true]) {
             let cursor: string | undefined;

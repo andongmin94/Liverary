@@ -1,17 +1,18 @@
-import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthEnvironmentMaintainScope,
-  type AuthSessionState,
   sessionGrantsScope,
-} from "@liverary/contracts";
+  type AuthSessionState,
+} from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@liverary/contracts/environment";
 import { managedUpdatesDenial } from "@liverary/client-runtime/contract-labels";
-import type { AsyncResult } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import { environmentSession } from "~/state/session";
-import type { EnvironmentId, ServerSelfUpdateCapability } from "@liverary/contracts";
 import {
   serverUpdateFailureText,
+  splitMoreInfoLink,
   type ServerUpdateStage,
   type ServerUpdateState,
 } from "@liverary/client-runtime/state/server";
@@ -22,14 +23,9 @@ import {
 } from "@liverary/client-runtime/state/runtime";
 import { CircleArrowUpIcon } from "lucide-react";
 import { type ComponentProps, useRef, useState } from "react";
-import { type M, msg, useGT, useMessages } from "gt-react";
-import { m as koreanMessages } from "~/i18n/messages";
-import type { MessageResolver } from "../i18n/messages";
-
+import { type M, msg, T, useGT, useMessages } from "gt-react";
+import { type MessageResolver, m } from "../i18n/messages";
 import { requestConfirmDialog } from "~/confirmDialog";
-import { DESKTOP_DOWNLOAD_URL } from "~/branding";
-import { ensureLocalApi } from "~/localApi";
-
 import { serverEnvironment, updateOutdatedServer } from "~/state/server";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -40,6 +36,9 @@ import { ManagedControl } from "./ManagedPolicy";
 import { Button } from "./ui/button";
 import { toastManager } from "./ui/toast";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { m as koreanMessages } from "~/i18n/messages";
+import { DESKTOP_DOWNLOAD_URL } from "~/branding";
+import { ensureLocalApi } from "~/localApi";
 
 const UPDATE_STAGE_LABELS: Record<ServerUpdateStage, string> = {
   downloading: msg("Downloading…"),
@@ -66,6 +65,39 @@ function readUpdatesDenial(environmentId: EnvironmentId, m: M): string | undefin
 
 function updateFailureMessage(error: unknown, m: M): string {
   return thrownErrorMessage(error, m) ?? m(msg("Server update failed."));
+}
+
+/** Renders a server update error, turning a trailing `More info: https://...` into a link. */
+export function ServerUpdateErrorText({ message }: { readonly message: string }) {
+  const { text, moreInfoUrl } = splitMoreInfoLink(message);
+  return (
+    <>
+      {text}
+      {moreInfoUrl ? (
+        <>
+          {" "}
+          <a
+            href={moreInfoUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            <T>More info</T>
+          </a>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function serverUpdateErrorToast(title: string, message: string) {
+  const { moreInfoUrl } = splitMoreInfoLink(message);
+  return {
+    type: "error" as const,
+    title,
+    description: moreInfoUrl ? <ServerUpdateErrorText message={message} /> : message,
+    ...(moreInfoUrl ? { data: { copyText: message } } : {}),
+  };
 }
 
 export interface ServerUpdateTarget {
@@ -120,11 +152,7 @@ export function useServerUpdate() {
       if (isAtomCommandInterrupted(result)) return { status: "skipped" };
       const message = updateFailureMessage(squashAtomCommandFailure(result), m);
       if (!quiet) {
-        toastManager.add({
-          type: "error",
-          title: m(msg`${{ serverLabel }} update failed`),
-          description: message,
-        });
+        toastManager.add(serverUpdateErrorToast(m(msg`${{ serverLabel }} update failed`), message));
       }
       return { status: "failed", message };
     }
@@ -213,15 +241,24 @@ export function ServerUpdateProgress({
 }) {
   const messages = useMessages();
   if (state.status === "failed") {
+    const { text, moreInfoUrl } = splitMoreInfoLink(serverUpdateFailureText(state, messages));
     return (
       <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-destructive" role="alert">
         <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
         <SharedTooltipTrigger
-          render={
-            <span className="min-w-0 truncate">{serverUpdateFailureText(state, messages)}</span>
-          }
-          label={serverUpdateFailureText(state, messages)}
+          render={<span className="min-w-0 truncate">{text}</span>}
+          label={text}
         />
+        {moreInfoUrl ? (
+          <a
+            href={moreInfoUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 underline underline-offset-2"
+          >
+            <T>More info</T>
+          </a>
+        ) : null}
       </div>
     );
   }
@@ -374,11 +411,12 @@ export function OutdatedServerUpdateAction({
     pendingUpdateEnvironmentIds.delete(environmentId);
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return;
-      toastManager.add({
-        type: "error",
-        title: m(msg`${{ serverLabel }} update failed`),
-        description: updateFailureMessage(squashAtomCommandFailure(result), m),
-      });
+      toastManager.add(
+        serverUpdateErrorToast(
+          m(msg`${{ serverLabel }} update failed`),
+          updateFailureMessage(squashAtomCommandFailure(result), m),
+        ),
+      );
       return;
     }
     toastManager.add({

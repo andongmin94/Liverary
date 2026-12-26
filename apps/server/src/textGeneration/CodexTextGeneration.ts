@@ -4,14 +4,13 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import {
-  type CodexSettings,
-  DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
-  type ServerProvider,
-  TextGenerationError,
-} from "@liverary/contracts";
+import { TextGenerationError } from "@liverary/contracts/git";
+import { DEFAULT_TEXT_GENERATION_REASONING_EFFORT } from "@liverary/contracts/model";
+import type { ServerProvider } from "@liverary/contracts/server";
+import type { CodexSettings } from "@liverary/contracts/settings";
 import { resolveSpawnCommand } from "@liverary/shared/shell";
 import { compareSemverVersions, parseSemver } from "@liverary/shared/semver";
 

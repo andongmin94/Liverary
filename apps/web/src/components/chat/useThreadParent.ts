@@ -1,43 +1,21 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useThreadTitle } from "../../state/threadTitles";
+import { useEnvironmentLabel } from "../../state/environments";
+import { resolveThreadOrigin } from "@liverary/client-runtime/thread-origin";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import type { EnvironmentThreadShell, ThreadStructure } from "@liverary/client-runtime/state/shell";
+import type { EnvironmentThreadShell, ThreadOutline } from "@liverary/client-runtime/state/shell";
 import {
   resolveWorkflowOpening,
   workflowOpeningParentThreadId,
 } from "@liverary/client-runtime/state/subagentRuntime";
-import type { ScopedThreadRef } from "@liverary/contracts";
-import { useGT, useMessages } from "gt-react";
-import { resolveThreadOpenRoute, type SideChatParentPanel } from "../../lib/sideChatPane";
-import { useOwnerWindow } from "../../lib/ownerWindow";
-import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
-import { useEnvironment } from "../../state/environments";
-import { buildThreadRouteParams } from "../../threadRoutes";
+import { useMessages } from "gt-react";
+import { useQuietThreadProjection } from "../../state/entities";
 
 export function useThreadParent(
   thread: EnvironmentThreadShell | undefined,
-  projection: ThreadStructure | null,
-  panel: SideChatParentPanel | undefined,
+  projection: ThreadOutline | null,
+  environmentId: EnvironmentThreadShell["environmentId"],
 ) {
-  const gt = useGT();
   const messages = useMessages();
-  const navigate = useNavigate();
-  const view = useOwnerWindow();
-  const sideChat = thread?.lineage.sideChat === true;
-  const subagent = thread?.lineage.relationshipToParent === "subagent";
-  const parentId = thread?.lineage.parentThreadId;
-  const localParent =
-    thread && parentId && (sideChat || subagent)
-      ? scopeThreadRef(thread.environmentId, parentId)
-      : null;
-  const workflow = thread?.workflowRun;
-  const delegated = thread?.delegatedFrom;
-  const remoteParent =
-    delegated && !localParent && !workflow
-      ? scopeThreadRef(delegated.environmentId, delegated.threadId)
-      : null;
-  const parent = useQuietThreadShell(localParent ?? remoteParent);
-  const source = useEnvironment(delegated?.environmentId ?? null);
-
   // Only workflow scripts need their parent's full projection for the coordinator row.
   const workflowParentId = projection && workflowOpeningParentThreadId(projection);
   const workflowParent = useQuietThreadProjection(
@@ -55,60 +33,35 @@ export function useThreadParent(
         )
       : null;
 
-  const openThread = (ref: ScopedThreadRef) => () => {
-    void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
-  };
-  const parentThreadLink = (() => {
-    if (localParent) {
-      const title = parent?.title ?? gt`Parent thread`;
-      const embeddedInParent =
-        panel !== undefined &&
-        (sideChat ||
-          (panel.hostRef.environmentId === localParent.environmentId &&
-            panel.hostRef.threadId === localParent.threadId));
-      return {
-        title,
-        ...(sideChat ? { sideChat: true } : {}),
-        ...(embeddedInParent
-          ? {}
-          : {
-              open: openThread(
-                sideChat
-                  ? localParent
-                  : resolveThreadOpenRoute(localParent, parent, view !== window),
-              ),
-            }),
-      };
-    }
-    if (workflow) {
-      return {
-        title: `${workflow.workflow} · ${workflow.step}`,
-        relation: { label: gt`Step of the workflow run`, actionLabel: gt`Open run` },
-        open: () => {
-          void navigate({
-            to: "/workflows",
-            search: { env: workflow.environmentId, run: workflow.runId },
-          });
+  const delegatedFrom = thread?.delegatedFrom ?? null;
+  const origin = thread
+    ? resolveThreadOrigin(
+        {
+          lineage: thread.lineage,
+          forkedFrom: thread.forkedFrom,
+          delegatedFrom,
+          workflowRun: thread.workflowRun,
+          launchedFrom: projection?.thread.launchedFrom ?? null,
         },
-      };
-    }
-    if (!delegated || !remoteParent) return null;
-    return {
-      title: parent?.title ?? delegated.title,
-      environmentLabel: source?.label ?? thread?.linkOrigin?.label ?? "",
-      ...(source ? { open: openThread(remoteParent) } : {}),
-    };
-  })();
-  // The header can open a subagent's parent in this environment only.
-  const headerParentThreadLink =
-    localParent && subagent
-      ? { threadId: localParent.threadId, title: parent?.title ?? gt`Parent thread` }
-      : null;
+        environmentId,
+      )
+    : null;
+  const originRef = origin === null || origin.kind === "workflow" ? null : origin.ref;
+  const originTitle = useThreadTitle(originRef, environmentId);
+  // Named beside the thread when it is on another machine.
+  const originEnvironmentId =
+    delegatedFrom?.environmentId ??
+    (originRef !== null && originRef.environmentId !== environmentId
+      ? originRef.environmentId
+      : null);
+  const originEnvironmentLabel = useEnvironmentLabel(originEnvironmentId);
   return {
-    parentThreadLink,
-    headerParentThreadLink,
+    originRef,
+    originTitle,
+    originEnvironmentId,
+    originEnvironmentLabel,
+    origin,
     workflowOpening,
-    delegatedEnvironmentLabel: source?.label,
-    isSubagentThread: subagent || delegated != null,
+    isSubagentThread: thread?.lineage.relationshipToParent === "subagent" || delegatedFrom != null,
   };
 }

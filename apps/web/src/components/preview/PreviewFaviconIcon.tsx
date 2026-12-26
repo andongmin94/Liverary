@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { type ReactNode, useState } from "react";
 
 import { useFaviconForThreadUrl } from "~/browserFaviconStore";

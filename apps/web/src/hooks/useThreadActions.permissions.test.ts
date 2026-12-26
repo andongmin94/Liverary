@@ -1,13 +1,11 @@
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+} from "@liverary/contracts/auth";
+import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";

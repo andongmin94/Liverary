@@ -1,5 +1,6 @@
-import { RunId, type OrchestrationV2Run } from "@liverary/contracts";
-import { DateTime } from "effect";
+import { RunId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@liverary/contracts/orchestrationV2";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

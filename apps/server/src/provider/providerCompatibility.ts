@@ -1,12 +1,11 @@
+import { TrimmedNonEmptyString } from "@liverary/contracts/baseSchemas";
+import type { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { ProviderSetupError } from "@liverary/contracts/providerSetup";
 import {
-  ProviderSetupError,
-  TrimmedNonEmptyString,
   ServerProviderCompatibilityStatus,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderCompatibilityAdvisory,
-} from "@liverary/contracts";
+} from "@liverary/contracts/server";
 import { brokenVersionDetail } from "@liverary/provider-core/server/compatibility";
 import { satisfiesSemverRange } from "@liverary/shared/semver";
 import * as Schema from "effect/Schema";

@@ -5,14 +5,13 @@ import {
   type SourceControlAppSignIn,
   type SourceControlDefinition,
 } from "@liverary/source-control-core/shared/definition";
-import {
-  PullRequestUnavailableError,
-  type ServerSettings,
-  type SourceControlAppAccessInput,
-  type SourceControlProviderKind,
-} from "@liverary/contracts";
+import { PullRequestUnavailableError } from "@liverary/contracts/pullRequest";
+import type { ServerSettings } from "@liverary/contracts/settings";
+import type {
+  SourceControlAppAccessInput,
+  SourceControlProviderKind,
+} from "@liverary/contracts/sourceControl";
 import { parseGitRemoteRepository } from "@liverary/shared/git";
-
 import * as Schema from "effect/Schema";
 
 export {
@@ -40,7 +39,7 @@ export function pullRequestAuthenticationSettingsProvider(
   if (
     !isPullRequestUnavailable(failure) ||
     failure.reason !== "cli-unauthenticated" ||
-    failure.provider !== "bitbucket"
+    (failure.provider !== "bitbucket" && failure.provider !== "bitbucket-data-center")
   ) {
     return undefined;
   }

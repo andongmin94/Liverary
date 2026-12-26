@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { EnvironmentId } from "@liverary/contracts";
-import { Atom } from "effect/reactivity";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type RefObject, useRef } from "react";
@@ -48,9 +48,11 @@ interface UpdateEverythingDialogProps {
   /** `version` is where servers move to; this app has no update in this run. */
   readonly serversOnly?: boolean;
   readonly providerCount: number;
+  readonly releaseNotes?: import("react").ReactNode;
   readonly rows: ReadonlyArray<UpdateEverythingRow>;
   readonly restarts: ReadonlyArray<RestartingMachine>;
   readonly onConfirm: () => void;
+
   /** Machines are still looking for provider updates, so more rows can appear. */
   readonly checking?: boolean;
 }
@@ -96,7 +98,9 @@ function UpdateEverythingDialogContent({
   restarts,
   onConfirm,
   cancelRef,
+
   checking = false,
+  releaseNotes = null,
 }: UpdateEverythingDialogContentProps) {
   const gt = useGT();
   const m = useMessages();
@@ -259,6 +263,11 @@ function UpdateEverythingDialogContent({
                   </div>
                 </CollapsiblePanel>
               </Collapsible>
+            ) : null}
+            {releaseNotes !== null ? (
+              <section aria-label={gt`Update release notes`} className="border-t pt-3">
+                {releaseNotes}
+              </section>
             ) : null}
           </div>
         </ScrollArea>

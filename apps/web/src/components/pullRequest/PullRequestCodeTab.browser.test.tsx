@@ -1,10 +1,6 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  SourceControlProviderKind,
-  type PullRequestDetailView,
-  type PullRequestDiffResult,
-} from "@liverary/contracts";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestDetailView, PullRequestDiffResult } from "@liverary/contracts/pullRequest";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -106,6 +102,7 @@ const {
 const mocks = vi.hoisted(() => ({
   paged: false,
   shortPages: false,
+  holdNextPage: false,
   withTestFile: false,
   onlyTestFiles: false,
   whitespaceOnly: false,
@@ -114,6 +111,7 @@ const mocks = vi.hoisted(() => ({
   diffCommits: [] as Array<string | undefined>,
   viewedPaths: null as ReadonlySet<string> | null,
   viewedListeners: new Set<() => void>(),
+  conversationRenders: 0,
 }));
 
 function deliverViewedPaths(paths: ReadonlySet<string> | null) {
@@ -121,9 +119,23 @@ function deliverViewedPaths(paths: ReadonlySet<string> | null) {
   for (const listener of mocks.viewedListeners) listener();
 }
 
-vi.mock(import("~/state/use-atom-command"), async (original) => ({
-  ...(await original()),
-  useAtomCommand: (() => vi.fn()) as never,
+vi.mock(import("~/lib/observeIntersection"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    observeIntersection: (...args: Parameters<typeof actual.observeIntersection>) =>
+      mocks.holdNextPage ? () => {} : actual.observeIntersection(...args),
+  };
+});
+vi.mock(import("~/state/use-atom-command"), async (original) => {
+  const command = vi.fn();
+  return { ...(await original()), useAtomCommand: (() => command) as never };
+});
+vi.mock(import("~/components/RelativeTime"), () => ({
+  RelativeTime: () => {
+    mocks.conversationRenders += 1;
+    return null;
+  },
 }));
 vi.mock(import("./usePullRequestFilesViewed"), async () => {
   const { useSyncExternalStore } = await import("react");
@@ -229,6 +241,7 @@ function setup({ paged }: { paged: boolean }) {
   __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   mocks.paged = paged;
   mocks.shortPages = false;
+  mocks.holdNextPage = false;
   mocks.withTestFile = false;
   mocks.onlyTestFiles = false;
   mocks.whitespaceOnly = false;
@@ -236,6 +249,7 @@ function setup({ paged }: { paged: boolean }) {
   mocks.refreshed = false;
   mocks.diffCommits = [];
   mocks.viewedPaths = null;
+  mocks.conversationRenders = 0;
   mocks.viewedListeners.clear();
   // The tab remembers folds and scroll per pull request for the session; each test starts fresh.
   const environmentId = EnvironmentId.make(expect.getState().currentTestName ?? "environment");
@@ -337,6 +351,62 @@ it("restores saved Viewed folds, follows cleared marks, and allows explicit expa
   await expect
     .element(screen.getByRole("button", { name: "변경 사항 접기", exact: true }))
     .toHaveAttribute("aria-expanded", "true");
+});
+
+it("leaves another file's conversation alone during a review and still marks Shift ranges", async () => {
+  const { tab } = setup({ paged: true });
+  mocks.shortPages = true;
+  mocks.viewedPaths = new Set();
+  const container = document.createElement("div");
+  container.className = "flex h-[1000px] w-[900px]";
+  const reviewThreads = [
+    {
+      id: "thread",
+      path: "early-0.ts",
+      line: 3,
+      side: "right" as const,
+      isResolved: false,
+      isOutdated: false,
+      comments: [
+        {
+          id: "c1",
+          author: { login: "r", name: null, avatarUrl: null },
+          body: "Hi",
+          createdAt: "2026-09-01T00:00:00Z",
+          url: null,
+        },
+      ],
+    },
+  ];
+  await using screen = await render(tab(0, null, undefined, undefined, reviewThreads), {
+    container,
+  });
+  const checkboxes = screen.getByRole("checkbox", { name: "확인함" });
+  const expand = screen.getByRole("button", { name: "변경 사항 펼치기", exact: true });
+  const lines = screen.getByText("three()", { exact: true });
+  await expect.element(checkboxes.nth(3)).toBeInTheDocument();
+  await expand.first().click();
+  await expect.element(screen.getByRole("button", { name: "열림 · 댓글 1개" })).toBeVisible();
+  // The checkbox is slotted into a shadow root, where Playwright's hit test rejects pointer clicks.
+  const click = (index: number, shiftKey = false) =>
+    checkboxes
+      .nth(index)
+      .element()
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey }));
+
+  mocks.conversationRenders = 0;
+  // The first file is open, so this opens the second.
+  await expand.first().click();
+  await expect.element(lines.nth(1)).toBeVisible();
+  click(1);
+  await expect.element(checkboxes.nth(1)).toBeChecked();
+  await expect.element(lines.nth(1)).not.toBeInTheDocument();
+  expect(mocks.conversationRenders).toBe(0);
+
+  click(3, true);
+  await expect.element(checkboxes.nth(2)).toBeChecked();
+  await expect.element(checkboxes.nth(3)).toBeChecked();
+  await expect.element(checkboxes.nth(0)).not.toBeChecked();
 });
 
 function pagedContainer() {
@@ -624,4 +694,33 @@ it("refreshes inline review pagination when comment count or cursor changes", as
   await expect
     .element(screen.getByRole("button", { name: "댓글 더 불러오기", exact: true }))
     .toBeVisible();
+});
+
+it("places the plus right after the file count while more diff pages remain", async () => {
+  const { environmentId } = setup({ paged: true });
+  mocks.shortPages = true;
+  mocks.holdNextPage = true;
+  deliverViewedPaths(new Set(["late.ts"]));
+  const partialDetail: PullRequestDetailView = {
+    ...detail,
+    changedFiles: 0,
+    capabilities: { ...detail.capabilities, viewedFiles: "environment" },
+  };
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(
+    <PullRequestCodeTab
+      scrollerRef={() => {}}
+      environmentId={environmentId}
+      reference={partialDetail}
+      detail={partialDetail}
+      selectedCommitOid={null}
+      onSelectedCommitChange={() => {}}
+      onRefresh={() => {}}
+    />,
+    { container },
+  );
+
+  await expect.element(screen.getByText("파일 2+개", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("0+ / 2+", { exact: true })).toBeVisible();
 });

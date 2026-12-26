@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopUpdateState } from "@liverary/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@liverary/contracts/ipc";
 import { type M, getMessages, msg, T } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 

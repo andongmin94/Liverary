@@ -1,12 +1,11 @@
 import { localizeApprovalOptionLabel } from "./chatCopy";
 
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProviderApprovalDecision,
-  type ProviderApprovalOption,
-  type RuntimeRequestId,
-} from "@liverary/contracts";
+import { AuthSettingsWriteScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, RuntimeRequestId } from "@liverary/contracts/baseSchemas";
+import type {
+  ProviderApprovalDecision,
+  ProviderApprovalOption,
+} from "@liverary/contracts/providerPolicy";
 import { PROJECT_APPROVAL_LABEL } from "@liverary/client-runtime/state/thread-requests";
 import { msg, useGT, useMessages } from "gt-react";
 import { memo } from "react";

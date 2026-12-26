@@ -1,4 +1,4 @@
-import { CommandId } from "@liverary/contracts";
+import { CommandId } from "@liverary/contracts/baseSchemas";
 import { randomUuidV4 } from "@liverary/provider-core/server/randomUuid";
 import * as KeyedLock from "@liverary/shared/KeyedLock";
 import * as DateTime from "effect/DateTime";

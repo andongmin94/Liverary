@@ -2,7 +2,7 @@ import {
   createFilesystemEnvironmentAtoms,
   resolveFilesystemReadAccess,
 } from "@liverary/client-runtime/state/filesystem";
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useMessages } from "gt-react";

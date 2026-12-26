@@ -1,14 +1,11 @@
 import { RegistryContext } from "@effect/atom-react";
-import {
-  AuthProvidersManageScope,
-  type AuthSessionState,
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@liverary/contracts";
+import { AuthProvidersManageScope, type AuthSessionState } from "@liverary/contracts/auth";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect } from "react";
 import { expect, it, vi } from "vite-plus/test";
 

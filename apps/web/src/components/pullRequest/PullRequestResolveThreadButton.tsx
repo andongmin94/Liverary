@@ -1,9 +1,9 @@
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PullRequestDetailView,
   PullRequestRef,
   PullRequestConversationThread,
-} from "@liverary/contracts";
+} from "@liverary/contracts/pullRequest";
 import { canResolvePullRequestThread } from "@liverary/client-runtime/pull-request-editing";
 import { useMessages, msg, useGT } from "gt-react";
 import { useState } from "react";

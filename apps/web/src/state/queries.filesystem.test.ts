@@ -1,4 +1,5 @@
-import { AuthFilesystemReadScope, EnvironmentId, type AuthSessionState } from "@liverary/contracts";
+import { AuthFilesystemReadScope, type AuthSessionState } from "@liverary/contracts/auth";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({

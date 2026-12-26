@@ -1,12 +1,11 @@
 import {
   AuthFilesystemReadScope,
   AuthTerminalOperateScope,
-  EnvironmentId,
-  ProjectId,
   type AuthEnvironmentScope,
-  type ManagedPolicySummary,
-  type WorktreeLayoutCommand,
-} from "@liverary/contracts";
+} from "@liverary/contracts/auth";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ManagedPolicySummary } from "@liverary/contracts/managedPolicy";
+import type { WorktreeLayoutCommand } from "@liverary/contracts/workspaceFolders";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const environmentId = EnvironmentId.make("environment:layout");

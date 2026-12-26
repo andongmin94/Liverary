@@ -1,4 +1,4 @@
-import type { ProviderInstanceEnvironment } from "@liverary/contracts";
+import type { ProviderInstanceEnvironment } from "@liverary/contracts/providerInstance";
 import { stripAppImageRuntimeEnv } from "@liverary/shared/appImageRuntimeEnv";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import { vendorCliInstallDirectories } from "@liverary/shared/vendorCliInstall";

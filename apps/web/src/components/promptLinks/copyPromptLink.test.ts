@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import { EnvironmentId, ThreadId, type ComposerContextId } from "@liverary/contracts";
+import { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ComposerContextId } from "@liverary/contracts/composerContext";
 import { formatComposerContextReference } from "@liverary/shared/composerContextReferences";
 import { parseNewThreadLink } from "@liverary/client-runtime/prompt-links";
 import { describe, expect, it } from "vite-plus/test";

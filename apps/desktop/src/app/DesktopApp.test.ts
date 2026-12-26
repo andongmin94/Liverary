@@ -1,3 +1,6 @@
+import * as NodeSqlite from "node:sqlite";
+
+import type * as Electron from "electron";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -8,12 +11,13 @@ import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as HttpClient from "effect/http/HttpClient";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as NetService from "@liverary/shared/Net";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 
 vi.mock("electron", () => ({}));
@@ -47,10 +51,10 @@ import * as PreviewPasskeys from "../preview/Passkeys.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
 import * as DesktopSnapShot from "../snapShot/DesktopSnapShot.ts";
+import * as DesktopTray from "../window/DesktopTray.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
-import * as DesktopTray from "./DesktopTray.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 import * as DesktopWslBackend from "../wsl/DesktopWslBackend.ts";
 
@@ -91,6 +95,7 @@ interface StubbedDesktop {
   readonly flushRendererHistory?: Effect.Effect<void>;
   readonly tokenRequested?: Deferred.Deferred<void>;
   readonly activationStarted?: Deferred.Deferred<void>;
+  readonly answerDialog?: (options: Electron.MessageBoxOptions) => number;
 }
 
 const runStubbedDesktop = (stub: StubbedDesktop) =>
@@ -107,9 +112,14 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         Effect.provideService(ElectronApp.ElectronApp, {
           setPath: () => Effect.void,
           whenReady: stub.record("ready"),
+          quit: stub.record("quit"),
         } as unknown as ElectronApp.ElectronApp["Service"]),
         Effect.provideService(ElectronDialog.ElectronDialog, {
           showErrorBox: () => Effect.die("unexpected fatal startup error"),
+          showMessageBox: (options: Electron.MessageBoxOptions) =>
+            stub.answerDialog
+              ? Effect.succeed({ response: stub.answerDialog(options), checkboxChecked: false })
+              : Effect.die("unexpected message box"),
         } as unknown as ElectronDialog.ElectronDialog["Service"]),
         Effect.provideService(DesktopEnvironment.DesktopEnvironment, {
           platform: "linux",
@@ -130,15 +140,14 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           discoveryFinished: Effect.succeed(true),
           updates: Stream.empty,
         }),
-        Effect.provideService(DesktopAppSettings.DesktopAppSettings, {
-          load: Effect.void,
-          get: Effect.succeed({
+        Effect.provide(
+          DesktopAppSettings.layerTest({
+            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
             localEnvironmentEnabled: stub.localEnvironmentEnabled,
-            serverExposureMode: "local-only",
           }),
-        } as unknown as DesktopAppSettings.DesktopAppSettings["Service"]),
+        ),
         Effect.provideService(DesktopLifecycle.DesktopLifecycle, {
-          register: Effect.void,
+          register: () => Effect.void,
           relaunch: () => Effect.void,
         }),
         Effect.provideService(DesktopAppLinks.DesktopAppLinks, {
@@ -152,9 +161,6 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         } as PreviewPasskeys.PreviewPasskeys["Service"]),
         Effect.provideService(DesktopApplicationMenu.DesktopApplicationMenu, {
           configure: stub.record("menu"),
-        }),
-        Effect.provideService(DesktopTray.DesktopTray, {
-          configure: Effect.void,
         }),
         Effect.provideService(DesktopUpdates.DesktopUpdates, {
           configure: Effect.void,
@@ -170,6 +176,10 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         Effect.provideService(DesktopSnapShot.DesktopSnapShot, {
           initialize: stub.initializeSnapShot ?? Effect.void,
         } as DesktopSnapShot.DesktopSnapShot["Service"]),
+        Effect.provideService(DesktopTray.DesktopTray, {
+          initialize: stub.record("tray"),
+          configure: () => Effect.void,
+        }),
         Effect.provideService(DesktopState.DesktopState, {
           quitting,
         } as DesktopState.DesktopState["Service"]),
@@ -322,7 +332,16 @@ it.effect.each([false])(
       // The backend spawns before menus, and its token is minted without waiting for the renderer.
       assert.deepEqual(
         events.filter((event) => event !== "token"),
-        ["identity-before-ready", "app-links", "ready", "identity", "backend", "menu", "window"],
+        [
+          "identity-before-ready",
+          "app-links",
+          "ready",
+          "identity",
+          "backend",
+          "menu",
+          "tray",
+          "window",
+        ],
       );
       assert.isAbove(events.indexOf("token"), events.indexOf("backend"));
       assert.isFalse(yield* Deferred.isDone(registrationStopped));
@@ -398,5 +417,62 @@ it.effect(
         yield* Deferred.isDone(activationStarted),
         "startup left the liverary <dir> control socket closed",
       );
+    }).pipe(Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
+);
+
+it.effect.each(["끄고 열기", "종료"])(
+  "never starts a second server while the background service owns the home: %s",
+  (choice) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "liverary-desktop-service-" });
+      const stateDir = path.join(baseDir, "data");
+      yield* fs.makeDirectory(stateDir);
+      yield* fs.writeFileString(
+        path.join(stateDir, "server-runtime.json"),
+        JSON.stringify({ pid: process.pid, port: 3773, serviceManaged: true }),
+      );
+      const lock = new NodeSqlite.DatabaseSync(path.join(stateDir, "server-owner.sqlite"));
+      yield* Effect.addFinalizer(() => Effect.sync(() => lock.close()));
+      lock.exec("BEGIN EXCLUSIVE;");
+
+      const events: string[] = [];
+      const ownerRead = yield* Deferred.make<void>();
+      const app = yield* runStubbedDesktop({
+        localEnvironmentEnabled: true,
+        answerDialog: ({ buttons = [] }) => {
+          assert.include(buttons, choice);
+          return buttons.indexOf(choice);
+        },
+        environment: { platform: "win32", isPackaged: false, path, baseDir, stateDir },
+        fileSystem: Layer.succeed(FileSystem.FileSystem, {
+          ...fs,
+          readFileString: (file, ...args) =>
+            fs
+              .readFileString(file, ...args)
+              .pipe(
+                Effect.tap(() =>
+                  path.basename(file) === "server-runtime.json"
+                    ? Deferred.succeed(ownerRead, undefined)
+                    : Effect.void,
+                ),
+              ),
+        }),
+        record: (event) =>
+          Effect.sync(() => {
+            events.push(event);
+          }),
+        windowStarted: yield* Deferred.make<void>(),
+        registerLinuxUrlHandler: Effect.void,
+      });
+      yield* Deferred.await(ownerRead);
+      yield* TestClock.adjust("1 minute");
+      yield* (yield* DesktopShutdown.DesktopShutdown).request;
+      yield* Fiber.join(app);
+
+      assert.notInclude(events, "backend");
+      assert.equal(events.includes("window"), choice === "끄고 열기");
+      assert.equal(events.includes("quit"), choice === "종료");
     }).pipe(Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
 );

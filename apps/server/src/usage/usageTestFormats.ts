@@ -1,4 +1,4 @@
-import type { UsageProviderKind } from "@liverary/contracts";
+import type { UsageProviderKind } from "@liverary/contracts/usage";
 import type { TranscriptUsageFormat } from "@liverary/provider-core/server/usage";
 
 import { claudeUsageFormat } from "../provider/Drivers/claudeUsage.ts";

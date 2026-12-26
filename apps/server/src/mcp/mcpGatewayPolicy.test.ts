@@ -1,11 +1,11 @@
 import { assert, it } from "@effect/vitest";
-import { DEFAULT_SERVER_SETTINGS, McpServerName } from "@liverary/contracts";
+import { McpServerName } from "@liverary/contracts/agentTools";
+import { DEFAULT_SERVER_SETTINGS } from "@liverary/contracts/settings";
 
 import { gatewayStillAllows } from "./mcpGatewayPolicy.ts";
 
 const settingsWith = (url: string, authorization: string) => ({
   ...DEFAULT_SERVER_SETTINGS,
-  mcpGatewayEnabled: true,
   mcpServers: {
     [McpServerName.make("notes")]: {
       enabled: true,

@@ -1,19 +1,17 @@
 import {
-  type ComposerThreadTarget,
   deriveEffectiveComposerModelState,
   useComposerDraftModelState,
+  type ComposerThreadTarget,
 } from "../../composerDraftStore";
-import {
-  type ModelSelection,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@liverary/contracts";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
+import { NO_PROVIDER_MODEL_SELECTION } from "../../providerInstances";
+import type { UnifiedSettings } from "@liverary/contracts/settings";
+import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
+import type { ProviderInstanceId } from "@liverary/contracts";
 import { createModelSelection, normalizeModelSlug } from "@liverary/shared/model";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
-import { NO_PROVIDER_MODEL_SELECTION } from "../../providerInstances";
-import { type UnifiedSettings } from "@liverary/contracts/settings";
-import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import type { resolveChatProviderSelections } from "../ChatView.logic";
 
 export type ComposerProviderSelection = ReturnType<

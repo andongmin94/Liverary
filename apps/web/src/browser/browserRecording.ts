@@ -1,23 +1,20 @@
-import { msg } from "gt-react";
-import { m } from "../i18n/messages";
-
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@liverary/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import {
   DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER,
-  PreviewCaptureFailure,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-} from "@liverary/contracts";
-import type { DesktopPreviewRecordingArtifact, ScopedThreadRef } from "@liverary/contracts";
+  type DesktopPreviewRecordingArtifact,
+} from "@liverary/contracts/ipc";
+import { PreviewCaptureFailure } from "@liverary/contracts/previewCapture";
 import { useAtomValue } from "@effect/atom-react";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
-
+import * as Atom from "effect/reactivity/Atom";
 import { previewBridge } from "~/components/preview/previewBridge";
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-
 import { createRecordingCompositor } from "./recordingCompositor";
-
 import { acquireBrowserSurfaceActivity } from "./browserSurfaceStore";
+import { msg } from "gt-react";
+import { m } from "../i18n/messages";
 
 const isPreviewCaptureFailure = Schema.is(PreviewCaptureFailure);
 

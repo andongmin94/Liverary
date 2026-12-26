@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-
-import { ComposerContextId, GuestMessageId, ScheduledTaskId } from "@liverary/contracts";
-import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@liverary/shared/composerContextReferences";
-
+import { GuestMessageId } from "@liverary/contracts/baseSchemas";
+import { ComposerContextId } from "@liverary/contracts/composerContext";
 import {
   resolveUserMessageFileCards,
-  resolveUserMessageGrouping,
   resolveUserMessagePresentation,
+  resolveUserMessageGrouping,
 } from "./userMessage.ts";
+import { ScheduledTaskId } from "@liverary/contracts";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@liverary/shared/composerContextReferences";
 
 describe("resolveUserMessageGrouping", () => {
   const own = { role: "user", text: "hello" };

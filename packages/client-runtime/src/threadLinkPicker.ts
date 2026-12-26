@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { normalizeSearchText } from "@liverary/shared/searchRanking";
 
 /** Matches a thread link picker's query in the reader's locale, or with accents folded away. */

@@ -1,20 +1,24 @@
+import type {
+  ManagedProviderInstance,
+  ManagedProviderLimits,
+  ManagedPolicySummary,
+} from "@liverary/contracts/managedPolicy";
 import {
-  AntigravitySettings,
-  ClaudeSettings,
-  CodexSettings,
   defaultInstanceIdForDriver,
-  disallowedProviderMessage,
-  type ManagedProviderInstance,
-  type ManagedProviderLimits,
-  type ManagedPolicySummary,
   ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
+} from "@liverary/contracts/providerInstance";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
+import {
+  AntigravitySettings,
+  ClaudeSettings,
+  CodexSettings,
+  disallowedProviderMessage,
   resolveProviderInstanceEnabled,
-  type RuntimeMode,
   type ServerSettings,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
 
 interface KnownDriver {
   readonly label: string;
@@ -388,6 +392,12 @@ export function makeManagedProviders(
         : null,
       reviewGuideModelSelection: allowedSelection(settings, settings.reviewGuideModelSelection)
         ? settings.reviewGuideModelSelection
+        : null,
+      speechPostProcessingModelSelection: allowedSelection(
+        settings,
+        settings.speechPostProcessingModelSelection,
+      )
+        ? settings.speechPostProcessingModelSelection
         : null,
     };
     cache.set(settings, result);

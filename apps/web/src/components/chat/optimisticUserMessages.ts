@@ -1,10 +1,12 @@
-import type { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts";
+import type { MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { parseUrl } from "@liverary/shared/url";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { type ChatMessage, isImageAttachment } from "../../types";
 import { collectUserMessageBlobPreviewUrls } from "../ChatView.logic";
+import type { EnvironmentId } from "@liverary/contracts";
 
 /**
  * Messages shown before the server echoes them. An acknowledged message leaves `messages` in the

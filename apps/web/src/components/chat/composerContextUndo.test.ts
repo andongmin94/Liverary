@@ -1,20 +1,20 @@
-import { EnvironmentId, type PreviewAnnotationPayload } from "@liverary/contracts";
+import type { PreviewAnnotationPayload } from "@liverary/contracts/ipc";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   type ComposerImageAttachment,
   DraftId,
   readComposerDraft,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { environmentContextRecord } from "@liverary/shared/composerContextReferences";
 import { buildMessageContext, previewAnnotationContextId } from "../../lib/composerContextRecords";
 import {
-  createRetainedContextPayloads,
-  reconcileDraftContextReferences,
   reconcileAttachmentContextReferences,
   type RetainedAttachmentContextPayloads,
+  createRetainedContextPayloads,
+  reconcileDraftContextReferences,
 } from "./composerContextUndo";
+import { EnvironmentId } from "@liverary/contracts";
+import { environmentContextRecord } from "@liverary/shared/composerContextReferences";
 
 const binary = new File(["binary"], "context.png", { type: "image/png" });
 const image = {

@@ -1,14 +1,13 @@
+import type { ApplicationProjectEvent } from "@liverary/contracts/applicationEvent";
+import { IsoDateTime, ProjectId } from "@liverary/contracts/baseSchemas";
+import { ThreadEnvMode } from "@liverary/contracts/environment";
+import { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { OrchestrationProjectShell } from "@liverary/contracts/orchestrationProject";
 import {
-  type ApplicationProjectEvent,
-  IsoDateTime,
-  ModelSelection,
-  type OrchestrationProjectShell,
   StoredProjectIcon,
-  ProjectId,
   ProjectScript,
   ProjectTrackedFolders,
-  ThreadEnvMode,
-} from "@liverary/contracts";
+} from "@liverary/contracts/project";
 import * as Context from "effect/Context";
 import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
 import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "@liverary/shared/path";

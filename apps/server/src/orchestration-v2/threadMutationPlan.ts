@@ -1,6 +1,8 @@
+import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
+import { BACKGROUND_WORK_REFUSALS } from "./UserFacingErrors.ts";
 import { isListedThreadLineage } from "@liverary/contracts";
 import { countProjectMonogramGraphemes } from "@liverary/shared/projectMonogram";
-import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
+import { graphemeSegmenter } from "@liverary/shared/graphemes";
 import { sameThreadGroup } from "@liverary/contracts";
 import type { ThreadGroup } from "@liverary/contracts";
 import { latestExecutedRun } from "@liverary/shared/orchestrationV2ThreadError";
@@ -61,8 +63,13 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
     sessionHasBackgroundWork: Effect.Success<
       typeof makeTurnSessionPlan
     >["sessionHasBackgroundWork"],
+    ensureProviderCanChange: (
+      command: Pick<OrchestrationV2ServerCommand, "commandId" | "type">,
+      thread: OrchestrationV2ThreadProjection["thread"],
+    ) => Effect.Effect<void, OrchestratorDispatchError>,
   ) {
     const eventSink = yield* EventSinkV2;
+    const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
     const projects = yield* ProjectStore.ProjectStoreV2;
     const projectionStore = yield* ProjectionStoreV2;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -81,7 +88,11 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
     const getWorkspaceMoveBlocker = Effect.fn("Orchestrator.getWorkspaceMoveBlocker")(function* (
       records: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "runtimeRequests">,
     ) {
-      if (threadHasUnfinishedWork(records)) return "unfinished-work" as const;
+      if (
+        threadHasUnfinishedWork(records) ||
+        (yield* worktreeSetupTracker.workspaceIsHeld(records.thread.id))
+      )
+        return "unfinished-work" as const;
       return (yield* hasUnsettledCheckpointCapture(records.thread.id))
         ? ("checkpoint-capture" as const)
         : null;
@@ -142,6 +153,8 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
       ) {
         return yield* reject("The thread's workspace changed. Try again.");
       }
+      if (thread.lineage.sideChat && command.projectId !== thread.projectId)
+        return yield* reject("Side chats cannot change projects.");
       if (thread.archivedAt !== null || thread.lineage.relationshipToParent === "subagent") {
         return yield* reject(
           "Only active threads outside a subagent session can change workspace.",
@@ -207,6 +220,7 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
           .plan({ projection: context, targetModelSelection: modelSelection })
           .pipe(mapDispatchError(command));
         if (plan.instanceChanged || plan.releaseProviderSessionIds.length > 0) {
+          yield* ensureProviderCanChange(command, context.thread);
           const { runs } = yield* loadProjectionForCommand(command, ["runs"], {
             runStatuses: ACTIVE_RUN_STATUSES,
           });
@@ -266,10 +280,7 @@ export const makeThreadMutationPlanner = Effect.fn("Orchestrator.makeThreadMutat
           .pipe(mapDispatchError(command));
         for (const session of liveSessions) {
           if (yield* sessionHasBackgroundWork(session, providerThreads)) {
-            return yield* rejectThreadMutation(
-              command,
-              "The current session is still running background agents or commands, and this change would end them. Wait for them to finish, or press Stop, then try again.",
-            );
+            return yield* rejectThreadMutation(command, BACKGROUND_WORK_REFUSALS.sessionChange);
           }
         }
       }

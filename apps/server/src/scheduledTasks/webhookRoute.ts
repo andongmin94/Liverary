@@ -1,4 +1,4 @@
-import { EnvironmentHttpApi } from "@liverary/contracts";
+import { EnvironmentHttpApi } from "@liverary/contracts/environmentHttp";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -82,6 +82,7 @@ export const layer = HttpApiBuilder.group(
         }
       }
       const queryIndex = request.url.indexOf("?");
+
       if (params.hookId.startsWith(Workflows.HOOK_PREFIX)) {
         if (ManagedPolicy.deniedBy(managedPolicy, "webhookTasks") !== undefined) {
           return json(403, { error: "blocked_by_policy" }, "blocked_by_policy");

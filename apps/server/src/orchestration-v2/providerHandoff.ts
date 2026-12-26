@@ -20,7 +20,11 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type { CommandPolicyV2Shape } from "./CommandPolicy.ts";
-import { contextBoundaryOrdinal, providerThreadsRetiredByCompaction } from "./contextBoundary.ts";
+import {
+  startedByScheduledFreshRun,
+  contextBoundaryOrdinal,
+  providerThreadsRetiredByCompaction,
+} from "./contextBoundary.ts";
 import {
   type ContextHandoffServiceV2Shape,
   readInheritedHandoffItems,
@@ -113,6 +117,7 @@ export function rootProviderThreadsForProvider(
         providerThread.appThreadId === projection.thread.id &&
         providerThread.ownerNodeId === null &&
         !providerThreadPredatesBoundary(providerThread, boundary) &&
+        !startedByScheduledFreshRun(projection, providerThread) &&
         !retiredByCompaction.has(providerThread.id),
     )
     .toSorted(
@@ -185,6 +190,11 @@ export function makeProviderHandoff({
       .getHandoffItems(threadId, runIds)
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
 
+  const readBoundedHandoffItems = (threadId: ThreadId, runIds?: ReadonlyArray<RunId>) =>
+    projectionStore
+      .getBoundedHandoffItems(threadId, runIds)
+      .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
+
   const readUnseenNativeHandoffItems = Effect.fn("Orchestrator.readUnseenNativeHandoffItems")(
     function* (
       projection: OrchestrationV2ThreadProjection,
@@ -240,8 +250,13 @@ export function makeProviderHandoff({
     },
   );
 
-  const readInheritedItems = (thread: OrchestrationV2AppThread) =>
-    readInheritedHandoffItems(projectionStore, thread).pipe(
+  const readInheritedItems = (thread: OrchestrationV2AppThread, forDigest = false) =>
+    readInheritedHandoffItems(
+      forDigest
+        ? { ...projectionStore, getBoundedHandoffItems: projectionStore.getHandoffItems }
+        : projectionStore,
+      thread,
+    ).pipe(
       Effect.mapError((cause) => new OrchestratorProjectionError({ threadId: thread.id, cause })),
     );
 
@@ -360,7 +375,7 @@ export function makeProviderHandoff({
           ...nativeItems,
           ...(coveredRuns.length === 0
             ? []
-            : yield* readHandoffItems(
+            : yield* readBoundedHandoffItems(
                 threadId,
                 coveredRuns.map((run) => run.id),
               )),

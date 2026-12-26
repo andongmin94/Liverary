@@ -1,12 +1,10 @@
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
-import {
-  type DeviceServiceState,
-  type EnvironmentId,
-  type PreviewSessionSnapshot,
-  type ServerConfig,
-  ThreadId,
-} from "@liverary/contracts";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { type EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { DeviceServiceState } from "@liverary/contracts/device";
+import type { PreviewSessionSnapshot } from "@liverary/contracts/preview";
+import type { ServerConfig } from "@liverary/contracts/server";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../../previewMiniPlayerStore";

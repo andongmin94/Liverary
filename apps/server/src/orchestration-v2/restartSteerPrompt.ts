@@ -2,7 +2,7 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2RunAttempt,
   withMessageSenderNote,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 import type { ProviderAdapterSessionRuntime } from "@liverary/provider-core/server/ProviderAdapter";
 import { projectComposerContextForProvider } from "@liverary/shared/composerContextReferences";
 import * as Effect from "effect/Effect";

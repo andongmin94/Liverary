@@ -1,10 +1,10 @@
 import { managedCapabilityDenial } from "@liverary/client-runtime/contract-labels";
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
-import {
-  AuthTerminalOperateScope,
-  type WorktreeLayoutCommand,
-  type WorktreeLayoutCommandKind,
-} from "@liverary/contracts";
+import { AuthTerminalOperateScope } from "@liverary/contracts/auth";
+import type {
+  WorktreeLayoutCommand,
+  WorktreeLayoutCommandKind,
+} from "@liverary/contracts/workspaceFolders";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -125,7 +125,7 @@ function CheckoutWorktreeLayout({
           </T>
         )}
         {showCheckout ? (
-          <span className="mt-1 block truncate">
+          <span dir="ltr" className="mt-1 block truncate">
             {member.environmentLabel ?? gt`Environment`} · {member.workspaceRoot}
           </span>
         ) : null}

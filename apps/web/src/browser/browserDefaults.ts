@@ -2,11 +2,13 @@ import {
   DEFAULT_BROWSER_PROFILE_ID,
   resolveBrowserProfiles,
   type BrowserProfile,
-  type DesktopPreviewTabDefaults,
-  type PreviewAppearancePreference,
-  type PreviewViewportSetting,
-  type PreviewZoomFactor,
-} from "@liverary/contracts";
+} from "@liverary/contracts/browserProfile";
+import type { DesktopPreviewTabDefaults } from "@liverary/contracts/ipc";
+import type {
+  PreviewAppearancePreference,
+  PreviewViewportSetting,
+  PreviewZoomFactor,
+} from "@liverary/contracts/preview";
 
 import {
   ensureClientSettingsHydrated,

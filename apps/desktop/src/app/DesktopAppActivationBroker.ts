@@ -4,7 +4,7 @@ import {
   type DesktopAppActivationFailure,
   type DesktopAppActivationRequest,
   type DesktopAppActivationResponse,
-} from "@liverary/contracts";
+} from "@liverary/contracts/desktopAppActivation";
 
 interface PendingActivation {
   readonly request: DesktopAppActivationRequest;

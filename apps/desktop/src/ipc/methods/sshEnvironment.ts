@@ -5,8 +5,16 @@ import {
   type RemoteEnvironmentAuthError,
 } from "@liverary/client-runtime/authorization";
 import { fetchRemoteEnvironmentDescriptor } from "@liverary/client-runtime/environment";
+import { AuthAccessTokenResult, AuthSessionState } from "@liverary/contracts/auth";
+import { ExecutionEnvironmentDescriptor } from "@liverary/contracts/environment";
+import { EnvironmentScopeRequiredError } from "@liverary/contracts/environmentHttp";
 import {
   EnvironmentAuthInvalidError,
+  EnvironmentInternalError,
+  EnvironmentOperationForbiddenError,
+  EnvironmentRequestInvalidError,
+} from "@liverary/contracts/environmentHttp";
+import {
   DesktopDiscoveredSshHostSchema,
   DesktopSshBearerBootstrapInputSchema,
   DesktopSshBearerRequestInputSchema,
@@ -16,14 +24,7 @@ import {
   DesktopSshHttpBaseUrlInputSchema,
   DesktopSshPasswordPromptCancelledType,
   DesktopSshPasswordPromptResolutionInputSchema,
-  ExecutionEnvironmentDescriptor,
-  EnvironmentInternalError,
-  EnvironmentOperationForbiddenError,
-  EnvironmentRequestInvalidError,
-  EnvironmentScopeRequiredError,
-  AuthAccessTokenResult,
-  AuthSessionState,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import { SshHttpBridgeError } from "@liverary/ssh/errors";
 import { resolveLoopbackSshHttpBaseUrl } from "@liverary/ssh/tunnel";
 import * as Effect from "effect/Effect";

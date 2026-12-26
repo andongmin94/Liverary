@@ -1,4 +1,5 @@
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, RunId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {

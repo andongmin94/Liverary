@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { msg, useMessages } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";

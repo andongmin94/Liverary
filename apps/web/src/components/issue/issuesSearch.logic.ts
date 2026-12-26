@@ -1,11 +1,7 @@
 import { pullRequestFilterProjects } from "@liverary/client-runtime/pull-request-project-filter";
 import type { EnvironmentProject } from "@liverary/client-runtime/state/models";
-import {
-  ISSUE_LIST_MAX_EXCLUDED_PROJECTS,
-  type EnvironmentId,
-  type IssueListInput,
-  type ProjectId,
-} from "@liverary/contracts";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import { ISSUE_LIST_MAX_EXCLUDED_PROJECTS, type IssueListInput } from "@liverary/contracts/issue";
 import type { IssueListTarget } from "@liverary/client-runtime/state/issues";
 
 import { boundIssueFilterText } from "./issueListPreferences";

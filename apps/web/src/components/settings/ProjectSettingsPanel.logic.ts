@@ -1,5 +1,5 @@
 import { deriveProjectGroupLabel } from "@liverary/client-runtime/state/project-grouping";
-import type { ProjectIconOverride } from "@liverary/contracts";
+import type { ProjectIconOverride } from "@liverary/contracts/project";
 
 import type {
   SidebarProjectGroupMember,

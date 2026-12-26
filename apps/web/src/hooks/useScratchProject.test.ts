@@ -1,11 +1,11 @@
-import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
-import { type EnvironmentId, ProjectId } from "@liverary/contracts";
-import * as Effect from "effect/Effect";
-import { AtomRegistry } from "effect/reactivity";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
-
-import { projectEnvironment } from "../state/projects";
 import { createScratchProjectActions } from "./useScratchProject";
+import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
+import { ProjectId } from "@liverary/contracts";
+import * as Effect from "effect/Effect";
+import { projectEnvironment } from "../state/projects";
 
 const local = "local" as EnvironmentId;
 const remote = "remote" as EnvironmentId;

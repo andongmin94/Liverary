@@ -1,6 +1,7 @@
 import { createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { EnvironmentId, ProviderInstanceId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 

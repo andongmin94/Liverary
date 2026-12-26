@@ -1,13 +1,11 @@
-import {
-  AuthPreviewOperateScope,
-  type BrowserLinkTarget,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+import { AuthPreviewOperateScope } from "@liverary/contracts/auth";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { BrowserLinkTarget } from "@liverary/contracts/settings";
 
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
 import { readEnvironmentScope } from "~/state/session";
 import { isPreviewAvailableFor } from "./previewRuntime";
-import { isWebUrl } from "./webUrl";
+import { isWebUrl } from "@liverary/shared/url";
 
 export { isWebUrl };
 

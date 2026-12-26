@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-import type { ThreadTitleRegenerationOutcome } from "@liverary/contracts";
+import type { ThreadTitleRegenerationOutcome } from "@liverary/contracts/threadTitle";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,

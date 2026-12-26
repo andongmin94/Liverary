@@ -1,11 +1,8 @@
-import type {
-  OrchestrationV2TurnItem,
-  ProviderInstanceId,
-  RunAttemptId,
-  ServerProvider,
-  ServerProviderUsageWindow,
-  ThreadId,
-} from "@liverary/contracts";
+import type { RunAttemptId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@liverary/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@liverary/contracts/providerUsageLimits";
+import type { ServerProvider } from "@liverary/contracts/server";
 import type { ProviderInstance } from "@liverary/provider-core/server/driver";
 import {
   type UsageReport,
@@ -55,6 +52,7 @@ const pressureCodes = new Set([
   "api_error_529",
   "overloaded",
   "rate_limit",
+  "provider.rate-limit",
 ]);
 
 type LimitSignal =

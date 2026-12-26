@@ -7,16 +7,16 @@ import {
   ApprovalRequestId,
   EnvironmentId,
   ProjectId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   RuntimeRequestId,
   ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@liverary/contracts/chatAttachment";
 import { threadContextRecord } from "@liverary/shared/composerContextReferences";
 import { beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { countPreparingComposerImages } from "./components/chat/preparingImageStore";
 import {
   addPreparingComposerImages,
   cancelPreparingComposerImages,
-  countPreparingComposerImages,
 } from "./components/chat/preparingComposerImages";
 import { DraftId, queuedRunEditDraftId, useComposerDraftStore } from "./composerDraftStore";
 import { formatInlineContextReference } from "@liverary/client-runtime/composer-editor/inline-context-references";
@@ -185,7 +185,7 @@ it("clears attachment drafts for requests the thread resolved, wherever they wer
     threadId,
   )([
     { id: pending, status: "pending" },
-    { id: resolved, status: "resolved" },
+    { id: resolved, status: "resolved", answers: { first: "Sent" } },
   ]);
 
   expect(store.getComposerDraft(keep)?.prompt).toBe("Answer context");

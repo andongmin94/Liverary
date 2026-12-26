@@ -1,11 +1,8 @@
 import { scopeProjectRef } from "@liverary/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
-import type {
-  EnvironmentId,
-  ModelSelection,
-  ProjectId,
-  ScopedProjectRef,
-} from "@liverary/contracts";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@liverary/contracts/environment";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
 
 type ComposerModelSelectionState = Pick<

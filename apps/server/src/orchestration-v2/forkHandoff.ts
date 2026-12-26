@@ -193,19 +193,18 @@ export function makeForkHandoff({
       sourceRun !== undefined &&
       sourceProvider !== undefined
     ) {
-      const items = yield* readForkHistoryItems(projectionStore, source, sourceRun, thread).pipe(
+      const history = yield* readForkHistoryItems(projectionStore, sourceRun, thread).pipe(
         Effect.mapError(projectionError),
       );
       portable = yield* contextHandoffService
         .prepareProviderHandoff({
           ...destination,
-          sourceThreadId,
           fromProviderThreadIds: [sourceProvider.id],
           fromProviderInstanceId: sourceRun.providerInstanceId,
-          coveredRunOrdinals: visibleDeltaRunOrdinals(source, items),
+          coveredRunOrdinals: visibleDeltaRunOrdinals(history, history.items),
           strategy: "full_thread_summary",
-          items,
-          runs: source.runs,
+          items: history.items,
+          runs: history.runs,
         })
         .pipe(dispatchError);
     }
@@ -213,12 +212,18 @@ export function makeForkHandoff({
     let digest = null;
     if (sideChat) {
       const parentRunIds = [
-        ...laterRuns.filter((run) => run.status !== "queued").map((run) => run.id),
+        ...laterRuns
+          .filter((run) => run.status !== "queued" && run.status !== "rolled_back")
+          .map((run) => run.id),
         ...(digestOnly && source.thread.historyOrigin === "v1_import" ? [null] : []),
       ];
       // Inherited rows precede the parent's own work so the digest cap truncates them first.
       const parentItems = [
-        ...(digestOnly ? yield* readInheritedItems(source.thread) : []),
+        ...(digestOnly
+          ? (yield* readInheritedItems(source.thread, true)).filter(
+              (item): item is Exclude<typeof item, { unread: true }> => !("unread" in item),
+            )
+          : []),
         ...(parentRunIds.length === 0
           ? []
           : visibleConversationItems(

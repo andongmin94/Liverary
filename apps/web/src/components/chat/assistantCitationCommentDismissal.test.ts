@@ -1,9 +1,5 @@
-import {
-  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-} from "@liverary/contracts";
+import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH } from "@liverary/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,

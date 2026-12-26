@@ -3,7 +3,7 @@ import {
   type DeviceAccessorySource,
   type DeviceModelSource,
 } from "@liverary/client-runtime/device/model";
-import type { DevicePlatform } from "@liverary/contracts";
+import type { DevicePlatform } from "@liverary/contracts/device";
 import iphoneDuo from "./models/iphone-duo.glb?url";
 import iphone18Pro from "./models/iphone-18-pro.glb?url";
 import iphone18ProMax from "./models/iphone-18-pro-max.glb?url";

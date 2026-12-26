@@ -1,5 +1,6 @@
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
-import type { EnvironmentId, PullRequestDetail, PullRequestRef } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestDetail, PullRequestRef } from "@liverary/contracts/pullRequest";
 import { useMessages, msg, T, useGT, select } from "gt-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";

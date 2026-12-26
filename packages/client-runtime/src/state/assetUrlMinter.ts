@@ -1,4 +1,6 @@
-import { type AssetCreateUrlInput, type EnvironmentId, WS_METHODS } from "@liverary/contracts";
+import type { AssetCreateUrlInput } from "@liverary/contracts/assets";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { WS_METHODS } from "@liverary/contracts/rpc";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

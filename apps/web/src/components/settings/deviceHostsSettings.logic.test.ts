@@ -1,4 +1,5 @@
-import type { EnvironmentId, SshDeviceHostConfig } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { SshDeviceHostConfig } from "@liverary/contracts/device";
 import { describe, expect, it } from "vite-plus/test";
 import {
   deviceHostRemoved,

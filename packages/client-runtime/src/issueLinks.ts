@@ -1,5 +1,5 @@
-import { IssueTrackerKind, type IssueRef, type RepositoryIdentity } from "@liverary/contracts";
-
+import type { RepositoryIdentity } from "@liverary/contracts/environment";
+import { IssueTrackerKind, type IssueRef } from "@liverary/contracts/issue";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import type { EnvironmentProject } from "./state/shell.ts";
 

@@ -4,10 +4,10 @@ import type {
   ContextMenuItem,
   ContextMenuSource,
   LocalApi,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import { getMessages, msg } from "gt-react";
 
-import { isWebUrl } from "./browser/webUrl";
+import { isWebUrl } from "@liverary/shared/url";
 import { requestConfirmDialog } from "./confirmDialog";
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
 import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";

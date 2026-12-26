@@ -1,9 +1,6 @@
-import {
-  AuthOrchestrationReadScope,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerConfig,
-} from "@liverary/contracts";
+import { AuthOrchestrationReadScope } from "@liverary/contracts/auth";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerConfig } from "@liverary/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveUsageAccess, unansweredUsageAccessRequests } from "./usageAccess.ts";

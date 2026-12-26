@@ -3,21 +3,17 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { describe, expect, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { EnvironmentId, ProviderSessionId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  type ClaudeSettings,
-  type CodexSettings,
   ProviderDriverKind,
+  ProviderInstanceId,
   type ProviderInstanceConfig,
   type ProviderInstanceConfigMap,
   type ResolvedProviderInstanceEnvironment,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ThreadId,
-  SecretProviderId,
-  SettingsSecretValue,
-  type SecretReference,
-} from "@liverary/contracts";
+} from "@liverary/contracts/providerInstance";
+import { SecretProviderId, type SecretReference } from "@liverary/contracts/secretReference";
+import type { ClaudeSettings, CodexSettings } from "@liverary/contracts/settings";
+import { SettingsSecretValue } from "@liverary/contracts/settingsSecretValue";
 import * as ProviderLatestVersions from "@liverary/provider-core/server/ProviderLatestVersions";
 import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
 import * as HostProcess from "@liverary/shared/HostProcess";
@@ -34,7 +30,8 @@ import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../config.ts";

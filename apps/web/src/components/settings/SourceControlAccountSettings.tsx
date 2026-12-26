@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProjectId, SourceControlProviderAuth } from "@liverary/contracts";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { SourceControlProviderAuth } from "@liverary/contracts/sourceControl";
 import { scopeProjectRef } from "@liverary/client-runtime/environment";
 import { BookMarkedIcon, EyeIcon, EyeOffIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";

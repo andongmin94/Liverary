@@ -1,4 +1,4 @@
-import type { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

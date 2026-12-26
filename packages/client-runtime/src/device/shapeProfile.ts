@@ -1,4 +1,4 @@
-import type { DevicePlatform } from "@liverary/contracts";
+import type { DevicePlatform } from "@liverary/contracts/device";
 
 export interface DeviceShapeProfile {
   readonly id: "ios-phone" | "ios-tablet" | "android-phone" | "android-tablet";

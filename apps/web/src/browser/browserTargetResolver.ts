@@ -1,23 +1,20 @@
-import { msg } from "gt-react";
-import { m } from "../i18n/messages";
-
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import type {
   BrowserNavigationTarget,
-  EnvironmentId,
   PreviewUrlResolution,
-} from "@liverary/contracts";
+} from "@liverary/contracts/previewAutomation";
 import { isLoopbackHost, normalizePreviewUrl } from "@liverary/shared/preview";
 import {
   isLocalLoopbackHost,
   isPrivateNetworkHost,
   isWildcardHost,
 } from "@liverary/shared/hostClassification";
-
 import type { ConnectionTarget } from "@liverary/client-runtime/connection";
-
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
 import { readPreparedConnection } from "~/state/session";
+import { msg } from "gt-react";
+import { m } from "../i18n/messages";
 
 export { normalizeHostname, isLocalLoopbackHost } from "@liverary/shared/hostClassification";
 

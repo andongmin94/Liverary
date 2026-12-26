@@ -5,7 +5,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@liverary/client-runtime/state/runtime";
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
 

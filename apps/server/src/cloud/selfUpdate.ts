@@ -1,30 +1,27 @@
-import { compareExactServiceVersions } from "./serviceProtocol.ts";
+import { DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE } from "@liverary/contracts/desktopBootstrap";
+import type { ServerSelfUpdateCapability } from "@liverary/contracts/environment";
 import {
-  DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   ServerSelfUpdateError,
-  type ServerSelfUpdateCapability,
   type ServerSelfUpdateInput,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateProgressStage,
   type ServerSelfUpdateResult,
-} from "@liverary/contracts";
+} from "@liverary/contracts/server";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
-
+import * as HttpClient from "effect/http/HttpClient";
 import { CLI_RELEASE_BASE_URL_ENV } from "@liverary/shared/cliRelease";
-
-import packageJson from "../../package.json" with { type: "json" };
 import { resolveMirrorVersion, resolveNewestVersion } from "../cli/update.ts";
 import * as ServerConfig from "../config.ts";
 import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
@@ -37,12 +34,17 @@ import {
   ensurePinnedRuntimeInstalled,
   isUnpublishedRelease,
   pinnedRuntimePaths,
+  PinnedRuntimePreflightBlockedError,
   prunePinnedRuntimes,
 } from "./pinnedRuntime.ts";
-import { bootServiceUnitPaths, readServicePrograms } from "./bootService.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
-import { isExactServiceVersion } from "./serviceProtocol.ts";
+import { compareExactServiceVersions, isExactServiceVersion } from "./serviceProtocol.ts";
+import { bootServiceUnitPaths, readServicePrograms } from "./bootService.ts";
+
+import packageJson from "../../package.json" with { type: "json" };
+
+const isPreflightBlocked = Schema.is(PinnedRuntimePreflightBlockedError);
 
 export function resolveServerSelfUpdateCapability(input: {
   readonly desktopManaged: boolean;
@@ -258,6 +260,8 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     managedUpdateRefusal(policy.document) === undefined
   ) {
     let staged: string | undefined;
+    // A refused runtime is deleted, so staging it again would download it every hour.
+    let refused: string | undefined;
     const stageLatest = Effect.fn("cloud.server_self_update.stage_latest")(function* () {
       if (yield* Ref.get(installing)) return;
       const targetVersion = yield* mirror === undefined
@@ -265,10 +269,17 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
         : resolveMirrorVersion(mirror);
       if (
         !isExactServiceVersion(targetVersion) ||
+        targetVersion === refused ||
         compareExactServiceVersions(targetVersion, staged ?? packageJson.version) <= 0
       )
         return;
-      yield* update({ targetVersion, stageOnly: true });
+      yield* update({ targetVersion, stageOnly: true }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (isPreflightBlocked(error.cause)) refused = targetVersion;
+          }),
+        ),
+      );
       staged = targetVersion;
       yield* Effect.logInfo("Server update ready to install.", { targetVersion });
       if (!(yield* Ref.get(installing))) {

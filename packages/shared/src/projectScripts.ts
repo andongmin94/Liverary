@@ -1,4 +1,6 @@
-import type { ProjectId, ProjectScript, ServerSettings } from "@liverary/contracts";
+import type { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ProjectScript } from "@liverary/contracts/project";
+import type { ServerSettings } from "@liverary/contracts/settings";
 
 type ProjectScriptSettings = Pick<
   ServerSettings,

@@ -1,5 +1,5 @@
 import { m } from "~/i18n/messages";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@liverary/contracts";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@liverary/contracts/baseSchemas";
 import {
   makeMcpAppHost,
   McpAppHostRefusal,
@@ -10,6 +10,7 @@ import {
   type McpAppHost,
   type McpAppHostContext,
 } from "@liverary/client-runtime/mcp-apps";
+import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import {
   clampMcpAppHeight,
@@ -30,6 +31,7 @@ import { useEffect, useRef, useState, type FocusEvent, type ToggleEvent } from "
 import { flushSync } from "react-dom";
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
+import { useOpenLink } from "~/browser/useOpenLink";
 import { APP_BASE_NAME, APP_VERSION } from "~/branding";
 import { isConfirmDialogActive, requestConfirmDialog } from "~/confirmDialog";
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
@@ -187,10 +189,12 @@ export function McpAppFrame(props: {
 
   const navigate = useNavigate();
   const view = useOwnerWindow();
+  const openLink = useOpenLink(scopeThreadRef(props.environmentId, props.conversationThreadId));
   // Read live values without rebuilding the host and losing the app session.
   const readLive = useStableCallback(() => ({
     navigate,
     fromPopout: view !== window,
+    openLink,
     theme,
     width,
     props,
@@ -355,7 +359,7 @@ export function McpAppFrame(props: {
           });
           return;
         }
-        window.open(url, "_blank", "noopener,noreferrer");
+        await readLive().openLink(url);
       },
       sendMessage: async (text) => {
         const send = readLive().props.onSendMessage;

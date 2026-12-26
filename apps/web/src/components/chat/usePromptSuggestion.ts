@@ -1,9 +1,10 @@
-import type { EnvironmentId, OrchestrationV2Run, RunId, ThreadId } from "@liverary/contracts";
+import type { EnvironmentId, RunId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@liverary/contracts/orchestrationV2";
 import { useSyncExternalStore } from "react";
-
 import type { Thread } from "../../types";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
+import type { ThreadId } from "@liverary/contracts";
 import { announcedRun } from "@liverary/client-runtime/state/thread-activity-announcement";
 
 // Dismissed suggestions, keyed by environment and run, shared by every mounted composer and kept

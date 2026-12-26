@@ -7,12 +7,10 @@ import { formatFilePathForClipboard } from "@liverary/client-runtime/media-actio
 import { resolveWorkspaceFilePath } from "@liverary/shared/path";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
-import {
-  type DeviceServiceState,
-  type ScopedThreadRef,
-  type PreviewSessionSnapshot,
-  type ServerSettings,
-} from "@liverary/contracts";
+import type { DeviceServiceState } from "@liverary/contracts/device";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { PreviewSessionSnapshot } from "@liverary/contracts/preview";
+import type { ServerSettings } from "@liverary/contracts/settings";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import { sideThreadComposer, sideThreadKindOf } from "@liverary/client-runtime/side-thread";
 import { readThreadShell } from "../../state/entities";
@@ -33,6 +31,7 @@ import {
   useRightPanelStore,
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
+import { closeRightPanel } from "../../lib/closeRightPanel";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { readThreadPreviewState, setActivePreviewTab } from "../../previewStateStore";
 import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";
@@ -40,13 +39,7 @@ import { addBrowserSurface } from "../preview/addBrowserSurface";
 import { focusActivePanelTerminal, focusTerminal } from "../../lib/terminalFocus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { subscribePreviewAction } from "../preview/previewActionBus";
-import {
-  dockFloatingPreviewInPanel,
-  floatPanelSurfaceOnClose,
-  panelBrowserTabId,
-  panelSurfaceMiniPlayerSource,
-} from "../preview/agentOpenedPreviews";
-import { getClientSettings } from "../../hooks/useSettings";
+import { dockFloatingPreviewInPanel, panelBrowserTabId } from "../preview/agentOpenedPreviews";
 import type { threadPullRequestPanelTarget } from "../pullRequest/pullRequestDetail.logic";
 import { readLoadedDeviceState } from "../../state/device";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -213,19 +206,16 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   };
   const keepFileSurfaceStable = useStableCallback(keepFileSurface);
   const closePreviewPanel = () => {
-    if (activeThreadRef) {
-      const source = panelSurfaceMiniPlayerSource(activeRightPanelSurface);
-      if (source) {
-        floatPanelSurfaceOnClose(activeThreadRef, source, {
-          autoShowFloatingPreview: getClientSettings().browserAutoShowFloatingPreview,
-          previewState: readThreadPreviewState(activeThreadRef),
-          deviceState:
-            source.kind === "device" ? readLoadedDeviceState(activeThreadRef.environmentId) : null,
-        });
-      }
-      useRightPanelStore.getState().setMaximized(activeThreadRef, false);
-      useRightPanelStore.getState().close(activeThreadRef);
-    }
+    if (!activeThreadRef) return;
+    // A desktop page stays mounted and focused after the panel closes, so no focus loss is seen.
+    const focusedTabId = view.document.activeElement?.getAttribute("data-preview-server-tab");
+    if (
+      focusedTabId &&
+      activeRightPanelSurface?.kind === "preview" &&
+      activeRightPanelSurface.resourceId === focusedTabId
+    )
+      requestWorkspaceContentFocus(view.document);
+    closeRightPanel(activeThreadRef, activeRightPanelSurface);
   };
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
   const togglePreviewPanel = () => {

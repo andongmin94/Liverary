@@ -1,8 +1,5 @@
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  type DesktopCaptureConfigPreview,
-  type DesktopSnapShotState,
-} from "@liverary/contracts";
+import type { DesktopCaptureConfigPreview, DesktopSnapShotState } from "@liverary/contracts/ipc";
+import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
 import { userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 

@@ -34,7 +34,7 @@ export const retainSettingsScope: SearchMiddleware<SettingsScopeSearch> = ({ sea
 export async function redirectSettingsEntry({ location }: { location: ParsedLocation }) {
   const pathname = location.pathname.replace(/\/+$/, "");
   if (pathname === "/settings") {
-    throw redirect({ to: "/settings/general", replace: true });
+    throw redirect({ to: "/settings/general", hash: true, replace: true });
   }
   // Route guards load at boot. Keep the search catalog with the settings pages.
   const { movedSettingsPath } = await import("./settingsSearch");

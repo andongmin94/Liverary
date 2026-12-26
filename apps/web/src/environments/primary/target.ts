@@ -1,9 +1,8 @@
 import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type DesktopEnvironmentBootstrap,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import * as Schema from "effect/Schema";
-
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import { msg } from "gt-react";
 import { markedTextEnglish, type MarkedText } from "@liverary/client-runtime/errors";

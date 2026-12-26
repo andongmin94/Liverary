@@ -1,5 +1,7 @@
-import { EnvironmentId, ProjectId, type ServerConfig } from "@liverary/contracts";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ServerConfig } from "@liverary/contracts/server";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 

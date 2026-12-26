@@ -1,23 +1,11 @@
-import { useAtomSet } from "@effect/atom-react";
-import { scopedThreadKey } from "@liverary/client-runtime/environment";
-import { composerTargetKey, type ComposerThreadTarget } from "../../composerDraftStore";
-import { draftFanoutSelectionsAtom } from "./chatViewSend";
-import { cancelHeldComposerSend } from "./preparingComposerImages";
-import type { ComposerPermissions } from "./useComposerPermissions";
-import type { useComposerSelection } from "./useComposerSelection";
-import { hasProviderSetup } from "./ProviderStatusBanner";
 import type { PromptUltrathink } from "./TraitsPicker";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
 import { ComposerFooterModeControls, ComposerModelPicker } from "./ComposerFooterControls";
-import {
-  type ModelSelection,
-  type ScopedThreadRef,
-  type ResolvedKeybindingsConfig,
-  type RuntimeMode,
-} from "@liverary/contracts";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
 import type { EffortDisplay } from "@liverary/contracts/settings";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
@@ -30,6 +18,15 @@ import {
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
+import { useAtomSet } from "@effect/atom-react";
+import { scopedThreadKey } from "@liverary/client-runtime/environment";
+import { composerTargetKey, type ComposerThreadTarget } from "../../composerDraftStore";
+import { draftFanoutSelectionsAtom } from "./chatViewSend";
+import { cancelHeldComposerSend } from "./preparingComposerImages";
+import type { ComposerPermissions } from "./useComposerPermissions";
+import type { useComposerSelection } from "./useComposerSelection";
+import { hasProviderSetup } from "./ProviderStatusBanner";
+import type { ScopedThreadRef, ResolvedKeybindingsConfig } from "@liverary/contracts";
 
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and

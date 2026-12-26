@@ -1,6 +1,6 @@
 import type { ComposerSubmissionIntent } from "../../composer-logic";
 import type { ComposerDispatchMode } from "@liverary/client-runtime/state/composer-dispatch";
-import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@liverary/contracts";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@liverary/contracts/chatAttachment";
 import { expandAssistantCitationsForProvider } from "@liverary/shared/assistantCitations";
 import { getLocale, msg, plural, part } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";

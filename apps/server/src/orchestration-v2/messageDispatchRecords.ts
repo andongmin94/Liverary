@@ -35,6 +35,10 @@ export type DispatchMessage = (
   command: MessageCommand,
   events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
   effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+  options?: {
+    readonly preserveQueueHold: boolean;
+    readonly askingProviderThreadId?: ProviderThreadId | undefined;
+  },
 ) => Effect.Effect<UnsettledEffectCancellation | undefined, OrchestratorV2Error>;
 
 export function pendingProviderThread(
@@ -94,10 +98,9 @@ export function handoffTurnItem(
   const selections = new Map<string, ModelSelection>();
   for (const run of coveredRuns) {
     providers.add(run.providerInstanceId);
-    selections.set(
-      `${run.modelSelection.instanceId}\0${run.modelSelection.model}`,
-      run.modelSelection,
-    );
+    const key = `${run.modelSelection.instanceId}\0${run.modelSelection.model}`;
+    selections.delete(key);
+    selections.set(key, run.modelSelection);
   }
   return {
     id: derive.runSignalTurnItem({ runId, signal: `context-handoff:${handoff.id}` }),
@@ -206,6 +209,7 @@ function userMessageFields(source: MessageCommand | OrchestrationV2ConversationM
 
 export type MessageDispatch = {
   readonly command: MessageCommand;
+  readonly askingProviderThreadId?: ProviderThreadId | undefined;
   readonly text: string;
   readonly modelSelection: ModelSelection;
   readonly continuedTaskId: OrchestrationV2Run["delegatedTaskId"];
@@ -223,13 +227,19 @@ export type MessageDispatch = {
 // Dispatch may have rewritten the text or resolved a background delivery before this point.
 export function userMessageContent(
   delivery:
-    | Pick<MessageDispatch, "command" | "text" | "notification" | "delegatedCompletion">
+    | Pick<
+        MessageDispatch,
+        "command" | "askingProviderThreadId" | "text" | "notification" | "delegatedCompletion"
+      >
     | OrchestrationV2ConversationMessage,
 ) {
   const { text, notification, delegatedCompletion } = delivery;
   const source = "command" in delivery ? delivery.command : delivery;
   return {
     ...userMessageFields(source),
+    ...(delivery.askingProviderThreadId === undefined
+      ? {}
+      : { askingProviderThreadId: delivery.askingProviderThreadId }),
     id: "command" in delivery ? delivery.command.messageId : delivery.id,
     threadId: source.threadId,
     role: "user" as const,

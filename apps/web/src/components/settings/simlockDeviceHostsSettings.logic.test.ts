@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { SecretProviderId, type EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { SecretProviderId } from "@liverary/contracts/secretReference";
 
 import {
   newSimlockDeviceHost,

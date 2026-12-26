@@ -1,6 +1,6 @@
 import type { DesktopUpdateState } from "@liverary/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import type { ServerClientSessionRecord } from "~/environments/primary";
+import type { ServerClientSessionRecord } from "~/environments/primary/auth";
 import {
   isServerNetworkAccessible,
   parseManualDesktopSshTarget,

@@ -1,14 +1,11 @@
-import type { ServerUpdateState } from "@liverary/client-runtime/state/server";
-import {
-  type EnvironmentId,
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
-  type ServerConfig,
-} from "@liverary/contracts";
-import { msg, plural, part } from "gt-react";
-
-import { m, type MessageResolver } from "~/i18n/messages";
 import { managedUpdatesDenial } from "@liverary/client-runtime/contract-labels";
+import type { ServerUpdateState } from "@liverary/client-runtime/state/server";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { PROVIDER_DISPLAY_NAMES } from "@liverary/contracts/model";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ServerConfig } from "@liverary/contracts/server";
+import { msg, plural, part } from "gt-react";
+import { type MessageResolver, m } from "~/i18n/messages";
 import {
   resolveServerSelfUpdateCapability,
   resolveVersionMismatch,
@@ -17,7 +14,7 @@ import {
 import {
   countUpdatedProviders,
   type ProviderUpdateRunOutcome,
-} from "../ProviderUpdateLaunchNotification.logic";
+} from "@liverary/client-runtime/provider-update-all";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
 
 export interface UpdateEverythingMachine {

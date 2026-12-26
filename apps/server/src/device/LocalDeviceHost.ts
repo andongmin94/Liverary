@@ -1,14 +1,13 @@
 import { ensureDeviceDirectory } from "./DeviceDirectory.ts";
 import { pruneLocalDeviceTools } from "./deviceToolMaintenance.ts";
-import { deviceToolInstallMessage } from "@liverary/contracts";
-// The hub runs at origin root; Liverary strips its prefix and the Device panel derives stream URLs from it.
 import {
+  deviceToolInstallMessage,
+  LOCAL_DEVICE_HOST_ID,
+  LOCAL_DEVICE_HOST_LABEL,
   type DeviceHostSummary,
   type DevicePlatform,
   type DevicePlatformAvailability,
-  LOCAL_DEVICE_HOST_ID,
-  LOCAL_DEVICE_HOST_LABEL,
-} from "@liverary/contracts";
+} from "@liverary/contracts/device";
 import { waitForHttpReady } from "@liverary/shared/httpReadiness";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import {
@@ -31,10 +30,9 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
 import { writeFileStringAtomically } from "@liverary/shared/atomicWrite";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -54,6 +52,7 @@ import {
   DEVICE_HUB_VERSION,
   installedAgentDeviceEntry,
 } from "./DeviceToolchain.ts";
+// The hub runs at origin root; Liverary strips its prefix and the Device panel derives stream URLs from it.
 
 const HUB_READY_TIMEOUT_MS = 30_000;
 const HUB_TOKEN_PATTERN = /\btoken=([\w.~-]+)/;
@@ -240,7 +239,9 @@ const hubEnvironment = Effect.fn("LocalDeviceHost.hubEnvironment")(function* (
           Effect.orElseSucceed(() => ""),
         ),
     );
-    const overrides = cameraArgs.filter(Boolean).join(" ");
+    // The hub's headless -gpu auto selects software rendering even on GPU-equipped Macs and PCs.
+    const gpu = platform === "win32" || platform === "darwin" ? "-gpu host" : "";
+    const overrides = [gpu, ...cameraArgs].filter(Boolean).join(" ");
     if (overrides) {
       env.EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS = [overrides, env.EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS]
         .filter(Boolean)

@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
 import { DEFAULT_INTERACTION_MODE, DEFAULT_RUNTIME_MODE, type Thread } from "./types";

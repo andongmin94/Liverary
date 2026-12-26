@@ -1,4 +1,5 @@
-import { type EnvironmentId, sessionGrantsScope } from "@liverary/contracts";
+import { sessionGrantsScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
   AUTH_SCOPE_OPTIONS,
   sessionPermissionsUnavailableMessage,

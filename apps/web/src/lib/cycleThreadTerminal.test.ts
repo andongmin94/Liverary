@@ -1,5 +1,5 @@
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import { EnvironmentId, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";

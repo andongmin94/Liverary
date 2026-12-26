@@ -1,15 +1,11 @@
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 
-import type {
-  KeybindingCommand,
-  ProjectId,
-  ProjectScript,
-  EnvironmentId,
-  ServerSettings,
-} from "@liverary/contracts";
-import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@liverary/contracts";
-import type { UnifiedSettings } from "@liverary/contracts/settings";
+import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@liverary/contracts/auth";
+import type { ProjectId, EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { KeybindingCommand } from "@liverary/contracts/keybindings";
+import type { ProjectScript } from "@liverary/contracts/project";
+import type { ServerSettings, UnifiedSettings } from "@liverary/contracts/settings";
 import {
   isAtomCommandInterrupted,
   mapAtomCommandResult,
@@ -19,7 +15,7 @@ import {
 import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
 import { resolveProjectScripts } from "@liverary/shared/projectScripts";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useRef } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {

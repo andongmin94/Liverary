@@ -1,4 +1,8 @@
-import type { ProjectId, TaskFolderError, WorktreeLayoutCommandKind } from "@liverary/contracts";
+import type { ProjectId } from "@liverary/contracts/baseSchemas";
+import type {
+  TaskFolderError,
+  WorktreeLayoutCommandKind,
+} from "@liverary/contracts/workspaceFolders";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";

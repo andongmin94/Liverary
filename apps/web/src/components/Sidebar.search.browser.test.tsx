@@ -1,16 +1,7 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
-
-import "~/index.css";
-
-import { AppRoot } from "~/AppRoot";
-// The root route loads the shell lazily; its first transform would eat the first test's timeout.
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import * as primaryAuth from "~/environments/primary/auth";
-import { getRouter } from "~/router";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
 import {
   ENVIRONMENT_ID,
@@ -18,7 +9,11 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
+import { openApp } from "../../test/openApp";
+
+import "~/index.css";
+
+// The root route loads the shell lazily; its first transform would eat the first test's timeout.
 
 vi.mock("~/environments/primary/auth", { spy: true });
 vi.mock("~/components/ThreadRouteView", () => ({ ThreadRouteView: () => null }));
@@ -44,28 +39,19 @@ async function openSearchApp(history: ReadonlyArray<string> = []) {
   searchHistory.clear();
   for (const query of history) searchHistory.remember(query);
   stack.use(installFakeEnvironment([first, second]));
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
   stack.use(
     vi
       .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
       .mockResolvedValue({ status: "authenticated" }),
   );
   await page.viewport(1400, 900);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${second.id}`] }),
-  );
-  await router.load();
-  // AppRoot owns the application router.
-  const screen = stack.use(await render(<AppRoot router={router} />, { router: false }));
+  const screen = stack.use(await openApp(`/${ENVIRONMENT_ID}/${second.id}`));
   await vi.waitFor(() => {
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+    expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
   });
   return {
     app: stack.move(),
-    router,
+    router: screen.router,
     search: screen.getByRole("combobox", { name: "스레드 검색" }),
     results: screen.getByRole("listbox", { name: "스레드 검색 결과" }),
     recent: screen.getByRole("listbox", { name: "최근 검색" }),
@@ -86,6 +72,15 @@ it("keeps the search query and results after opening a result", async () => {
   });
   await expect.element(search).toHaveValue("search-");
   await expect.element(results.getByRole("option")).toHaveLength(2);
+
+  // The mounted second row moves up, and a click on it must use its new place and query.
+  await userEvent.fill(search, "search-second");
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await results.getByRole("option", { name: new RegExp(second.title) }).click();
+  await vi.waitFor(() => {
+    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+  });
+  expect(useSearchQueryHistoryStore.getState().queries[0]).toBe("search-second");
 });
 
 it("reopens and clears recent searches", async () => {

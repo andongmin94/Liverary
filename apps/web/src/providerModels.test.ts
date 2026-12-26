@@ -1,8 +1,6 @@
-import {
-  ProviderDriverKind,
-  type ModelCapabilities,
-  type ServerProviderModel,
-} from "@liverary/contracts";
+import type { ModelCapabilities } from "@liverary/contracts/model";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ServerProviderModel } from "@liverary/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
 
 import { getProviderModelCapabilities } from "./providerModels";

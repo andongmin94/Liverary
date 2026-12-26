@@ -1,7 +1,7 @@
 import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
 import { groupIconFallbacks } from "@liverary/client-runtime/state/project-grouping";
-import type { ContextMenuSource } from "@liverary/contracts";
+import type { ContextMenuSource } from "@liverary/contracts/ipc";
 import { ChevronDownIcon, PinIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { memo, useState } from "react";

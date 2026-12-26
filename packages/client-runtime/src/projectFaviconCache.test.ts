@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 
 import {
   createProjectFaviconCache,

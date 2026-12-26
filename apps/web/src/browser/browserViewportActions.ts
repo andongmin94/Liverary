@@ -1,7 +1,8 @@
 import { m } from "~/i18n/messages";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { runAtomCommand, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
-import type { PreviewViewportSetting, ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { PreviewViewportSetting } from "@liverary/contracts/preview";
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
 

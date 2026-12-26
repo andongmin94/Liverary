@@ -1,9 +1,10 @@
-import type { EnvironmentId, ServerSelfUpdateInput } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ServerSelfUpdateInput } from "@liverary/contracts/server";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as HttpClient from "effect/http/HttpClient";
-import type { Atom } from "effect/reactivity";
+import type * as Atom from "effect/reactivity/Atom";
 import type * as Socket from "effect/socket/Socket";
 
 import { updateOutdatedHost } from "../connection/outdatedHostUpdate.ts";

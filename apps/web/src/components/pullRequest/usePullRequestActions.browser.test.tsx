@@ -1,5 +1,6 @@
 import { scopedProjectKey } from "@liverary/client-runtime/environment";
-import { EnvironmentId, ProjectId, ThreadId, type PullRequestRef } from "@liverary/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestRef } from "@liverary/contracts/pullRequest";
 import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -9,6 +10,8 @@ import { act, render } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { readPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
 import { ToastProvider } from "../ui/toast";
+import { SharedTooltipProvider } from "../ui/shared-tooltip";
+import { PullRequestSpeedActions, PullRequestSpeedModeProvider } from "./PullRequestSpeedActions";
 import { usePullRequestActionRunner, usePullRequestHandoffs } from "./usePullRequestActions";
 
 const state = vi.hoisted(() => ({
@@ -66,6 +69,43 @@ function setup() {
   state.prepareThread.mockReset();
 }
 
+it("blocks immediate actions when the window missed Shift being released", async () => {
+  setup();
+  const onCloseSweepStart = vi.fn();
+  await using screen = await render(
+    <SharedTooltipProvider>
+      <PullRequestSpeedModeProvider>
+        <PullRequestSpeedActions
+          entry={{
+            environmentId: EnvironmentId.make("environment"),
+            projectId: ProjectId.make("project"),
+            host: "github.com",
+            repository: "owner/repo",
+            number: 1,
+            state: "open",
+            isDraft: false,
+          }}
+          hostActions={new Set(["close", "merge"])}
+          terminology={sourceControlClients.get(undefined).changeRequest}
+          onCloseSweepStart={onCloseSweepStart}
+        />
+      </PullRequestSpeedModeProvider>
+    </SharedTooltipProvider>,
+  );
+  await act(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", shiftKey: true }));
+  });
+  const close = screen.getByRole("button", { name: "#1 닫기" }).element();
+  const merge = screen.getByRole("button", { name: "#1 병합" }).element();
+  await act(() => {
+    merge.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    close.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
+  });
+  expect(state.runAction).not.toHaveBeenCalled();
+  expect(onCloseSweepStart).not.toHaveBeenCalled();
+  await expect.element(close).not.toBeVisible();
+});
+
 it("keeps pending merges with their pull request when navigating between threads", async () => {
   setup();
   const first: PullRequestRef = {
@@ -83,17 +123,17 @@ it("keeps pending merges with their pull request when navigating between threads
   const button = screen.getByRole("button");
 
   await userEvent.click(button);
-  await expect.element(button).toHaveTextContent("Merging...");
+  await expect.element(button).toHaveTextContent("병합하는 중...");
   await screen.rerender(
     <MergeButton reference={{ ...first, projectId: ProjectId.make("other-project") }} />,
   );
-  await expect.element(button).toHaveTextContent("Merge");
+  await expect.element(button).toHaveTextContent("병합");
   await expect.element(button).toBeEnabled();
   await screen.rerender(<MergeButton reference={first} />);
-  await expect.element(button).toHaveTextContent("Merging...");
+  await expect.element(button).toHaveTextContent("병합하는 중...");
   await expect.element(button).toBeDisabled();
   await screen.rerender(<MergeButton reference={second} />);
-  await expect.element(button).toHaveTextContent("Merge");
+  await expect.element(button).toHaveTextContent("병합");
   await expect.element(button).toBeEnabled();
   await userEvent.click(button);
   expect(state.runAction).toHaveBeenCalledTimes(2);
@@ -104,20 +144,20 @@ it("keeps pending merges with their pull request when navigating between threads
   ]);
 
   await screen.rerender(<MergeButton reference={first} />);
-  await expect.element(button).toHaveTextContent("Merging...");
+  await expect.element(button).toHaveTextContent("병합하는 중...");
   await expect.element(button).toBeDisabled();
   await act(async () => {
     firstResult.resolve({ _tag: "Success", value: undefined });
     await firstResult.promise;
   });
-  await expect.element(button).toHaveTextContent("Merge");
+  await expect.element(button).toHaveTextContent("병합");
   await screen.rerender(<MergeButton reference={second} />);
-  await expect.element(button).toHaveTextContent("Merging...");
+  await expect.element(button).toHaveTextContent("병합하는 중...");
   await act(async () => {
     secondResult.resolve({ _tag: "Success", value: undefined });
     await secondResult.promise;
   });
-  await expect.element(button).toHaveTextContent("Merge");
+  await expect.element(button).toHaveTextContent("병합");
 });
 
 function FixChecksButton({ mode = "worktree" }: { mode?: "worktree" | "local" }) {
@@ -173,7 +213,7 @@ it.each([
       </ToastProvider>,
     );
 
-    const fixButton = screen.getByRole("button", { name: "Fix" });
+    const fixButton = screen.getByRole("button", { name: "수정" });
     await userEvent.click(fixButton);
     const toast = screen.getByRole("dialog", { name: "풀 리퀘스트 체크아웃 준비 중..." });
     await expect.element(toast).toBeVisible();
@@ -223,7 +263,7 @@ it.each([
 
 function CheckOutButton({
   number = 1,
-  label = "Check out",
+  label = "체크아웃",
   prompt,
   onResult,
 }: {
@@ -284,7 +324,7 @@ it("moves the draft the user typed into during a checkout onto the checkout", as
     </ToastProvider>,
   );
 
-  await userEvent.click(screen.getByRole("button", { name: "Check out" }));
+  await userEvent.click(screen.getByRole("button", { name: "체크아웃" }));
   await expect.poll(() => state.prepareThread.mock.calls.length).toBe(1);
   const opened = DraftId.make("draft-opened");
   useComposerDraftStore.getState().setPrompt(opened, "Review this pull request");
@@ -324,6 +364,6 @@ it("reports a failed checkout so the prompt link can offer it again", async () =
     </ToastProvider>,
   );
 
-  await userEvent.click(screen.getByRole("button", { name: "Check out" }));
+  await userEvent.click(screen.getByRole("button", { name: "체크아웃" }));
   await expect.poll(() => onResult.mock.calls).toEqual([["failed"]]);
 });

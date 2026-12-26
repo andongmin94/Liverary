@@ -3,7 +3,8 @@ import {
   createAtomCommandScheduler,
   createRuntimeCommand,
 } from "@liverary/client-runtime/state/runtime";
-import type { DesktopSshEnvironmentTarget, EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { DesktopSshEnvironmentTarget } from "@liverary/contracts/ipc";
 import * as Effect from "effect/Effect";
 
 import { connectionAtomRuntime } from "./runtime";

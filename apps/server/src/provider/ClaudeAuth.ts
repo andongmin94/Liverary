@@ -1,8 +1,5 @@
-import {
-  type ProviderAuthMethod,
-  type ProviderInstanceId,
-  ProviderSetupError,
-} from "@liverary/contracts";
+import type { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { type ProviderAuthMethod, ProviderSetupError } from "@liverary/contracts/providerSetup";
 import type { ProviderAuthController } from "@liverary/provider-core/server/auth";
 import { collectUint8StreamText } from "@liverary/provider-core/server/collectStreamText";
 import * as ProviderAuthFlow from "@liverary/provider-core/server/providerAuthFlow";

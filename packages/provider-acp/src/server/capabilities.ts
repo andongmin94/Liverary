@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProviderCapabilities } from "@liverary/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@liverary/contracts/orchestrationV2";
 
 export const AcpProviderCapabilities = {
   sessions: {

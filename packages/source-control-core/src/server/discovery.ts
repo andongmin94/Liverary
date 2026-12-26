@@ -1,13 +1,15 @@
 import * as NodeUtil from "node:util";
+import type {
+  SourceControlProviderAuth,
+  SourceControlProviderDiscoveryItem,
+  SourceControlProviderInfo,
+  SourceControlProviderKind,
+} from "@liverary/contracts/sourceControl";
 import {
   VcsProcessExitError,
   VcsProcessSpawnError,
   VcsProcessTimeoutError,
-  type SourceControlProviderAuth,
-  type SourceControlProviderDiscoveryItem,
-  type SourceControlProviderInfo,
-  type SourceControlProviderKind,
-} from "@liverary/contracts";
+} from "@liverary/contracts/vcs";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import { SpawnExecutableResolution } from "@liverary/shared/shell";
 import type * as Cause from "effect/Cause";
@@ -66,6 +68,8 @@ export type SourceControlCliDiscoverySpec = SourceControlDiscoverySpecBase & {
 export type SourceControlApiDiscoverySpec = SourceControlDiscoverySpecBase & {
   readonly type: "api";
   readonly probeAuth: Effect.Effect<SourceControlProviderAuth, never>;
+  /** For a host whose server URL is a setting. Failure means unknown, as for a managed CLI. */
+  readonly refineUnknownRemote?: SourceControlManagedCliDiscoverySpec["refineUnknownRemote"];
 };
 
 export type SourceControlManagedCliDiscoverySpec = SourceControlDiscoverySpecBase & {
@@ -451,6 +455,9 @@ function refineWithSpec(input: {
   const { spec, context } = input;
   if (spec.type === "managed-cli") {
     return spec.refineUnknownRemote({ cwd: input.cwd, context });
+  }
+  if (spec.type === "api") {
+    return spec.refineUnknownRemote?.({ cwd: input.cwd, context }) ?? Effect.succeed(null);
   }
   if (!isCliRemoteRefinementSpec(spec)) return Effect.succeed(null);
   const args = spec.remoteRefinementArgs?.(context) ?? spec.authArgs;

@@ -1,10 +1,9 @@
-import { AuthDiagnosticsReadScope } from "@liverary/contracts";
-import { AuthEnvironmentMaintainScope } from "@liverary/contracts";
+import { AuthDiagnosticsReadScope, AuthEnvironmentMaintainScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   ResourceTelemetryHistoryInput,
   ResourceTelemetrySnapshot,
-} from "@liverary/contracts";
+} from "@liverary/contracts/resourceTelemetry";
 import * as Cause from "effect/Cause";
 import { msg, useMessages } from "gt-react";
 

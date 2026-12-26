@@ -4,7 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import type { ThreadId } from "@liverary/contracts";
+import type { ThreadId } from "@liverary/contracts/baseSchemas";
 import type * as ProviderEventLoggers from "@liverary/provider-core/server/ProviderEventLoggers";
 import { makeAsyncRotatingFileSink, rotationSidecarBase } from "@liverary/shared/logging";
 import { errorTag } from "@liverary/shared/observability";

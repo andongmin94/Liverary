@@ -3,11 +3,8 @@ import {
   PrimaryConnectionTarget,
   type PreparedConnection,
 } from "@liverary/client-runtime/connection";
-import {
-  EnvironmentId,
-  type EnvironmentSpeechModel,
-  type EnvironmentSpeechStatus,
-} from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "@liverary/contracts/speech";
 import { useState } from "react";
 import type { VoiceInputState } from "@liverary/client-runtime/voice-input";
 import { expect, it, vi } from "vite-plus/test";
@@ -22,11 +19,16 @@ import {
 } from "../../speech/useEnvironmentSpeechInput";
 import { useEnvironmentScope } from "../../state/session";
 import { toastManager } from "../ui/toast";
-import { SettingsScopeProvider } from "./SettingsScopeContext";
+import {
+  SettingsScopeProvider,
+  useOptionalSettingsScope,
+  useSettingsScope,
+} from "./SettingsScopeContext";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 
 vi.mock(import("../../speech/useEnvironmentSpeechInput"), { spy: true });
 vi.mock(import("../../state/session"), { spy: true });
+vi.mock(import("./SettingsScopeContext"), { spy: true });
 
 vi.mock("../../connection/runtime", async () => {
   const [rpc, { Atom }] = await Promise.all([
@@ -737,4 +739,38 @@ it("records from the first connected microphone in the saved order", async () =>
   await expect
     .element(screen.getByRole("button", { name: "시스템 기본값 삭제" }))
     .not.toBeInTheDocument();
+});
+
+it("keeps device-only voice preferences read-only while a project is selected", async () => {
+  using _scope = vi.mocked(useOptionalSettingsScope).mockImplementation(() => {
+    const context = useSettingsScope();
+    return { ...context, scope: { ...context.scope, kind: "project" } as typeof context.scope };
+  });
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <VoiceSettingsPanel />
+    </SettingsScopeProvider>,
+  );
+  for (const locator of [
+    screen.getByRole("switch", { name: "받아쓰기 정리" }),
+    screen.getByRole("textbox", { name: "사전에 단어나 구문 추가" }),
+    screen.getByRole("combobox", { name: "소리 내어 읽기 제공자" }),
+  ])
+    expect(locator.element().closest("[inert]")).not.toBeNull();
+});
+
+it("keeps Refresh microphones live while a project is selected", async () => {
+  using _scope = vi.mocked(useOptionalSettingsScope).mockImplementation(() => {
+    const context = useSettingsScope();
+    return { ...context, scope: { ...context.scope, kind: "project" } as typeof context.scope };
+  });
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <VoiceSettingsPanel />
+    </SettingsScopeProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "고급", exact: true }));
+  const refresh = screen.getByRole("button", { name: "마이크 새로 고침" });
+  await expect.element(refresh).toBeInTheDocument();
+  expect(refresh.element().closest("[inert]")).toBeNull();
 });

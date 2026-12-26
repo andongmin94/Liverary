@@ -1,5 +1,6 @@
 import { scopedThreadKey } from "@liverary/client-runtime/environment";
-import type { AssistantCitation, ScopedThreadRef } from "@liverary/contracts";
+import type { AssistantCitation } from "@liverary/contracts/assistantCitations";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { isMacPlatform } from "@liverary/shared/keybindings";
 import { create } from "zustand";
 

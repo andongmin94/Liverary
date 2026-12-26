@@ -97,7 +97,7 @@ type MenuPosition = { x: number; y: number } | null;
 
 export default function ThreadDetailsContents(
   props: ThreadDetailsInput & {
-    density: ComponentProps<typeof ThreadDetailsBlocks>["density"];
+    density: "full" | "compact" | "essential";
     order: ReadonlyArray<ThreadDetailsBlockId>;
     visible: ThreadDetailsVisibility;
     menuPosition: MenuPosition;
@@ -311,10 +311,11 @@ export default function ThreadDetailsContents(
   return (
     <>
       <div className="group/details-items">
-        <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />
+        <ThreadDetailsBlocks order={order} blocks={blocks} />
 
         {/* Shown only when no section above has content, so an emptied card can be refilled. */}
-        <div className="p-2 group-has-[[data-thread-details-block]:not(:empty)]/details-items:hidden">
+        {/* Hide the empty card action when any detail block has content. */}
+        <div className="p-2 group-has-[[data-thread-details-block]>*]/details-items:hidden">
           <ThreadDetailsControl
             size="xs"
             variant="ghost"

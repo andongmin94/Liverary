@@ -1,11 +1,11 @@
+import { AuthMcpClientAccess } from "@liverary/contracts/auth";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { ENVIRONMENT_NAME_MAX_LENGTH } from "@liverary/contracts/environment";
 import {
-  AuthMcpClientAccess,
-  ENVIRONMENT_NAME_MAX_LENGTH,
-  EnvironmentId,
   PeerLinkError,
   peerLinkFailureKind,
   type PeerLinkSummary,
-} from "@liverary/contracts";
+} from "@liverary/contracts/peerLink";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

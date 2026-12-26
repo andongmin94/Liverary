@@ -1,8 +1,8 @@
-import {
-  SourceControlProviderKind,
-  type PullRequestReviewCapabilities,
-  type PullRequestReviewerCapabilities,
-} from "@liverary/contracts";
+import type {
+  PullRequestReviewCapabilities,
+  PullRequestReviewerCapabilities,
+} from "@liverary/contracts/pullRequest";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import {
   providerAuth,
   type SourceControlProviderDiscoverySpec,

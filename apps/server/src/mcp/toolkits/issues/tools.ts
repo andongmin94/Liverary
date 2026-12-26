@@ -1,3 +1,4 @@
+import { ProjectId, ThreadId, TrimmedNonEmptyString } from "@liverary/contracts/baseSchemas";
 import {
   IssueCapabilities,
   IssueListState,
@@ -5,13 +6,10 @@ import {
   IssueState,
   IssueTrackerKind,
   IssueUnavailableError,
-  McpCapabilityUnavailableError,
-  OrchestratorMcpFailure,
-  ProjectId,
-  ThreadId,
   ThreadIssueLinkSource,
-  TrimmedNonEmptyString,
-} from "@liverary/contracts";
+} from "@liverary/contracts/issue";
+import { OrchestratorMcpFailure } from "@liverary/contracts/orchestratorMcp";
+import { McpCapabilityUnavailableError } from "@liverary/contracts/previewAutomation";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";

@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type { DesktopAppActivationRequest } from "@liverary/contracts";
+import type { DesktopAppActivationRequest } from "@liverary/contracts/desktopAppActivation";
 import { resolveDesktopAppControlAddress } from "@liverary/shared/desktopAppControl";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as NetService from "@liverary/shared/Net";
@@ -55,7 +55,6 @@ async function startFakeDesktop(input: {
   readonly stateSubdirectory?: "data" | "dev";
   readonly platform: NodeJS.Platform;
   readonly userId: number | undefined;
-  readonly reply?: (request: DesktopAppActivationRequest) => unknown;
 }) {
   const target = resolveDesktopAppControlAddress({
     stateDir: NodePath.join(input.baseDir, input.stateSubdirectory ?? "data"),
@@ -81,15 +80,13 @@ async function startFakeDesktop(input: {
       if (newline === -1) return;
       const request = JSON.parse(buffer.slice(0, newline)) as DesktopAppActivationRequest;
       received.push(request);
-      const response = input.reply
-        ? input.reply(request)
-        : {
-            version: 1,
-            requestId: request.requestId,
-            ok: true,
-            projectId: "project-1",
-            threadId: `thread-${received.length}`,
-          };
+      const response = {
+        version: 1,
+        requestId: request.requestId,
+        ok: true,
+        projectId: "project-1",
+        threadId: `thread-${received.length}`,
+      };
       socket.end(`${JSON.stringify(response)}\n`);
     });
   });

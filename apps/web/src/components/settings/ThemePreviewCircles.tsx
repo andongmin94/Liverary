@@ -5,12 +5,12 @@ import { THEME_PREVIEW_RENDER_SPECS } from "@liverary/shared/themePreview";
 
 import { cn } from "../../lib/utils";
 import {
-  getStandardThemeColors,
   getThemeColorsForMode,
   getThemeModes,
   type ThemeAppearance,
   type ThemeDefinition,
 } from "../../themePalette";
+import { getStandardThemeColors } from "@liverary/shared/themeColors";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const THEME_PREVIEW_ROLES = [

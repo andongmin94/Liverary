@@ -1,3 +1,6 @@
+import { refusedContinuationRetryAt } from "@liverary/shared/orchestrationV2ThreadError";
+import { withStepNodes } from "./projectionPayloads.ts";
+import { type ThreadPayloadRow, decodeThreadRow } from "./projectionPayloads.ts";
 import {
   RunId,
   ThreadId,
@@ -58,11 +61,12 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "archivedAt"
   | "settledOverride"
   | "pendingRuntimeRequest"
+  | "latestRunRequestedAt"
   | "latestRunCompletedAt"
   | "updatedAt"
   | "limitRecovery"
   | "snoozedUntil"
->;
+> & { readonly refusedContinuationOfRunId?: RunId };
 type LimitRecoveryRow = ProjectionLimitRecoveryCandidate & { readonly latestRunModel: string };
 
 export type ProjectionRuntimeRecoveryState = Pick<
@@ -103,6 +107,12 @@ export interface ProjectionRecoveryReads {
       readonly exclude?: ReadonlyArray<string>;
     },
   ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
+  /**
+   * Ends the provider turns, threads and sessions deleted threads left open. Deleting a thread
+   * purges its events and recovery skips it, so nothing else can. Only for startup, when no
+   * provider process is running.
+   */
+  readonly endDeletedThreadProviderWork: Effect.Effect<void, ProjectionStoreV2Error>;
   readonly getUnreadableThreadIds: () => Effect.Effect<
     ReadonlyArray<ThreadId>,
     ProjectionStoreV2Error
@@ -116,20 +126,55 @@ export function makeProjectionRecoveryReads(
   const providerThreadHasPendingBackgroundTasks = sql`CASE WHEN json_valid(payload_json)
       THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
       ELSE 0 END`;
+  // The latest run's usage-limit reset is after the run ended.
+  const laterReset = sql`COALESCE(julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(COALESCE(r.completed_at, r.requested_at)), 0)`;
+  const refusedContinuation = sql`(
+      json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') IS NOT NULL AND NOT ${laterReset}
+    )`;
+  // The refused continuation `from` retried, when it was one too; mirrors usageLimitRecoveryResetAt.
+  const refusedSourceOf = (alias: string, from: string) => {
+    const run = sql.literal(alias);
+    return sql`LEFT JOIN orchestration_v2_projection_runs ${run}
+        ON ${run}.run_id = json_extract(${sql.literal(from)}.payload_json, '$.usageLimitContinuationOfRunId')
+        AND ${run}.thread_id = t.thread_id
+        AND ${run}.status = 'failed'
+        AND json_extract(${run}.payload_json, '$.usageLimitContinuationOfRunId') IS NOT NULL
+        AND COALESCE((
+          SELECT json_extract(error.payload_json, '$.failure.class') = 'usage_limit'
+            AND NOT COALESCE(julianday(json_extract(error.payload_json, '$.failure.resetAt'))
+              > julianday(COALESCE(${run}.completed_at, ${run}.requested_at)), 0)
+          FROM orchestration_v2_projection_turn_items error
+          WHERE error.thread_id = t.thread_id AND error.run_id = ${run}.run_id
+            AND error.type = 'error' AND error.status = 'failed'
+            AND error.node_id IS json_extract(${run}.payload_json, '$.rootNodeId')
+          ORDER BY error.updated_at DESC, error.ordinal DESC, error.turn_item_id DESC
+          LIMIT 1
+        ), 0)`;
+  };
+
   const getLimitRecoveryCandidates = Effect.fn("ProjectionStore.getLimitRecoveryCandidates")(
     function* (options: Parameters<ProjectionRecoveryReads["getLimitRecoveryCandidates"]>[0]) {
       const nowIso = DateTime.formatIso(options.now);
       const rows = yield* sql<{
         readonly payload_json: string;
+        readonly updated_at: string;
         readonly run_id: string;
         readonly completed_at: string | null;
+        readonly requested_at: string;
         readonly failure_payload_json: string;
         readonly run_model: string;
         readonly last_error: string | null;
+        readonly continuation_of_run_id: string | null;
+        readonly refusals: number;
       }>`
-          SELECT t.payload_json, r.run_id, r.completed_at,
+          SELECT t.payload_json, t.updated_at, r.run_id, r.completed_at, r.requested_at,
             json_extract(r.payload_json, '$.modelSelection.model') AS run_model,
             item.payload_json AS failure_payload_json,
+            json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') AS continuation_of_run_id,
+            CASE WHEN ${refusedContinuation}
+              THEN 1 + (c1.run_id IS NOT NULL) + (c2.run_id IS NOT NULL)
+              ELSE 0
+            END AS refusals,
             (
               SELECT json_extract(session.payload_json, '$.lastError')
               -- Keep bindings outermost: one provider instance can hold every session.
@@ -163,6 +208,9 @@ export function makeProjectionRecoveryReads(
             ORDER BY error.updated_at DESC, error.ordinal DESC, error.turn_item_id DESC
             LIMIT 1
           )
+          ${refusedSourceOf("c1", "r")}
+          ${refusedSourceOf("c2", "c1")}
+          ${refusedSourceOf("c3", "c2")}
           WHERE t.deleted_at IS NULL
             AND ${options.threadId === undefined ? sql`1` : sql`t.thread_id = ${options.threadId}`}
             AND t.provider_instance_id = r.provider_instance_id
@@ -185,18 +233,22 @@ export function makeProjectionRecoveryReads(
                 ? sql`(julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)})
                   OR (json_extract(item.payload_json, '$.failure.resetAt') IS NULL
                       AND julianday(r.completed_at) > julianday(${DateTime.formatIso(options.now)}, '-7 days')))`
-                : sql`julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(COALESCE(r.completed_at, json_extract(t.payload_json, '$.updatedAt')))
+                : sql`(${laterReset} OR (${refusedContinuation} AND c3.run_id IS NULL))
             AND t.archived_at IS NULL
             AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
+            AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'departed'
             AND (
               (
                 json_extract(t.payload_json, '$.limitRecovery.runId') IS r.run_id
-                AND json_extract(t.payload_json, '$.limitRecovery.resetAt') IS json_extract(item.payload_json, '$.failure.resetAt')
+                AND (
+                  json_extract(t.payload_json, '$.limitRecovery.resetAt') IS json_extract(item.payload_json, '$.failure.resetAt')
+                  OR NOT ${laterReset}
+                )
                 AND json_extract(t.payload_json, '$.limitRecovery.autoResume') = 1
                 AND (
                   ${booleanInt(options.includePendingResumes === true)}
                   OR (
-                    julianday(json_extract(item.payload_json, '$.failure.resetAt')) <= julianday(${nowIso})
+                    julianday(json_extract(t.payload_json, '$.limitRecovery.resetAt')) <= julianday(${nowIso})
                     AND (
                       json_extract(t.payload_json, '$.snoozedUntil') IS NULL
                       OR julianday(json_extract(t.payload_json, '$.snoozedUntil')) <= julianday(${nowIso})
@@ -207,11 +259,20 @@ export function makeProjectionRecoveryReads(
               OR (
                 (
                   json_extract(t.payload_json, '$.limitRecovery.runId') IS NOT r.run_id
-                  OR json_extract(t.payload_json, '$.limitRecovery.resetAt') IS NOT json_extract(item.payload_json, '$.failure.resetAt')
+                  OR (
+                    json_extract(t.payload_json, '$.limitRecovery.resetAt') IS NOT json_extract(item.payload_json, '$.failure.resetAt')
+                    AND ${laterReset}
+                  )
                 )
                 AND (
                   ${booleanInt(options.autoResume)}
                   OR (${booleanInt(options.snooze)} AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${nowIso}))
+-- A per-thread resume of the run a refused continuation retries carries over.
+                  OR (
+                    ${refusedContinuation}
+                    AND json_extract(t.payload_json, '$.limitRecovery.runId') IS json_extract(r.payload_json, '$.usageLimitContinuationOfRunId')
+                    AND json_extract(t.payload_json, '$.limitRecovery.autoResume') = 1
+                  )
                 )
                 -- A subagent of a settled, archived or deleted parent is abandoned work.
                 AND NOT EXISTS (
@@ -235,21 +296,35 @@ export function makeProjectionRecoveryReads(
         `;
       const candidates: Array<LimitRecoveryRow> = [];
       for (const row of rows) {
-        const thread = yield* decodeThreadPayload(row.payload_json);
+        const thread = yield* decodeThreadRow(row);
         const item = yield* decodeTurnItemPayload(row.failure_payload_json);
         const summary = threadErrorSummary(
           item.type === "error" ? item.failure : null,
           row.last_error,
         );
         if (summary.lastErrorClass !== "usage_limit") continue;
+        const refusedSource =
+          !options.activeLimitsOnly && row.refusals > 0 ? row.continuation_of_run_id : null;
         candidates.push({
           id: thread.id,
           providerInstanceId: thread.providerInstanceId,
           status: "failed",
           lastErrorClass: summary.lastErrorClass,
-          usageLimitResetAt: summary.usageLimitResetAt,
+          usageLimitResetAt:
+            refusedSource !== null
+              ? refusedContinuationRetryAt(
+                  DateTime.makeUnsafe(row.completed_at ?? row.requested_at),
+                  row.refusals,
+                )
+              : summary.usageLimitResetAt,
+          ...(refusedSource === null
+            ? {}
+            : { refusedContinuationOfRunId: RunId.make(refusedSource) }),
           latestRunId: RunId.make(row.run_id),
           latestRunModel: row.run_model,
+          ...(row.completed_at === null
+            ? { latestRunRequestedAt: DateTime.makeUnsafe(row.requested_at) }
+            : {}),
           latestRunCompletedAt:
             row.completed_at === null ? null : DateTime.makeUnsafe(row.completed_at),
           updatedAt: thread.updatedAt,
@@ -350,10 +425,11 @@ export function makeProjectionRecoveryReads(
                     INDEXED BY orchestration_v2_projection_turn_items_active_run_idx
                   WHERE status IN ('pending', 'running', 'waiting')
                 )
-                  AND item.type = 'user_message' AND item.status = 'pending'
+                  AND item.type IN ('user_message', 'notification') AND item.status = 'pending'
                   AND run.status IN ('completed', 'interrupted', 'failed', 'cancelled')
                   AND CASE WHEN json_valid(item.payload_json)
-                    THEN json_extract(item.payload_json, '$.inputIntent') IN ('steer', 'promoted_queued_to_steer')
+                    THEN (item.type = 'user_message' AND json_extract(item.payload_json, '$.inputIntent') IN ('steer', 'promoted_queued_to_steer'))
+                      OR (item.type = 'notification' AND json_extract(item.payload_json, '$.source.kind') = 'system' AND json_extract(item.payload_json, '$.source.launchedThreadId') IS NOT NULL)
                     ELSE 0 END
               `;
           case "delegated-completions":
@@ -545,6 +621,47 @@ export function makeProjectionRecoveryReads(
     Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
   );
 
+  const endDeletedThreadProviderWork = Effect.gen(function* () {
+    const deletedAt = (table: string) => sql`(
+      SELECT deleted_at FROM orchestration_v2_projection_threads AS owner
+      WHERE owner.thread_id = ${sql(table)}.thread_id
+    )`;
+    const turnEndedAt = deletedAt("orchestration_v2_projection_provider_turns");
+    yield* sql`
+      UPDATE orchestration_v2_projection_provider_turns
+        INDEXED BY orchestration_v2_projection_provider_turns_live_idx
+      SET status = 'cancelled',
+        completed_at = ${turnEndedAt},
+        payload_json = json_set(
+          payload_json, '$.status', 'cancelled', '$.completedAt', ${turnEndedAt}
+        )
+      -- The partial index needs its own WHERE term. json_set throws on a payload that is not
+      -- JSON, which would undo the whole cleanup.
+      WHERE status IN ('starting', 'running', 'waiting') AND ${turnEndedAt} IS NOT NULL
+        AND json_valid(payload_json)
+    `;
+    yield* sql`
+      UPDATE orchestration_v2_projection_provider_threads
+        INDEXED BY orchestration_v2_projection_provider_threads_instance_status_idx
+      SET status = 'idle', payload_json = json_set(payload_json, '$.status', 'idle')
+      WHERE status = 'active'
+        AND ${deletedAt("orchestration_v2_projection_provider_threads")} IS NOT NULL
+        AND json_valid(payload_json)
+    `;
+    yield* sql`
+      UPDATE orchestration_v2_projection_provider_sessions
+        INDEXED BY orchestration_v2_projection_provider_sessions_instance_status_idx
+      SET status = 'stopped', payload_json = json_set(payload_json, '$.status', 'stopped')
+      WHERE status NOT IN ('stopped', 'error')
+        AND ${deletedAt("orchestration_v2_projection_provider_sessions")} IS NOT NULL
+        AND json_valid(payload_json)
+    `;
+  }).pipe(
+    sql.withTransaction,
+    Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    Effect.withSpan("ProjectionStore.endDeletedThreadProviderWork"),
+  );
+
   const getUnreadableThreadIds = Effect.fn("ProjectionStore.getUnreadableThreadIds")(
     function* () {
       const actualThreadIds = new Set<ThreadId>();
@@ -711,16 +828,12 @@ export function makeProjectionRecoveryReads(
   const getRuntimeRecoveryProjection: ProjectionRecoveryReads["getRuntimeRecoveryProjection"] =
     Effect.fn("ProjectionStore.getRuntimeRecoveryProjection")(
       function* (threadId) {
-        const threadRows = yield* sql<PayloadRow>`
-            SELECT payload_json FROM orchestration_v2_projection_threads
-            WHERE thread_id = ${threadId}
-          `;
-        if (threadRows[0] === undefined) {
-          return yield* new ProjectionStoreThreadNotFoundError({ threadId });
-        }
-        const thread = yield* decodeThreadPayload(threadRows[0].payload_json);
         // One worker round trip and one SQLite snapshot; decisions still read after the prior commit.
         const queries = {
+          thread: sql<ThreadPayloadRow>`
+            SELECT payload_json, updated_at FROM orchestration_v2_projection_threads
+            WHERE thread_id = ${threadId}
+          `,
           runs: sql<PayloadRow>`
               SELECT payload_json FROM orchestration_v2_projection_runs AS run
               WHERE run.rowid IN (
@@ -793,7 +906,7 @@ export function makeProjectionRecoveryReads(
                   (node.run_id IS NULL AND node.kind = 'root_turn')
                   OR node.node_id IN (
                     SELECT node_id FROM orchestration_v2_projection_runtime_requests
-                    WHERE thread_id = ${threadId} AND status = 'pending' AND kind = 'user_input'
+                    WHERE thread_id = ${threadId} AND status = 'pending'
                   )
                   OR node.run_id IN (
                     SELECT run_id FROM orchestration_v2_projection_runs
@@ -990,10 +1103,10 @@ export function makeProjectionRecoveryReads(
                   )
                   OR item.type IN ('command_execution', 'dynamic_tool', 'subagent')
                   OR (
-                    item.type = 'user_input_request'
+                    item.type IN ('approval_request', 'user_input_request')
                     AND json_extract(item.payload_json, '$.requestId') IN (
                       SELECT runtime_request_id FROM orchestration_v2_projection_runtime_requests
-                      WHERE thread_id = ${threadId} AND status = 'pending' AND kind = 'user_input'
+                      WHERE thread_id = ${threadId} AND status = 'pending'
                     )
                   )
                   OR (
@@ -1012,20 +1125,31 @@ export function makeProjectionRecoveryReads(
         };
         const sections = Object.entries(queries).map(
           ([section, query]) => sql`
-              SELECT ${section} AS section, payload_json, row_number() OVER () AS position
+              SELECT ${section} AS section, payload_json,
+                ${section === "thread" ? sql`updated_at` : sql`NULL AS updated_at`},
+                row_number() OVER () AS position
               FROM (${query})
             `,
         );
-        const rows = yield* sql<PayloadRow & { readonly section: string }>`
+        const rows = yield* sql<
+          PayloadRow & { readonly section: string; readonly updated_at: string | null }
+        >`
             ${sql.join(" UNION ALL ", false)(sections)}
             ORDER BY section, position
           `;
         const bySection = Map.groupBy(rows, (row) => row.section);
         const readRows = (section: keyof typeof queries) => bySection.get(section) ?? [];
+        const threadRow = readRows("thread")[0];
+        if (threadRow === undefined || threadRow.updated_at === null)
+          return yield* new ProjectionStoreThreadNotFoundError({ threadId });
+        const thread = yield* decodeThreadRow({
+          payload_json: threadRow.payload_json,
+          updated_at: threadRow.updated_at,
+        });
         const [
           runs,
           attempts,
-          nodes,
+          storedNodes,
           subagents,
           providerSessions,
           providerThreads,
@@ -1049,7 +1173,7 @@ export function makeProjectionRecoveryReads(
           thread,
           runs,
           attempts,
-          nodes,
+          nodes: withStepNodes(storedNodes, turnItems, attempts),
           subagents,
           providerSessions,
           providerThreads,
@@ -1063,6 +1187,7 @@ export function makeProjectionRecoveryReads(
     );
 
   return {
+    endDeletedThreadProviderWork,
     getRuntimeRecoveryProjection,
     getLimitRecoveryCandidates,
     getLimitRecoveryWakeAt,

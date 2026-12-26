@@ -1,4 +1,4 @@
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@liverary/contracts";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@liverary/contracts/settings";
 import {
   noCompatibilityPolicy,
   type ProviderCompatibilityLookup,

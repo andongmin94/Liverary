@@ -1,6 +1,7 @@
-import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import * as Effect from "effect/Effect";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
 
 import { fakeTimers, render } from "../../../test/render";

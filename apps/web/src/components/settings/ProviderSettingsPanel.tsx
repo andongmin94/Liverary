@@ -112,7 +112,6 @@ import { getProviderReinstallCommand } from "./providerStatus";
 import { useSearchableSetting } from "./settingsSearch";
 import { CompactIdleThreadsRow } from "./SettingsPanels";
 import {
-  backgroundActivityOverrideSettings,
   buildProviderInstanceUpdatePatch,
   durationToSeconds,
   PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
@@ -138,6 +137,7 @@ import {
   resolveSelectedProviderEnvironmentId,
 } from "./ProviderSettingsPanel.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { backgroundActivityOverrideSettings } from "./SettingsPanels.logic";
 
 function providerInstanceName(instance: ProviderInstanceConfig): string {
   return (

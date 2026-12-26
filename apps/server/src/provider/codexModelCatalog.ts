@@ -1,11 +1,11 @@
-import type { ServerProviderUpdateRequiredModel } from "@liverary/contracts";
+import { TrimmedNonEmptyString } from "@liverary/contracts/baseSchemas";
+import type { ServerProviderUpdateRequiredModel } from "@liverary/contracts/server";
 import * as ModelCatalog from "@liverary/provider-core/server/ModelCatalog";
 import type { ServerProviderDraft } from "@liverary/provider-core/server/snapshotProbe";
 import { codexModelFamily } from "@liverary/shared/model";
 import { compareSemverVersions, parseSemver } from "@liverary/shared/semver";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { TrimmedNonEmptyString } from "@liverary/contracts";
 
 const CODEX_MATCHING: ModelCatalog.CatalogMatching = { family: codexModelFamily };
 

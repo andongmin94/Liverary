@@ -2,7 +2,7 @@ import type {
   DesktopBridge,
   DesktopUpdateActionResult,
   DesktopUpdateState,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

@@ -1,18 +1,10 @@
-import { latestProviderTurnForAttempt } from "@liverary/contracts";
-import { isRestartContinuationSource } from "./RestartBackgroundNote.ts";
-import { continuationFailedBeforePrompt } from "./RestartBackgroundNote.ts";
-import { isRestartNoteSource } from "./RestartBackgroundNote.ts";
-import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
 import { runRanAfter } from "@liverary/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@liverary/shared/projectSettings";
+import { CommandId, MessageId, type RunId, type ThreadId } from "@liverary/contracts/baseSchemas";
 import {
-  CommandId,
   isOrchestrationV2WorkActive,
-  MessageId,
   type OrchestrationV2Run,
-  type RunId,
-  type ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type {
@@ -21,7 +13,6 @@ import type {
   ProjectionRecords,
   ProjectionRuntimeRecoveryState,
 } from "./ProjectionStore.ts";
-
 import * as ServerSettings from "../serverSettings.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -30,9 +21,14 @@ import {
   awaitingProviderThreadId,
   cancelledRosterTaskWork,
   cancelledTurnItemWork,
+  continuationFailedBeforePrompt,
   isAwaitedWork,
+  isRestartContinuationSource,
+  cancelledBeforeStart,
+  isRestartNoteSource,
   neverStarted,
   restartCancelledBackgroundWorkNote,
+  restartContinuationBlockReason,
   restartContinuationNote,
 } from "./RestartBackgroundNote.ts";
 
@@ -41,53 +37,6 @@ const CONTINUE_PROMPT =
 
 const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
-
-function restartContinuationBlockReason(
-  projection: Pick<
-    ProjectionRuntimeRecoveryState,
-    "thread" | "runtimeRequests" | "providerTurns" | "turnItems"
-  >,
-  source: OrchestrationV2Run,
-  now: DateTime.Utc,
-  settled: boolean,
-) {
-  const { thread } = projection;
-  if (thread.archivedAt !== null) return "archived";
-  if (thread.deletedAt !== null) return "deleted";
-  if (thread.settledOverride === "settled") return "settled";
-  if (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now))
-    return "snoozed";
-  const turn = latestProviderTurnForAttempt(projection.providerTurns, source.activeAttemptId);
-  if (
-    !settled &&
-    turn !== undefined &&
-    (turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted")
-  )
-    return "provider-turn-ended";
-  const waitingRequest = projection.runtimeRequests.some(
-    (request) =>
-      request.kind !== "dynamic_tool_call" &&
-      request.kind !== "auth_refresh" &&
-      request.responseCapability.type !== "message" &&
-      (request.status === "pending" ||
-        ((request.status === "expired" || request.status === "cancelled") &&
-          request.responseCapability.type === "not_resumable" &&
-          turn !== undefined &&
-          turn.id === request.providerTurnId)),
-  );
-  if (waitingRequest) return "runtime-request";
-  const waitingSecret = projection.turnItems.some(
-    (item) =>
-      item.type === "secret_request" &&
-      item.runId === source.id &&
-      (item.secretStatus === "pending" ||
-        (item.secretStatus === "cancelled" &&
-          item.completedAt !== null &&
-          source.completedAt !== null &&
-          DateTime.Equivalence(item.completedAt, source.completedAt))),
-  );
-  if (waitingSecret) return "secret-request";
-}
 
 function restartContinuationBlocked(...args: Parameters<typeof restartContinuationBlockReason>) {
   return restartContinuationBlockReason(...args) !== undefined;

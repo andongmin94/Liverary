@@ -1,4 +1,6 @@
-import type { ServerSettings, ThreadToolOverrides } from "@liverary/contracts";
+import type { ThreadToolOverrides } from "@liverary/contracts/agentTools";
+import type { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ServerSettings } from "@liverary/contracts/settings";
 
 import { mergeProjectDisabledSkills } from "./projectSettings.ts";
 
@@ -34,6 +36,19 @@ export function isAgentMcpServerOff(
   name: string,
 ): boolean {
   return settings.disabledAgentMcpServers.includes(name) && !isLiveraryMcpServer(settings, name);
+}
+
+/** Whether a command server starts with every session. A project's own server has its own choice. */
+export function mcpServerStartsEagerly(
+  settings: Pick<ServerSettings, "eagerMcpServers" | "projectSettingsOverrides">,
+  projectId: ProjectId | null | undefined,
+  name: string,
+): boolean {
+  const own =
+    projectId == null
+      ? undefined
+      : settings.projectSettingsOverrides[projectId]?.mcpServers?.[name];
+  return (own?.transport && own.eager) ?? settings.eagerMcpServers.includes(name);
 }
 
 function switchesEqual(

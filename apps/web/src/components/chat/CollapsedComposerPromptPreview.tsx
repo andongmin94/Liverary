@@ -1,6 +1,6 @@
 import "../../composer-markdown-math";
 import { isProviderSkillUserInvocable } from "@liverary/client-runtime/providerSkills";
-import type { ServerProviderSkill } from "@liverary/contracts";
+import type { ServerProviderSkill } from "@liverary/contracts/server";
 import { assistantCitationLabel } from "@liverary/shared/assistantCitations";
 import { formatProviderSkillDisplayName } from "@liverary/shared/inlineSkills";
 import { voiceMessageDuration } from "@liverary/shared/speech";

@@ -1,4 +1,4 @@
-import type { ProviderReplayTranscript } from "@liverary/contracts";
+import type { ProviderReplayTranscript } from "@liverary/contracts/orchestrationV2";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {

@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { useEffect, useRef } from "react";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";

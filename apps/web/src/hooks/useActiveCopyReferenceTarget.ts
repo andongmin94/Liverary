@@ -1,13 +1,11 @@
 import { RegistryContext } from "@effect/atom-react";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import {
-  EnvironmentId,
-  type IssueTrackerKind,
-  ProjectId,
-  type ScopedThreadRef,
-  type ThreadPullRequestLink,
-} from "@liverary/contracts";
-import { AsyncResult, type AtomRegistry } from "effect/reactivity";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { IssueTrackerKind } from "@liverary/contracts/issue";
+import type { ThreadPullRequestLink } from "@liverary/contracts/threadPullRequest";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type M, useMessages } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { useContext } from "react";

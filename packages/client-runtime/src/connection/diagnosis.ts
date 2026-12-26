@@ -1,9 +1,7 @@
 import * as DateTime from "effect/DateTime";
-import { presentConnectionState } from "./presentation.ts";
-import { mSource, msg } from "gt-i18n";
-import type { M } from "gt-i18n";
-
 import type { ConnectionHop, SupervisorConnectionState } from "./model.ts";
+import { presentConnectionState } from "./presentation.ts";
+import { mSource, msg, type M } from "gt-i18n";
 
 export type ConnectionHopResult = "ok" | "failed" | "unchecked";
 

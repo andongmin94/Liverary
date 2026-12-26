@@ -1,4 +1,4 @@
-import type { ThreadId } from "@liverary/contracts";
+import type { ThreadId } from "@liverary/contracts/baseSchemas";
 import { restoreHistoryPageBodies } from "@liverary/shared/orchestrationV2DedupedBodies";
 import * as Effect from "effect/Effect";
 

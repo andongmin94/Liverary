@@ -1,4 +1,5 @@
-import type { AssetResource, EnvironmentId } from "@liverary/contracts";
+import type { AssetResource } from "@liverary/contracts/assets";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { use, useEffect, useRef, useState } from "react";
 
 import { useAssetUrlState } from "~/assets/assetUrls";

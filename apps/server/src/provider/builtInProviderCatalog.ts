@@ -1,4 +1,5 @@
-import type { ProviderDriverKind, ProviderInstanceId, ServerProvider } from "@liverary/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
 import type * as Stream from "effect/Stream";
 import type { ManagedServerProvider } from "@liverary/provider-core/server/snapshot";
 

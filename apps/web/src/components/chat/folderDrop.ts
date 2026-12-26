@@ -1,10 +1,8 @@
 import type { PreparedConnection } from "@liverary/client-runtime/connection";
-import {
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
-  type EnvironmentId,
-  type ProviderRuntimeModeLimit,
-  type RuntimeMode,
-} from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@liverary/contracts/ipc";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
+import type { ProviderRuntimeModeLimit } from "@liverary/contracts/server";
 
 import { desktopLocalBackendId, isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isLoopbackHostname } from "~/environments/primary/target";

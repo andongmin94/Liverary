@@ -1,11 +1,11 @@
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
   USAGE_CONTRACT_VERSION,
-  type EnvironmentId,
   type UsageAccessRequest,
   type UsageBucket,
   type UsageProviderKind,
   type UsageSummary,
-} from "@liverary/contracts";
+} from "@liverary/contracts/usage";
 import { withoutUsageProviders } from "./usage.ts";
 import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@liverary/shared/usageMerge";
 

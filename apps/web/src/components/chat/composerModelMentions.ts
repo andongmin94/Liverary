@@ -1,5 +1,5 @@
 import { rankComposerModelMentions } from "@liverary/client-runtime/composer-model-mentions";
-import type { ProviderInstanceId } from "@liverary/contracts";
+import type { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 
 import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "../../providerInstances";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";

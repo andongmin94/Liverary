@@ -1,4 +1,5 @@
-import { invalidatePendingSubmit } from "./preparingComposerImages";
+import { invalidatePendingSubmit } from "./preparingImageStore";
+
 import {
   type ScopedThreadRef,
   type ThreadId,

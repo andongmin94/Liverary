@@ -1,3 +1,4 @@
+import type { ThreadOutline } from "@liverary/client-runtime/state/shell";
 import type { EnvironmentId, ServerProvider, ServerSettings } from "@liverary/contracts";
 import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
 import {
@@ -18,6 +19,7 @@ export function useThreadCompaction({
   routeThreadKey,
   composerDraftTargetKey,
   projection,
+  nodes,
   visibleTurnItems,
   provider,
   settings,
@@ -27,7 +29,8 @@ export function useThreadCompaction({
   readonly environmentId: EnvironmentId;
   readonly routeThreadKey: string;
   readonly composerDraftTargetKey: string;
-  readonly projection: ThreadStructure | null;
+  readonly projection: ThreadOutline | null;
+  readonly nodes: ThreadStructure["nodes"];
   readonly visibleTurnItems: ThreadStructure["visibleTurnItems"];
   readonly provider: ServerProvider | null;
   readonly settings: ServerSettings;
@@ -53,7 +56,7 @@ export function useThreadCompaction({
     Schema.Boolean,
   );
   const resume = resolveResumeCompaction({
-    projection,
+    projection: projection ? { ...projection, nodes } : null,
     provider,
     contextWindow: activeContextWindow,
     promptCacheTtlMs: usage?.promptCacheTtlMs,

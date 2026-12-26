@@ -1,10 +1,6 @@
 /// <reference lib="dom" />
-import type {
-  IssueListInput,
-  IssueListResult,
-  IssueTrackerKind,
-  ProjectId,
-} from "@liverary/contracts";
+import type { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { IssueListInput, IssueListResult, IssueTrackerKind } from "@liverary/contracts/issue";
 import { expect } from "e2e";
 
 import { test, WEB } from "./liverary.ts";

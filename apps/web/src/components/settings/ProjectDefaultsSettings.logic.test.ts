@@ -1,4 +1,5 @@
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@liverary/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@liverary/contracts/settings";
 import { createModelSelection } from "@liverary/shared/model";
 import { describe, expect, it } from "vite-plus/test";

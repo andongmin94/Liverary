@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { MessageId, type OrchestrationV2ThreadProjection, RunId } from "@liverary/contracts";
+import { MessageId, RunId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@liverary/contracts/orchestrationV2";
 
 import { normalizeAnswerKeys, queueEntry } from "./handlers.ts";
 

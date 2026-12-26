@@ -2,6 +2,8 @@ import {
   capitalizeTerm,
   sourceControlClients,
 } from "@liverary/client-runtime/source-control-clients";
+import type { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ChatFileAttachment, ChatImageAttachment } from "@liverary/contracts/chatAttachment";
 import {
   COMPOSER_CONTEXT_ELEMENT_STYLES_MAX_CHARS,
   COMPOSER_CONTEXT_PREVIEW_COMMENT_MAX_CHARS,
@@ -11,27 +13,20 @@ import {
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
   COMPOSER_CONTEXT_SHORT_STRING_MAX_CHARS,
   COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS,
-} from "@liverary/contracts";
-import type {
-  ChatFileAttachment,
-  ChatImageAttachment,
-  ComposerContextId,
-  ComposerContextRecord,
-  EnvironmentContextRecord,
-  EnvironmentId,
-  FileContextRecord,
-  ImageContextRecord,
-  KnownComposerContextRecord,
-  MessageId,
-  OrchestrationMessageContext,
-  PreviewAnnotationContextRecord,
-  PreviewAnnotationPayload,
-  ResponseContextRecord,
-  ReviewCommentContextRecord,
-  TerminalContextRecord,
-  ThreadContextRecord,
-  ThreadId,
-} from "@liverary/contracts";
+  type ComposerContextId,
+  type ComposerContextRecord,
+  type EnvironmentContextRecord,
+  type FileContextRecord,
+  type ImageContextRecord,
+  type KnownComposerContextRecord,
+  type OrchestrationMessageContext,
+  type PreviewAnnotationContextRecord,
+  type ResponseContextRecord,
+  type ReviewCommentContextRecord,
+  type TerminalContextRecord,
+  type ThreadContextRecord,
+} from "@liverary/contracts/composerContext";
+import type { PreviewAnnotationPayload } from "@liverary/contracts/ipc";
 import { msg, plural as gtPlural, part, select } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { upgradeLegacyContextMessage } from "@liverary/shared/composerContextLegacy";

@@ -1,4 +1,5 @@
-import type { OrchestrationV2ThreadDetailSnapshot, ThreadId } from "@liverary/contracts";
+import type { ThreadId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2ThreadDetailSnapshot } from "@liverary/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 

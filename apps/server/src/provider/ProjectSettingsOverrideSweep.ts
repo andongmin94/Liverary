@@ -1,15 +1,10 @@
 import * as NodeUtil from "node:util";
-
-import {
-  PROJECT_SCOPED_SERVER_SETTING_KEYS,
-  type ProjectId,
-  type ProjectSettingsOverrides,
-  type ServerSettingsPatch,
-} from "@liverary/contracts";
+import type { ProjectSettingsOverrides } from "@liverary/contracts/settings";
 import * as Effect from "effect/Effect";
-
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as Settings from "../serverSettings.ts";
+import type { ProjectId, ServerSettingsPatch } from "@liverary/contracts";
+import { PROJECT_SCOPED_SERVER_SETTING_KEYS } from "@liverary/contracts";
 
 const deletedProjectClearedKeys = [
   ...PROJECT_SCOPED_SERVER_SETTING_KEYS.filter((key) => key !== "worktreeCleanup"),

@@ -1,10 +1,5 @@
-import {
-  ClaudeSettings,
-  CodexSettings,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@liverary/contracts";
-
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { ClaudeSettings, CodexSettings } from "@liverary/contracts/settings";
 import { AcpScript, makeAcpContractDriver } from "@liverary/provider-acp/testing";
 import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import * as AdapterContract from "@liverary/provider-testing/adapterContract";
@@ -16,7 +11,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-
 import * as ServerConfig from "../../config.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";

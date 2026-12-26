@@ -1,12 +1,8 @@
 import { managedCapabilityDenial } from "@liverary/client-runtime/contract-labels";
 import { runAtomCommand, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
-import {
-  AuthFilesystemReadScope,
-  AuthTerminalOperateScope,
-  type EnvironmentId,
-  type ProjectId,
-  type WorktreeLayoutCommand,
-} from "@liverary/contracts";
+import { AuthFilesystemReadScope, AuthTerminalOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { WorktreeLayoutCommand } from "@liverary/contracts/workspaceFolders";
 import { getMessages, msg } from "gt-react";
 
 import { appAtomRegistry } from "./rpc/atomRegistry";

@@ -1,18 +1,16 @@
-import {
-  ContextHandoffId,
-  ProviderInstanceId,
-  RunId,
-  type OrchestrationV2ThreadProjection,
-  type ServerProvider,
-} from "@liverary/contracts";
-import * as DateTime from "effect/DateTime";
+import { RunId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@liverary/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  resolveHandoffEndpoints,
   resolveModelSwitchChange,
   resolvePendingHandoff,
   type HandoffTimelineRun,
+  resolveHandoffEndpoints,
 } from "./handoff.ts";
+import { ContextHandoffId } from "@liverary/contracts";
+import * as DateTime from "effect/DateTime";
 
 const from = ProviderInstanceId.make("codex_personal");
 const to = ProviderInstanceId.make("claudeAgent");

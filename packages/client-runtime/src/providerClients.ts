@@ -1,10 +1,5 @@
-import {
-  AntigravitySettings,
-  ClaudeSettings,
-  CodexSettings,
-  isProviderDriverKind,
-  ProviderDriverKind,
-} from "@liverary/contracts";
+import { isProviderDriverKind, ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import { AntigravitySettings, ClaudeSettings, CodexSettings } from "@liverary/contracts/settings";
 import { makeProviderClientRegistry, type ProviderIcon } from "@liverary/provider-core/client";
 import { modelShortName } from "@liverary/provider-core/modelShortName";
 

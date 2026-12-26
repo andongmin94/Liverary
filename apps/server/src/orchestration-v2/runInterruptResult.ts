@@ -7,6 +7,7 @@ import {
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
+  type OrchestrationV2ThreadReference,
   type OrchestrationV2TurnItem,
   RUN_STOPPED_BY_PROVIDER_REASON,
   RUN_STOPPED_BY_USER_REASON,
@@ -26,6 +27,7 @@ export function makeInterruptRequestTurnItem(input: {
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"] | null;
   readonly ordinal: number;
   readonly reason: string | undefined;
+  readonly stoppedBy?: OrchestrationV2ThreadReference | undefined;
   readonly now: DateTime.Utc;
 }): Extract<OrchestrationV2TurnItem, { type: "run_interrupt_request" }> {
   const { run, now } = input;
@@ -46,6 +48,7 @@ export function makeInterruptRequestTurnItem(input: {
     updatedAt: now,
     type: "run_interrupt_request",
     message: input.reason ?? RUN_STOPPED_BY_USER_REASON,
+    ...(input.stoppedBy === undefined ? {} : { stoppedBy: input.stoppedBy }),
   };
 }
 

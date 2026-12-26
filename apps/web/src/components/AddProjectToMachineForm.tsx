@@ -209,6 +209,9 @@ export default function AddProjectToMachineForm({
     try {
       const projectId = await addProjectToMachine(
         {
+          base64:
+            capabilities?.base64FileTransfer === true &&
+            targetEnvironment?.serverConfig?.environment.capabilities.base64FileTransfer === true,
           source: { environmentId: project.environmentId, cwd: project.workspaceRoot },
           subdirectory: projectSubdirectory(
             project.repositoryIdentity?.rootPath,

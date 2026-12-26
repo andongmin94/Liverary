@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "../errors/translatable.ts";
-import { MessageId, type ProviderUploadFeedbackResult } from "@liverary/contracts";
+import { MessageId } from "@liverary/contracts/baseSchemas";
+import type { ProviderUploadFeedbackResult } from "@liverary/contracts/provider";
 
 import {
   isAtomCommandInterrupted,

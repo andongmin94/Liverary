@@ -1,4 +1,5 @@
-import type { EnvironmentId, PullRequestRef } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestRef } from "@liverary/contracts/pullRequest";
 import { create } from "zustand";
 
 import type { PullRequestDetailTab } from "~/rightPanelStore";

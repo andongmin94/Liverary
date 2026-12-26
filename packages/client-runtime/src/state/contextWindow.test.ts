@@ -1,17 +1,12 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  RunId,
-  type ServerSettings,
-} from "@liverary/contracts";
+import { RunId } from "@liverary/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@liverary/contracts/settings";
 import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
   formatClaudeResumeCompactionQuestion,
 } from "@liverary/shared/claudeCompaction";
 import { describe, expect, it } from "vite-plus/test";
-
+import { NodeId } from "@liverary/contracts";
 import { resolveResumeCompaction } from "./contextWindow.ts";
 
 const claude = ProviderInstanceId.make("claudeAgent");

@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import type { PullRequestListInput, PullRequestListResult, ProjectId } from "@liverary/contracts";
+import type { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestListInput, PullRequestListResult } from "@liverary/contracts/pullRequest";
 import { expect } from "e2e";
 
 import { SECOND_HOME, startSecondServer } from "./second-server.ts";

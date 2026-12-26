@@ -58,6 +58,16 @@ index c4fbfa38cd25c940983fc5e2ef0b4a5a36f5ac61..f0e1913755303946f214e7c66f2f98bc
 -  getDbusAddressFromWindowSelection: getDbusAddressFromWindowSelection
 +  getDbusAddressFromFs: getDbusAddressFromFs
  };
+diff --git a/lib/bus.js b/lib/bus.js
+--- a/lib/bus.js
++++ b/lib/bus.js
+@@ -173,6 +173,5 @@ class MessageBus extends EventEmitter {
+       })
+       .catch((err) => {
+         this.emit('error', err);
+-        throw new Error(err);
+       });
+   }
 diff --git a/lib/connection.js b/lib/connection.js
 index 780dc041c58e83ebfcd84434e500ec471020813a..6b5c02dac6e48b344c4a16defdf1709e8145109b 100644
 --- a/lib/connection.js

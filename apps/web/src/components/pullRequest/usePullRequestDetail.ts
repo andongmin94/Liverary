@@ -1,14 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { resolvePullRequestDetailChecks } from "@liverary/client-runtime/pull-request-checks";
 import { pullRequestPendingEditsFor } from "@liverary/client-runtime/state/pull-requests";
-import {
-  AuthSourceControlWriteScope,
-  type EnvironmentId,
-  type PullRequestActivity,
-  type PullRequestListEntry,
-  type PullRequestRef,
-  type ProjectId,
-} from "@liverary/contracts";
+import { AuthSourceControlWriteScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type {
+  PullRequestActivity,
+  PullRequestListEntry,
+  PullRequestRef,
+} from "@liverary/contracts/pullRequest";
 import { useState } from "react";
 
 import { usePullRequestChecksRefresh } from "~/hooks/usePullRequestChecksRefresh";
@@ -212,6 +211,7 @@ export function usePullRequestDetail(
               },
           author: activity?.author ?? coreDetail.author,
           reviewers: activity?.reviewers ?? coreDetail.reviewers,
+          currentApprovers: activity?.currentApprovers,
           comments: activity?.comments ?? [],
           commentCount: Math.max(
             activity?.commentCount ?? 0,

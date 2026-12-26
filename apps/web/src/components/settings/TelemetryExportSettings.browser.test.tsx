@@ -1,5 +1,6 @@
 import { render } from "../../../test/render";
-import { DEFAULT_SERVER_SETTINGS, type ServerObservability } from "@liverary/contracts";
+import type { ServerObservability } from "@liverary/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@liverary/contracts/settings";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

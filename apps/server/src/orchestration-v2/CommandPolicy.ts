@@ -1,18 +1,16 @@
+import { CommandId, ThreadId, type RunId } from "@liverary/contracts/baseSchemas";
+import type { ChatAttachment } from "@liverary/contracts/chatAttachment";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import {
-  type ChatAttachment,
-  CommandId,
   isOrchestrationV2RunActive as isActiveRun,
   type OrchestrationV2Command,
-  OrchestrationV2ProviderCapabilities,
   type OrchestrationV2GoalCommand,
   type OrchestrationV2ProviderGoalStatus,
-  type ModelSelection,
   type OrchestrationV2Run,
+  OrchestrationV2ProviderCapabilities,
   OrchestrationV2ThreadProjection,
-  ProviderInstanceId,
-  type RunId,
-  ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { isSlashCommand } from "@liverary/shared/composerTrigger";
 import { modelSelectionsEqual } from "@liverary/shared/model";
 import { latestExecutedRun } from "@liverary/shared/orchestrationV2ThreadError";
@@ -83,7 +81,9 @@ export function isProviderSignOutPrompt(message: {
 export function isNativeMaintenanceCommand(message: {
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
-  readonly context?: import("@liverary/contracts").OrchestrationMessageContext | undefined;
+  readonly context?:
+    | import("@liverary/contracts/composerContext").OrchestrationMessageContext
+    | undefined;
 }): boolean {
   return (
     message.attachments.length === 0 &&

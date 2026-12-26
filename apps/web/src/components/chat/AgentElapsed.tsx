@@ -2,7 +2,7 @@ import {
   workflowMemberCachedLabel,
   type RuntimeSubagent,
 } from "@liverary/client-runtime/state/subagentRuntime";
-import { isOrchestrationV2WorkActive } from "@liverary/contracts";
+import { isOrchestrationV2WorkActive } from "@liverary/contracts/orchestrationV2";
 import { deriveSubagentElapsedMs } from "@liverary/shared/orchestrationTiming";
 import { msg, useMessages } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";

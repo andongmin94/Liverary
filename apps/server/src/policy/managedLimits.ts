@@ -4,11 +4,8 @@
  *
  * @module managedLimits
  */
-import type {
-  ManagedPolicyClient,
-  ManagedPolicyDocument,
-  ServerAuthPolicy,
-} from "@liverary/contracts";
+import type { ServerAuthPolicy } from "@liverary/contracts/auth";
+import type { ManagedPolicyClient, ManagedPolicyDocument } from "@liverary/contracts/managedPolicy";
 import {
   disableTailscaleServe,
   disableTailscaleServeTcp,

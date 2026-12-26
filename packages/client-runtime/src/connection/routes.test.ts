@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
 import { mSource } from "gt-i18n";
@@ -105,7 +105,7 @@ describe("connection routes", () => {
     expect(isNearbyAddress("not a url")).toBe(false);
   });
 
-  it("takes large uploads only on loopback and Tailscale routes it reaches itself", () => {
+  it("takes large uploads on direct loopback, LAN and Tailscale routes", () => {
     const connection = (route: ConnectionRoute, httpBaseUrl: string) => ({
       target: route.target,
       httpBaseUrl,
@@ -114,11 +114,10 @@ describe("connection routes", () => {
     expect(direct("http://127.0.0.1:3773/")).toBe(true);
     expect(direct("https://desk.tail1234.ts.net/")).toBe(true);
     expect(direct("http://100.101.102.103:3773/")).toBe(true);
-    expect(direct("http://192.168.1.10:3773/")).toBe(false);
+    expect(direct("http://192.168.1.10:3773/")).toBe(true);
+    expect(direct("http://desk:3773/")).toBe(true);
     expect(direct("https://desk.example.com/")).toBe(false);
-    // A short MagicDNS name also resolves on a LAN, so only the server's view of the peer counts.
-    expect(direct("http://desk:3773/")).toBe(false);
-    expect(isDirectUploadConnection(connection(LAN, "http://desk:3773/"), true)).toBe(true);
+    expect(isDirectUploadConnection(connection(LAN, "https://desk.example.com/"), true)).toBe(true);
     const tunnel = new SshConnectionTarget({
       environmentId: ENVIRONMENT_ID,
       label: "Desk",

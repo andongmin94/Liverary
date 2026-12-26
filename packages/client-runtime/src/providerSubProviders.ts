@@ -1,4 +1,4 @@
-import type { ServerProviderSubProvider } from "@liverary/contracts";
+import type { ServerProviderSubProvider } from "@liverary/contracts/server";
 
 export interface SubProviderGroup<Model> {
   readonly subProvider: ServerProviderSubProvider;

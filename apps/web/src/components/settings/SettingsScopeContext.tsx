@@ -1,15 +1,14 @@
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   LIVERARY_PROJECT_FILE_NAME,
-  LEGACY_PROJECT_FILE_NAME,
   type LiveraryProjectFile,
-} from "@liverary/contracts";
+} from "@liverary/contracts/liveraryProjectFile";
 import { parseLiveraryProjectFile } from "@liverary/shared/liveraryProjectFile";
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
 import { createContext, type ReactNode, useContext } from "react";
-
 import { environmentCatalog } from "../../connection/catalog";
 import { type EnvironmentPresentation, useEnvironments } from "../../state/environments";
 import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
@@ -23,6 +22,7 @@ import {
 } from "./scopedSettings";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import { selectSingleEnvironmentScope } from "./settingsScopeAxis";
+import { LEGACY_PROJECT_FILE_NAME } from "@liverary/contracts";
 
 type ProjectFileMember = readonly [
   environmentId: EnvironmentId,

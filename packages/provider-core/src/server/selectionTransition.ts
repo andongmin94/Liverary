@@ -1,4 +1,5 @@
-import type { ModelSelection, OrchestrationV2ProviderCapabilities } from "@liverary/contracts";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { OrchestrationV2ProviderCapabilities } from "@liverary/contracts/orchestrationV2";
 
 export interface ProviderSelectionTransitionInput {
   readonly current: ModelSelection;

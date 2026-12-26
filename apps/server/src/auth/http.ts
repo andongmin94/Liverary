@@ -4,24 +4,29 @@ import {
   AuthAccessWriteScope,
   AuthStandardClientScopes,
   AuthGrantScope,
-  EnvironmentAuthInvalidError,
-  type EnvironmentAuthCredentialFailureReason,
-  type EnvironmentAuthInvalidReason,
-  EnvironmentHttpApi,
+  mcpClientScopes,
+  type AuthEnvironmentScope,
+} from "@liverary/contracts/auth";
+import type { DpopFailureReason } from "@liverary/contracts/baseSchemas";
+import {
   EnvironmentHttpForbiddenError,
+  EnvironmentScopeRequiredError,
+} from "@liverary/contracts/environmentHttp";
+import {
+  EnvironmentAuthInvalidError,
+  EnvironmentHttpApi,
   EnvironmentInternalError,
-  type EnvironmentInternalErrorReason,
   EnvironmentOperationForbiddenError,
   EnvironmentRequestInvalidError,
-  type EnvironmentRequestInvalidReason,
   EnvironmentResourceNotFoundError,
-  type EnvironmentResourceNotFoundReason,
-  EnvironmentScopeRequiredError,
   EnvironmentAuthenticatedAuth,
   EnvironmentAuthenticatedPrincipal,
-  mcpClientScopes,
-} from "@liverary/contracts";
-import type { AuthEnvironmentScope, DpopFailureReason } from "@liverary/contracts";
+  type EnvironmentAuthCredentialFailureReason,
+  type EnvironmentAuthInvalidReason,
+  type EnvironmentInternalErrorReason,
+  type EnvironmentRequestInvalidReason,
+  type EnvironmentResourceNotFoundReason,
+} from "@liverary/contracts/environmentHttp";
 import { parseOAuthScope } from "@liverary/shared/oauthScope";
 import { causeErrorTag } from "@liverary/shared/observability";
 import * as Cause from "effect/Cause";
@@ -32,7 +37,8 @@ import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import * as Cookies from "effect/http/Cookies";
 import * as HttpEffect from "effect/http/HttpEffect";
-import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
@@ -514,8 +520,16 @@ export const layer = HttpApiBuilder.group(
             return yield* serverAuth.issuePairingCredential(
               args.payload,
               bindToSessionKey ? session.proofKeyThumbprint : undefined,
+              session.sessionId,
             );
           },
+          Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+            failEnvironmentAuthInvalid(
+              EnvironmentAuth.serverAuthCredentialReason(error),
+              EnvironmentAuth.serverAuthDpopFailureReason(error),
+              EnvironmentAuth.serverAuthCredentialFailureReason(error),
+            ),
+          ),
           Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
             failEnvironmentInternal("pairing_credential_issuance_failed", error),
           ),

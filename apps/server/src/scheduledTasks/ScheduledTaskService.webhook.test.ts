@@ -6,12 +6,10 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 import { assert, it } from "@effect/vitest";
-import {
-  type ManagedPolicyDocument,
-  ScheduledTaskUpsertInput,
-  SecretRequestError,
-  ThreadId,
-} from "@liverary/contracts";
+import { ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ManagedPolicyDocument } from "@liverary/contracts/managedPolicy";
+import { ScheduledTaskUpsertInput } from "@liverary/contracts/scheduledTask";
+import { SecretRequestError } from "@liverary/contracts/secretRequest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -275,6 +273,15 @@ it.effect("dispatches exactly the rendered prompt and logs the delivery", () =>
       });
       assert.equal(delivery.body, new TextDecoder().decode(pullRequestBody));
       assert.equal(delivery.renderedPrompt, launched.initialMessage?.text);
+      const {
+        query: _query,
+        headers: _headers,
+        body: _body,
+        bodyTruncated: _bodyTruncated,
+        renderedPrompt: _renderedPrompt,
+        ...summary
+      } = delivery;
+      assert.deepEqual(deliveries[0], summary);
 
       yield* service.triggerWebhook(requestFor(task));
       const next = framed.exec((yield* Queue.take(launches)).initialMessage?.text ?? "")?.[1];

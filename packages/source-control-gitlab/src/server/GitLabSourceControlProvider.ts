@@ -1,8 +1,11 @@
-import { SourceControlProviderKind } from "@liverary/contracts";
+import {
+  SourceControlProviderKind,
+  SourceControlProviderError,
+  type ChangeRequest,
+} from "@liverary/contracts/sourceControl";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { SourceControlProviderError, type ChangeRequest } from "@liverary/contracts";
 import {
   parseGitRemoteHost,
   unknownRemoteProvider as unknownHostProvider,
@@ -81,11 +84,14 @@ function parseGitLabAuth(input: SourceControlAuthProbeInput) {
   }
 
   if (input.exitCode !== 0) {
+    const detail = firstSafeAuthLine(output);
     return providerAuth({
       status: "unauthenticated",
       host,
-      detail: firstSafeAuthLine(output),
-      guidance: "Run `glab auth login` to authenticate GitLab CLI.",
+      detail:
+        detail && !HOST_LINE_PATTERN.test(detail)
+          ? detail
+          : "Run `glab auth login` to authenticate GitLab CLI.",
     });
   }
 
@@ -392,6 +398,7 @@ export const make = Effect.gen(function* () {
             ...(input.draft === true ? { draft: true } : {}),
           })
           .pipe(
+            Effect.map((created) => (created === undefined ? undefined : toChangeRequest(created))),
             Effect.mapError(
               (error) =>
                 new SourceControlProviderError({

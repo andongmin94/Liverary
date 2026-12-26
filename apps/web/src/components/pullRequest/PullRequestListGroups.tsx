@@ -1,4 +1,5 @@
-import type { EnvironmentId, PullRequestAction } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestAction } from "@liverary/contracts/pullRequest";
 import { type EnvironmentPullRequestEntry } from "@liverary/client-runtime/pull-request-list-merge";
 import { EyeIcon, LayersIcon, PenLineIcon, UsersIcon, type LucideIcon } from "lucide-react";
 import { useMessages } from "gt-react";

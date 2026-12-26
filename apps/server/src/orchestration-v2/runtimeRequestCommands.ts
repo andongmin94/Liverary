@@ -270,11 +270,15 @@ export const makeRuntimeRequestCommands = Effect.fn("Orchestrator.makeRuntimeReq
             text: replyText,
             attachments: Object.values(command.attachmentsByQuestionId ?? {}).flat(),
             createdBy: "user" as const,
-            creationSource: "server" as const,
+            creationSource:
+              command.createdBy === "user" ? (command.creationSource ?? "server") : "server",
             ...(answerModel === undefined ? {} : { modelSelection: answerModel }),
             dispatchMode,
           };
-          yield* dispatchMessage(answer, events, effects);
+          yield* dispatchMessage(answer, events, effects, {
+            preserveQueueHold: true,
+            askingProviderThreadId: context.item?.providerThreadId ?? undefined,
+          });
           return yield* recordSubagentFollowup(answer, events).pipe(mapDispatchError(answer));
         }
         if (providerSessionId === null) return;

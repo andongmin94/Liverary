@@ -1,12 +1,10 @@
-import {
-  isProviderAvailable,
-  type ProviderAuthInteraction,
-  type ProviderAuthState,
-  type ProviderInstallState,
-  type ServerProvider,
-  type ServerSettings,
-} from "@liverary/contracts";
-
+import type {
+  ProviderAuthInteraction,
+  ProviderAuthState,
+  ProviderInstallState,
+} from "@liverary/contracts/providerSetup";
+import { isProviderAvailable, type ServerProvider } from "@liverary/contracts/server";
+import type { ServerSettings } from "@liverary/contracts/settings";
 import { isBrokenVersion, welcomeAgentState } from "./welcomePage.logic";
 
 type ComputerSettings = Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">;
@@ -132,7 +130,9 @@ export type AgentSetupStep =
       readonly kind: "credentials";
       readonly interactionId: string;
       readonly fields: CredentialFields;
-    };
+    }
+  // No keychain on the computer: the user decides whether the login may go in a plain file.
+  | { readonly kind: "plaintextStorage"; readonly interactionId: string };
 
 /** What the user did on this sign-in that the server cannot see. */
 export interface AgentSetupMarks {
@@ -211,6 +211,8 @@ function signInSteps(auth: ProviderAuthState | null): ReadonlyArray<AgentSetupSt
         },
       ];
     }
+    case "plaintextStorage":
+      return [{ kind: "plaintextStorage", interactionId: interaction.id }];
     case "terminal":
       return [{ kind: "terminalSignIn" }];
     default:
@@ -218,7 +220,7 @@ function signInSteps(auth: ProviderAuthState | null): ReadonlyArray<AgentSetupSt
         {
           kind: "signIn",
           status: auth.phase === "verifying" ? "verifying" : "starting",
-          message: null,
+          message: auth.message,
         },
       ];
   }

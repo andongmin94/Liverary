@@ -2,11 +2,11 @@ import { useMessages, T, msg, useGT } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import type { MessageResolver } from "~/i18n/messages";
-import {
-  type OrchestrationV2LimitRecovery,
-  type OrchestrationV2LimitRecoveryUpdate,
-  type RunId,
-} from "@liverary/contracts";
+import type { RunId } from "@liverary/contracts/baseSchemas";
+import type {
+  OrchestrationV2LimitRecovery,
+  OrchestrationV2LimitRecoveryUpdate,
+} from "@liverary/contracts/orchestrationV2";
 import { type TimestampFormat } from "@liverary/contracts/settings";
 import { deadlineStore } from "@liverary/client-runtime/clock";
 import { limitRecoveryOwnsSnooze } from "@liverary/client-runtime/state/thread-execution";
@@ -29,6 +29,7 @@ type RecoveryProps = {
   runId: RunId;
   errorCode: string | null;
   resetAt: string | null;
+  isRetry: boolean;
   stoppedAt: string;
   settled: boolean;
   requestPending: boolean;
@@ -107,13 +108,15 @@ function usageLimitRecoveryBannerItem(
     ? formatUpcomingTimestamp(shownAt, timestampFormat, undefined, undefined, resolve)
     : null;
   const resetDescription =
-    formattedTime !== null
-      ? resumesUpcoming
-        ? resolve(msg`Resumes ${{ time: formattedTime }}`)
-        : resetPassed
-          ? resolve(msg`Reset ${{ time: formattedTime }}`)
-          : resolve(msg`Resets ${{ time: formattedTime }}`)
-      : resolve(msg("Reset time unavailable; retry manually"));
+    props.isRetry && displayPassed
+      ? resolve(msg("Waiting to retry"))
+      : formattedTime !== null
+        ? resumesUpcoming
+          ? resolve(msg`Resumes ${{ time: formattedTime }}`)
+          : resetPassed
+            ? resolve(msg`Reset ${{ time: formattedTime }}`)
+            : resolve(msg`Resets ${{ time: formattedTime }}`)
+        : resolve(msg("Reset time unavailable; retry manually"));
   if (!chatGptLimit) {
     return {
       id: `usage-limit-recovery:${runId}`,
@@ -139,6 +142,9 @@ function usageLimitRecoveryBannerItem(
       : resetDescription,
     actions: (
       <>
+        {workspaceLimit && props.isRetry && resumes ? (
+          <span className="text-muted-foreground">{resetDescription}</span>
+        ) : null}
         {recoveryActions}
         {workspaceLimit ? (
           <Button size="xs" variant="ghost" onClick={copyAdminRequest}>

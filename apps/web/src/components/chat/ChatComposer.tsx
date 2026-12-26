@@ -1,24 +1,15 @@
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { projectEnvironment } from "../../state/projects";
-import { executeAtomQuery } from "@liverary/client-runtime/state/runtime";
-import { providerSkillInstructions } from "@liverary/client-runtime/providerSkills";
-import { isQueuedFileAttachment } from "./queuedMessageEdit";
-import { voiceMessageDuration } from "@liverary/shared/speech";
-import { pastedSecretReferenceFiles } from "@liverary/client-runtime/secret-request";
-import { isTriggerAtPromptStart } from "@liverary/shared/composerTrigger";
-import { recordingFile } from "../files/voiceWaveform";
-import { notifyIfDraftWorkPending } from "./pendingDraftWork";
+import { useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "../../state/server";
 import { composerRequiresModifier } from "@liverary/client-runtime/composer-shortcut-context";
-import { ComposerDictationControls, useComposerDictationMeter } from "./ComposerDictation";
+import { voiceMessageDuration } from "@liverary/shared/speech";
+import { recordingFile } from "../files/voiceWaveform";
+import { saveVoiceRecording } from "../../lib/voiceRecordingStore";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
 import type { ComposerAttachmentInsertion } from "@liverary/client-runtime/composer-editor/attachment-insertion";
 import { useOwnerWindow } from "../../lib/ownerWindow";
-
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import { runtimeModeConfig } from "./runtimeModeConfig";
-import type { ComposerPermissions } from "./useComposerPermissions";
-import type { useComposerSelection } from "./useComposerSelection";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -30,28 +21,25 @@ import {
   trackOpenQuestionAttachmentDraft,
   trackPendingUserInputRequest,
 } from "../../questionAttachments";
-import type {
-  ChatFileAttachment,
-  ModelSelection,
-  ProjectId,
-  ResolvedKeybindingsConfig,
-  RuntimeMode,
-  RunId,
-  ScopedThreadRef,
-  ServerProvider,
-  ThreadId,
-} from "@liverary/contracts";
+import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
-  AuthOrchestrationOperateScope,
-  AuthProvidersManageScope,
-  type EnvironmentId,
+  type ChatFileAttachment,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-} from "@liverary/contracts";
+} from "@liverary/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { ResolvedKeybindingsConfig } from "@liverary/contracts/keybindings";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
+import type { ServerProvider } from "@liverary/contracts/server";
 import type { EnvironmentConnectionPresentation } from "@liverary/client-runtime/connection";
-
+import { executeAtomQuery } from "@liverary/client-runtime/state/runtime";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { projectEnvironment } from "../../state/projects";
+import { pastedSecretReferenceFiles } from "@liverary/client-runtime/secret-request";
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
-
+import { isTriggerAtPromptStart } from "@liverary/shared/composerTrigger";
 import {
   lazy,
   memo,
@@ -72,16 +60,16 @@ import {
   type ComposerSubmissionIntent,
   collapseExpandedComposerCursor,
   composerSubmissionIntentForKey,
+  sendAndNextChordMeanings,
   composerStateAtPromptEnd,
   detectComposerTrigger,
   expandCollapsedComposerCursor,
   formatAssistantCitationForComposer,
+  isComposerMenuShown,
   extendReplacementRangeForTrailingSpace,
 } from "../../composer-logic";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
-
-import { useComposerImagePersistence } from "./useComposerImagePersistence";
 import {
   isInsideCollapsedComposerControls,
   isInsideRestingComposerControlScope,
@@ -94,32 +82,32 @@ import {
   composerDraftHasNonPromptContent,
   composerDraftHasUserContent,
   composerTargetKey,
-  readComposerDraft,
+  isFollowUpDraft,
+  markFollowUpDraft,
   resolveLiveComposerDraftTarget,
-  retryComposerDraftSave,
-  useComposerDraftSaveFailed,
   useComposerDraftStore,
   useComposerThreadDraft,
+  readComposerDraft,
+  retryComposerDraftSave,
+  useComposerDraftSaveFailed,
 } from "../../composerDraftStore";
-
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
-import { useComposerCollapse } from "./useComposerCollapse";
-import { reconcileDraftContextReferences, useRetainedContextPayloads } from "./composerContextUndo";
+import { useRetainedContextPayloads, reconcileDraftContextReferences } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
 import { ReadAloudBar } from "./ReadAloudBar";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
 import {
-  type ComposerAttachmentCapabilities,
   classifyComposerAttachmentFile,
   composerOtherFilesForPresentation,
   isPreviewableComposerVideo,
   readComposerImageBytes,
+  type ComposerAttachmentCapabilities,
 } from "./composerAttachmentFiles";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
 import { prepareImageForAttachment } from "../../lib/imageCompression";
@@ -133,10 +121,9 @@ import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
 import { useDictationShortcut } from "../../speech/useDictationShortcut";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
 import { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
-
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
-import { type TerminalContextSelection } from "../../lib/terminalContext";
+import type { TerminalContextSelection } from "../../lib/terminalContext";
 import { toKindScopedComposerContextId } from "@liverary/shared/composerContextReferences";
 import {
   shouldUseCompactComposerPrimaryActions,
@@ -158,12 +145,9 @@ import {
   leadingBoundary,
 } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { terminalContextReference } from "~/lib/composerContextRecords";
-
 import { threadContextDropTargetProps } from "./threadContextDrag";
-
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
-
 import {
   type ComposerCommandItem,
   ComposerCommandMenu,
@@ -186,7 +170,6 @@ import {
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
-
 import { getComposerPromptInjectionState, getComposerReasoningStep } from "./composerProviderState";
 import { readPromptUltrathink } from "./TraitsPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
@@ -199,19 +182,16 @@ import { cn, isMacPlatform, randomUUID } from "~/lib/utils";
 import {
   getComposerPromptLengthValidationMessage,
   getComposerSubmissionValidationMessage,
+  submitComposerDraft,
   isQueuedMessageSteerShortcut,
   resolveComposerSubmissionState,
-  submitComposerDraft,
 } from "./composerSubmission";
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
-import { pendingDraftWork } from "./pendingDraftWork";
-
+import { notifyIfDraftWorkPending, pendingDraftWork } from "./pendingDraftWork";
 import { observeResize } from "~/lib/observeResize";
-
 import { toastManager } from "../ui/toast";
-
 import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon, TriangleAlertIcon } from "lucide-react";
-
+import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@liverary/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
 import { Button } from "../ui/button";
@@ -219,10 +199,7 @@ import { closeOpenPopups } from "../ui/open-popups";
 import { Spinner } from "../ui/spinner";
 import type { UnifiedSettings } from "@liverary/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
-import {
-  type ComposerPromptHistory,
-  type ComposerPromptHistoryPosition,
-} from "./composerPromptHistory";
+import type { ComposerPromptHistory, ComposerPromptHistoryPosition } from "./composerPromptHistory";
 import {
   usePendingUserInputDraft,
   type usePendingThreadRequests,
@@ -234,7 +211,10 @@ import {
   type ComposerDispatchMode,
   type ForkLatest,
 } from "@liverary/client-runtime/state/composer-dispatch";
+import type { AttachmentAddition } from "@liverary/client-runtime/state/attachments";
 import {
+  providerSkillHasFile,
+  providerSkillInstructions,
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
 } from "@liverary/client-runtime/providerSkills";
@@ -242,19 +222,14 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Kbd } from "../ui/kbd";
 import { hasPendingKeys, usePendingKeys } from "./pendingKeys";
 import { PastedSecretChips } from "./PastedSecretChips";
+import { AddSecretDialog } from "./AddSecretDialog";
 import {
   useHasSoftwareKeyboard,
   useSoftwareKeyboardOpen,
 } from "../../hooks/useSoftwareKeyboardOpen";
 import { useStableCallback } from "../../hooks/useStableCallback";
-
 import { usePanelAnimationSettings } from "../../panelAnimations";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import type { ComposerHandleRef } from "../../composerHandleContext";
-import { useComposerFolders } from "./useComposerFolders";
-import { useComposerLocalFileFallback } from "./useComposerLocalFileFallback";
-import type { useTimelineFollow } from "./useTimelineFollow";
-import type { useComposerSend } from "./useComposerSend";
 import { useComposerRestingTransition } from "./useComposerRestingTransition";
 import {
   ComposerCommandMenuLayer,
@@ -262,42 +237,57 @@ import {
 } from "./ComposerCommandMenuLayer";
 import { useRestingComposerControlsLayout } from "./useRestingComposerControlsLayout";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
-import { ComposerPermissionsContext } from "../../state/runtimeModeLimits";
 import {
-  type ComposerProviderSelection,
   useComposerProviderModel,
+  type ComposerProviderSelection,
 } from "./useComposerProviderModel";
 import { useComposerImageGroups } from "./useComposerImageGroups";
-import { useComposerPaste } from "./useComposerPaste";
 import { useComposerStash } from "./useComposerStash";
 import { useComposerContextImport } from "./useComposerContextImport";
-import { useComposerContextCopy } from "./useComposerContextCopy";
-import { useNavigate } from "@tanstack/react-router";
-import { useComposerVoiceDrafts } from "./useComposerVoiceDrafts";
-import { useComposerPromptEdits } from "./useComposerPromptEdits";
-import { useComposerMentionDrop } from "./useComposerMentionDrop";
-import { useComposerThreadDrop } from "./useComposerThreadDrop";
 import {
   useComposerAttachmentIntake,
   useComposerAttachmentUploads,
 } from "./useComposerAttachmentIntake";
-import type { useQueuedRunEdit } from "./useQueuedRunEdit";
+import { isQueuedFileAttachment } from "./queuedMessageEdit";
 import {
-  cancelHeldComposerSend,
   composerAttachmentCancelGeneration,
   countPreparingComposerImages,
-  useComposerSendHeld,
   usePreparingComposerImages,
+} from "./preparingImageStore";
+import {
+  cancelHeldComposerSend,
+  useComposerSendHeld,
   useSubmitAfterPreparingImages,
 } from "./preparingComposerImages";
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
-import { applyComposerCommand } from "./composerCommandSelection";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
+import { ComposerDictationControls, useComposerDictationMeter } from "./ComposerDictation";
+import type { ComposerPermissions } from "./useComposerPermissions";
+import type { useComposerSelection } from "./useComposerSelection";
+import type { RunId } from "@liverary/contracts";
+import { useComposerImagePersistence } from "./useComposerImagePersistence";
+import { useComposerCollapse } from "./useComposerCollapse";
+import type { ComposerHandleRef } from "../../composerHandleContext";
+import { useComposerFolders } from "./useComposerFolders";
+import { useComposerLocalFileFallback } from "./useComposerLocalFileFallback";
+import type { useTimelineFollow } from "./useTimelineFollow";
+import type { useComposerSend } from "./useComposerSend";
+import { ComposerPermissionsContext } from "../../state/runtimeModeLimits";
+import { useComposerPaste } from "./useComposerPaste";
+import { useComposerContextCopy } from "./useComposerContextCopy";
+import { useComposerVoiceDrafts } from "./useComposerVoiceDrafts";
+import { useComposerPromptEdits } from "./useComposerPromptEdits";
+import { useComposerMentionDrop } from "./useComposerMentionDrop";
+import { useComposerThreadDrop } from "./useComposerThreadDrop";
+import type { useQueuedRunEdit } from "./useQueuedRunEdit";
+import { applyComposerCommand } from "./composerCommandSelection";
 
 interface ChatComposerProps {
+  /** Runs on each edit of the message, but not of an answer to a question. */
+  onPromptEdit: () => void;
   composerDraftTarget: ScopedThreadRef | DraftId;
   canOperateThread: boolean;
   attachmentCapabilities: ComposerAttachmentCapabilities;
@@ -379,6 +369,8 @@ interface ChatComposerProps {
 
   onSend: ReturnType<typeof useComposerSend>["onSend"];
   onSteerNextQueuedMessage: () => boolean;
+  /** Queued messages, or background work the thread waits on. */
+  threadOwesWork: () => boolean;
   captureDetachedSend: ReturnType<typeof useComposerSend>["captureDetachedSend"];
   onResume: () => void;
   onInterrupt: () => void;
@@ -476,6 +468,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pageScroll,
     onSend,
     onSteerNextQueuedMessage,
+    threadOwesWork,
     captureDetachedSend,
     onResume,
     onInterrupt,
@@ -736,6 +729,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       capabilities: attachmentCapabilities,
     });
   const [keys, setPendingKeys] = usePendingKeys(composerDraftTargetKey, attachmentTargetKey);
+  const [addingSecret, setAddingSecret] = useState<{
+    readonly targetKey: string;
+    readonly takenNames: readonly string[];
+    readonly insertAt: { readonly prompt: string; readonly at: number };
+  } | null>(null);
+  // The dialog belongs to the draft it opened for; switching threads or to a question's draft closes it.
+  if (addingSecret !== null && addingSecret.targetKey !== attachmentTargetKey) {
+    setAddingSecret(null);
+  }
+  /** `at` is where the key goes: the caret, or where `/secret` was typed. */
+  const startAddingSecret = (at: number) =>
+    setAddingSecret({
+      targetKey: attachmentTargetKey,
+      takenNames: [
+        ...pastedSecretReferenceFiles(promptRef.current).map((ref) => ref.name),
+        ...keys.map((key) => key.name),
+      ],
+      insertAt: { prompt: promptRef.current, at },
+    });
   const savedNames = keys.length
     ? pastedSecretReferenceFiles(activePendingProgress?.customAnswer ?? prompt).map(
         (ref) => ref.name,
@@ -747,6 +759,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     names.add(key.name);
     return false;
   });
+
   const attachmentBlockReason =
     (keys.length
       ? duplicateNames
@@ -782,6 +795,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const replaceComposerDraftImageFile = useComposerDraftStore((store) => store.replaceImageFile);
   const addComposerDraftFiles = useComposerDraftStore((store) => store.addFiles);
   const removeComposerDraftFile = useComposerDraftStore((store) => store.removeFile);
+  const { indirectRoute: indirectUploadRoute } = attachmentCapabilities;
+  const supportsPastedSecretFiles = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.pastedSecretFiles === true,
+  );
+  const permitted = useAtomValue(serverEnvironment.storePastedSecret.permissionAtom(environmentId));
+  const canStorePastedSecrets = canOperateThread && permitted && supportsPastedSecretFiles;
+  const requiresSelections =
+    activePendingProgress?.activeQuestion?.multiSelect === true &&
+    activePendingProgress.activeQuestion.required === true &&
+    activePendingProgress.activeQuestion.minSelections !== undefined;
   const insertComposerDraftTerminalContext = useComposerDraftStore(
     (store) => store.insertTerminalContext,
   );
@@ -875,8 +899,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const {
     trigger: composerTrigger,
     setTrigger: setComposerTrigger,
+    editTrigger: editComposerTrigger,
     followCaret: followComposerCaret,
     resolveTrigger: resolveComposerTrigger,
+    settleTrigger: settleComposerTrigger,
     dismissTrigger: dismissComposerTrigger,
     resetTrigger: resetComposerTrigger,
   } = useComposerTriggerState(() =>
@@ -972,6 +998,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const {
     items: composerMenuItems,
+    settledTrigger: settledComposerTrigger,
     isLoading: isComposerMenuLoading,
     emptyState: composerMenuEmptyState,
   } = useComposerMenuItems({
@@ -986,6 +1013,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sideChatAvailable: props.sideChatAvailable === true,
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     forkAvailable: props.onForkLatest !== undefined,
+    secretAvailable: canStorePastedSecrets && !requiresSelections,
     freshSessionAvailable: props.onFreshSession !== undefined,
     compactSlashCommandAvailable,
     slashCommandAtPromptStart,
@@ -993,7 +1021,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedProviderSkills:
       composerTrigger &&
       (activePendingProgress?.customAnswer ?? prompt)[composerTrigger.rangeStart] === ":"
-        ? selectedProviderSkills.filter((skill) => !skill.path.startsWith("acp://"))
+        ? selectedProviderSkills.filter(providerSkillHasFile)
         : selectedProviderSkills,
     selectedProviderSlashCommands,
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
@@ -1002,7 +1030,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
   });
 
-  const composerMenuOpen = Boolean(composerTrigger);
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- search results from the server decide whether text typed past a space is still a name
+  useLayoutEffect(() => {
+    if (settledComposerTrigger !== composerTrigger) {
+      settleComposerTrigger(composerTrigger, settledComposerTrigger);
+    }
+  });
+  const composerMenuOpen = isComposerMenuShown(composerTrigger, composerMenuItems.length);
   const composerMenuSearchKey = composerTrigger
     ? `${composerSuggestionListId}:${composerTrigger.kind}:${composerTrigger.query.trim().toLowerCase()}`
     : null;
@@ -1102,7 +1136,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const addComposerFilesToDraft = (
     files: ComposerFileAttachment[],
-    options?: { readonly allowDuplicates?: boolean },
+    options?: { readonly allowDuplicates?: boolean; readonly addition?: AttachmentAddition },
   ) =>
     addComposerDraftFiles(attachmentDraftTarget, files, {
       ...options,
@@ -1336,14 +1370,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     fromHistory = false,
   ) => {
     refreshWorkspaceSnapshotOnTyping();
-    const trigger = cursorAdjacentToMention
-      ? null
-      : detectComposerTrigger(nextPrompt, expandedCursor);
-    const updateTrigger = textChanged ? setComposerTrigger : followComposerCaret;
+    const updateTrigger = () => {
+      if (textChanged) {
+        editComposerTrigger(nextPrompt, expandedCursor, cursorAdjacentToMention);
+      } else {
+        followComposerCaret(nextPrompt, expandedCursor, cursorAdjacentToMention);
+      }
+    };
     if (activePendingProgress?.activeQuestion && pendingUserInputs.length > 0) {
       if (activePendingProgress.activeQuestion.allowCustomAnswer === false) return;
       setComposerCursor(nextCursor);
-      updateTrigger(trigger);
+      updateTrigger();
       // Resetting selection here can re-enter Lexical with stale skill-token offsets.
       promptRef.current = nextPrompt;
       onChangeActivePendingUserInputCustomAnswer(
@@ -1353,6 +1390,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     onTypingGuardDraftChange();
+    if (textChanged) props.onPromptEdit();
     if (textChanged) pendingPromptHistoryRef.current = null;
     promptRef.current = nextPrompt;
     setPrompt(nextPrompt);
@@ -1363,7 +1401,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       promptCursorClamper.markEditorCursor(nextPrompt, nextCursor);
     }
     setComposerCursor(nextCursor);
-    updateTrigger(trigger);
+    updateTrigger();
     if (contextIds.length === 0 && composerContextRecords.size === 0) return;
     reconcileDraftContextReferences({
       target: composerDraftTarget,
@@ -1427,9 +1465,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   const speechInput = useEnvironmentSpeechInput({
     acceptsAudio,
-    attachAudio: async (wav) => {
-      const { staged } = await stageComposerAttachments([recordingFile(wav)]);
+    attachAudio: async (wav, addition) => {
+      const file = recordingFile(wav);
+      const { staged } = await stageComposerAttachments([file], { addition });
       if (!staged) throw new Error(gt`Could not finish voice recording.`);
+      saveVoiceRecording(file);
     },
     environmentId,
     projectId: activeProjectId,
@@ -1527,7 +1567,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       snapshot,
       trigger: isLiteralPendingAnswer
         ? null
-        : resolveComposerTrigger(detectComposerTrigger(snapshot.value, snapshot.expandedCursor)),
+        : resolveComposerTrigger(snapshot.value, snapshot.expandedCursor),
     };
   };
 
@@ -1587,6 +1627,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
     const { snapshot, trigger } = resolveActiveComposerTrigger();
     if (!trigger) return;
+
     if (item.type === "skill") {
       if (snapshot.value[trigger.rangeStart] === ":") {
         if (!environmentId || !gitCwd) return;
@@ -1612,6 +1653,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         });
         return;
       }
+    }
+    if ("command" in item && item.command === "secret") {
+      const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
+        expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
+        focusEditorAfterReplace: false,
+      });
+      if (applied) {
+        setComposerHighlightedItemId(null);
+        startAddingSecret(trigger.rangeStart);
+      }
+      return;
     }
     applyComposerCommand({
       item,
@@ -1640,6 +1692,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setComposerHighlightedSearchKey(composerMenuSearchKey);
   };
   const onComposerMenuItemHighlightedStable = useStableCallback(onComposerMenuItemHighlighted);
+  const onDismissComposerMenuStable = useStableCallback(() => {
+    dismissComposerTrigger(composerTrigger);
+  });
 
   const nudgeComposerMenuHighlight = (key: "ArrowDown" | "ArrowUp") => {
     if (composerMenuItems.length === 0) return;
@@ -1696,6 +1751,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         readonly afterDictation?: boolean;
         readonly fromShortcut?: boolean;
         readonly ctrlEnter?: boolean;
+        readonly sendsQueuedMessage?: boolean;
       },
     ): boolean => {
       const resolvedDispatchMode = dispatchMode ?? dispatchModeFor(submissionIntent);
@@ -1788,6 +1844,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         return false;
       }
       if (
+        options?.sendsQueuedMessage &&
+        !activePendingProgress &&
+        !isEditingQueuedMessage &&
+        onSteerNextQueuedMessage()
+      )
+        return true;
+      if (
         options?.fromShortcut &&
         isQueuedMessageSteerShortcut({
           intent: submissionIntent,
@@ -1832,17 +1895,47 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return true;
     },
   );
+  const turnActive = phase === "running" || phase === "connecting";
+  const draftHasContent = composerDraftHasUserContent(composerDraft);
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- the server ends the turn, so the draft written during it is marked while both are there
+  useLayoutEffect(() => {
+    if (turnActive && draftHasContent) markFollowUpDraft(composerDraftTarget);
+  }, [turnActive, draftHasContent, composerDraftTarget]);
+  // Send-and-next shares its default chord with steer/queue and Send now. While the thread still
+  // looks like it means those, the chord must not leave it.
+  const readSendAndNextChord = (event: KeyboardEvent) => {
+    const { sendsQueuedMessage, followsUp } = sendAndNextChordMeanings({
+      event,
+      keybindings,
+      context: () => getShortcutContext(event.target),
+      isSoftwareKeyboardOpen,
+      hasSoftwareKeyboard,
+      isDraftThread: routeKind === "draft",
+      sendShortcut: settings.sendShortcut,
+      prompt: promptRef.current,
+    });
+    return {
+      sendsQueuedMessage,
+      staysInThread: followsUp && (isFollowUpDraft(composerDraftTarget) || threadOwesWork()),
+    };
+  };
   const submitComposer = (
     event?: { preventDefault: () => void },
     dispatchMode?: ComposerDispatchMode,
     submissionIntent?: ComposerSubmissionIntent,
-    shortcut?: { readonly fromShortcut: true; readonly ctrlEnter: boolean },
+    options?: {
+      readonly afterDictation?: boolean;
+      readonly fromShortcut?: boolean;
+      readonly ctrlEnter?: boolean;
+      readonly sendsQueuedMessage?: boolean;
+      readonly staysInThread?: boolean;
+    },
   ) => {
-    // Retry the same intent against the latest committed permissions and draft.
+    const sendIntent = options?.staysInThread ? "foreground" : submissionIntent;
     function retry(afterDictation = false) {
-      trySubmit(retry, undefined, dispatchMode, submissionIntent, { afterDictation });
+      trySubmit(retry, undefined, dispatchMode, sendIntent, { afterDictation });
     }
-    return trySubmit(retry, event, dispatchMode, submissionIntent, shortcut);
+    return trySubmit(retry, event, dispatchMode, sendIntent, options);
   };
   useDictationSubmissionShortcut({
     enabled: voiceInputActive && !speechInput.preparing,
@@ -1851,7 +1944,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (!intent) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      submitComposer(undefined, dispatchModeFor(intent), intent);
+      submitComposer(
+        undefined,
+        resolveComposerDispatchMode({
+          running: phase === "running" || phase === "connecting",
+          alternateModifier: intent === "alternate",
+          canSteer,
+          activeTurnDefault: followUpBehavior,
+        }),
+        intent === "next" && readSendAndNextChord(event).staysInThread ? "foreground" : intent,
+      );
     },
   });
   const handleSubmitMessageStable = useStableCallback(
@@ -2157,7 +2259,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const insertComposerText = (
     text: string,
-    position: "cursor" | "end",
+    /** A number is an expanded prompt offset. */
+    position: "cursor" | "end" | number,
     options?: {
       ensureLeadingBoundary?: boolean;
       citationCommentAnchor?: AssistantCitationSourceAnchor;
@@ -2178,7 +2281,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       text = importPastedComposerText(options.clipboardPaste, importContextFragment);
     }
     const prompt = promptRef.current;
-    const cursor = position === "cursor" ? readLiveComposerSelection().start : prompt.length;
+    const cursor =
+      position === "cursor"
+        ? readLiveComposerSelection().start
+        : position === "end"
+          ? prompt.length
+          : position;
     const boundary = options?.ensureLeadingBoundary ? leadingBoundary(prompt, cursor) : "";
     const rangeEnd = extendReplacementRangeForTrailingSpace(prompt, cursor, text);
     return applyPromptReplacement(
@@ -2295,6 +2403,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       questionAttachmentTarget,
       composerDraftTarget,
       fileStagingLimit,
+      indirectUploadRoute,
       existingAttachmentNames: activeQueuedEdit?.attachments.map(
         ({ attachment }) => attachment.name,
       ),
@@ -2328,10 +2437,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     () => resolveActiveComposerTrigger().trigger?.kind === "path",
   );
 
-  const requiresSelections =
-    activePendingProgress?.activeQuestion?.multiSelect === true &&
-    activePendingProgress.activeQuestion.required === true &&
-    activePendingProgress.activeQuestion.minSelections !== undefined;
   const {
     onComposerPaste: onComposerPasteStable,
     pasteTextAtEnd,
@@ -2341,9 +2446,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     replaceKey,
     secureKeysStable,
     savingKeys,
-    canStorePastedSecrets,
+    addSecret,
   } = useComposerPaste({
     canOperateThread,
+    insertText: insertComposerTextStable,
+    canStorePastedSecrets,
+    addingSecret,
+    stageComposerAttachments,
     environmentId,
     routeThreadId: routeThreadRef.threadId,
     setPendingKeys,
@@ -2372,6 +2481,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     insertTextAtEnd: insertComposerTextAtEndStable,
     focusComposer,
   });
+
   const insertContextReferencesAtCaret = (
     references: ReadonlyArray<ComposerContextReference>,
   ): boolean =>
@@ -2461,11 +2571,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (!composerBelongsToThread(threadRef)) return null;
         // Images are compressed during intake, so only the app ceiling applies before reading.
         if (classifyComposerAttachmentFile(file) !== "file") {
-          return { maxBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES };
+          return { maxBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES, indirectRoute: null };
         }
         return fileStagingLimit === null
           ? { error: gt`This server does not support file attachments.` }
-          : { maxBytes: fileStagingLimit };
+          : { maxBytes: fileStagingLimit, indirectRoute: indirectUploadRoute };
       },
       attachLocalFilePathToThread: (threadRef, path) => {
         if (speechInput.freezesEditor || !composerBelongsToThread(threadRef)) return null;
@@ -2489,7 +2599,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         insertComposerTextStable(
           formatAssistantCitationForComposer(citation, citation.comment),
           "cursor",
-          { ensureLeadingBoundary: true, citationCommentAnchor: sourceAnchor },
+          {
+            ensureLeadingBoundary: true,
+            ...(sourceAnchor ? { citationCommentAnchor: sourceAnchor } : {}),
+          },
         ),
       replyToResponse: (response) => {
         // An open question owns the composer, and its answer would not carry the reply.
@@ -2589,8 +2702,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       addTerminalContext: (selection: TerminalContextSelection) => {
         if (speechInput.freezesEditor || !activeThread) return;
-        // Answers are plain text, so a terminal excerpt cannot ride along with one. Writing it
-        // to the thread draft instead would hide it until the question closes.
+        // Only a pasted terminal chip can join an answer; a direct selection waits for the question.
         if (activePendingProgress) {
           toastManager.add({
             type: "info",
@@ -2700,6 +2812,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       addComposerAttachments,
       stageComposerAttachments,
       fileStagingLimit,
+      indirectUploadRoute,
       gt,
       addComposerFoldersStable,
       pasteTextAtEnd,
@@ -2797,6 +2910,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <ComposerAttachButton
       onOpenPicker={() => composerAttachInputRef.current?.click()}
       onPickFolder={pickComposerFolder}
+      onAddSecret={
+        canStorePastedSecrets && !requiresSelections
+          ? () => startAddingSecret(readLiveComposerSelection().start)
+          : undefined
+      }
     />
   ) : null;
   // Resolved outside the footer's JSX: inline, the prompt becomes a dependency of the whole footer and every typed character rebuilds it.
@@ -3038,6 +3156,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               {isStashMenuOpen && !composerMenuOpen && (
                 <ComposerCommandMenuLayer anchor={composerMenuAnchor} canOverflowTop>
                   <ComposerStashMenu
+                    environmentId={environmentId}
                     composerFormRef={composerFormRef}
                     entries={stashQueue}
                     stashShortcutLabel={shortcutLabelForCommand(keybindings, "composer.stash", {
@@ -3072,6 +3191,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {floatingLevel}
                 <ComposerCommandMenu
                   listId={composerSuggestionListId}
+                  composerFormRef={composerFormRef}
                   items={composerMenuItems}
                   resolvedTheme={resolvedTheme}
                   isLoading={isComposerMenuLoading}
@@ -3080,6 +3200,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   activeItemId={activeComposerMenuItem?.id ?? null}
                   onHighlightedItemChange={onComposerMenuItemHighlightedStable}
                   onSelect={onSelectComposerItemStable}
+                  onDismiss={onDismissComposerMenuStable}
                 />
               </DeferredComposerCommandMenuLayer>
 
@@ -3365,6 +3486,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   return (
     <>
       {composerForm}
+      {addingSecret ? (
+        <AddSecretDialog
+          environmentId={environmentId}
+          takenNames={addingSecret.takenNames}
+          onAdd={addSecret}
+          close={() => setAddingSecret(null)}
+        />
+      ) : null}
       {addProviderRequest ? (
         <Suspense fallback={null}>
           <LazyComposerAddProviderDialog

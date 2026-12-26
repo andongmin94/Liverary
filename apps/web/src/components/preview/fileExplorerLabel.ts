@@ -1,4 +1,5 @@
-import type { ExecutionEnvironmentPlatformOs, FileManagerRevealKind } from "@liverary/contracts";
+import type { FileManagerRevealKind } from "@liverary/contracts/editor";
+import type { ExecutionEnvironmentPlatformOs } from "@liverary/contracts/environment";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

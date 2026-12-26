@@ -1,6 +1,11 @@
-import { ClaudeSettings } from "@liverary/contracts";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import {
-  forkSession,
+  ProviderReplayEntry,
+  type ProviderReplayTranscript,
+} from "@liverary/contracts/orchestrationV2";
+import type { ProviderApprovalDecision } from "@liverary/contracts/providerPolicy";
+import { ClaudeSettings } from "@liverary/contracts/settings";
+import {
   query,
   type CanUseTool,
   type PermissionResult,
@@ -13,12 +18,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as NodePtyAdapter from "../../terminal/NodePtyAdapter.ts";
 import { SpawnExecutableResolution } from "@liverary/shared/shell";
-import {
-  ProviderReplayEntry,
-  type ModelSelection,
-  type ProviderApprovalDecision,
-  type ProviderReplayTranscript,
-} from "@liverary/contracts";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
@@ -49,6 +48,27 @@ import {
   type OrchestratorV2ProviderReplayHarness,
 } from "../../../testkit/ProviderReplayHarness.ts";
 import type { ProviderReplayGate } from "@liverary/provider-testing/replayGate";
+import { forkSession } from "@anthropic-ai/claude-agent-sdk";
+
+interface ClaudeSubagentFoundFrame {
+  readonly type: "subagent.found";
+  readonly toolUseId: string | null;
+}
+
+interface ClaudeSessionForkFrame {
+  readonly type: "session.fork";
+  readonly sessionId: string;
+  readonly options: {
+    readonly dir?: string;
+    readonly upToMessageId?: string;
+    readonly title?: string;
+  };
+}
+
+interface ClaudeSessionForkedFrame {
+  readonly type: "session.forked";
+  readonly sessionId: string;
+}
 
 export const CLAUDE_AGENT_SDK_REPLAY_PROTOCOL = "claude-agent-sdk.query" as const;
 export const claudeBackgroundWakeResultLabel = (wakeNumber: number) =>
@@ -222,30 +242,10 @@ interface ClaudePermissionResponseFrame {
   readonly result: PermissionResult;
 }
 
-interface ClaudeSessionForkFrame {
-  readonly type: "session.fork";
-  readonly sessionId: string;
-  readonly options: {
-    readonly dir?: string;
-    readonly upToMessageId?: string;
-    readonly title?: string;
-  };
-}
-
-interface ClaudeSessionForkedFrame {
-  readonly type: "session.forked";
-  readonly sessionId: string;
-}
-
 interface ClaudeSubagentLookupFrame {
   readonly type: "subagent.lookup";
   readonly sessionId: string;
   readonly agentId: string;
-}
-
-interface ClaudeSubagentFoundFrame {
-  readonly type: "subagent.found";
-  readonly toolUseId: string | null;
 }
 
 type ClaudeOutboundFrame =
@@ -851,6 +851,7 @@ function makeReplayQueryRunner(
           replayEffect(() => {
             assertNextOutboundFrame({ type: "query.background_tasks", toolUseId });
           }).pipe(Effect.as(true)),
+        hasListeningServer: Effect.succeed(false),
         // A result looks for servers that need a sign-in; the replay reports none.
         mcpServerStatus: Effect.succeed([]),
         // Recorded CLIs predate MCP Apps capabilities, so replays never reach these.
@@ -2635,11 +2636,11 @@ export async function recordClaudeAgentSdkReplayTranscript(input: {
     | "streaming"
     | "restart"
     | "resume_at_cursor"
+    | "active_steering"
+    | "interrupt"
     | "fork_session"
     | "fork_session_prior_turn"
     | "fork_session_merge_back_siblings"
-    | "active_steering"
-    | "interrupt"
     | "interrupt_restart";
   readonly enableTools?: boolean;
   readonly tools?: ClaudeQueryConfig.ClaudeAgentSdkQueryTools;

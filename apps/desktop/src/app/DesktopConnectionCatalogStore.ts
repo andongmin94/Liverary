@@ -1,6 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- `node:crypto` names the backup of an undecryptable catalog by its content.
 import * as NodeCrypto from "node:crypto";
-
 import { ConnectionCatalogDocument as RuntimeConnectionCatalogDocument } from "@liverary/client-runtime/platform";
 import { fromLenientJson } from "@liverary/shared/schemaJson";
 import * as Clock from "effect/Clock";
@@ -13,10 +12,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
-
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as Semaphore from "effect/Semaphore";
 
 const EncryptedConnectionCatalogDocument = Schema.Struct({
   version: Schema.Literal(1),

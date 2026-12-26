@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { type OrchestrationV2TurnItem, ThreadId, TurnItemId } from "@liverary/contracts";
+import { ThreadId, TurnItemId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@liverary/contracts/orchestrationV2";
 import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

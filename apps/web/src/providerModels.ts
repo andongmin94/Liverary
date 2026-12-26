@@ -1,14 +1,15 @@
+import type { ProviderOptionSelection } from "@liverary/contracts/model";
 import {
   DEFAULT_MODEL,
   DEFAULT_MODEL_BY_PROVIDER,
+  type ModelCapabilities,
+} from "@liverary/contracts/model";
+import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
-  type ModelCapabilities,
   type ProviderInstanceId,
-  type ProviderOptionSelection,
-  type ServerProvider,
-  type ServerProviderModel,
-} from "@liverary/contracts";
+} from "@liverary/contracts/providerInstance";
+import type { ServerProvider, ServerProviderModel } from "@liverary/contracts/server";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   createModelCapabilities,
@@ -21,6 +22,7 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+
 // These drivers discover models at runtime, so a refresh can briefly omit a model the user chose.
 export function hasRuntimeModelCatalog(provider: ProviderDriverKind): boolean {
   return provider === "codex" || provider === "antigravity";

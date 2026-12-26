@@ -1,8 +1,8 @@
 import { scopeThreadRef, scopedThreadKey } from "@liverary/client-runtime/environment";
 import { effectiveSnoozed } from "@liverary/client-runtime/state/thread-settled";
-import { isListedThreadLineage } from "@liverary/contracts";
+import { isListedThreadLineage } from "@liverary/contracts/orchestrationV2";
 import type { AnyRouter } from "@tanstack/react-router";
-import type { AtomRegistry } from "effect/reactivity";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { MessageResolver } from "../i18n/messages";
 import { useComposerDraftStore } from "../composerDraftStore";

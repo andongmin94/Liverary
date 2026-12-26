@@ -1,15 +1,14 @@
+import { ClientActivityReportInput } from "@liverary/contracts/background";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { WS_METHODS } from "@liverary/contracts/rpc";
 import {
-  ClientActivityReportInput,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
   ServerConfig,
   ServerConfigStreamEvent,
-  WS_METHODS,
   compactProviderModelCapabilities,
-  encodeSparseServerSettings,
   type ServerConfig as ServerConfigType,
   type ServerConfigStreamEvent as ServerConfigStreamEventType,
-} from "@liverary/contracts";
+} from "@liverary/contracts/server";
+import { DEFAULT_SERVER_SETTINGS, encodeSparseServerSettings } from "@liverary/contracts/settings";
 import { splitSocketFrame } from "@liverary/shared/socketFrameParts";
 import { expect } from "@effect/vitest";
 import * as Clock from "effect/Clock";

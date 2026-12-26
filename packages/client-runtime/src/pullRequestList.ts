@@ -5,7 +5,7 @@ import {
   resolvePullRequestAuthorFilter,
   type PullRequestListEntry,
   type PullRequestListResult,
-} from "@liverary/contracts";
+} from "@liverary/contracts/pullRequest";
 import { foldPullRequestCompletionSearch } from "@liverary/shared/pullRequestComposerTrigger";
 import * as Schema from "effect/Schema";
 

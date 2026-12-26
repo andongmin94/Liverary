@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { resolveEnvironmentMachineKind } from "@liverary/contracts";
+import { resolveEnvironmentMachineKind } from "@liverary/contracts/server";
 import {
   pullRequestRoutingConnectionKey,
   pullRequestRoutingPermissionFor,

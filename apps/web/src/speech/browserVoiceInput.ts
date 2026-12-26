@@ -21,8 +21,9 @@ import type {
   SpeechTranscriptionOptions,
   SpeechStreamText,
   EnvironmentSpeechStatus,
-} from "@liverary/contracts";
-import type { CloudSpeechModelId, CloudSpeechProvider } from "@liverary/contracts";
+  CloudSpeechModelId,
+  CloudSpeechProvider,
+} from "@liverary/contracts/speech";
 import * as Schema from "effect/Schema";
 
 import { readAppleSpeechLocales, resolveAppleSpeechLocale } from "./appleSpeech";

@@ -1,4 +1,4 @@
-import type { ClientSettings, VoiceMicrophoneEntry } from "@liverary/contracts";
+import type { ClientSettings, VoiceMicrophoneEntry } from "@liverary/contracts/settings";
 
 import type { BrowserMicrophone } from "./browserMicrophones";
 

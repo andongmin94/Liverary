@@ -2730,6 +2730,11 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
     yield* sql`INSERT INTO sqlite_stat1 VALUES ('orchestration_v2_projection_provider_threads', ${index}, ${stat})`;
   }
   yield* sql`ANALYZE sqlite_schema`;
+  const unsettledTaskSeeks = [
+    "subagents_settled_idx (thread_id=? AND status=?)",
+    "subagents_settled_idx (thread_id=? AND status=? AND completion_delivery_state=?)",
+    "subagents_settled_idx (thread_id=? AND status=? AND completion_delivery_state=? AND run_id=?)",
+  ];
   for (const [table, seeks] of [
     [
       "nodes",
@@ -2737,8 +2742,7 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
         "SEARCH node USING INTEGER PRIMARY KEY",
         "SEARCH settled USING COVERING INDEX",
         "SEARCH settled_node USING COVERING INDEX",
-        "subagents_settled_idx (thread_id=?)",
-        "SEARCH run USING COVERING INDEX orchestration_v2_projection_runs_run_status_idx",
+        ...unsettledTaskSeeks,
       ],
     ],
     [
@@ -2746,7 +2750,7 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
       [
         "SEARCH orchestration_v2_projection_provider_threads USING INTEGER PRIMARY KEY",
         "provider_threads_session_idx (provider_session_id=?)",
-        "SEARCH run USING COVERING INDEX orchestration_v2_projection_runs_run_status_idx",
+        ...unsettledTaskSeeks,
       ],
     ],
   ] as const) {
@@ -2759,6 +2763,7 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
       .join("\n");
     for (const seek of seeks) assert.include(plan, seek);
     assert.notInclude(plan, `SCAN orchestration_v2_projection_${table}`);
+    assert.notInclude(plan, "subagents_settled_idx (thread_id=?)");
   }
   const subagentNames = (records: {
     readonly subagents: ReadonlyArray<{ readonly title: string | null }>;
@@ -12759,7 +12764,14 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           projectionStore,
           (yield* projectionStore.getThreadRecords(targetThreadId, [])).thread,
         );
-        assert.deepEqual(visibleTexts(handoff.map((item) => ({ item }))), expected.slice(0, -1));
+        assert.deepEqual(
+          visibleTexts(
+            handoff
+              .filter((item): item is OrchestrationV2TurnItem => !("unread" in item))
+              .map((item) => ({ item })),
+          ),
+          expected.slice(0, -1),
+        );
         const target = yield* projectionStore.getThreadProjection(targetThreadId);
         assert.deepEqual(visibleTexts(target.visibleTurnItems), expected);
         const page = yield* projectionStore.getTimelinePage(targetThreadId, {
@@ -12849,7 +12861,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         recovery.runs.map((run) => run.id),
         [firstRunId, secondRunId],
       );
-      assert.lengthOf(statements, 2);
+      assert.lengthOf(statements, 1);
+      assert.include(statements[0]!, "orchestration_v2_projection_threads");
       for (const statement of statements.filter((query) => query.includes("turn_items"))) {
         const plan = (yield* sql.unsafe<{ readonly detail: string }>(
           `EXPLAIN QUERY PLAN ${statement}`,
@@ -16993,7 +17006,12 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           ord++,
           `Completed the full review across every contract, store query, and client merge path, verified all wire bounds, and confirmed no duplicate rows remain across pages. ${"Detailed verification notes. ".repeat(15)}`,
         );
-        yield* addWork(indexThread, runSel, nodeSel, ord++, "mcp__liverary__watch_pull_request");
+        // Three housekeeping tools require a second pass before the short sign-off.
+        const housekeepingIds = [];
+        for (const name of ["link_issue", "link_pull_request", "watch_pull_request"]) {
+          housekeepingIds.push(`item:${indexThread}:tool:${ord}`);
+          yield* addWork(indexThread, runSel, nodeSel, ord++, `mcp__liverary__${name}`);
+        }
         const selSignoff = yield* addAssistant(indexThread, runSel, nodeSel, ord++, "Watching PR.");
 
         // Reply-only run after runSel, plus a latest cursor run.
@@ -17075,25 +17093,24 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         );
         assert.isDefined(selAnchor?.item.deferredWork);
         assert.isTrue(selAnchor!.item.deferredWork!.deferredTurn);
-        // Full timeline index was cached and not re-read; only the scoped run metadata query ran.
+        // Keep the index cached and read only the tools needed to classify the sign-off.
         assert.isEmpty(
-          foldJumpTrace.statements.filter(
-            (stmt) =>
-              stmt.includes("FROM orchestration_v2_projection_turn_items AS item") &&
-              !stmt.includes("orchestration_v2_projection_turn_items_thread_run_idx"),
+          foldJumpTrace.statements.filter((stmt) =>
+            stmt.includes("FROM orchestration_v2_projection_turn_items AS item"),
           ),
         );
-        assert.equal(
-          foldJumpTrace.statements.filter((stmt) =>
-            stmt.includes("orchestration_v2_projection_turn_items_thread_run_idx"),
-          ).length,
-          1,
-        );
         const turnMetaQueries = foldJumpCompiled.filter(([query]) =>
-          query.includes("orchestration_v2_projection_turn_items_thread_run_idx"),
+          query.includes("orchestration_v2_projection_turn_items_fold_run_idx"),
         );
         assert.equal(turnMetaQueries.length, 1);
         const [turnMetaSql, turnMetaParams] = turnMetaQueries[0]!;
+        assert.notInclude(turnMetaSql, "$.input");
+        assert.notInclude(turnMetaSql, "$.toolName");
+        const detailQueries = foldJumpCompiled.filter(([query]) => query.includes("$.toolName"));
+        const requestedIds = detailQueries.flatMap(
+          ([, params]) => JSON.parse(String(params[0])) as string[],
+        );
+        assert.sameMembers(requestedIds, housekeepingIds);
         const wantedRunsClause = "FROM json_each(?) AS wanted";
         const wantedRunsIndex = turnMetaSql.indexOf(wantedRunsClause);
         assert.isAtLeast(wantedRunsIndex, 0);

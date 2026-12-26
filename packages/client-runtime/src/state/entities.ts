@@ -1,10 +1,5 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@liverary/contracts/environment";
 import * as Schema from "effect/Schema";
 
 export class InvalidScopedProjectKeyError extends Schema.TaggedError<InvalidScopedProjectKeyError>()(

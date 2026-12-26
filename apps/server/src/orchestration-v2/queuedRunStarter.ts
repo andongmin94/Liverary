@@ -1,3 +1,6 @@
+import * as EffectOutbox from "./EffectOutbox.ts";
+import * as Schedule from "effect/Schedule";
+import type * as KeyedLock from "@liverary/shared/KeyedLock";
 import {
   CommandId,
   type OrchestrationV2ConversationMessage,
@@ -104,6 +107,22 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
     | "providerSessionIdFor"
   >,
   runtimeModeCeiling: RuntimeModeCeiling | undefined,
+  {
+    rewindStarts,
+    changesProviderThread,
+    pendingRollback,
+    threadReactions,
+  }: {
+    rewindStarts: Map<ThreadId, { runId: RunId; selected: boolean }>;
+    changesProviderThread: (
+      thread: OrchestrationV2ThreadProjection["thread"],
+      next: OrchestrationV2ProviderThread,
+    ) => boolean;
+    pendingRollback: (
+      thread: OrchestrationV2ThreadProjection["thread"],
+    ) => Effect.Effect<{ id: string } | undefined, EffectOutbox.EffectOutboxError>;
+    threadReactions: Effect.Success<ReturnType<typeof KeyedLock.makeRunner<ThreadId>>>;
+  },
 ) {
   const checkpointService = yield* CheckpointServiceV2;
   const contextHandoffService = yield* ContextHandoffServiceV2;
@@ -112,6 +131,7 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
   const providerAdapters = yield* ProviderAdapterRegistryV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const runtimePolicy = yield* RuntimePolicyV2;
+  const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
 
   const failQueuedRunStart = Effect.fn("Orchestrator.failQueuedRunStart")(function* (
@@ -132,8 +152,8 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
     // A steer that fell back to the queue keeps its user item, hidden while the
     // run is queued. Republish it before the failure so clients whose bounded
     // snapshot omitted it can show the prompt beside the error.
-    const retainedUserItems = projection.turnItems.filter(
-      (item) => item.type === "user_message" && item.runId === queuedRun.id,
+    const retainedUserItems = projection.turnItems.flatMap((item) =>
+      item.type === "user_message" && item.runId === queuedRun.id ? [item] : [],
     );
     const now = yield* DateTime.now;
     const rootNode = projection.nodes.find((node) => node.id === queuedRun.rootNodeId);
@@ -160,15 +180,29 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
       class: handoffUnsupported ? "validation_error" : "unknown",
     });
     yield* writeSystemEvents([
-      ...retainedUserItems.map((item) => ({
-        type: "turn-item.updated" as const,
-        threadId,
-        runId: queuedRun.id,
-        ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
-        providerInstanceId: queuedRun.providerInstanceId,
-        occurredAt: now,
-        payload: { ...item, status: "failed" as const, completedAt: now, updatedAt: now },
-      })),
+      ...retainedUserItems.map((item) => {
+        const failedItem = {
+          ...item,
+          status: "failed" as const,
+          completedAt: now,
+          updatedAt: now,
+        };
+        const retainedMessage = projection.messages.find(
+          (candidate) => candidate.id === item.messageId,
+        );
+        return {
+          type: "turn-item.updated" as const,
+          threadId,
+          runId: queuedRun.id,
+          ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
+          providerInstanceId: queuedRun.providerInstanceId,
+          occurredAt: now,
+          payload:
+            retainedMessage?.notification !== undefined
+              ? notificationTurnItem(failedItem, retainedMessage, [])
+              : failedItem,
+        };
+      }),
       ...(attempt !== undefined && rootNode !== undefined
         ? [
             {
@@ -305,6 +339,14 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
     if (yield* cancelStaleQuestionWakes(projection)) {
       projection = yield* readCommandProjection(threadId, recentRuns);
     }
+    const deferred = rewindStarts.get(threadId);
+    if (
+      deferred?.selected &&
+      options?.queuedRunId === undefined &&
+      projection.runs.some((run) => run.id === deferred.runId && run.status === "queued")
+    ) {
+      return;
+    }
     let storedQueuedRun =
       options?.queuedRunId === undefined
         ? nextQueuedRun(projection)
@@ -422,7 +464,15 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
         freshContext && queuedMessage.scheduledTaskId === undefined
           ? pendingForkTransferForThread(projection)
           : undefined;
-      const activeProviderThread = dispatchProviderThread(projection, queuedMessage, freshContext);
+      const activeProviderThread = dispatchProviderThread(
+        projection,
+        {
+          ...queuedMessage,
+          manualContinuationOfRunId: queuedRun.manualContinuationOfRunId,
+          usageLimitContinuationOfRunId: queuedRun.usageLimitContinuationOfRunId,
+        },
+        freshContext,
+      );
       const contextBoundary = freshContext ? ordinal : contextBoundaryOrdinal(projection);
       // Read at delivery: another instance may have compacted since this run reserved its session.
       const retiredByCompaction = yield* readProviderThreadsRetiredByCompaction(projection);
@@ -464,6 +514,35 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
               now,
             })
           : { ...resumeFrom, providerInstanceId: queuedRun.providerInstanceId };
+      const rollback = changesProviderThread(projection.thread, queuedProviderThread)
+        ? yield* pendingRollback(projection.thread)
+        : undefined;
+      if (rollback !== undefined) {
+        const start = { runId: queuedRun.id, selected: options?.queuedRunId !== undefined };
+        // Wait outside the lock the rewind needs. Even if the wait fails, starting rechecks the outbox.
+        yield* threadReactions.run(
+          threadId,
+          effectOutbox.awaitSettled(rollback.id).pipe(
+            Effect.retry({ schedule: Schedule.exponential("100 millis"), times: 3 }),
+            Effect.ignore({ log: "Warn" }),
+            Effect.andThen((): Effect.Effect<void, unknown> =>
+              threadDispatch.withLock(
+                threadId,
+                Effect.suspend(() => {
+                  if (rewindStarts.get(threadId) !== start) return Effect.void;
+                  rewindStarts.delete(threadId);
+                  return startNextQueuedRun(threadId, options).pipe(Effect.asVoid);
+                }),
+              ),
+            ),
+            Effect.catch((cause) =>
+              Effect.logWarning("Failed to resume queue after rewind", { threadId, cause }),
+            ),
+          ),
+        );
+        rewindStarts.set(threadId, start);
+        return;
+      }
       const targetCapabilities = yield* targetAdapter.getCapabilities().pipe(mapQueuedStartError);
       const history = yield* readProviderHistory(
         projection,
@@ -488,7 +567,9 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
         includeRuns:
           !freshContext &&
           resumeFrom === undefined &&
-          history.latestHandoffRun?.providerInstanceId !== queuedRun.providerInstanceId,
+          ((activeProviderThread !== undefined &&
+            activeProviderThread.providerInstanceId !== queuedRun.providerInstanceId) ||
+            history.latestHandoffRun?.providerInstanceId !== queuedRun.providerInstanceId),
         inheritedFrom:
           !freshContext &&
           resumeFrom === undefined &&
@@ -726,11 +807,11 @@ export const makeQueuedRunStarter = Effect.fn("Orchestrator.makeQueuedRunStarter
       ),
   );
 
-  // A provider failure hold leaves buffered wakes unheld, so a second pass starts the first one.
+  // A second pass starts the first run exempt from the provider failure hold.
   const startNextQueuedRun = (...args: Parameters<typeof startNextQueuedRunOnce>) =>
     startNextQueuedRunOnce(...args).pipe(
-      Effect.flatMap((wakeLeftUnheld) =>
-        wakeLeftUnheld === true ? startNextQueuedRunOnce(args[0]) : Effect.void,
+      Effect.flatMap((runLeftUnheld) =>
+        runLeftUnheld === true ? startNextQueuedRunOnce(args[0]) : Effect.void,
       ),
     );
 

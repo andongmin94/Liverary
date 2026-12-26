@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ChatAttachmentId } from "@liverary/contracts";
+import { ChatAttachmentId } from "@liverary/contracts/chatAttachment";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@liverary/shared/composerContextReferences";
 import { formatThreadTitleContext, VOICE_MESSAGE } from "./threadTitleContext.ts";
 

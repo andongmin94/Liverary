@@ -11,7 +11,7 @@ import * as Result from "effect/Result";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@liverary/contracts";
+import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@liverary/contracts/ipc";
 import {
   DESKTOP_BOOTSTRAP_TOKEN_WINDOW_MS,
   currentDesktopBootstrapToken,
@@ -41,7 +41,7 @@ const config = {
 };
 
 describe("DesktopLocalEnvironmentAuth", () => {
-  it.effect("reuses desktop bearer tokens until expiry and coalesces renewed exchanges", () =>
+  it.effect("exchanges the desktop bootstrap credential once until the session nears expiry", () =>
     Effect.gen(function* () {
       const requestCount = yield* Ref.make(0);
       const waiting = yield* Deferred.make<void>();
@@ -86,7 +86,7 @@ describe("DesktopLocalEnvironmentAuth", () => {
         Layer.provide(Layer.mergeAll(layerPool, layerHttpClient, NodeCrypto.layerMac)),
       );
 
-      const [first, second] = yield* Effect.gen(function* () {
+      yield* Effect.gen(function* () {
         const auth = yield* DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth;
         const tokens = yield* Effect.all([auth.getBearerToken, auth.getBearerToken], {
           concurrency: "unbounded",
@@ -95,23 +95,26 @@ describe("DesktopLocalEnvironmentAuth", () => {
         yield* TestClock.adjust(Duration.seconds(16));
         assert.strictEqual(yield* Ref.get(requestCount), 0);
         yield* Deferred.succeed(ready, true);
-        const initial = yield* Fiber.join(tokens);
-
-        yield* TestClock.adjust(Duration.seconds(3599));
+        assert.deepStrictEqual(yield* Fiber.join(tokens), [
+          "desktop-bearer-token-1",
+          "desktop-bearer-token-1",
+        ]);
+        assert.strictEqual(yield* Ref.get(requestCount), 1);
+        yield* TestClock.adjust(Duration.minutes(58));
         assert.strictEqual(yield* auth.getBearerToken, "desktop-bearer-token-1");
         assert.strictEqual(yield* Ref.get(requestCount), 1);
-
-        yield* TestClock.adjust(Duration.seconds(1));
-        const renewed = yield* Effect.all([auth.getBearerToken, auth.getBearerToken], {
-          concurrency: "unbounded",
-        });
-        assert.deepEqual(renewed, ["desktop-bearer-token-2", "desktop-bearer-token-2"]);
-        return initial;
+        yield* TestClock.adjust(Duration.minutes(1));
+        assert.strictEqual(yield* auth.getBearerToken, "desktop-bearer-token-2");
+        assert.strictEqual(yield* auth.getBearerToken, "desktop-bearer-token-2");
+        assert.strictEqual(yield* Ref.get(requestCount), 2);
+        yield* auth.forgetBearerToken("desktop-bearer-token-1");
+        assert.strictEqual(yield* auth.getBearerToken, "desktop-bearer-token-2");
+        assert.strictEqual(yield* Ref.get(requestCount), 2);
+        yield* auth.forgetBearerToken("desktop-bearer-token-2");
+        assert.strictEqual(yield* auth.getBearerToken, "desktop-bearer-token-3");
+        assert.strictEqual(yield* auth.getBearerToken, "desktop-bearer-token-3");
+        assert.strictEqual(yield* Ref.get(requestCount), 3);
       }).pipe(Effect.provide(layerTest));
-
-      assert.strictEqual(first, "desktop-bearer-token-1");
-      assert.strictEqual(second, "desktop-bearer-token-1");
-      assert.strictEqual(yield* Ref.get(requestCount), 2);
     }).pipe(Effect.provide(TestClock.layer())),
   );
 

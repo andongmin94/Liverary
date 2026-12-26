@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { AuthMcpClientAccess, RuntimeMode } from "@liverary/contracts";
+import { AuthMcpClientAccess } from "@liverary/contracts/auth";
+import { RuntimeMode } from "@liverary/contracts/providerPolicy";
 
 import {
   agentRedirectUrl,

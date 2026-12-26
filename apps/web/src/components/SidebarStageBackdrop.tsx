@@ -1,4 +1,4 @@
-import type { EnvironmentIdentificationMode } from "@liverary/contracts";
+import type { EnvironmentIdentificationMode } from "@liverary/contracts/settings";
 import { useId } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";

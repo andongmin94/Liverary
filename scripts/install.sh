@@ -183,7 +183,8 @@ archive="${stem}.tar.gz"
 versions_dir="${liverary_home}/runtime/versions"
 target_dir="${versions_dir}/${version}"
 
-if [ -f "${target_dir}/.install-complete" ] && [ "$(cat "${target_dir}/.install-complete")" = "$version" ]; then
+if [ -f "${target_dir}/liverary" ] && [ -x "${target_dir}/liverary" ] &&
+  [ -f "${target_dir}/.install-complete" ] && [ "$(cat "${target_dir}/.install-complete")" = "$version" ]; then
   step "Version ${version} is already downloaded."
 else
   staging="$(mktemp -d "${TMPDIR:-/tmp}/liverary-install-XXXXXX")"

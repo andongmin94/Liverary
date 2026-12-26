@@ -1,14 +1,14 @@
+import { EasDeviceHostConfig, SimlockDeviceHostConfig } from "@liverary/contracts/device";
 import {
-  CLOUD_SPEECH_LABELS,
-  CloudSpeechProvider,
-  EasDeviceHostConfig,
-  isSecretReference,
-  secretReferencesInSettings,
   type ServerSettings,
-  SimlockDeviceHostConfig,
   TextGeneratorConfig,
   UsageLimitSourceConfig,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
+import {
+  isSecretReference,
+  secretReferencesInSettings,
+} from "@liverary/contracts/settingsSecretValue";
+import { CLOUD_SPEECH_LABELS, CloudSpeechProvider } from "@liverary/contracts/speech";
 import { getProviderClient } from "@liverary/client-runtime/provider-clients";
 import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
 import { msg } from "gt-react";
@@ -16,7 +16,10 @@ import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
 
-import { deriveProviderSettingsFields, type SettingsFormDefinition } from "./ProviderSettingsForm";
+import {
+  deriveProviderSettingsFields,
+  type SettingsFormDefinition,
+} from "@liverary/client-runtime/provider-settings-form";
 
 type SecretUseSettings = Pick<
   ServerSettings,

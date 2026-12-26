@@ -1,4 +1,4 @@
-import { ORCHESTRATION_V2_WS_METHODS } from "@liverary/contracts";
+import { ORCHESTRATION_V2_WS_METHODS } from "@liverary/contracts/orchestrationV2";
 import { createOrchestrationEnvironmentAtoms } from "@liverary/client-runtime/state/orchestration";
 import { createEnvironmentRpcCommand } from "@liverary/client-runtime/state/runtime";
 

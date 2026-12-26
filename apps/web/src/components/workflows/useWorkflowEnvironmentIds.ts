@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { enabledEnvironmentIds } from "@liverary/client-runtime/state/connections";
-import type { EnvironmentId } from "@liverary/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { appAtomRegistry } from "../../rpc/atomRegistry";

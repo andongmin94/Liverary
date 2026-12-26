@@ -1,41 +1,36 @@
-import { liveAttachmentCapabilities } from "./chatViewSend";
 import { getMessages, useMessages, msg } from "gt-react";
 import { trimMessageText } from "@liverary/shared/model";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-
 import { useAtomValue } from "@effect/atom-react";
 import {
   makeQueuedRunEditStore,
   makeQueuedRunsAtom,
   queuedRunEditBlockedReason,
 } from "@liverary/client-runtime/queued-run-edit";
-import { derivePendingThreadRequests } from "@liverary/client-runtime/state/thread-requests";
-
 import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
 import { deriveThreadQueueWorkflowState } from "@liverary/client-runtime/state/thread-workflows";
+import type { EnvironmentId, MessageId, RunId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type ChatAttachment,
-  type ComposerContextRecord,
-  type EnvironmentContextRecord,
-  type ResponseContextRecord,
-  type EnvironmentId,
-  type MessageId,
-  type ModelSelection,
-  type OrchestrationMessageContext,
-  type PreviewAnnotationPayload,
-  type RunId,
-  type ScopedThreadRef,
-  type ThreadContextRecord,
-  type ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/chatAttachment";
+import type {
+  ComposerContextRecord,
+  EnvironmentContextRecord,
+  ResponseContextRecord,
+  OrchestrationMessageContext,
+  ThreadContextRecord,
+} from "@liverary/contracts/composerContext";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { PreviewAnnotationPayload } from "@liverary/contracts/ipc";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import { scopedThreadKey } from "@liverary/client-runtime/environment";
 import {
   restoreAttachmentOnlyBootstrapPrompt,
   stripAttachmentOnlyBootstrapPrompt,
 } from "@liverary/shared/composerContextReferences";
 import { restoreTrailingTokenSpace } from "@liverary/shared/composerInlineTokens";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect, type RefObject } from "react";
 import { useAssetUrls } from "../../assets/assetUrls";
 import {
@@ -64,7 +59,6 @@ import { readFileAsDataUrl } from "../../lib/imageCompression";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-
 import {
   environmentThreadDetails,
   environmentThreadShells,
@@ -72,19 +66,19 @@ import {
 } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-
 import { composerDraftContentChanged } from "../../lib/composerDraftChanges";
-import { type QueuedEditSubmission, shouldSteerQueuedEdit } from "./composerSubmission";
 import {
   attachmentContextIdsForRecord,
   discardQueuedEditDraft,
   isQueuedFileAttachment,
   prepareQueuedEditAttachments,
-  queuedEditAttachments,
   recoverQueuedMessageEdit,
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import type { QueuedMessageStashMove } from "./useComposerStash";
+import { liveAttachmentCapabilities } from "./chatViewSend";
+import { type QueuedEditSubmission, shouldSteerQueuedEdit } from "./composerSubmission";
+import { queuedEditAttachments } from "./queuedMessageEdit";
 
 interface EditingQueuedRun {
   readonly threadId: ThreadId;
@@ -221,7 +215,8 @@ export function useQueuedRunEdit(input: {
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
   readonly threadDraftTarget: ComposerThreadTarget;
   readonly activeThreadId: ThreadId | null;
-  readonly serverProjection: ThreadStructure | null;
+  readonly serverProjection: Pick<ThreadStructure, "thread" | "runs" | "messages"> | null;
+  readonly openQuestionCount: number;
   readonly promptRef: { current: string };
   readonly composerRef: RefObject<{ focusAtEnd(): void; resetCursorState(): void } | null>;
 }) {
@@ -233,6 +228,7 @@ export function useQueuedRunEdit(input: {
     threadDraftTarget,
     activeThreadId,
     serverProjection,
+    openQuestionCount,
     promptRef,
     composerRef,
   } = input;
@@ -280,9 +276,11 @@ export function useQueuedRunEdit(input: {
     } else discardQueuedEditDraft(target);
   };
 
+  const isSaveInFlight = () => editKey in appAtomRegistry.get(queuedRunEdits.savingAtom);
+
   // `resume` reopens an edit whose draft outlived it, keeping what the draft holds.
   const openEdit = (request: EditQueuedRunRequest, resume: boolean) => {
-    if (activeThreadId === null) return;
+    if (activeThreadId === null || isSaveInFlight()) return;
     const target = queuedRunEditDraftId(routeThreadRef, request.runId);
     const savedDraft = useComposerDraftStore.getState().getComposerDraft(target);
     // Another mount of the thread, or a StrictMode replay, may have reopened or settled it already.
@@ -435,9 +433,7 @@ export function useQueuedRunEdit(input: {
   const resumeBlocked =
     savedEditRun !== undefined &&
     serverProjection !== null &&
-    queuedRunEditBlockedReason({
-      openQuestionCount: derivePendingThreadRequests(serverProjection).userInputs.length,
-    }) !== null;
+    queuedRunEditBlockedReason({ openQuestionCount }) !== null;
   // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- the saved draft and its message load from outside React
   useEffect(() => {
     if (savedEditRun === undefined || savedEditMessage === undefined) return;
@@ -451,7 +447,7 @@ export function useQueuedRunEdit(input: {
   }, [savedEditRun, savedEditMessage, activeThreadId, resumeBlocked, resumeEdit]);
 
   const cancelEdit = useStableCallback(() => {
-    if (editing === null) return;
+    if (editing === null || isSaveInFlight()) return;
     clearEditDraft(editing.runId);
     queuedRunEdits.end(editKey);
     focusComposerSoon();
@@ -614,8 +610,11 @@ export function useQueuedRunEdit(input: {
     });
     const changedAfterSave = error === null && draftChanged();
     const current = finishSave(error === null && !changedAfterSave);
+    const activeEdit = appAtomRegistry.get(queuedRunEdits.atom)[editKey];
+    const replacedByAnotherEdit = activeEdit !== undefined && activeEdit !== editing;
     // Once the edit has closed, there are no newer changes left to save again.
-    if (current || !changedAfterSave) {
+    // Nor should a settled save overwrite a different edit's error state.
+    if (!replacedByAnotherEdit && (current || !changedAfterSave)) {
       setThreadError(
         editing.threadId,
         changedAfterSave
@@ -651,7 +650,6 @@ export function useQueuedRunEdit(input: {
     if (currentRouteThreadKeyRef.current === editKey) {
       promptRef.current = "";
       composerRef.current?.resetCursorState();
-      focusComposerSoon();
     }
     if (shouldSteerQueuedEdit(submission)) {
       await steerSavedRun(editing);

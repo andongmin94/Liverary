@@ -1,4 +1,4 @@
-import { type ServerProvider } from "@liverary/contracts";
+import type { ServerProvider } from "@liverary/contracts/server";
 
 export type ThreadListProvider = Pick<
   ServerProvider,

@@ -2,7 +2,7 @@ import type {
   GitRunStackedActionInput,
   GitStackedAction,
   VcsStatusResult,
-} from "@liverary/contracts";
+} from "@liverary/contracts/git";
 import { type ChangeRequestTerminology, sourceControlClients } from "../sourceControlClients.ts";
 import { mSource, msg, select, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -105,7 +105,7 @@ export function resolveQuickAction(
   }
 
   if (hasChanges) {
-    if (isBehind || (!gitStatus.hasUpstream && !hasOriginRemote)) {
+    if (isBehind || !hasOriginRemote) {
       return {
         label: resolve(msg({ context: "verb, git action" })`Commit`),
         disabled: false,
@@ -129,6 +129,23 @@ export function resolveQuickAction(
     };
   }
 
+  const noRemotePushAction = (): GitQuickAction => ({
+    label: resolve(msg({ context: "verb, git action" })`Push`),
+    disabled: true,
+    kind: "show_hint",
+    hint: resolve(
+      msg`${select(
+        { kind: changeRequestKind(terminology) },
+        {
+          pr: 'Add an "origin" remote before pushing or creating a PR.',
+          mr: 'Add an "origin" remote before pushing or creating an MR.',
+          generic: 'Add an "origin" remote before pushing or creating a change request.',
+          other: part`Add an "origin" remote before pushing or creating ${{ changeRequest: terminology.shortLabelWithArticle }}.`,
+        },
+      )}`,
+    ),
+  });
+
   if (!gitStatus.hasUpstream) {
     if (!hasOriginRemote) {
       if (hasOpenPr && !isAhead) {
@@ -138,22 +155,7 @@ export function resolveQuickAction(
           kind: "open_pr",
         };
       }
-      return {
-        label: resolve(msg({ context: "verb, git action" })`Push`),
-        disabled: true,
-        kind: "show_hint",
-        hint: resolve(
-          msg`${select(
-            { kind: changeRequestKind(terminology) },
-            {
-              pr: 'Add an "origin" remote before pushing or creating a PR.',
-              mr: 'Add an "origin" remote before pushing or creating an MR.',
-              generic: 'Add an "origin" remote before pushing or creating a change request.',
-              other: part`Add an "origin" remote before pushing or creating ${{ changeRequest: terminology.shortLabelWithArticle }}.`,
-            },
-          )}`,
-        ),
-      };
+      return noRemotePushAction();
     }
     if (!isAhead) {
       if (hasOpenPr) {
@@ -204,6 +206,9 @@ export function resolveQuickAction(
   }
 
   if (isAhead) {
+    if (!hasOriginRemote) {
+      return noRemotePushAction();
+    }
     if (hasOpenPr || isDefaultBranch) {
       return {
         label: resolve(msg({ context: "verb, git action" })`Push`),
@@ -229,6 +234,9 @@ export function resolveQuickAction(
   }
 
   if (hasDefaultBranchDelta && !isDefaultBranch) {
+    if (!hasOriginRemote) {
+      return noRemotePushAction();
+    }
     return {
       label: resolve(msg`Create ${{ shortLabel: terminology.shortLabel }}`),
       disabled: false,
@@ -272,4 +280,170 @@ export function requiresDefaultBranchConfirmation(
     action === "commit_push" ||
     action === "commit_push_pr"
   );
+}
+
+export function buildMenuItems(
+  gitStatus: VcsStatusResult | null,
+  isBusy: boolean,
+  hasOriginRemote = true,
+  resolve: M = mSource,
+): GitActionMenuItem[] {
+  if (!gitStatus) return [];
+  const terminology = changeRequestTerminologyFor(gitStatus);
+
+  const hasBranch = gitStatus.refName !== null;
+  const hasChanges = gitStatus.hasWorkingTreeChanges;
+  const hasOpenPr = gitStatus.pr?.state === "open";
+  const isBehind = gitStatus.behindCount > 0;
+  const canCommit = !isBusy && hasChanges;
+  const canPush =
+    !isBusy && hasBranch && !hasChanges && !isBehind && gitStatus.aheadCount > 0 && hasOriginRemote;
+  const canCreatePr =
+    !isBusy &&
+    hasBranch &&
+    !hasOpenPr &&
+    (gitStatus.aheadOfDefaultCount ?? gitStatus.aheadCount) > 0 &&
+    !isBehind &&
+    hasOriginRemote;
+  const canOpenPr = !isBusy && hasOpenPr;
+
+  return [
+    {
+      id: "commit",
+      label: resolve(msg({ context: "verb, git action" })`Commit`),
+      disabled: !canCommit,
+      icon: "commit",
+      kind: "open_dialog",
+      dialogAction: "commit",
+    },
+    {
+      id: "push",
+      label: resolve(msg({ context: "verb, git action" })`Push`),
+      disabled: !canPush,
+      icon: "push",
+      kind: "open_dialog",
+      dialogAction: "push",
+    },
+    hasOpenPr
+      ? {
+          id: "pr",
+          label: resolve(msg`View ${{ shortLabel: terminology.shortLabel }}`),
+          disabled: !canOpenPr,
+          icon: "pr",
+          kind: "open_pr",
+        }
+      : {
+          id: "pr",
+          label: resolve(msg`Create ${{ shortLabel: terminology.shortLabel }}`),
+          disabled: !canCreatePr,
+          icon: "pr",
+          kind: "open_dialog",
+          dialogAction: "create_pr",
+        },
+  ];
+}
+
+export function getGitActionDisabledReason(
+  input: {
+    item: GitActionMenuItem;
+    gitStatus: VcsStatusResult | null;
+    isBusy: boolean;
+    hasOriginRemote: boolean;
+  },
+  resolve: M = mSource,
+): string | null {
+  const { item, gitStatus, isBusy, hasOriginRemote } = input;
+  if (!item.disabled) return null;
+  if (isBusy) return resolve(msg("Git action in progress."));
+  if (!gitStatus) return resolve(msg("Git status is unavailable."));
+
+  const hasBranch = gitStatus.refName !== null;
+  const hasChanges = gitStatus.hasWorkingTreeChanges;
+  const hasOpenPr = gitStatus.pr?.state === "open";
+  const isAhead = gitStatus.aheadCount > 0;
+  const isBehind = gitStatus.behindCount > 0;
+  const terminology = changeRequestTerminologyFor(gitStatus);
+
+  if (item.id === "commit") {
+    if (!hasChanges) {
+      return resolve(msg("Worktree is clean. Make changes before committing."));
+    }
+    return resolve(msg("Commit is currently unavailable."));
+  }
+
+  if (item.id === "push") {
+    if (!hasBranch) {
+      return resolve(msg("Detached HEAD: checkout a branch before pushing."));
+    }
+    if (hasChanges) {
+      return resolve(msg("Commit or stash local changes before pushing."));
+    }
+    if (isBehind) {
+      return resolve(msg("Branch is behind upstream. Pull/rebase before pushing."));
+    }
+    if (!hasOriginRemote) {
+      return resolve(msg('Add an "origin" remote before pushing.'));
+    }
+    if (!isAhead) {
+      return resolve(msg("No local commits to push."));
+    }
+    return resolve(msg("Push is currently unavailable."));
+  }
+
+  if (hasOpenPr) {
+    return resolve(msg`View ${{ shortLabel: terminology.shortLabel }} is currently unavailable.`);
+  }
+  if (!hasBranch) {
+    return resolve(
+      msg`${select(
+        { kind: changeRequestKind(terminology) },
+        {
+          pr: "Detached HEAD: checkout a branch before creating a PR.",
+          mr: "Detached HEAD: checkout a branch before creating an MR.",
+          generic: "Detached HEAD: checkout a branch before creating a change request.",
+          other: part`Detached HEAD: checkout a branch before creating ${{ changeRequest: terminology.shortLabelWithArticle }}.`,
+        },
+      )}`,
+    );
+  }
+  if (!hasOriginRemote) {
+    return resolve(
+      msg`${select(
+        { kind: changeRequestKind(terminology) },
+        {
+          pr: 'Add an "origin" remote before creating a PR.',
+          mr: 'Add an "origin" remote before creating an MR.',
+          generic: 'Add an "origin" remote before creating a change request.',
+          other: part`Add an "origin" remote before creating ${{ changeRequest: terminology.shortLabelWithArticle }}.`,
+        },
+      )}`,
+    );
+  }
+  if ((gitStatus.aheadOfDefaultCount ?? gitStatus.aheadCount) <= 0) {
+    return resolve(
+      msg`${select(
+        { kind: changeRequestKind(terminology) },
+        {
+          pr: "No local commits to include in a PR.",
+          mr: "No local commits to include in an MR.",
+          generic: "No local commits to include in a change request.",
+          other: part`No local commits to include in ${{ changeRequest: terminology.shortLabelWithArticle }}.`,
+        },
+      )}`,
+    );
+  }
+  if (isBehind) {
+    return resolve(
+      msg`${select(
+        { kind: changeRequestKind(terminology) },
+        {
+          pr: "Branch is behind upstream. Pull/rebase before creating a PR.",
+          mr: "Branch is behind upstream. Pull/rebase before creating an MR.",
+          generic: "Branch is behind upstream. Pull/rebase before creating a change request.",
+          other: part`Branch is behind upstream. Pull/rebase before creating ${{ changeRequest: terminology.shortLabelWithArticle }}.`,
+        },
+      )}`,
+    );
+  }
+  return resolve(msg`Create ${{ shortLabel: terminology.shortLabel }} is currently unavailable.`);
 }

@@ -1,0 +1,335 @@
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type { SecretReference } from "@liverary/contracts/secretReference";
+import {
+  isSecretSetting,
+  type ProviderSettingsFormAnnotation,
+  type ProviderSettingsFormControl,
+  type ProviderSettingsFormOption,
+  type ProviderSettingsFormSchemaAnnotation,
+} from "@liverary/contracts/settings";
+import { acceptsSecretReference } from "@liverary/contracts/settingsSecretValue";
+import type { ProviderClientDefinition } from "@liverary/provider-core/client";
+import { mSource, msg, type M, type Msg } from "gt-i18n";
+
+export type SettingsFormDefinition = Pick<ProviderClientDefinition, "settingsSchema"> & {
+  readonly driverKind?: ProviderClientDefinition["driverKind"];
+};
+
+export interface ProviderSettingsFieldModel {
+  readonly key: string;
+  readonly control: ProviderSettingsFormControl;
+  readonly label: string;
+  readonly description?: string | undefined;
+  readonly descriptionLink?: ProviderSettingsFormAnnotation["descriptionLink"];
+  readonly placeholder?: string | undefined;
+  readonly clearWhenEmpty: "omit" | "persist";
+  /** Holds a short value such as a number, not a path or an address. */
+  readonly short?: boolean | undefined;
+  /** Decides how the provider signs in. */
+  readonly signIn?: boolean | undefined;
+  /** Kept in the server's secret store: a saved value arrives as `SECRET_REDACTED` and never shows. */
+  readonly secret?: boolean | undefined;
+  /** Typed `SettingsSecretValue`: may name a secret provider reference instead of a value. */
+  readonly acceptsSecretReference?: boolean | undefined;
+  readonly defaultBooleanValue?: boolean | undefined;
+  /** Whether the field's schema decodes a typed string; one it rejects is never stored. */
+  readonly accepts?: ((value: string) => boolean) | undefined;
+
+  readonly options?: ReadonlyArray<ProviderSettingsFormOption> | undefined;
+}
+
+function titleizeFieldKey(key: string): string {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[-_]+/g, " ")
+    .replace(/^./, (char) => char.toUpperCase());
+}
+
+function readFieldAnnotations(
+  fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
+) {
+  return Schema.resolveAnnotationsKey(fieldSchema) ?? Schema.resolveAnnotations(fieldSchema);
+}
+
+function readFieldAnnotationString(
+  fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
+  key: "title" | "description",
+): string | undefined {
+  const annotations = readFieldAnnotations(fieldSchema);
+  const value = annotations?.[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function readProviderSettingsFormAnnotation(
+  fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
+): ProviderSettingsFormAnnotation {
+  const annotation = readFieldAnnotations(fieldSchema)?.providerSettingsForm;
+  return annotation ?? {};
+}
+
+function readProviderSettingsFormSchemaAnnotation(
+  definition: SettingsFormDefinition,
+): ProviderSettingsFormSchemaAnnotation {
+  return Schema.resolveAnnotations(definition.settingsSchema)?.providerSettingsFormSchema ?? {};
+}
+
+function readFieldBooleanDefault(
+  fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
+): boolean | undefined {
+  const decodeDefault = Schema.decodeUnknownOption(fieldSchema as Schema.Decoder<unknown>);
+  const decoded = decodeDefault(undefined);
+  return Option.isSome(decoded) && typeof decoded.value === "boolean" ? decoded.value : undefined;
+}
+
+function fieldAcceptsString(
+  fieldSchema: ProviderClientDefinition["settingsSchema"]["fields"][string],
+): (value: string) => boolean {
+  const decode = Schema.decodeUnknownOption(fieldSchema as Schema.Decoder<unknown>);
+  return (value) => Option.isSome(decode(value));
+}
+
+// Field text authored in contracts and the provider and source-control packages, which the server
+// also imports. Keyed by that English; text not listed here shows as authored.
+const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
+  ["Command", msg({ context: "settings field, the program a provider runs" })`Command`],
+  ["Config folder", msg("Config folder")],
+  ["Account folder", msg("Account folder")],
+  ["Launch arguments", msg("Launch arguments")],
+  ["Auto-compact after", msg("Auto-compact after")],
+  ["Compact idle threads", msg("Compact idle threads")],
+  ["Sign-in method", msg("Sign-in method")],
+  ["API key", msg("API key")],
+  ["Google Cloud project", msg("Google Cloud project")],
+  ["Google Cloud region", msg("Google Cloud region")],
+  ["Access token", msg("Access token")],
+  ["Program to run, as a name or a full path.", msg("Program to run, as a name or a full path.")],
+  [
+    "Where Codex keeps its settings, sign-in and sessions. Sets CODEX_HOME.",
+    msg("Where Codex keeps its settings, sign-in and sessions. Sets CODEX_HOME."),
+  ],
+  [
+    "Where Claude keeps its settings, sign-in and sessions. Sets CLAUDE_CONFIG_DIR.",
+    msg("Where Claude keeps its settings, sign-in and sessions. Sets CLAUDE_CONFIG_DIR."),
+  ],
+  ["Separate sign-in for a second account.", msg("Separate sign-in for a second account.")],
+  ["Extra arguments for codex app-server.", msg("Extra arguments for codex app-server.")],
+  ["Extra arguments for claude.", msg("Extra arguments for claude.")],
+  ["From 100,000 to 1,000,000 tokens.", msg("From 100,000 to 1,000,000 tokens.")],
+  ["For idle threads over 200,000 tokens.", msg("For idle threads over 200,000 tokens.")],
+  ["API key and Agent Platform charge per use.", msg("API key and Agent Platform charge per use.")],
+  ["Gemini or Vertex AI express key.", msg("Gemini or Vertex AI express key.")],
+  ["The project's ID, not its name.", msg("The project's ID, not its name.")],
+  ["Needed together with the project.", msg("Needed together with the project.")],
+  ["Use API key", msg("Use API key")],
+  ["Use GitHub token", msg("Use GitHub token")],
+  ["Sign in, or use an API key.", msg("Sign in, or use an API key.")],
+  ["Sign in, or use a GitHub token.", msg("Sign in, or use a GitHub token.")],
+  ["Paste API key", msg("Paste API key")],
+  ["GitHub token", msg("GitHub token")],
+  ["Paste token", msg("Paste token")],
+  ["e.g. --chrome", msg("e.g. --chrome")],
+  ["e.g. 300000", msg("e.g. 300000")],
+  ["Optional", msg({ context: "placeholder of an optional settings field" })`Optional`],
+  ["Automatic", msg({ context: "placeholder, chosen automatically when empty" })`Automatic`],
+  ["When you return", msg("When you return")],
+  ["Before the cache expires (beta)", msg("Before the cache expires (beta)")],
+  ["Never", msg({ context: "option, never compact idle threads" })`Never`],
+  ["Use default", msg("Use default")],
+  ["Google account", msg("Google account")],
+  ["Gemini API key", msg("Gemini API key")],
+]);
+
+/** The translated copy of a label, description or placeholder a provider package authored. */
+export function packageFieldText(text: string, resolve: M): string {
+  const entry = PACKAGE_FIELD_TEXT.get(text);
+  return entry === undefined ? text : resolve(entry);
+}
+
+/** An unset select shows, and acts as, its first option. */
+function readSelectValue(
+  config: unknown,
+  key: string,
+  options: ReadonlyArray<ProviderSettingsFormOption> | undefined,
+): string {
+  return readProviderConfigString(config, key) || (options?.[0]?.value ?? "");
+}
+
+function hasConfiguredValue(config: unknown, key: string): boolean {
+  if (config === null || typeof config !== "object") return false;
+  const value = (config as Record<string, unknown>)[key];
+  return value !== undefined && value !== "";
+}
+
+/**
+ * Without a `value`, lists every field. With one, a `visibleWhen` field is hidden only while empty:
+ * a leftover value still reaches the server, so it stays visible and clearable.
+ */
+export function deriveProviderSettingsFields(
+  definition: SettingsFormDefinition,
+  value?: unknown,
+  resolve: M = mSource,
+): ReadonlyArray<ProviderSettingsFieldModel> {
+  const schemaAnnotation = readProviderSettingsFormSchemaAnnotation(definition);
+  const orderedKeys = new Map(
+    (schemaAnnotation.order ?? []).map((key, index) => [key, index] as const),
+  );
+  const orderFallbackOffset = orderedKeys.size;
+
+  const entries = Object.keys(definition.settingsSchema.fields).map((key, index) => ({
+    key,
+    order: orderedKeys.get(key) ?? orderFallbackOffset + index,
+  }));
+  return entries
+    .sort((left, right) => left.order - right.order)
+    .flatMap(({ key }) => {
+      const fieldSchema = definition.settingsSchema.fields[key]!;
+      const formAnnotation = readProviderSettingsFormAnnotation(fieldSchema);
+      if (formAnnotation.hidden) return [];
+      if (
+        definition.driverKind === "codex" &&
+        key === "shadowHomePath" &&
+        !hasConfiguredValue(value, key)
+      )
+        return [];
+      const visibleWhen = formAnnotation.visibleWhen;
+      const controller =
+        visibleWhen === undefined ? undefined : definition.settingsSchema.fields[visibleWhen.field];
+      if (
+        visibleWhen !== undefined &&
+        value !== undefined &&
+        !hasConfiguredValue(value, key) &&
+        !visibleWhen.values.includes(
+          readSelectValue(
+            value,
+            visibleWhen.field,
+            controller && readProviderSettingsFormAnnotation(controller).options,
+          ),
+        )
+      ) {
+        return [];
+      }
+
+      const annotatedTitle = readFieldAnnotationString(fieldSchema, "title");
+      const annotatedDescription = readFieldAnnotationString(fieldSchema, "description");
+      return [
+        {
+          key,
+          control: formAnnotation.control ?? "text",
+          label:
+            annotatedTitle !== undefined
+              ? packageFieldText(annotatedTitle, resolve)
+              : titleizeFieldKey(key),
+          ...(annotatedDescription !== undefined
+            ? { description: packageFieldText(annotatedDescription, resolve) }
+            : {}),
+          ...(formAnnotation.placeholder !== undefined
+            ? { placeholder: packageFieldText(formAnnotation.placeholder, resolve) }
+            : {}),
+          clearWhenEmpty: formAnnotation.clearWhenEmpty ?? "omit",
+          ...(formAnnotation.short ? { short: true } : {}),
+          ...(formAnnotation.signIn ? { signIn: true } : {}),
+          ...(formAnnotation.descriptionLink
+            ? {
+                descriptionLink: {
+                  label: packageFieldText(formAnnotation.descriptionLink.label, resolve),
+                  href: formAnnotation.descriptionLink.href,
+                },
+              }
+            : {}),
+          ...(isSecretSetting(fieldSchema) ? { secret: true } : {}),
+          ...(acceptsSecretReference(fieldSchema) ? { acceptsSecretReference: true } : {}),
+          ...(formAnnotation.control === "switch"
+            ? { defaultBooleanValue: readFieldBooleanDefault(fieldSchema) }
+            : {}),
+          accepts: fieldAcceptsString(fieldSchema),
+          ...(formAnnotation.control === "select" && formAnnotation.options
+            ? {
+                options: formAnnotation.options.map((option) => ({
+                  ...option,
+                  label: packageFieldText(option.label, resolve),
+                })),
+              }
+            : {}),
+        } satisfies ProviderSettingsFieldModel,
+      ];
+    });
+}
+
+/**
+ * Editable rows seeded from a configured value. `seen` is the value the rows
+ * were last reconciled against; `lastPublished` is what the rows last sent to
+ * the owner, so its echo does not reseed rows (and drop their ids) mid-edit.
+ */
+export interface RowsDraft<V, R> {
+  readonly rows: ReadonlyArray<R>;
+  readonly seen: V;
+  readonly lastPublished: V | undefined;
+}
+
+export function seedRowsDraft<V, R>(
+  value: V,
+  toRows: (value: V) => ReadonlyArray<R>,
+): RowsDraft<V, R> {
+  return { rows: toRows(value), seen: value, lastPublished: undefined };
+}
+
+/** Reseeds the rows when the configured value changes from outside this editor. */
+export function reconcileRowsDraft<V, R>(
+  draft: RowsDraft<V, R>,
+  incoming: V,
+  equal: (left: V, right: V) => boolean,
+  toRows: (value: V) => ReadonlyArray<R>,
+): RowsDraft<V, R> {
+  if (draft.seen === incoming || equal(draft.seen, incoming)) return draft;
+  const echo = draft.lastPublished !== undefined && equal(draft.lastPublished, incoming);
+  return { rows: echo ? draft.rows : toRows(incoming), seen: incoming, lastPublished: undefined };
+}
+
+export function configuredCommandArgs(value: unknown) {
+  const configured =
+    value !== null && typeof value === "object"
+      ? (value as Record<string, unknown>).commandArgs
+      : undefined;
+  return Array.isArray(configured)
+    ? configured.filter((argument): argument is string => typeof argument === "string")
+    : [];
+}
+
+export function readProviderConfigString(config: unknown, key: string): string {
+  if (config === null || typeof config !== "object") return "";
+  const value = (config as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : "";
+}
+
+export function nextProviderConfigWithFieldValue(
+  config: unknown,
+  field: ProviderSettingsFieldModel,
+  value: string | boolean | SecretReference,
+): Record<string, unknown> | undefined {
+  const base: Record<string, unknown> =
+    config !== null && typeof config === "object" ? { ...(config as Record<string, unknown>) } : {};
+
+  if (typeof value === "object") {
+    base[field.key] = value;
+    return base;
+  }
+
+  if (typeof value === "boolean") {
+    const emptyBooleanValue = field.defaultBooleanValue ?? false;
+    if (field.clearWhenEmpty === "omit" && value === emptyBooleanValue) {
+      delete base[field.key];
+    } else {
+      base[field.key] = value;
+    }
+    return Object.keys(base).length > 0 ? base : undefined;
+  }
+
+  const trimmed = value.trim();
+  if (field.clearWhenEmpty === "omit" && trimmed.length === 0) {
+    delete base[field.key];
+  } else if (field.accepts?.(value) !== false) {
+    base[field.key] = value;
+  }
+  return Object.keys(base).length > 0 ? base : undefined;
+}

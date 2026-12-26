@@ -10,18 +10,18 @@ import {
   type VoiceInputState,
 } from "@liverary/client-runtime/voice-input";
 import type { PreparedConnection } from "@liverary/client-runtime/connection";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { EnvironmentInternalError } from "@liverary/contracts/environmentHttp";
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
 import type {
   CloudSpeechModelId,
   CloudSpeechProvider,
-  ClientSettings,
-  EnvironmentId,
   EnvironmentSpeechStatus,
   SpeechCustomWords,
   SpeechPostProcessingOptions,
   SpeechStreamText,
   SpeechTranscriptionOptions,
-} from "@liverary/contracts";
-import { DEFAULT_CLIENT_SETTINGS, EnvironmentInternalError } from "@liverary/contracts";
+} from "@liverary/contracts/speech";
 import { resolveSpeechVocabulary } from "@liverary/shared/speech";
 import * as Schema from "effect/Schema";
 import { useEffect, useSyncExternalStore } from "react";

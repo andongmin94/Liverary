@@ -40,6 +40,7 @@ type DeletionInput = {
     | "runtimeRequests"
     | "subagents"
     | "providerSessions"
+    | "providerThreads"
   >;
   readonly now: DateTime.Utc;
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];

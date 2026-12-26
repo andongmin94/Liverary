@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderInstanceId, ProviderThreadId } from "@liverary/contracts";
+import { ProviderThreadId } from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,

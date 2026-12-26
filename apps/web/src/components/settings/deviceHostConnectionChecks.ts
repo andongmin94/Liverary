@@ -1,10 +1,10 @@
 import { translatableError, thrownErrorMessage } from "@liverary/client-runtime/errors";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
   type DeviceHostSummary,
   type DevicePlatformAvailability,
-  type EnvironmentId,
   SshDeviceHostConfig,
-} from "@liverary/contracts";
+} from "@liverary/contracts/device";
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
 

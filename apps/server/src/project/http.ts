@@ -1,8 +1,6 @@
-import {
-  AuthOrchestrationReadScope,
-  EnvironmentHttpApi,
-  requiredScopesForProjectMutation,
-} from "@liverary/contracts";
+import { AuthOrchestrationReadScope } from "@liverary/contracts/auth";
+import { EnvironmentHttpApi } from "@liverary/contracts/environmentHttp";
+import { requiredScopesForProjectMutation } from "@liverary/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 

@@ -1,5 +1,8 @@
 import { assert, it } from "@effect/vitest";
-import type { ThreadPullRequestLink, ThreadPullRequestWatch } from "@liverary/contracts";
+import type {
+  ThreadPullRequestLink,
+  ThreadPullRequestWatch,
+} from "@liverary/contracts/threadPullRequest";
 
 import { foldDuplicatesInto } from "./threadPullRequestState.ts";
 

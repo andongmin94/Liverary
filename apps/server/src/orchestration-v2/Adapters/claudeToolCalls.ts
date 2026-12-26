@@ -12,7 +12,7 @@ import type {
 } from "@liverary/contracts";
 import type * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
-import type { mcpToolPresentation } from "@liverary/provider-core/server/mcpToolPresentation";
+import { mcpToolPresentation } from "@liverary/provider-core/server/mcpToolPresentation";
 import {
   commandDescription,
   dynamicToolTitle,
@@ -160,17 +160,50 @@ export function firstStringInputField(
   return undefined;
 }
 
-function commandInputFromClaudeTool(toolName: string, input: ClaudeNativeToolInput): string {
+const isClaudeCommandResult = Schema.is(
+  Schema.Struct({
+    stdout: Schema.String,
+    persistedOutputSize: Schema.optional(Schema.Int),
+    persistedOutputPath: Schema.optional(Schema.String),
+  }),
+);
+function claudeSavedOutput(output: ClaudeNativeToolOutput) {
+  if (output.type !== "structured_tool_use_result" || !isClaudeCommandResult(output.value)) {
+    return {};
+  }
+  const { stdout, persistedOutputSize: size, persistedOutputPath: path } = output.value;
+  if (size !== undefined && size <= Buffer.byteLength(stdout)) return {};
+  if (path?.trim()) return { savedOutputPath: path };
+  return size !== undefined ? { savedOutputPath: null } : {};
+}
+const CLAUDE_COMMAND_EXIT_CODE = /^(?:Error: )?Exit code (\d{1,9})(?:\n|$)/;
+function claudeCommandExitCode(outputText: string): number | undefined {
+  const match = CLAUDE_COMMAND_EXIT_CODE.exec(outputText);
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+function commandInputFromClaudeTool(
+  toolName: string,
+  input: ClaudeNativeToolInput,
+  status?: OrchestrationV2TurnItem["status"],
+): string {
   return (
     firstStringInputField(input, ["command", "cmd", "script"]) ??
-    `${toolName}: ${jsonStringifyForTool(input.value)}`
+    (status === "running" && input.type === "record" && Object.keys(input.value).length === 0
+      ? ""
+      : `${toolName}: ${jsonStringifyForTool(input.value)}`)
   );
 }
 
-function fileNameFromClaudeTool(toolName: string, input: ClaudeNativeToolInput): string {
+function fileNameFromClaudeTool(
+  toolName: string,
+  input: ClaudeNativeToolInput,
+  status?: OrchestrationV2TurnItem["status"],
+): string {
   return (
     firstStringInputField(input, ["file_path", "notebook_path", "path", "filename", "fileName"]) ??
-    `${toolName} result`
+    (status === "running" && input.type === "record" && Object.keys(input.value).length === 0
+      ? "file"
+      : `${toolName} result`)
   );
 }
 
@@ -197,8 +230,11 @@ export function summarizeClaudeToolRequest(toolName: string, input: ClaudeNative
     : `${toolName}: ${withoutTrailingHighSurrogate(serialized.slice(0, 397))}...`;
 }
 
+export const claudeMcpPresentationName = (toolName: string) =>
+  toolName.replace(/^mcp__claude_ai_/u, "mcp__");
 export type ClaudeToolPresentation = ReturnType<typeof mcpToolPresentation>;
 export interface ClaudeToolCallStart {
+  readonly streamed?: boolean | undefined;
   readonly nativeItemId: string;
   readonly toolName: string;
   readonly toolInput: ClaudeNativeToolInput;
@@ -214,6 +250,7 @@ interface ToolCallTarget {
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"] | null;
 }
 export interface ActiveClaudeToolCall extends ToolCallTarget {
+  readonly streamed?: boolean | undefined;
   backgrounded?: boolean;
   readonly nativeItemId: string;
   readonly toolName: string;
@@ -244,6 +281,7 @@ function toolTitle(call: ActiveClaudeToolCall) {
         : (searchTitle ??
           dynamicToolTitle(call.toolName, call.input.value) ??
           call.presentation?.title ??
+          mcpToolPresentation({ toolName: claudeMcpPresentationName(call.toolName) }).title ??
           null),
   };
 }
@@ -343,10 +381,13 @@ export function makeClaudeToolCalls(
     switch (call.classification.itemType) {
       case "command_execution": {
         const text = claudeCommandOutputText(output);
+        const exitCode = status === "failed" ? claudeCommandExitCode(text) : undefined;
         turnItem = {
           ...itemBase,
           type: "command_execution",
-          input: commandInputFromClaudeTool(call.toolName, call.input),
+          input: commandInputFromClaudeTool(call.toolName, call.input, status),
+          ...claudeSavedOutput(output),
+          ...(exitCode === undefined ? {} : { exitCode }),
           ...(text.length === 0 ? {} : { output: text }),
           ...commandDescription(call.input.value),
         };
@@ -357,7 +398,7 @@ export function makeClaudeToolCalls(
         turnItem = {
           ...itemBase,
           type: "file_change",
-          fileName: fileNameFromClaudeTool(call.toolName, call.input),
+          fileName: fileNameFromClaudeTool(call.toolName, call.input, status),
           operation: claudeFileOperation(call.classification.normalizedName, output),
           ...(diff.length === 0 ? {} : { diffStr: diff }),
         };
@@ -417,16 +458,40 @@ export function makeClaudeToolCalls(
   // Permission callbacks can start calls before assistant frames provide display names and icons.
   const present = Effect.fnUntraced(function* (
     registry: Registry,
-    call: ActiveClaudeToolCall,
-    presentation: ClaudeToolPresentation | undefined,
+    existing: ActiveClaudeToolCall,
+    input: Pick<ClaudeToolCallStart, "toolInput" | "streamed"> & {
+      readonly presentation?: ClaudeToolPresentation | undefined;
+    },
   ) {
-    if (presentation === undefined || call.presentation !== undefined) return call;
-    const presented = { ...call, presentation };
-    registry.set(call.nativeItemId, presented);
-    yield* publish(presented, "running", yield* DateTime.now);
+    const incomingPresentation =
+      input.presentation !== undefined && Object.keys(input.presentation).length > 0
+        ? input.presentation
+        : undefined;
+    const nextPresentation = existing.presentation ?? incomingPresentation;
+    const addsPresentation =
+      incomingPresentation !== undefined && existing.presentation === undefined;
+    if (!existing.streamed && !addsPresentation) {
+      return existing;
+    }
+    const presented: ActiveClaudeToolCall = {
+      ...existing,
+      input: input.toolInput,
+      ...(nextPresentation === undefined ? {} : { presentation: nextPresentation }),
+      streamed: input.streamed === true && existing.streamed === true,
+    };
+    registry.set(presented.nativeItemId, presented);
+    if (
+      !addsPresentation &&
+      presented.classification.itemType === "file_change" &&
+      fileNameFromClaudeTool(existing.toolName, existing.input, "running") ===
+        fileNameFromClaudeTool(presented.toolName, presented.input, "running")
+    ) {
+      return presented;
+    }
+    const updatedAt = yield* DateTime.now;
+    yield* publish(presented, "running", updatedAt);
     return presented;
   });
-
   const streamOutput = Effect.fnUntraced(function* (
     call: ActiveClaudeToolCall | undefined,
     message: SDKTaskStartedMessage,

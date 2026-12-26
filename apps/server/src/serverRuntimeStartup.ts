@@ -1,15 +1,13 @@
+import { CommandId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { DEFAULT_MODEL } from "@liverary/contracts/model";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { Project } from "@liverary/contracts/project";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@liverary/contracts/providerPolicy";
 import {
-  CommandId,
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
-  DEFAULT_MODEL,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
   DEFAULT_SERVER_SETTINGS,
-  type ModelSelection,
-  type Project,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
 import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
@@ -27,7 +25,6 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as ServerConfig from "./config.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
@@ -52,10 +49,12 @@ import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
-import { forkParked, forkParkedFiber } from "./serverActivation.ts";
+import { forkParked } from "./serverActivation.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import { headlessServeOutput, resolveLocalOrigin } from "./startupAccess.ts";
+import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
+import { forkParkedFiber } from "./serverActivation.ts";
 
 export class ServerRuntimeStartupError extends Schema.TaggedError<ServerRuntimeStartupError>()(
   "ServerRuntimeStartupError",
@@ -196,6 +195,9 @@ export const autoPullProjects = Effect.fn("autoPullProjects")(function* (
     (cwd) =>
       Effect.gen(function* () {
         const startedAtMs = yield* Clock.currentTimeMillis;
+        // The driver reports a missing or non-Git folder as a successful non-repository status,
+        // so it backs off like a failure without being logged as one.
+        let notARepository = false;
         const failure = yield* Effect.gen(function* () {
           // Startup checks once, so it waits for the fetch rather than reading the old references.
           // The remote status is cheap; the working-tree scan runs only for a checkout that is behind.
@@ -204,7 +206,10 @@ export const autoPullProjects = Effect.fn("autoPullProjects")(function* (
             .pipe(Effect.provideService(GitVcsDriver.AwaitStatusFetch, true));
           const skip = (reason: string) =>
             Effect.logDebug("Skipped automatic project pull", { cwd, reason });
-          if (!remote.isRepo) return yield* skip("not-a-repository");
+          if (!remote.isRepo) {
+            notARepository = true;
+            return yield* skip("not-a-repository");
+          }
           if (!remote.isDefaultBranch || remote.branch === null)
             return yield* skip("not-on-default-branch");
           if (!remote.hasUpstream) return yield* skip("no-upstream");
@@ -228,7 +233,8 @@ export const autoPullProjects = Effect.fn("autoPullProjects")(function* (
           return;
         }
         const finishedAtMs = yield* Clock.currentTimeMillis;
-        const consecutiveFailures = failure
+        const backOff = failure !== undefined || notARepository;
+        const consecutiveFailures = backOff
           ? (pacing.roots.get(cwd)?.consecutiveFailures ?? 0) + 1
           : 0;
         const nextDelayMs = Math.max(
@@ -236,7 +242,7 @@ export const autoPullProjects = Effect.fn("autoPullProjects")(function* (
             (finishedAtMs - startedAtMs) * AUTO_PULL_DURATION_PACING_FACTOR,
             Duration.toMillis(AUTO_PULL_MAX_PACING_DELAY),
           ),
-          failure
+          backOff
             ? Duration.toMillis(remoteRefreshFailureDelay(consecutiveFailures, pacing.interval))
             : 0,
         );
@@ -441,6 +447,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
   const legacyV1ThreadImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
   const providerRuntimeRecovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
   const devices = yield* DeviceService.DeviceService;
   const lifecycleEvents = yield* ServerLifecycleEvents.ServerLifecycleEvents;
@@ -552,10 +559,18 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         "orchestration-v2.delegated-tasks.recover",
         orchestrator.recoverDelegatedTasks,
       ),
+      // Recovery can rebind a thread to the folder it was launched with, and the worker starts turns.
       startEffectWorker: runStartupPhase(
-        "orchestration-v2.effect-worker.start",
-        forkParkedFiber(EffectWorker.runDaemon).pipe(
-          Effect.flatMap((fiber) => Ref.set(effectWorkerFiber, fiber)),
+        "projects.relocate-scratch",
+        managedFolders.relocateScratchProject,
+      ).pipe(
+        Effect.andThen(
+          runStartupPhase(
+            "orchestration-v2.effect-worker.start",
+            forkParkedFiber(EffectWorker.runDaemon).pipe(
+              Effect.flatMap((fiber) => Ref.set(effectWorkerFiber, fiber)),
+            ),
+          ),
         ),
       ),
       autoBootstrap: (serverConfig.autoBootstrapProjectFromCwd

@@ -1,24 +1,20 @@
-import {
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderOptionSelection,
-  type ScopedThreadRef,
-  type ServerProviderModel,
-} from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { ProviderOptionSelection } from "@liverary/contracts/model";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProviderModel } from "@liverary/contracts/server";
 import { getProviderOptionCurrentValue, isClaudeUltrathinkPrompt } from "@liverary/shared/model";
-
 import type { DraftId } from "../../lib/draftId";
-import {
-  type ProviderModelOptionsInput,
-  resolveProviderDispatchOptions,
-  resolveProviderOptionSelections,
-} from "../../providerModels";
 import {
   getReasoningTraitStep,
   type PromptUltrathink,
   type TraitsSelectionInput,
 } from "./TraitsPicker";
+import {
+  type ProviderModelOptionsInput,
+  resolveProviderDispatchOptions,
+  resolveProviderOptionSelections,
+} from "../../providerModels";
 
 type ComposerProviderStateInput = ProviderModelOptionsInput & {
   promptInjectionState?: ComposerPromptInjectionState;

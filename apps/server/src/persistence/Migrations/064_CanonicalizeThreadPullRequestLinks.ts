@@ -1,4 +1,7 @@
-import { ThreadLinkedPullRequest, ThreadPullRequestLink } from "@liverary/contracts";
+import {
+  ThreadLinkedPullRequest,
+  ThreadPullRequestLink,
+} from "@liverary/contracts/threadPullRequest";
 import { legacyThreadPullRequestKey } from "@liverary/source-control-core/shared/legacyThreadPullRequestKey";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

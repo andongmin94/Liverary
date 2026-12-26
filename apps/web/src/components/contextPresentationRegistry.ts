@@ -1,4 +1,7 @@
-import { COMPOSER_CONTEXT_KINDS, type KnownComposerContextKind } from "@liverary/contracts";
+import {
+  COMPOSER_CONTEXT_KINDS,
+  type KnownComposerContextKind,
+} from "@liverary/contracts/composerContext";
 
 export interface ContextPresentationCapability {
   details: "none" | "tooltip" | "popover";

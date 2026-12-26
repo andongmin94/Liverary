@@ -1,16 +1,16 @@
-import {
-  AuthFilesystemReadScope,
-  EnvironmentId,
-  LEGACY_PROJECT_FILE_NAME,
-  LIVERARY_PROJECT_FILE_NAME,
-  type AuthSessionState,
-  ProjectReadFileError,
-  type ProjectReadFileResult,
-} from "@liverary/contracts";
-import * as Cause from "effect/Cause";
+import type { OptimisticProjectFile } from "@liverary/client-runtime/state/projects";
+import { AuthFilesystemReadScope, type AuthSessionState } from "@liverary/contracts/auth";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { ProjectReadFileError, type ProjectReadFileResult } from "@liverary/contracts/project";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { useProjectEntriesQuery, useProjectFileQuery } from "./projectFilesQueryState";
+import { LEGACY_PROJECT_FILE_NAME, LIVERARY_PROJECT_FILE_NAME } from "@liverary/contracts";
+import * as Cause from "effect/Cause";
+import { useLiveraryProjectFileState } from "~/hooks/useLiveraryProjectFileScripts";
 
 const authorizationMocks = vi.hoisted(() => ({
   sessionAtom: null as Atom.Atom<
@@ -104,9 +104,6 @@ vi.mock("~/state/queries", () => ({
   useProjectPathSearch: vi.fn(),
 }));
 
-import { useLiveraryProjectFileState } from "~/hooks/useLiveraryProjectFileScripts";
-import { useProjectEntriesQuery, useProjectFileQuery } from "./projectFilesQueryState";
-
 const environmentId = EnvironmentId.make("environment-1");
 
 function file(contents: string): ProjectReadFileResult {
@@ -158,8 +155,9 @@ describe("project query refresh", () => {
     const read = Atom.make<AsyncResult.AsyncResult<ProjectReadFileResult, ProjectReadFileError>>(
       AsyncResult.success(file("cached contents")),
     ).pipe(Atom.keepAlive);
+    const optimistic = Atom.make<OptimisticProjectFile | null>(null).pipe(Atom.keepAlive);
     projectMocks.readFile.mockReturnValue(read);
-    projectMocks.optimisticFile.mockReturnValue(Atom.make(null));
+    projectMocks.optimisticFile.mockReturnValue(optimistic);
     const registry = AtomRegistry.make();
     atomHooks.registry = registry;
     try {
@@ -186,6 +184,40 @@ describe("project query refresh", () => {
       // Keeping the old contents leaves the editor live, and its autosave recreates the file.
       expect(query.data).toBeNull();
       expect(query.isFile).toBe(false);
+
+      // A confirmed saved overlay kept for a closed preview must not mask the same error.
+      registry.set(optimistic, {
+        saved: true,
+        confirmingQuery: read,
+        data: file("saved contents"),
+      });
+      const savedQuery = useProjectFileQuery(environmentId, "/repo", "src/preview.ts");
+      expect(savedQuery.error).not.toBeNull();
+      expect(savedQuery.data).toBeNull();
+      expect(savedQuery.isFile).toBe(false);
+
+      // An unsaved draft stays visible so the user does not lose edits.
+      registry.set(optimistic, {
+        saved: false,
+        data: file("unsaved draft"),
+        replaces: [],
+        changedOnDisk: false,
+      });
+      expect(useProjectFileQuery(environmentId, "/repo", "src/preview.ts").data?.contents).toBe(
+        "unsaved draft",
+      );
+
+      // An open attachment can have the name of a file whose draft waits for a decision.
+      registry.set(optimistic, {
+        saved: false,
+        data: file("unsaved draft"),
+        replaces: [],
+        changedOnDisk: true,
+      });
+      expect(useProjectFileQuery(environmentId, "/repo", "src/preview.ts", false)).toMatchObject({
+        data: null,
+        changedOnDisk: false,
+      });
     } finally {
       registry.dispose();
       atomHooks.registry = null;

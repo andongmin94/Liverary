@@ -1,12 +1,14 @@
 import { DeviceHostUpdates } from "./DeviceHostUpdates";
-import type { DevicePlatform, DeviceServiceState, EnvironmentId } from "@liverary/contracts";
+import { AuthSettingsWriteScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { DevicePlatform, DeviceServiceState } from "@liverary/contracts/device";
 import { Check, CircleAlert } from "lucide-react";
-import { AuthSettingsWriteScope } from "@liverary/contracts";
 import { useAtomMount } from "@effect/atom-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import { useState } from "react";
 
+import { startPanelOpen } from "~/rightPanelStore";
 import { Button } from "~/components/ui/button";
 import { DialogClose } from "~/components/ui/dialog";
 import { WizardHeader, WizardPanel, WizardSteps, WizardFooter } from "~/components/ui/wizard";
@@ -203,9 +205,10 @@ export function DeviceSetup(props: {
   ) => {
     if (!readEnvironmentScope(props.environmentId, AuthSettingsWriteScope)) return;
     setPending(kind);
+    const openPanel = startPanelOpen();
     const result = await configure({ environmentId: props.environmentId, input });
     setPending(null);
-    if (kind === "complete" && result._tag === "Success") props.onComplete?.();
+    if (kind === "complete" && result._tag === "Success") openPanel(() => props.onComplete?.());
   };
 
   return (

@@ -1,21 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ThreadId,
-} from "@liverary/contracts";
-import { AcpProviderCapabilities, makeAcpAdapter } from "@liverary/provider-acp/server/adapter";
-import { extractAcpSubagentSessionEvent } from "@liverary/provider-acp/server/subagentSessions";
-import * as AcpSessionRuntime from "@liverary/provider-acp/server/AcpSessionRuntime";
+import { ProviderSessionId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import * as AdapterHarness from "@liverary/provider-testing/adapterHarness";
 import { resolveSelfInvocation } from "@liverary/shared/nodeRuntime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-
 import * as DocumentText from "../src/provider/DocumentText.ts";
+import { ProviderDriverKind } from "@liverary/contracts";
+import { AcpProviderCapabilities, makeAcpAdapter } from "@liverary/provider-acp/server/adapter";
+import { extractAcpSubagentSessionEvent } from "@liverary/provider-acp/server/subagentSessions";
+import * as AcpSessionRuntime from "@liverary/provider-acp/server/AcpSessionRuntime";
 
 // The v2 scenarios exist to show subagents and background work in a dev server, which only
 // the real adapter decides; this runs the agent process through it.

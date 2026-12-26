@@ -1,22 +1,24 @@
 import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
-import type { UnifiedSettings } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { RuntimeMode } from "@liverary/contracts/providerPolicy";
+import type { ServerProvider } from "@liverary/contracts/server";
+import type { UnifiedSettings } from "@liverary/contracts/settings";
 import { createModelSelection, normalizeSelectionOptions } from "@liverary/shared/model";
 import { useMessages } from "gt-react";
-import type { ComposerThreadTarget } from "../../composerDraftStore";
+import {
+  type ComposerThreadTarget,
+  composerTargetKey,
+  isSameModel,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
-import {
-  type EnvironmentId,
-  ProviderInstanceId,
-  type ServerProvider,
-  RuntimeMode,
-} from "@liverary/contracts";
 import type { deriveThreadStructureRuntime } from "@liverary/client-runtime/state/thread-execution";
 import { useNavigate } from "@tanstack/react-router";
 import { toastManager } from "../ui/toast";
 import { resolveAppModelSelectionForInstance } from "../../modelSelection";
 import { draftModelSelectionApplies, threadHasStarted } from "../../lib/chatThreadActions";
-import { composerTargetKey, isSameModel, useComposerDraftStore } from "../../composerDraftStore";
 import { cancelHeldComposerSend } from "./preparingComposerImages";
 import {
   getStartedThreadModelChangeBlockReason,
@@ -35,6 +37,10 @@ interface ComposerSelectionInput {
   readonly runtimeMode: RuntimeMode;
   readonly isLocalDraftThread: boolean;
   readonly scheduleComposerFocus: () => void;
+}
+
+export function rememberedModelOptions(instanceId: ProviderInstanceId, model: string) {
+  return useComposerDraftStore.getState().stickyOptionsByModelByProvider[instanceId]?.[model];
 }
 
 /** The composer's provider, model and runtime mode for the next turn. */
@@ -168,8 +174,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       if (options?.focusComposer !== false) scheduleComposerFocus();
       return;
     }
-    const rememberedOptions =
-      useComposerDraftStore.getState().stickyOptionsByModelByProvider[instanceId]?.[resolvedModel];
+    const rememberedOptions = rememberedModelOptions(instanceId, resolvedModel);
     const threadSelection = activeThread.modelSelection;
     // This pick replaces the stored options, so the thread's own model carries them over.
     const pickOptions =

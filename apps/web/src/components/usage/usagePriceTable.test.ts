@@ -1,10 +1,11 @@
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  usagePriceTableChanges,
+  usagePriceTableErrors,
+  type UsagePriceDraft,
   matchesSavedUsagePriceCell,
   usagePriceCell,
-  usagePriceTableChanges,
-  type UsagePriceDraft,
 } from "./usagePriceTable";
 import type { UsagePriceTarget } from "./usagePriceTargets";
 
@@ -93,14 +94,57 @@ describe("price table edits", () => {
     ]);
   });
 
-  it("leaves automatic pricing alone when an edit on a shared row is cleared", () => {
+  it("leaves automatic pricing and mapped models alone when an edit on a shared row is cleared", () => {
     const edits = [draft({ cacheReadCostPerMillionTokens: "" })];
     const custom = usagePriceTableChanges(
       target("a", { example: { ...price, cacheReadCostPerMillionTokens: 1 } }),
       edits,
     );
     const automatic = usagePriceTableChanges(target("b", {}), edits);
+    const mapped = usagePriceTableChanges(target("c", {}, { example: "other-model" }), edits);
     expect(custom).toEqual({ changes: [{ model: "example", price }], errors: new Map() });
     expect(automatic).toEqual({ changes: [], errors: new Map() });
+    expect(mapped).toEqual({ changes: [], errors: new Map() });
+  });
+
+  it("keeps rejecting non-empty price edits on mapped models", () => {
+    const mapped = usagePriceTableChanges(target("b", {}, { example: "other-model" }), [
+      draft({ cacheReadCostPerMillionTokens: "1" }),
+    ]);
+    expect(mapped.changes).toEqual([]);
+    expect(mapped.errors.get("model:example")).toEqual({ kind: "mapped" });
+  });
+
+  it("names environments in a row's error only when the issue is not on all of them", () => {
+    const newRow: UsagePriceDraft = {
+      id: "new:1",
+      model: "new-model",
+      isNew: true,
+      values: { inputCostPerMillionTokens: "0.09" },
+    };
+    const notANumber: UsagePriceDraft = {
+      ...newRow,
+      id: "new:2",
+      model: "other-model",
+      values: { inputCostPerMillionTokens: " ." },
+    };
+    expect(
+      usagePriceTableErrors([target("a", {}), target("b", {})], [newRow, notANumber], "en"),
+    ).toEqual(
+      new Map([
+        ["new:1", { message: "출력이(가) 필요합니다.", incomplete: true }],
+        ["new:2", { message: "가격에는 음수가 아닌 숫자를 사용하세요.", incomplete: false }],
+      ]),
+    );
+    const errors = usagePriceTableErrors(
+      [target("a", {}), target("b", {}, { example: "other-model" }), target("c", {})],
+      [draft({ cacheReadCostPerMillionTokens: "1" })],
+      "en",
+    );
+    expect(errors.get("model:example")).toEqual({
+      message:
+        'a and c에 입력이(가) 필요합니다. b이(가) 이 모델을 매핑합니다. "적용 대상"에서 제거하거나 먼저 매핑을 지우세요.',
+      incomplete: false,
+    });
   });
 });

@@ -1,4 +1,5 @@
-import type { EnvironmentId, OrchestrationV2ThreadTranscript } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2ThreadTranscript } from "@liverary/contracts/orchestrationV2";
 import { splitsSurrogatePair } from "@liverary/shared/assistantCitations";
 import { toKindScopedComposerContextId } from "@liverary/shared/composerContextReferences";
 import { threadTranscriptHeader } from "@liverary/shared/threadTranscript";

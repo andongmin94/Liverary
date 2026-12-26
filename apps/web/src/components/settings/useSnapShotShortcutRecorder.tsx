@@ -4,7 +4,7 @@ import {
   isModifierPairShortcut,
   type SnapShotModifier,
   type SnapShotShortcut,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
 import { parseKeybindingShortcut } from "@liverary/shared/keybindings";
 import { useMessages, useGT } from "gt-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";

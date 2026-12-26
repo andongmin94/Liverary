@@ -1,4 +1,4 @@
-import { AuthMcpClientAccess } from "@liverary/contracts";
+import { AuthMcpClientAccess } from "@liverary/contracts/auth";
 import { T, useMessages } from "gt-react";
 import { useId } from "react";
 

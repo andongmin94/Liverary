@@ -20,6 +20,7 @@ import { DEV_PROXIED_PATH_PREFIXES } from "@liverary/shared/devProxy";
 import { cliTestFiles } from "../../scripts/lib/cli-test-files";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
+import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
 import { desktopFrontendPlugin } from "./vite/desktopFrontend";
 import { tailwindPlugins } from "./vite/tailwind";
@@ -413,7 +414,21 @@ export default defineConfig(({ command, mode }) => {
       : pkg.version);
   return {
     run: {
-      tasks: {},
+      tasks: {
+        test: {
+          command: "vp test run --passWithNoTests --project unit --project browser",
+          cache: {
+            // Vitest reads and rewrites these caches while running otherwise unchanged tests.
+            input: [
+              { auto: true },
+              "!**/node_modules/.vite/**",
+              "!**/node_modules/.vitest-cache/**",
+            ],
+            output: [],
+            untrackedEnv: ["GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY"],
+          },
+        },
+      },
     },
     assetsInclude: ["**/*.wasm"],
     plugins: [
@@ -621,6 +636,11 @@ export default defineConfig(({ command, mode }) => {
               { name: "markdown", test: /[/\\]markdown[/\\]wordsHast\.ts$/ },
               // Thread search is shared by chat and the terminal. Keeping it with either editor creates a cycle.
               { name: "thread-search", test: /[/\\](?:threadSearch|threadFind)\.ts$/ },
+              // Keep picker menus with the controls and model selectors shared by their entry points.
+              {
+                name: "composer-picker",
+                test: /[/\\](?:chat[/\\](?:TraitsPicker|ModelPickerContent|chatCopy|ComposerControl|useComposerMenuState)|client-runtime[/\\]src[/\\](?:modelTraits|modelSearch))\.tsx?$/,
+              },
               {
                 name: "composer",
                 test: /[/\\]chat[/\\]ChatComposer\.tsx$/,
@@ -642,6 +662,7 @@ export default defineConfig(({ command, mode }) => {
       plugins: () => [jsonDataPlugin(), officeAssetsPlugin()],
     },
     test: {
+      ...testWorkerLimit(),
       projects: [
         ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),
         ...(namesBrowserTest === false ? [] : [defineProject(browserTestProject)]),

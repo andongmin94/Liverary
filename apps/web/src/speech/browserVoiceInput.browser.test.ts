@@ -1,10 +1,10 @@
 import { BearerConnectionTarget } from "@liverary/client-runtime/connection";
 import { VoiceInputController } from "@liverary/client-runtime/voice-input";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
   DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-  EnvironmentId,
   type EnvironmentSpeechStatus,
-} from "@liverary/contracts";
+} from "@liverary/contracts/speech";
 import { decodeSpeechPcmRequest } from "@liverary/shared/speech";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -31,7 +31,7 @@ function capture() {
   resources.use(
     stubGlobal(
       "AudioContext",
-      class {
+      class extends EventTarget {
         audioWorklet = { addModule: async () => {} };
         createMediaStreamSource() {
           return { connect() {} };

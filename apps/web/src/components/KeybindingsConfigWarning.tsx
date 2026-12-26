@@ -1,9 +1,7 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-import {
-  AuthOrchestrationOperateScope,
-  type EditorId,
-  type EnvironmentId,
-} from "@liverary/contracts";
+import { AuthOrchestrationOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { EditorId } from "@liverary/contracts/editor";
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { useMessages, T, useGT, Var } from "gt-react";
 

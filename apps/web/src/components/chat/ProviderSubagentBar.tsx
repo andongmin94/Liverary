@@ -2,7 +2,7 @@ import {
   formatProviderSubagentStatus,
   type ProviderSubagentStatus,
 } from "@liverary/client-runtime/state/thread-execution";
-import { isOrchestrationV2WorkActive } from "@liverary/contracts";
+import { isOrchestrationV2WorkActive } from "@liverary/contracts/orchestrationV2";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowUpLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";

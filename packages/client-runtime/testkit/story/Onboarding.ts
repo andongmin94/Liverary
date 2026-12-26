@@ -1,4 +1,5 @@
-import { EnvironmentId, type DesktopSshEnvironmentTarget } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { DesktopSshEnvironmentTarget } from "@liverary/contracts/ipc";
 import { expect } from "@effect/vitest";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

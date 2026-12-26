@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@liverary/client-runtime/connection";
 import type { PeerLinkHealth } from "@liverary/client-runtime/state/peerLinks";
-import { AuthMcpClientAccess, resolveEnvironmentMachineKind } from "@liverary/contracts";
+import { AuthMcpClientAccess } from "@liverary/contracts/auth";
+import { resolveEnvironmentMachineKind } from "@liverary/contracts/server";
 import * as DateTime from "effect/DateTime";
 import { useGT, useMessages, plural, part, n } from "gt-react";
 import { ArrowRightIcon, ClockAlertIcon, PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { LegendList } from "@legendapp/list/react";
 import { type ReactNode, useRef, useState } from "react";
-
 import { environmentCatalog } from "~/connection/catalog";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";

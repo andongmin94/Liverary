@@ -1,11 +1,9 @@
+import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  MessageId,
   OrchestrationMessageContext,
-  ThreadId,
   type PreviewAnnotationContextRecord,
-  type PreviewAnnotationPayload,
-} from "@liverary/contracts";
+} from "@liverary/contracts/composerContext";
+import type { PreviewAnnotationPayload } from "@liverary/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

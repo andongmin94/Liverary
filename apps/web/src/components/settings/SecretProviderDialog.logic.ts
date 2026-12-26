@@ -1,9 +1,9 @@
+import { SecretProviderId } from "@liverary/contracts/secretReference";
 import {
-  SecretProviderId,
   SecretProviderKind,
   SecretProviderLabel,
   type SecretProviderConfig,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
 import {
   OnePasswordSecretProviderConfig,
   type OnePasswordAccount,

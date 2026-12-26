@@ -1,4 +1,5 @@
-import { SecretProviderId, SecretProviderKind } from "@liverary/contracts";
+import { SecretProviderId } from "@liverary/contracts/secretReference";
+import { SecretProviderKind } from "@liverary/contracts/settings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 

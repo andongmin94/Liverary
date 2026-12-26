@@ -1,13 +1,11 @@
 import { useMessages, msg, plural, part } from "gt-react";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-
-import { type ModelSelection } from "@liverary/contracts";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import { settlePromise, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import { newMessageId } from "~/lib/utils";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
-import { releaseSubmittedDraftAttachments } from "../../lib/attachmentUploadQueue";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { threadEnvironment } from "../../state/threads";
 import { draftSendGroup } from "../../lib/draftThreadGroup";
@@ -16,22 +14,23 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
-  messageContextForSend,
   deriveComposerSendTitle,
   withMessageContext,
+  messageContextForSend,
 } from "../ChatView.logic";
 import {
   draftFanoutSelectionsAtom,
   draftSendState,
-  liveAttachmentCapabilities,
   type MultipleModelTarget,
   type prepareTurnAttachments,
+  startFanoutThread,
+  liveAttachmentCapabilities,
   restoreSubmittedDraft,
   type ComposerSendTarget,
   type PreparedTurn,
-  startFanoutThread,
 } from "./chatViewSend";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
+import { releaseSubmittedDraftAttachments } from "../../lib/attachmentUploadQueue";
 
 interface MultipleModelSendInput extends ComposerSendTarget {
   readonly resetLocalDispatch: ReturnType<typeof useLocalDispatchState>["resetLocalDispatch"];

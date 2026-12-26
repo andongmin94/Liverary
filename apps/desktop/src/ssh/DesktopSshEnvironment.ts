@@ -3,7 +3,7 @@ import type {
   DesktopSshEnvironmentBootstrap,
   DesktopSshEnvironmentTarget,
   DesktopSshEnvironmentEnsureOptions,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import { CLI_RELEASE_BASE_URL_ENV } from "@liverary/shared/cliRelease";
 import * as NetService from "@liverary/shared/Net";
 import * as SshAuth from "@liverary/ssh/auth";

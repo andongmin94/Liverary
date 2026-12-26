@@ -1,13 +1,15 @@
-import type { EnvironmentId, ManagedPolicySummary, ProviderDriverKind } from "@liverary/contracts";
+import type { ManagedInstanceLocks } from "@liverary/client-runtime/provider-instance-settings";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ManagedPolicySummary } from "@liverary/contracts/managedPolicy";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
-import { msg } from "gt-react";
-import { m as koreanMessages } from "~/i18n/messages";
-
-import type { MessageResolver } from "../i18n/messages";
+import * as Atom from "effect/reactivity/Atom";
 
 import { serverEnvironment } from "./server";
 import { usePrimaryEnvironmentId } from "./environments";
+import type { ProviderDriverKind } from "@liverary/contracts";
+import type { MessageResolver } from "../i18n/messages";
+import { m as koreanMessages } from "~/i18n/messages";
+import { msg } from "gt-react";
 
 const EMPTY_MANAGED_POLICY_ATOM = Atom.make<ManagedPolicySummary | undefined>(undefined).pipe(
   Atom.withLabel("web-managed-policy:empty"),
@@ -46,16 +48,6 @@ export function firstManagedDenial(
     if (denial !== undefined) return denial;
   }
   return undefined;
-}
-
-export interface ManagedInstanceLocks {
-  /** Keys inside the instance's `config` users cannot change. */
-  readonly configKeys: ReadonlySet<string>;
-  /** Environment variables users cannot edit, rename, or remove. */
-  readonly environmentNames: ReadonlySet<string>;
-  /** Under a runtime-mode ceiling every variable is the administrator's, not only named ones. */
-  readonly wholeEnvironment: boolean;
-  readonly reason: string;
 }
 
 /** What the policy pins on instances of `driver`, or undefined when nothing is. */

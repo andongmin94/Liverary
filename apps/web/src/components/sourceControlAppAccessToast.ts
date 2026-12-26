@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { appSignInTargetForRemote } from "@liverary/client-runtime/source-control-clients";
 import { runAtomCommand } from "@liverary/client-runtime/state/runtime";
 import { getMessages, msg } from "gt-react";

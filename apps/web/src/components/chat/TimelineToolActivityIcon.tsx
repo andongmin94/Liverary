@@ -1,6 +1,6 @@
 import type { WorkEntryIconName } from "@liverary/client-runtime/work-log/entry-icon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { type ToolActivityIcon } from "@liverary/contracts";
+import type { ToolActivityIcon } from "@liverary/contracts/providerRuntime";
 import { toolActivityFaviconUrl } from "@liverary/shared/favicon";
 import { getProjectFaviconCacheKey } from "@liverary/shared/projectFavicon";
 import { use, useState } from "react";

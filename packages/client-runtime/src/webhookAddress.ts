@@ -1,4 +1,4 @@
-import type { ScheduledTaskWebhookEndpoint } from "@liverary/contracts";
+import type { ScheduledTaskWebhookEndpoint } from "@liverary/contracts/scheduledTask";
 import { isLocalLoopbackHost } from "@liverary/shared/hostClassification";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";

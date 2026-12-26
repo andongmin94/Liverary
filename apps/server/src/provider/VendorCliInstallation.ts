@@ -1,4 +1,5 @@
-import { ProviderDriverKind, type ProviderInstallState } from "@liverary/contracts";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ProviderInstallState } from "@liverary/contracts/providerSetup";
 import { collectUint8StreamText } from "@liverary/provider-core/server/collectStreamText";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import {

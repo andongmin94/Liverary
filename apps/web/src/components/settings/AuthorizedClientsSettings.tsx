@@ -58,7 +58,7 @@ import { Textarea } from "../ui/textarea";
 import {
   type ServerClientSessionRecord,
   type ServerPairingLinkRecord,
-} from "~/environments/primary";
+} from "~/environments/primary/auth";
 import { authEnvironment } from "~/state/auth";
 import { readEnvironmentScope } from "~/state/session";
 import { useManagedPolicy, usePrimaryManagedPolicy } from "~/state/managedPolicy";

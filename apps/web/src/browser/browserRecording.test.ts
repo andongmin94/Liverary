@@ -1,9 +1,8 @@
+import { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
   DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER,
-  EnvironmentId,
-  ThreadId,
   type DesktopPreviewBridge,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const {

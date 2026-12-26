@@ -1,17 +1,15 @@
 import type {
-  ModelSelection,
-  OrchestrationV2Command,
   OrchestrationV2ConversationMessage,
   OrchestrationV2Run,
-  RunId,
   OrchestrationV2ThreadProjection,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
+import * as DateTime from "effect/DateTime";
+import type { ModelSelection, OrchestrationV2Command, RunId } from "@liverary/contracts";
 import {
   latestExecutedRun,
   latestRootProviderFailure,
   usageLimitBlockedRun,
 } from "@liverary/shared/orchestrationV2ThreadError";
-import * as DateTime from "effect/DateTime";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import type { UnallocatedDomainEvent } from "./EventSink.ts";
 import { pullRequestWatchWakeAwaitsRead } from "./pullRequestWatchDelivery.ts";

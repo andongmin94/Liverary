@@ -3,7 +3,8 @@ import {
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
 } from "@liverary/shared/projectFavicon";
-import type { ProjectIconOverride, ThreadGroup } from "@liverary/contracts";
+import type { ThreadGroup } from "@liverary/contracts/orchestrationV2";
+import type { ProjectIconOverride } from "@liverary/contracts/project";
 import { FolderCodeIcon, ListTreeIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { createElement, lazy, Suspense, useState } from "react";

@@ -7,11 +7,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 
-import { DEFAULT_SERVER_SETTINGS, ServerSettingsError } from "@liverary/contracts";
+import { DEFAULT_SERVER_SETTINGS, ServerSettingsError } from "@liverary/contracts/settings";
 import * as SourceControlHost from "@liverary/source-control-core/server/SourceControlHost";
 import * as SourceControlRateLimit from "@liverary/source-control-core/server/SourceControlRateLimit";
 import { readSourceControlHostSettings } from "@liverary/source-control-core/shared/definition";
@@ -22,6 +23,7 @@ import * as TestSourceControlHost from "@liverary/source-control-testing/TestSou
 import * as GitHubClient from "../shared/definition.ts";
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
+import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 
 type Reply = { readonly status?: number; readonly body: unknown };
@@ -106,13 +108,13 @@ function harness(options: {
       ...service,
       settings: {
         ...service.settings,
-        update: (patch: Parameters<typeof service.settings.update>[0]) =>
+        update: (...args: Parameters<typeof service.settings.update>) =>
           options.settingsWritesFail
             ? Effect.fail(
                 new ServerSettingsError({ settingsPath: "settings.json", operation: "write-file" }),
               )
             : (options.settingsWriteGate ?? Effect.void).pipe(
-                Effect.andThen(service.settings.update(patch)),
+                Effect.andThen(service.settings.update(...args)),
               ),
       },
     })),
@@ -442,6 +444,11 @@ describe("GitHub requests with the app sign-in", () => {
       yield* readUser.pipe(Effect.provide(withToken.layer));
       expect(signedIn.requests.map((sent) => sent.token)).toEqual(["ghu_current"]);
       expect(withToken.requests.map((sent) => sent.token)).toEqual(["saved-pat"]);
+      const admitsRead = Effect.flatMap(GitHubRequestPolicy.GitHubRequestPolicy, (policy) =>
+        policy.admitsRead("github.com", "acme/web"),
+      );
+      expect(yield* admitsRead.pipe(Effect.provide(signedIn.layer))).toBe(false);
+      expect(yield* admitsRead.pipe(Effect.provide(withToken.layer))).toBe(true);
     });
   });
 

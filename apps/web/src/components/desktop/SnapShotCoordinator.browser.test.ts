@@ -1,12 +1,10 @@
 import { scopeProjectRef, scopeThreadRef } from "@liverary/client-runtime/environment";
-import {
-  type DesktopBridge,
-  type DesktopSnapShotEvent,
-  type DesktopSnapShotId,
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-} from "@liverary/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type {
+  DesktopBridge,
+  DesktopSnapShotEvent,
+  DesktopSnapShotId,
+} from "@liverary/contracts/ipc";
 import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -37,6 +35,8 @@ import {
 import {
   beginSnapShotAnimation,
   dismissAllSnapShotAnimations,
+  dismissSnapShotAnimation,
+  finishSnapShotAnimation,
   getPendingSnapShotAnimations,
   scheduleSnapShotAnimationDestination,
 } from "../../lib/snapShotAnimation";
@@ -453,5 +453,26 @@ describe("snapshot destination ownership", () => {
       expect.arrayContaining(["blur", "focus"]),
     );
     expect(getPendingSnapShotAnimations()).toHaveLength(0);
+  });
+
+  it("dismisses the desktop overlay even when the capture animation is not pending", async () => {
+    using _env = setup();
+    const dismissSnapShotAnimationBridge = vi.fn(async () => undefined);
+    using _bridge = stubGlobal("desktopBridge", {
+      dismissSnapShotAnimation: dismissSnapShotAnimationBridge,
+    });
+
+    await dismissSnapShotAnimation("never-begun");
+    beginSnapShotAnimation(
+      "finished-on-error",
+      scopeThreadRef(environmentId, ThreadId.make("err")),
+    );
+    finishSnapShotAnimation("finished-on-error");
+    await dismissSnapShotAnimation("finished-on-error");
+
+    expect(dismissSnapShotAnimationBridge.mock.calls).toEqual([
+      ["never-begun"],
+      ["finished-on-error"],
+    ]);
   });
 });

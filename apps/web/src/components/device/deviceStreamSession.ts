@@ -7,9 +7,10 @@ import {
   type DeviceStreamStatus,
 } from "@liverary/client-runtime/device/stream";
 import type { DeviceHubAccess } from "@liverary/client-runtime/state/deviceHubAccess";
-import type { DevicePlatform, EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { DevicePlatform } from "@liverary/contracts/device";
 import type { M } from "gt-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { refreshDeviceHubAccess } from "~/state/device";
 import { deviceStreamScreenAtom } from "./deviceStreamScreen";

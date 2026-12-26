@@ -1,8 +1,6 @@
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  type ServerSelfUpdateCapability,
-} from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@liverary/contracts/environment";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -242,7 +240,7 @@ describe("collectUpdateEverythingResult", () => {
         { label: "Office", outcome: { status: "skipped" } },
       ],
       providers: [
-        { status: "updated", driver: ProviderDriverKind.make("codex") },
+        { status: "updated", message: "Updated", driver: ProviderDriverKind.make("codex") },
         { status: "interrupted" },
       ],
     });
@@ -343,7 +341,7 @@ it("settles provider-only rows independently and keeps pending server work visib
   });
   const failure = machineProviderFailure([
     { status: "failed", line: "offline" },
-    { status: "updated", driver: ProviderDriverKind.make("codex") },
+    { status: "updated", message: "Updated", driver: ProviderDriverKind.make("codex") },
     { status: "interrupted" },
   ]);
   expect(machineProviderFailure([{ status: "interrupted" }])).toBe(

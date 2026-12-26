@@ -1,14 +1,9 @@
 import { useMessages, msg, plural, part } from "gt-react";
-
 import { pastedSecretReferenceFiles } from "@liverary/client-runtime/secret-request";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@liverary/contracts/chatAttachment";
+import type { ComposerContextRecord } from "@liverary/contracts/composerContext";
 import {
-  type ComposerContextRecord,
-  type EnvironmentId,
-  type ScopedThreadRef,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-} from "@liverary/contracts";
-import {
-  type ComposerThreadTarget,
   type ComposerFileAttachment,
   type PersistedComposerFileAttachment,
   type PersistedComposerImageAttachment,
@@ -17,10 +12,11 @@ import {
   composerFileNeedsReattach,
   composerTargetKey,
   hydrateImagesFromPersisted,
-  readComposerDraft,
   useComposerDraftStore,
+  type ComposerThreadTarget,
+  readComposerDraft,
 } from "../../composerDraftStore";
-import { type ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
+import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import {
   MAX_STASH_ENTRIES,
   type PromptStashEntry,
@@ -28,7 +24,7 @@ import {
   usePromptStashStore,
 } from "../../promptStashStore";
 import type { PendingUserInputProgress } from "../../pendingUserInput";
-import { type PendingUserInput } from "../../session-logic";
+import type { PendingUserInput } from "../../session-logic";
 import { collapseExpandedComposerCursor } from "../../composer-logic";
 import { restoreTrailingTokenSpace } from "@liverary/shared/composerInlineTokens";
 import { collectComposerPromptInlineTokens } from "@liverary/client-runtime/composer-editor/mentions";
@@ -41,7 +37,8 @@ import {
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isContextMenuOpen } from "../../contextMenuFallback";
 import { pendingDraftWork } from "./pendingDraftWork";
-import { countPreparingComposerImages } from "./preparingComposerImages";
+import { countPreparingComposerImages } from "./preparingImageStore";
+
 import {
   asKnownContextRecord,
   isResponseContextRecord,
@@ -56,6 +53,7 @@ import {
   releasePersistedAttachmentUpload,
   verifyStashedAttachmentUpload,
 } from "../../lib/attachmentUploadQueue";
+import { forgetVoiceRecording, readVoiceRecording } from "../../lib/voiceRecordingStore";
 import { remainingComposerAttachmentSlots } from "./composerThreadImport";
 import { composerImageDedupKey } from "./composerAttachmentFiles";
 import {
@@ -82,9 +80,10 @@ import { isInsideRestingComposerControlScope } from "./composerEventScope";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { isSideChatCommandTarget, isSideChatShortcutTarget } from "./useChatShortcuts";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import type { ScopedThreadRef } from "@liverary/contracts";
 
 const OPEN_MODAL_DIALOG_SELECTOR =
-  ':is([data-slot="dialog-popup"], [data-slot="alert-dialog-popup"], [data-slot="command-dialog-popup"], [data-slot="sidebar"][data-mobile="true"]):is([data-open],[data-ending-style])';
+  ':is([data-slot="dialog-popup"], [data-slot="media-dialog-popup"], [data-slot="alert-dialog-popup"], [data-slot="command-dialog-popup"], [data-slot="sidebar"][data-mobile="true"]):is([data-open],[data-ending-style])';
 const OPEN_SHEET_SELECTOR = '[data-slot="sheet-popup"]:is([data-open],[data-ending-style])';
 
 export interface QueuedMessageStashMove {
@@ -287,9 +286,20 @@ export function useComposerStash(input: {
         verifyStashedAttachmentUpload({ environmentId, attachmentId: file.attachmentId }),
       ),
     );
+    const missingFiles = filesToVerify.filter(
+      (_, index) => verifications[index]?.status === "missing",
+    );
+    // A voice recording outlives its pending upload; it restores as bytes that upload again.
+    const recoveredRecordings = await Promise.all(missingFiles.map(readVoiceRecording));
+    const recoveredFiles = new Map(
+      missingFiles.flatMap((file, index) => {
+        const recording = recoveredRecordings[index];
+        return recording ? [[file.attachmentId, recording] as const] : [];
+      }),
+    );
     const expiredAttachmentIds = new Set(
-      filesToVerify
-        .filter((_, index) => verifications[index]?.status === "missing")
+      missingFiles
+        .filter((file) => !recoveredFiles.has(file.attachmentId))
         .map((file) => file.attachmentId),
     );
 
@@ -389,9 +399,9 @@ export function useComposerStash(input: {
           name: file.name,
           mimeType: file.mimeType,
           sizeBytes: file.sizeBytes,
-          file: null,
+          file: recoveredFiles.get(file.attachmentId) ?? null,
           ...(file.source ? { source: file.source } : {}),
-          ...(expired
+          ...(expired || recoveredFiles.has(file.attachmentId)
             ? {}
             : { uploadedAttachmentId: file.attachmentId, uploadEnvironmentId: environmentId }),
         };
@@ -468,6 +478,7 @@ export function useComposerStash(input: {
           });
         }
         for (const file of skippedFiles) {
+          forgetVoiceRecording(file.name);
           if (file.uploadedAttachmentId) {
             releasePersistedAttachmentUpload({
               id: file.id,
@@ -602,6 +613,7 @@ export function useComposerStash(input: {
     }
     if (durable && removed) {
       for (const file of removed.files ?? []) {
+        forgetVoiceRecording(file.name);
         releasePersistedAttachmentUpload({
           id: file.id,
           environmentId: file.environmentId,

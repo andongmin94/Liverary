@@ -1,3 +1,5 @@
+import type * as Scope from "effect/Scope";
+import type { PreparedCheckout } from "./worktreeCheckoutCache.ts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -94,6 +96,8 @@ export interface GitLocalStatusOptions {
   readonly includeBranchChanges?: boolean;
   /** Git actions can skip line counts. Branch totals still need the shared diff. */
   readonly includeNumstat?: boolean;
+  /** Guards that act on a clean tree must not use the relaxed drive-mount check. */
+  readonly fullStatCheck?: boolean;
 }
 
 export interface GitRemoteStatusDetails {
@@ -158,6 +162,8 @@ export interface CreateWorktreeOptions {
   readonly worktreesDirectory?: string;
   /** Clone the checkout from the macOS worktree checkout cache. */
   readonly fastCheckout?: boolean;
+  /** From `prepareWorktreeCheckout`; its scope must stay open until the worktree exists. */
+  readonly preparedCheckout?: PreparedCheckout | undefined;
   /**
    * The caller writes the index right away, so finish the index refresh before returning instead
    * of swapping it in later under index.lock.
@@ -338,6 +344,8 @@ export interface GitRemoteStatusOptions {
   readonly refreshUpstream?: boolean;
   /** False skips the base-branch lookups and reports `aheadOfDefaultCount`, and `aheadCount` without an upstream, as 0. */
   readonly includeAheadOfDefault?: boolean;
+  /** Fail if Git cannot compare a tracked branch, so a failed read cannot suppress a push. */
+  readonly requireUpstreamDivergence?: boolean;
 }
 
 /**
@@ -413,6 +421,7 @@ export class GitVcsDriver extends Context.Service<
   {
     readonly execute: (input: ExecuteGitInput) => Effect.Effect<ExecuteGitResult, GitCommandError>;
     readonly status: (input: VcsStatusInput) => Effect.Effect<VcsStatusResult, GitCommandError>;
+    readonly readNonDefaultBranch: (cwd: string) => Effect.Effect<string | null, GitCommandError>;
     readonly readCurrentBranch: (cwd: string) => Effect.Effect<string | null, GitCommandError>;
     readonly statusDetails: (
       cwd: string,
@@ -510,6 +519,15 @@ export class GitVcsDriver extends Context.Service<
       options?: CreateWorktreeOptions,
     ) => Effect.Effect<VcsCreateWorktreeResult, GitCommandError>;
     /**
+     * Starts cloning the cached checkout nearest `refName`, so a caller that must first fetch the
+     * worktree's commit has the files by then. Returns at once, and closing the scope deletes a
+     * clone no worktree took. The commit itself is still only read by `createWorktree`.
+     */
+    readonly prepareWorktreeCheckout: (
+      cwd: string,
+      refName: string,
+    ) => Effect.Effect<PreparedCheckout, never, Scope.Scope>;
+    /**
      * Checks out a worktree's submodules as worktree creation does, honoring the same setting.
      * Best effort: a failure is logged and leaves them incomplete.
      */
@@ -577,10 +595,20 @@ export class GitVcsDriver extends Context.Service<
     readonly removeWorktree: (
       input: VcsRemoveWorktreeInput & { readonly allowUntracked?: boolean },
     ) => Effect.Effect<void, GitCommandError>;
+    /**
+     * Forgets the worktree at `path` when its folder is missing or empty, and the one on `branch`
+     * when its folder is missing.
+     */
     readonly pruneWorktrees: (input: {
       readonly cwd: string;
+      readonly path: string;
+      readonly branch?: string;
     }) => Effect.Effect<void, GitCommandError>;
-    readonly listWorktreePaths: (cwd: string) => Effect.Effect<string[], GitCommandError>;
+    /** `include` skips registrations before their per-worktree Git probe. */
+    readonly listWorktreePaths: (
+      cwd: string,
+      include?: (worktree: string) => boolean,
+    ) => Effect.Effect<string[], GitCommandError>;
     readonly deleteLocalBranch: (
       input: GitDeleteLocalBranchInput,
     ) => Effect.Effect<void, GitCommandError>;

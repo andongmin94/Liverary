@@ -12,8 +12,8 @@ import { errorDisplayMessage } from "@liverary/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
-
 import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
+import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { Button } from "../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../components/ui/standalone-page";
@@ -25,7 +25,6 @@ import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
 import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
-import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { WorkspaceShell } from "../workspaceViews";
 
 function showsWorkspace(pathname: string, status: string) {

@@ -1,5 +1,5 @@
 import { scopedThreadKey } from "@liverary/client-runtime/environment";
-import type { ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { useSyncExternalStore } from "react";
 
 import { createMemoryStorage } from "./lib/storage";

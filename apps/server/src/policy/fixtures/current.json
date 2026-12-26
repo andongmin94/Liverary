@@ -458,6 +458,7 @@
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
     "linkedEnvironments": false,
+    "mcpGateway": false,
     "providers": {
       "allowedDrivers": ["codex", "claudeAgent", "antigravity"],
       "instances": {

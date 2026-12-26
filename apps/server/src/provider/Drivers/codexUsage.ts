@@ -1,6 +1,7 @@
 import { ServerConfig } from "../../config.ts";
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
-import type { CodexSettings } from "@liverary/contracts";
+import type { CodexSettings } from "@liverary/contracts/settings";
+import type { UsageTokenTotals } from "@liverary/contracts/usage";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -12,7 +13,6 @@ import {
   type UsageRecord,
   type UsageSpeed,
 } from "@liverary/provider-core/server/usage";
-import type { UsageTokenTotals } from "@liverary/contracts";
 
 import * as CodexUsageHistory from "../../usage/CodexUsageHistory.ts";
 import { resolveCodexHomeLayout } from "./CodexHomeLayout.ts";

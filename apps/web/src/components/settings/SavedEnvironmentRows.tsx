@@ -1,5 +1,4 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-
 import { SessionPermissions } from "./SessionPermissions";
 import {
   ChevronRightIcon,
@@ -12,7 +11,8 @@ import {
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
-import { type EnvironmentId, resolveEnvironmentMachineKind } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@liverary/contracts/server";
 import {
   connectionRoutes,
   hasSavedBearerRoute,
@@ -21,9 +21,7 @@ import {
   environmentMcpUrl,
 } from "@liverary/client-runtime/connection";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../../i18n/messages";
-
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { cn } from "../../lib/utils";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
@@ -49,7 +47,7 @@ import {
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
 import { environmentCatalog } from "~/connection/catalog";
-import { type EnvironmentPresentation } from "~/state/environments";
+import type { EnvironmentPresentation } from "~/state/environments";
 import { APP_VERSION } from "~/branding";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "~/state/server";
@@ -58,6 +56,7 @@ import {
   ServerUpdateAction,
   ServerUpdateProgress,
 } from "../ServerUpdateAction";
+import { m as koreanMessages } from "~/i18n/messages";
 
 type SavedBackendListRowProps = {
   environment: EnvironmentPresentation;

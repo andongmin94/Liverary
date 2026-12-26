@@ -1,13 +1,15 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import type {
+  DesktopSnapShotShortcutAvailability,
+  DesktopSnapShotSetupAction,
+} from "@liverary/contracts/ipc";
 import {
   isModifierPairShortcut,
   type ClientSettingsPatch,
-  type DesktopSnapShotShortcutAvailability,
-  type DesktopSnapShotSetupAction,
   type SnapShotShortcut,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
 import { PlayIcon } from "lucide-react";
 import { settlePromise } from "@liverary/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";

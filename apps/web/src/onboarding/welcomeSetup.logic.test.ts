@@ -1,12 +1,7 @@
-import {
-  type ProviderAuthState,
-  ProviderDriverKind,
-  type ProviderInstallState,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@liverary/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ProviderAuthState, ProviderInstallState } from "@liverary/contracts/providerSetup";
+import type { ServerProvider } from "@liverary/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   agentSetupSteps,
   enqueueSetup,

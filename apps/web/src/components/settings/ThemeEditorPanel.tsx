@@ -16,7 +16,6 @@ import {
   THEME_FILE_VERSION,
   createVividThemeColors,
   getCustomThemes,
-  getStandardThemeColors,
   getThemeColorsForMode,
   getThemeModes,
   installCustomTheme,
@@ -31,6 +30,7 @@ import {
   type ThemeColorRole,
   type ThemeDefinition,
 } from "../../themePalette";
+import { getStandardThemeColors } from "@liverary/shared/themeColors";
 import { useViewportSize } from "../../hooks/useViewportSize";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -978,7 +978,6 @@ export function ThemeEditorPanel({
       <Input
         autoFocus
         size="sm"
-        dir="auto"
         onChange={(event) => {
           setName(event.currentTarget.value);
           setError(null);

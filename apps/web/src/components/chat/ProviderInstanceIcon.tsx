@@ -7,7 +7,7 @@ import {
   providerInstanceTabMetrics,
 } from "@liverary/client-runtime/state/provider-instance-display";
 
-import { ProviderDriverKind } from "@liverary/contracts";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import {
   AnthropicIcon,
   AntigravityIcon,

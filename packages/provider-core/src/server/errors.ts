@@ -1,4 +1,4 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import * as Schema from "effect/Schema";
 
 export class ProviderDriverError extends Schema.TaggedError<ProviderDriverError>()(

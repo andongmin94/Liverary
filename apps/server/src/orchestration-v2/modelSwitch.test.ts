@@ -1,8 +1,6 @@
-import {
-  MessageId,
-  ProviderInstanceId,
-  type OrchestrationV2ThreadProjection,
-} from "@liverary/contracts";
+import { MessageId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@liverary/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
 import { modelSwitchSince } from "./modelSwitch.ts";

@@ -4,12 +4,11 @@ import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import {
-  ProjectId,
-  ThreadId,
-  type DesktopAppActivationRequest,
-  type DesktopAppActivationResponse,
-} from "@liverary/contracts";
+import { ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type {
+  DesktopAppActivationRequest,
+  DesktopAppActivationResponse,
+} from "@liverary/contracts/desktopAppActivation";
 import { resolveDesktopAppControlAddress } from "@liverary/shared/desktopAppControl";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import { it } from "@effect/vitest";

@@ -1,8 +1,6 @@
-import type {
-  ComposerContextClipboardFragment,
-  ScopedThreadRef,
-  ThreadPullRequestLink,
-} from "@liverary/contracts";
+import type { ComposerContextClipboardFragment } from "@liverary/contracts/composerContextClipboard";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { ThreadPullRequestLink } from "@liverary/contracts/threadPullRequest";
 import { threadContextRecord } from "@liverary/shared/composerContextReferences";
 import { appThreadLink } from "@liverary/shared/threadLinks";
 

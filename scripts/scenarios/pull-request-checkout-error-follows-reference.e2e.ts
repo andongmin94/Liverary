@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import type { GitResolvePullRequestResult } from "@liverary/contracts";
+import type { GitResolvePullRequestResult } from "@liverary/contracts/git";
 import { expect } from "e2e";
 
 import { test, WEB } from "./liverary.ts";

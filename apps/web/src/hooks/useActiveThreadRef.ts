@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@liverary/contracts";
+import type { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { useState } from "react";
 
 function toThreadRef(

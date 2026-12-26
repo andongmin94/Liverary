@@ -4,7 +4,8 @@ import {
   scopedThreadKey,
   scopeProjectRef,
 } from "@liverary/client-runtime/environment";
-import type { DesktopPreviewFavicon, ScopedProjectRef, ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedProjectRef, ScopedThreadRef } from "@liverary/contracts/environment";
+import type { DesktopPreviewFavicon } from "@liverary/contracts/ipc";
 import * as Option from "effect/Option";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";

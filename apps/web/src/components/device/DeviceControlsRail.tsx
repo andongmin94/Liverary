@@ -1,4 +1,4 @@
-import type { DeviceHostSummary, DevicePlatform } from "@liverary/contracts";
+import type { DeviceHostSummary, DevicePlatform } from "@liverary/contracts/device";
 import {
   Camera,
   ChevronLeft,

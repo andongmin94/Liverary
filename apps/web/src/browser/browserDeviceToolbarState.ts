@@ -1,4 +1,4 @@
-import type { PreviewViewportSetting } from "@liverary/contracts";
+import type { PreviewViewportSetting } from "@liverary/contracts/preview";
 
 export async function commitViewportAndAspectRatio(
   setting: PreviewViewportSetting,

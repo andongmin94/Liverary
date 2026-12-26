@@ -1,4 +1,3 @@
-import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { formatConjunctionList } from "@liverary/client-runtime/list-format";
 import {
   defaultInstanceIdForDriver,
@@ -8,11 +7,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
 } from "@liverary/contracts";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@liverary/client-runtime/state/runtime";
+import { type AtomCommandResult } from "@liverary/client-runtime/state/runtime";
 import { getLocale, msg, plural, part } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 
@@ -226,96 +221,6 @@ export type ProviderUpdateRunOutcome =
       readonly driver: ProviderDriverKind;
     }
   | { readonly status: "failed"; readonly line: string };
-
-export function getProviderUpdateRunOutcome(
-  run: ProviderUpdateRun,
-  resolve: MessageResolver = koreanMessages,
-): ProviderUpdateRunOutcome {
-  if (isAtomCommandInterrupted(run.result)) return { status: "interrupted" };
-  const label = `${run.machineLabel} · ${PROVIDER_DISPLAY_NAMES[run.driver] ?? run.driver}`;
-  if (run.result._tag === "Failure") {
-    const error = squashAtomCommandFailure(run.result);
-    return {
-      status: "failed",
-      line: `${label}: ${thrownErrorMessage(error, resolve) ?? resolve(msg("Provider update failed."))}`,
-    };
-  }
-  const provider = run.result.value.providers.find(
-    (candidate) => candidate.instanceId === run.instanceId,
-  );
-  const updateState = provider?.updateState;
-  return updateState?.status === "succeeded"
-    ? {
-        status: "updated",
-        driver: run.driver,
-      }
-    : {
-        status: "failed",
-        line: `${label}: ${updateState?.message ?? resolve(msg("Provider update did not finish."))}`,
-      };
-}
-
-export function countUpdatedProviders(outcomes: ReadonlyArray<ProviderUpdateRunOutcome>) {
-  return new Set(
-    outcomes.flatMap((outcome) => (outcome.status === "updated" ? [outcome.driver] : [])),
-  ).size;
-}
-
-export function getProviderUpdateRunToastView(
-  runs: ReadonlyArray<ProviderUpdateRun>,
-  resolve: MessageResolver = koreanMessages,
-): {
-  readonly type: "success" | "error";
-  readonly title: string;
-  readonly description: string;
-} | null {
-  const settled = runs
-    .map((run) => getProviderUpdateRunOutcome(run, resolve))
-    .filter((outcome) => outcome.status !== "interrupted");
-  if (settled.length === 0) {
-    return null;
-  }
-  const failureLines = settled.flatMap((outcome) =>
-    outcome.status === "failed" ? [outcome.line] : [],
-  );
-  if (failureLines.length === 0) {
-    const count = countUpdatedProviders(settled);
-    return {
-      type: "success",
-      title:
-        count === 1
-          ? resolve(msg("Provider updated"))
-          : resolve(
-              msg`${plural(
-                { count },
-                {
-                  one: part`${{ count }} providers updated`,
-                  other: part`${{ count }} providers updated`,
-                },
-              )}`,
-            ),
-      description: getProviderUpdatedDescription(count, resolve),
-    };
-  }
-  return {
-    type: "error",
-    title:
-      failureLines.length < settled.length
-        ? resolve(
-            msg`${plural(
-              { total: settled.length },
-              {
-                one: part`${{ failed: failureLines.length }} of ${{ total: settled.length }} provider updates failed`,
-                other: part`${{ failed: failureLines.length }} of ${{ total: settled.length }} provider updates failed`,
-              },
-            )}`,
-          )
-        : settled.length === 1
-          ? resolve(msg("Provider update failed"))
-          : resolve(msg("Provider updates failed")),
-    description: failureLines.join("\n"),
-  };
-}
 
 function getUpdateFinishedAt(provider: ServerProvider): string | null {
   return provider.updateState?.finishedAt ?? null;

@@ -2,11 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 
 import { scopeProjectRef } from "@liverary/client-runtime/environment";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import type {
   DesktopPreviewAnnotationVoiceConfig,
   DesktopPreviewAnnotationVoiceEvent,
-  ScopedThreadRef,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { useEffect, useRef } from "react";

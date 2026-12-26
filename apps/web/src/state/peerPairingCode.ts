@@ -1,8 +1,8 @@
 import { createPeerPairingCodeCommand } from "@liverary/client-runtime/state/peerPairingCode";
 import { runAtomCommand, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
-import type { AuthMcpClientAccess, EnvironmentId } from "@liverary/contracts";
+import type { AuthMcpClientAccess } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import * as Result from "effect/Result";
-
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 

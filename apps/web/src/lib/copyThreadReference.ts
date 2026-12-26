@@ -7,12 +7,10 @@ import {
   threadChipCopyTarget,
   type ThreadReferenceCopyTarget,
 } from "@liverary/client-runtime/thread-reference";
-import type {
-  ComposerContextClipboardFragment,
-  EnvironmentId,
-  ScopedThreadRef,
-  ThreadPullRequestLink,
-} from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ComposerContextClipboardFragment } from "@liverary/contracts/composerContextClipboard";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { ThreadPullRequestLink } from "@liverary/contracts/threadPullRequest";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextFragment,
@@ -113,7 +111,16 @@ function pullRequestCopyTarget(url: string, resolve: MessageResolver): ActiveRef
         },
       )} link`,
     ),
-    paletteSearchTerms: ["copy", "pull request", "pr", "mr", "link", "url", "reference"],
+    paletteSearchTerms: [
+      "copy",
+      "pull request",
+      "pr",
+      "merge request",
+      "mr",
+      "link",
+      "url",
+      "reference",
+    ],
     successTitle: resolve(
       msg`${select(
         { term },

@@ -1,16 +1,16 @@
 import { ANTIGRAVITY_BUILTIN_SKILL_SCOPE } from "./Drivers/AntigravitySkills.ts";
 import { resolveProviderProbeTimeoutMs } from "@liverary/provider-core/server/snapshotProbe";
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  ProviderDriverKind,
-  type AntigravitySettings,
-  type ProviderSetupError,
-  type RuntimeMode,
-  type ServerProvider,
-  type ServerProviderModel,
-  type ServerProviderSlashCommand,
-  type ServerProviderUsageLimits,
-} from "@liverary/contracts";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@liverary/contracts/model";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
+import type { ProviderSetupError } from "@liverary/contracts/providerSetup";
+import type { ServerProviderUsageLimits } from "@liverary/contracts/providerUsageLimits";
+import type {
+  ServerProvider,
+  ServerProviderModel,
+  ServerProviderSlashCommand,
+} from "@liverary/contracts/server";
+import type { AntigravitySettings } from "@liverary/contracts/settings";
 import { createModelCapabilities } from "@liverary/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

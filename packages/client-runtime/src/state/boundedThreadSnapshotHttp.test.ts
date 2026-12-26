@@ -1,4 +1,5 @@
-import { OrchestrationV2ThreadBoundedSnapshot, ThreadId } from "@liverary/contracts";
+import { ThreadId } from "@liverary/contracts/baseSchemas";
+import { OrchestrationV2ThreadBoundedSnapshot } from "@liverary/contracts/orchestrationV2";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -2,7 +2,7 @@ import type {
   DesktopRuntimeInfo,
   DesktopUpdateReleaseNote,
   DesktopUpdateState,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 
 function nextStatusAfterDownloadFailure(
   currentState: DesktopUpdateState,

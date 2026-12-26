@@ -2,7 +2,8 @@ import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { splitFilePathPosition } from "@liverary/shared/fileLinks";
 import { isMacPlatform, isWindowsPlatform } from "./lib/utils";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, type EnvironmentId } from "@liverary/contracts";
+import { AuthOrchestrationOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { useMessages, msg } from "gt-react";
 import type { DragEvent } from "react";
 

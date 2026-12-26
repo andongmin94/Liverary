@@ -160,7 +160,7 @@ export function isDirectUploadConnection(
   if (tag !== "PrimaryConnectionTarget" && tag !== "BearerConnectionTarget") return false;
   try {
     const kind = directAddressKind(new URL(connection!.httpBaseUrl).hostname, tailscalePeer);
-    return kind === "loopback" || kind === "tailnet" || kind === "vpn";
+    return kind === "loopback" || kind === "lan" || kind === "tailnet" || kind === "vpn";
   } catch {
     return false;
   }
@@ -507,4 +507,14 @@ export function pendingRouteOrder(
 
 export function sshTargetKey(target: DesktopSshEnvironmentTarget): string {
   return JSON.stringify([target.alias, target.hostname, target.username, target.port]);
+}
+
+export type IndirectUploadRoute = "other";
+export function indirectUploadRoute(
+  connection: Parameters<typeof isDirectUploadConnection>[0],
+  tailscalePeer = false,
+): IndirectUploadRoute | null {
+  return connection === null || isDirectUploadConnection(connection, tailscalePeer)
+    ? null
+    : "other";
 }

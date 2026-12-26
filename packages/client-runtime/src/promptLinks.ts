@@ -1,17 +1,15 @@
-import {
-  repositoryGroupingKeyOf,
-  type EnvironmentId,
-  type ModelSelection,
-  type PullRequestLinkedThreadsResult,
-  type RepositoryIdentity,
-  type ServerProvider,
-  type ThreadLinkedPullRequest,
-  type ThreadId,
-  type ThreadPullRequestLink,
-} from "@liverary/contracts";
+import type { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { repositoryGroupingKeyOf, type RepositoryIdentity } from "@liverary/contracts/environment";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { PullRequestLinkedThreadsResult } from "@liverary/contracts/pullRequest";
+import type { ServerProvider } from "@liverary/contracts/server";
+import type {
+  ThreadLinkedPullRequest,
+  ThreadPullRequestLink,
+} from "@liverary/contracts/threadPullRequest";
 import { canonicalRepositoryPath } from "@liverary/shared/git";
 import { resolveSelectableModel, type SelectableModelOption } from "@liverary/shared/model";
-import type { AsyncResult } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type {
   NewThreadLink,
   PromptLinkPullRequest,
@@ -174,7 +172,10 @@ export function pickPromptLinkPullRequestThread(
   return null;
 }
 
-const PROVIDER_ALIASES: Record<string, string> = { claude: "claudeagent" };
+const PROVIDER_ALIASES: Record<string, string> = {
+  claude: "claudeagent",
+  copilot: "githubcopilot",
+};
 
 /**
  * Ready instances are searched before warning ones for the requested model. `exact` is

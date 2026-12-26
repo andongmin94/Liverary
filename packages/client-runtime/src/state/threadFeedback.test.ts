@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { MessageId } from "@liverary/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { MessageId } from "@liverary/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import {
   codexFeedbackNotice,

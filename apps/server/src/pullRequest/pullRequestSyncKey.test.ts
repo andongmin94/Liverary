@@ -1,4 +1,6 @@
-import { ProjectId, SourceControlProviderKind, type RepositoryIdentity } from "@liverary/contracts";
+import { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { RepositoryIdentity } from "@liverary/contracts/environment";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { describe, expect, it } from "vite-plus/test";
 
 import { pullRequestSyncKey } from "./pullRequestSyncKey.ts";

@@ -1,7 +1,7 @@
 import { offersLinkedEnvironments } from "@liverary/client-runtime/link-request";
 import { createThreadHandoffEnvironmentAtoms } from "@liverary/client-runtime/state/peerLinks";
-import type { EnvironmentId } from "@liverary/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { createThreadDialog } from "../components/chat/threadOverlayRetention";
 import { connectionAtomRuntime } from "../connection/runtime";

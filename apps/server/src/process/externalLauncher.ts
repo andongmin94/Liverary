@@ -15,7 +15,7 @@ import {
   type EditorId,
   type FileManagerRevealKind,
   type LaunchEditorInput,
-} from "@liverary/contracts";
+} from "@liverary/contracts/editor";
 import { stripAppImageRuntimeEnv } from "@liverary/shared/appImageRuntimeEnv";
 import { resolveEditorCommand } from "@liverary/shared/editor";
 import * as HostProcess from "@liverary/shared/HostProcess";
@@ -49,7 +49,7 @@ export {
   ExternalLauncherUnknownEditorError,
   ExternalLauncherUnsupportedEditorError,
   ExternalLauncherUnsupportedTargetError,
-} from "@liverary/contracts";
+} from "@liverary/contracts/editor";
 export type { LaunchEditorInput };
 interface EditorLaunch {
   readonly editor: EditorId;

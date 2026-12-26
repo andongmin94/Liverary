@@ -1,4 +1,4 @@
-import { ThreadId } from "@liverary/contracts";
+import { ThreadId } from "@liverary/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

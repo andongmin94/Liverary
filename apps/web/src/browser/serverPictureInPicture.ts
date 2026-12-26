@@ -3,7 +3,7 @@ import {
   createPreviewStreamClient,
   type PreviewStreamClient,
 } from "@liverary/client-runtime/preview/server-browser-stream";
-import type { EnvironmentId, ThreadId } from "@liverary/contracts";
+import type { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { scopedThreadKey } from "@liverary/client-runtime/environment";
 import { previewPdfAssetUrl } from "@liverary/shared/preview";
 import { useSyncExternalStore } from "react";

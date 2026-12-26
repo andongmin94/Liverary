@@ -1,4 +1,4 @@
-import type { TurnItemId } from "@liverary/contracts";
+import type { TurnItemId } from "@liverary/contracts/baseSchemas";
 import {
   appendTerminalOutput,
   EMPTY_TERMINAL_OUTPUT,

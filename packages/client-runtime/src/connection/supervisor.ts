@@ -298,6 +298,7 @@ export class EnvironmentSupervisor extends Context.Service<
     readonly target: ConnectionTarget;
     readonly state: SubscriptionRef.SubscriptionRef<SupervisorConnectionState>;
     readonly session: SubscriptionRef.SubscriptionRef<Option.Option<RpcSession.RpcSession>>;
+    readonly closed?: Effect.Effect<void>;
     /** Socket that is synchronizing initial config; lets shell sync pipeline on open. */
     readonly openingSession?: SubscriptionRef.SubscriptionRef<Option.Option<RpcSession.RpcSession>>;
     readonly prepared: SubscriptionRef.SubscriptionRef<Option.Option<PreparedConnection>>;
@@ -352,6 +353,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         ? offlineState(initialIntent, 0, 0, null)
         : connectingState(initialIntent, 0, 1, null),
   );
+  const closed = yield* Deferred.make<void>();
   const session = yield* SubscriptionRef.make<Option.Option<RpcSession.RpcSession>>(Option.none());
   const openingSession = yield* SubscriptionRef.make<Option.Option<RpcSession.RpcSession>>(
     Option.none(),
@@ -1240,11 +1242,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     const active = establishment.exit.value;
     if (Option.isSome(switchingTo)) {
       const landed = connectionRouteId(active.prepared.target);
-      if (
-        landed !== switchingTo.value &&
-        (active.attemptedRouteIds === undefined ||
-          active.attemptedRouteIds.includes(switchingTo.value))
-      ) {
+      if (landed !== switchingTo.value) {
         yield* coolDownRoute(switchingTo.value);
       }
     }
@@ -1521,7 +1519,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
 
   // Registered before the fibers below so closing the scope interrupts them first.
   // A loop still running when the queue shuts down would report that as a failure.
-  yield* Effect.addFinalizer(() => Queue.shutdown(signals).pipe(Effect.andThen(clearLease)));
+  yield* Effect.addFinalizer(() =>
+    Deferred.succeed(closed, undefined).pipe(
+      Effect.andThen(Queue.shutdown(signals)),
+      Effect.andThen(clearLease),
+    ),
+  );
   // A defect in a background listener would otherwise end it for good, silently.
   // Untraced: a span here would stay open for the supervisor's whole lifetime.
   const keepRunning = Effect.fnUntraced(
@@ -1651,6 +1654,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   );
 
   return EnvironmentSupervisor.of({
+    closed: Deferred.await(closed),
     updateEntry: Effect.fn("EnvironmentSupervisor.updateEntry")((next) =>
       Ref.set(currentEntry, next),
     ),

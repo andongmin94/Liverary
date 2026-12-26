@@ -1,11 +1,8 @@
 import { parseScopedThreadKey } from "@liverary/client-runtime/environment";
-import {
-  AuthPreviewOperateScope,
-  type DesktopPreviewBridge,
-  type DesktopPreviewOpenLinkEvent,
-  type EnvironmentId,
-  FILL_PREVIEW_VIEWPORT,
-} from "@liverary/contracts";
+import { AuthPreviewOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { DesktopPreviewBridge, DesktopPreviewOpenLinkEvent } from "@liverary/contracts/ipc";
+import { FILL_PREVIEW_VIEWPORT } from "@liverary/contracts/preview";
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@liverary/client-runtime/state/runtime";
 import { type ComponentProps, useState } from "react";

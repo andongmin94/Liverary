@@ -1,4 +1,4 @@
-import { ThreadId } from "@liverary/contracts";
+import { ThreadId } from "@liverary/contracts/baseSchemas";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { useThreadSelectionStore } from "./threadSelectionStore";

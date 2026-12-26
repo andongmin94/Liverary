@@ -1,13 +1,14 @@
-import type { EnvironmentId, ServerConfig, ServerSelfUpdateCapability } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ServerSelfUpdateCapability } from "@liverary/contracts/environment";
+import type { ServerConfig } from "@liverary/contracts/server";
 import type { ServerUpdateState } from "@liverary/client-runtime/state/server";
 import { compareSemverVersions, parseSemver } from "@liverary/shared/semver";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
-import { m as koreanMessages } from "~/i18n/messages";
-
 import { APP_VERSION } from "./branding";
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
 import type { MessageResolver } from "./i18n/messages";
+import { m as koreanMessages } from "~/i18n/messages";
 
 export interface VersionMismatch {
   readonly clientVersion: string;

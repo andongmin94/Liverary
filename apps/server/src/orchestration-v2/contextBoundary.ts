@@ -1,10 +1,10 @@
+import type { ScheduledTaskId } from "@liverary/contracts/baseSchemas";
 import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
-  ScheduledTaskId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 
 import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
 
@@ -35,6 +35,8 @@ export function scheduledRunTaskId(
     index = { byRun: new Map(), byMessage: new Map() };
     for (const item of turnItems) {
       if (item.type !== "user_message") continue;
+      // A notification can start the run, leaving a steer as its first user message.
+      if (item.inputIntent !== "turn_start" && item.inputIntent !== "queued_turn") continue;
       if (item.runId !== null) {
         const first = index.byRun.get(item.runId);
         if (first === undefined || item.ordinal < first.ordinal) index.byRun.set(item.runId, item);
@@ -118,7 +120,9 @@ export function providerThreadsRetiredByCompaction(
   }
   const retired = new Set<OrchestrationV2ProviderThread["id"]>();
   for (const providerThread of roots) {
-    const lastRunOrdinal = providerThread.lastRunOrdinal;
+    // Imported, forked, and turn-0-rewound roots hold native history; pending reservations do not.
+    const lastRunOrdinal =
+      providerThread.lastRunOrdinal ?? (providerThread.nativeThreadRef === null ? null : 0);
     if (lastRunOrdinal === null) continue;
     for (const [compactedId, ordinal] of compactedAt) {
       if (compactedId !== providerThread.id && ordinal > lastRunOrdinal) {
@@ -128,4 +132,27 @@ export function providerThreadsRetiredByCompaction(
     }
   }
   return retired;
+}
+
+export function startedByScheduledFreshRun(
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
+  providerThread: OrchestrationV2ProviderThread,
+): boolean {
+  const { runs, turnItems } = projection;
+  return runs.some(
+    (run) =>
+      run.ordinal === providerThread.firstRunOrdinal &&
+      (isScheduledFreshRun(run, turnItems) ||
+        // A fresh-session schedule that launched the thread sent its first run without freshContext;
+        // once another run continued that session, it is the thread's conversation.
+        (run.ordinal === 1 &&
+          providerThread.lastRunOrdinal === run.ordinal &&
+          runs.some(
+            (other) =>
+              other.status !== "queued" &&
+              !cancelledBeforeStart(other) &&
+              isScheduledFreshRun(other, turnItems) &&
+              scheduledRunTaskId(other, turnItems) === scheduledRunTaskId(run, turnItems),
+          ))),
+  );
 }

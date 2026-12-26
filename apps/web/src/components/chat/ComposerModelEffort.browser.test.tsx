@@ -1,9 +1,6 @@
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderOptionSelection,
-  type ServerProviderModel,
-} from "@liverary/contracts";
+import type { ProviderOptionSelection } from "@liverary/contracts/model";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProviderModel } from "@liverary/contracts/server";
 import { createModelCapabilities } from "@liverary/shared/model";
 import { useState } from "react";
 import { createPortal } from "react-dom";

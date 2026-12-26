@@ -1,9 +1,8 @@
+import type { RunId, ThreadId } from "@liverary/contracts/baseSchemas";
 import type {
   OrchestrationV2Run,
   OrchestrationV2StoredEvent,
-  RunId,
-  ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

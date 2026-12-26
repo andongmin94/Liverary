@@ -1,4 +1,4 @@
-import { CommandId, type ThreadId } from "@liverary/contracts";
+import { CommandId, type ThreadId } from "@liverary/contracts/baseSchemas";
 import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

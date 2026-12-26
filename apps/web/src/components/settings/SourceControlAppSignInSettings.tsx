@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-import type { EnvironmentId, SourceControlSignInPrompt } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { SourceControlSignInPrompt } from "@liverary/contracts/sourceControl";
 import {
   readHostCredentialSettings,
   type SourceControlAppSignIn,
@@ -240,7 +241,7 @@ export function SourceControlAppSignInSettings({
             <Button
               size="icon-xs"
               variant="ghost"
-              aria-label={gt`Copy code`}
+              aria-label={isCopied ? gt`Copied` : gt`Copy code`}
               onClick={() => copyToClipboard(waiting.userCode, undefined)}
             >
               {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}

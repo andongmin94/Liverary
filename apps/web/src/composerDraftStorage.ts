@@ -21,8 +21,8 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import type { PersistStorage, StorageValue } from "zustand/middleware";
 
-import { getLocalStorageItem } from "./hooks/useLocalStorage";
-import { createDeferredStorage, createMemoryStorage } from "./lib/storage";
+import { createComposerDraftImageStorage } from "./lib/composerDraftImageStorage";
+import { createDeferredStorage, createMemoryStorage, mergeTabRecord } from "./lib/storage";
 import { ReviewCommentContextSchema } from "./reviewCommentContext";
 
 export const COMPOSER_DRAFT_STORAGE_KEY = "liverary:composer-drafts:v1";
@@ -140,34 +140,13 @@ const PersistedComposerDraftStoreState = Schema.Struct({
 });
 export type PersistedComposerDraftStoreState = typeof PersistedComposerDraftStoreState.Type;
 
-const PersistedComposerDraftStoreStorage = Schema.Struct({
-  version: Schema.Number,
-  state: PersistedComposerDraftStoreState,
-});
-
 interface ComposerDraftWrite {
   readonly text: string;
   /** This tab's own state as of the write; entries it still matches were not edited here. */
   readonly local: PersistedComposerDraftStoreState;
   readonly merged: PersistedComposerDraftStoreState;
+  readonly images: ReadonlyMap<string, string>;
   readonly cleared: ReadonlySet<string>;
-}
-function mergeDraftRecord<V>(
-  stored: Readonly<Record<string, V>> | undefined,
-  local: Readonly<Record<string, V>>,
-  baseline: Readonly<Record<string, V>>,
-  mergeChanged?: (value: V, previous: V, stored: V | undefined, key: string) => V,
-): Record<string, V> {
-  const merged = { ...stored };
-  for (const key of new Set([...Object.keys(local), ...Object.keys(baseline)])) {
-    if (Equal.equals(local[key], baseline[key])) continue;
-    const value = local[key];
-    if (value === undefined) delete merged[key];
-    else if (mergeChanged && baseline[key] !== undefined)
-      merged[key] = mergeChanged(value, baseline[key], stored?.[key], key);
-    else merged[key] = value;
-  }
-  return merged;
 }
 
 /** Writes only what this tab changed since its last write over what other tabs saved since. */
@@ -182,7 +161,7 @@ function mergeComposerDraftStates(
     return value === undefined ? {} : { [key]: value };
   };
   return {
-    draftsByThreadKey: mergeDraftRecord(
+    draftsByThreadKey: mergeTabRecord(
       stored.draftsByThreadKey,
       local.draftsByThreadKey,
       baseline.draftsByThreadKey,
@@ -196,12 +175,12 @@ function mergeComposerDraftStates(
           ? { ...draft, attachments: saved?.attachments ?? [] }
           : draft,
     ),
-    draftThreadsByThreadKey: mergeDraftRecord(
+    draftThreadsByThreadKey: mergeTabRecord(
       stored.draftThreadsByThreadKey,
       local.draftThreadsByThreadKey,
       baseline.draftThreadsByThreadKey,
     ),
-    logicalProjectDraftThreadKeyByLogicalProjectKey: mergeDraftRecord(
+    logicalProjectDraftThreadKeyByLogicalProjectKey: mergeTabRecord(
       stored.logicalProjectDraftThreadKeyByLogicalProjectKey,
       local.logicalProjectDraftThreadKeyByLogicalProjectKey,
       baseline.logicalProjectDraftThreadKeyByLogicalProjectKey,
@@ -227,26 +206,6 @@ export function persistedComposerDraftHasUserContent(
     draft.replyTo !== undefined
   );
 }
-export function readPersistedAttachmentsFromStorage(
-  threadKey: string,
-): ReadonlyArray<PersistedComposerImageAttachment> {
-  if (threadKey.length === 0) {
-    return [];
-  }
-  try {
-    const persisted = getLocalStorageItem(
-      COMPOSER_DRAFT_STORAGE_KEY,
-      PersistedComposerDraftStoreStorage,
-    );
-    if (!persisted || persisted.version !== COMPOSER_DRAFT_STORAGE_VERSION) {
-      return [];
-    }
-    return persisted.state.draftsByThreadKey[threadKey]?.attachments ?? [];
-  } catch {
-    return [];
-  }
-}
-
 /** Keep the captured store intact until the debounced write actually needs its snapshot. */
 export function createComposerDraftStorage(
   partializeComposerDraftStoreState: (
@@ -274,15 +233,30 @@ export function createComposerDraftStorage(
   // unchanged (undo, failed send) equals the last save and is skipped like any unedited draft.
   const composerDraftClearedKeys = new Set<string>();
 
+  const composerDraftImages = createComposerDraftImageStorage(composerDraftBaseStorage);
   function readStoredComposerDraftState(): PersistedComposerDraftStoreState | null {
     const text = composerDraftBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
-    if (typeof text !== "string") return null;
-    if (text === composerDraftLastWrite?.text) return composerDraftLastWrite.merged;
+    if (typeof text === "string" && text === composerDraftLastWrite?.text) {
+      return composerDraftLastWrite.merged;
+    }
+    let parsed: StorageValue<PersistedComposerDraftStoreState> | null = null;
     try {
-      const parsed = JSON.parse(text) as StorageValue<PersistedComposerDraftStoreState>;
-      return parsed.version === COMPOSER_DRAFT_STORAGE_VERSION ? parsed.state : null;
+      if (typeof text === "string") parsed = JSON.parse(text);
+    } catch {}
+    composerDraftImages.restore(parsed);
+    return parsed?.version === COMPOSER_DRAFT_STORAGE_VERSION ? parsed.state : null;
+  }
+
+  function readPersistedAttachmentsFromStorage(
+    threadKey: string,
+  ): ReadonlyArray<PersistedComposerImageAttachment> {
+    if (threadKey.length === 0) {
+      return [];
+    }
+    try {
+      return readStoredComposerDraftState()?.draftsByThreadKey[threadKey]?.attachments ?? [];
     } catch {
-      return null;
+      return [];
     }
   }
 
@@ -311,8 +285,9 @@ export function createComposerDraftStorage(
     );
     const merged =
       stored && baseline ? mergeComposerDraftStates(stored, local, baseline, cleared) : local;
-    const text = JSON.stringify({ state: merged, version: value.version });
-    composerDraftPendingWrite = { text, local, merged, cleared };
+    const { state, images } = composerDraftImages.extract(merged);
+    const text = JSON.stringify({ state, version: value.version });
+    composerDraftPendingWrite = { text, local, merged, images, cleared };
     return text;
   }
 
@@ -327,23 +302,30 @@ export function createComposerDraftStorage(
       },
       setItem: (name, text) => {
         try {
-          composerDraftBaseStorage.setItem(name, text);
+          if (composerDraftPendingWrite?.text !== text) {
+            composerDraftBaseStorage.setItem(name, text);
+          } else {
+            composerDraftImages.write(name, text, composerDraftPendingWrite.images);
+            composerDraftLastWrite = composerDraftPendingWrite;
+            for (const key of composerDraftPendingWrite.cleared)
+              composerDraftClearedKeys.delete(key);
+            confirmWrittenAttachments(composerDraftLastWrite.merged);
+          }
+          if (typeof window !== "undefined") {
+            void window.desktopBridge?.flushLocalStorage?.().catch(() => undefined);
+          }
         } catch {
           setSaveFailed(true);
           dropUnsavedAttachments();
           return false;
         }
         setSaveFailed(false);
-        if (composerDraftPendingWrite?.text === text) {
-          composerDraftLastWrite = composerDraftPendingWrite;
-          for (const key of composerDraftPendingWrite.cleared) composerDraftClearedKeys.delete(key);
-          confirmWrittenAttachments(composerDraftLastWrite.merged);
-        }
         return true;
       },
       removeItem: (name) => {
         try {
           composerDraftBaseStorage.removeItem(name);
+          composerDraftImages.clear();
         } catch {
           // Ignore storage removal errors.
         }
@@ -363,7 +345,14 @@ export function createComposerDraftStorage(
       if (typeof raw !== "string") {
         return null;
       }
-      return JSON.parse(raw) as StorageValue<ComposerPersistState>;
+      const parsed = JSON.parse(raw) as StorageValue<PersistedComposerDraftStoreState>;
+      composerDraftImages.restore(parsed);
+      try {
+        composerDraftImages.removeUnused();
+      } catch {
+        // Unused pictures only take space; the next load tries again.
+      }
+      return parsed;
     },
     setItem: (name, value) => composerDebouncedStorage.setItem(name, value),
     removeItem: (name) => composerDebouncedStorage.removeItem(name),
@@ -388,6 +377,8 @@ export function createComposerDraftStorage(
     captureBaseline(state: ComposerDraftStoreState) {
       composerDraftLoadedState = partializeComposerDraftStoreState(state);
     },
+    readStoredComposerDraftState,
+    readPersistedAttachmentsFromStorage,
     flush: composerDebouncedStorage.flush,
   };
 }

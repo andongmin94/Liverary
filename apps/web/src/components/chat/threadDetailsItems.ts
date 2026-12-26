@@ -1,4 +1,4 @@
-import type { ClientSettings } from "@liverary/contracts";
+import type { ClientSettings } from "@liverary/contracts/settings";
 import { arrayMove } from "@dnd-kit/sortable";
 import { msg } from "gt-react";
 

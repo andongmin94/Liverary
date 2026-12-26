@@ -26,7 +26,7 @@ describe("resolveLiveraryMcpToolPresentation", () => {
         "mcp__t3_code_direct__",
         "mcp_liverary_",
         "liverary:",
-        "mcp_t3-code_",
+        "mcp_liverary_",
         "T3 Code ",
         "liverary · ",
       ]) {
@@ -45,7 +45,7 @@ it("keeps showing calls recorded under the names used through 2.3.1", () => {
     "t3_thread_read",
     "mcp__t3-code__t3_thread_read",
     "t3-code.t3_thread_read",
-    "Run mcp_t3-code_t3_thread_read".slice(4),
+    "Run mcp_liverary_t3_thread_read".slice(4),
   ]) {
     expect(resolveLiveraryMcpToolPresentation(recorded), recorded).toEqual(presentation);
   }

@@ -11,12 +11,9 @@ import {
   staleLinkChoices,
   linkRequestFailureMessage,
 } from "@liverary/client-runtime/link-request";
-import {
-  AuthAccessWriteScope,
-  type AuthMcpClientAccess,
-  type EnvironmentId,
-  type PeerLinkSummary,
-} from "@liverary/contracts";
+import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { PeerLinkSummary } from "@liverary/contracts/peerLink";
 import {
   isAtomCommandInterrupted,
   atomCommandFailureMessage,

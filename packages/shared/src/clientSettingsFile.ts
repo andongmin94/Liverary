@@ -1,4 +1,4 @@
-import { ClientSettingsSchema } from "@liverary/contracts";
+import { ClientSettingsSchema } from "@liverary/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

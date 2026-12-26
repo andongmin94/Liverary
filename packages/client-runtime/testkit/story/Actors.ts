@@ -1,10 +1,10 @@
-import { EnvironmentId, type ServerConfigStreamEvent } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ServerConfigStreamEvent } from "@liverary/contracts/server";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { expect } from "@effect/vitest";
-
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,

@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@liverary/contracts";
+import type { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
 import type { ClientSettings } from "@liverary/contracts/settings";
 import { msg, type Msg } from "gt-react";
 

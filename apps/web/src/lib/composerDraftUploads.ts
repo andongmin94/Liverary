@@ -1,4 +1,4 @@
-import type { ScopedProjectRef, ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedProjectRef, ScopedThreadRef } from "@liverary/contracts/environment";
 import { scopedThreadKey } from "@liverary/client-runtime/environment";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";

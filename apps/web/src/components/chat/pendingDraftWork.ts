@@ -2,7 +2,7 @@ import { msg } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
 import { hasPendingKeys } from "./pendingKeys";
 import { toastManager } from "../ui/toast";
-import { invalidatePendingSubmit } from "./preparingComposerImages";
+import { invalidatePendingSubmit } from "./preparingImageStore";
 
 // Count per draft so overlapping pastes cannot release each other and strand chips.
 class PendingDraftWork {

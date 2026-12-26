@@ -1,4 +1,5 @@
-import { type AssistantCitation, EnvironmentId, MessageId, ThreadId } from "@liverary/contracts";
+import type { AssistantCitation } from "@liverary/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,

@@ -1,4 +1,4 @@
-import type { RepositoryIdentity } from "@liverary/contracts";
+import type { RepositoryIdentity } from "@liverary/contracts/environment";
 
 import { sourceControlClients, type ChangeRequestTerminology } from "./sourceControlClients.ts";
 import { mSource, msg } from "gt-i18n";
@@ -12,21 +12,25 @@ export function parsePullRequestReference(input: string): string | null {
     return null;
   }
 
-  const normalizedInput =
-    sourceControlClients.definitions
-      .map((definition) => definition.checkoutCommandArgument(trimmed))
-      .find((argument) => argument !== null) ?? trimmed;
+  const argument = sourceControlClients.definitions
+    .map((definition) => definition.checkoutCommandArgument(trimmed))
+    .find((value) => value !== null);
+  const normalizedInput = argument?.replace(/^(["'])((?:(?!\1)\S)+)\1$/u, "$2") ?? trimmed;
   if (normalizedInput.length === 0) {
     return null;
   }
 
-  if (sourceControlClients.parseChangeRequestUrl(normalizedInput) !== null) {
+  if (
+    sourceControlClients.parseChangeRequestUrl(normalizedInput) !== null &&
+    sourceControlClients.parseChangeRequestUrl(normalizedInput) !== null
+  ) {
     return normalizedInput;
   }
 
   const numberMatch = PULL_REQUEST_NUMBER_PATTERN.exec(normalizedInput);
   if (numberMatch?.[1]) {
-    return numberMatch[1];
+    const number = Number(numberMatch[1]);
+    return Number.isSafeInteger(number) && number > 0 ? numberMatch[1] : null;
   }
 
   return null;

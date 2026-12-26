@@ -1,9 +1,9 @@
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PullRequestRef,
   PullRequestStack,
   PullRequestMergeMethod,
-} from "@liverary/contracts";
+} from "@liverary/contracts/pullRequest";
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { ClockIcon, RefreshCwIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useMessages, msg, T, useGT, Var, plural, part, select } from "gt-react";

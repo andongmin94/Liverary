@@ -1,9 +1,9 @@
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   type HostPressure,
   HostPressureKind,
   hostPressureWarningKinds,
-} from "@liverary/contracts";
+} from "@liverary/contracts/resourceTelemetry";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 

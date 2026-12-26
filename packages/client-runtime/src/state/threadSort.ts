@@ -1,4 +1,4 @@
-import type { ProjectId } from "@liverary/contracts";
+import type { ProjectId } from "@liverary/contracts/baseSchemas";
 import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@liverary/contracts/settings";
 import {
   generateSpreadPinOrderKeys,

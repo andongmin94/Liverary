@@ -4,9 +4,9 @@ import {
   AuthMcpApprovalError,
   AuthMcpClientAccess,
   AuthMcpAuthorizationRequest,
-  isRuntimeModeAbove,
   parseMcpApprovalCode,
-} from "@liverary/contracts";
+} from "@liverary/contracts/auth";
+import { isRuntimeModeAbove } from "@liverary/contracts/providerPolicy";
 import { managedRuntimeModeCeilingMessage } from "@liverary/client-runtime/contract-labels";
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { isLoopbackHost } from "@liverary/shared/preview";

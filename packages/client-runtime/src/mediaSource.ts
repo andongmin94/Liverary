@@ -1,4 +1,5 @@
-import type { AssetResource, ThreadId } from "@liverary/contracts";
+import type { AssetResource } from "@liverary/contracts/assets";
+import type { ThreadId } from "@liverary/contracts/baseSchemas";
 import {
   audioMimeTypeFromExtension,
   mediaMimeType,

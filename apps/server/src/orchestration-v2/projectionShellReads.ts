@@ -1,3 +1,10 @@
+import { overlayThreadUpdatedAt } from "./projectionPayloads.ts";
+import { PULL_REQUEST_WATCH_CANDIDATE_CONDITION } from "./pullRequestWatch.ts";
+import {
+  OPEN_REMOTE_DELEGATED_TASK,
+  REMOTE_DELEGATED_TASK_CONDITION,
+} from "./remoteDelegatedTask.ts";
+import { type ThreadPayloadRow, decodeThreadRow } from "./projectionPayloads.ts";
 import * as Digest from "effect/crypto/Digest";
 import { threadErrorSummary } from "@liverary/shared/orchestrationV2ThreadError";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
@@ -33,7 +40,6 @@ import {
   ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION,
   type PayloadRow,
   encodeIdList,
-  decodeThreadPayload,
   decodeProviderThreadPayload,
   decodeRuntimeRequestPayload,
   decodeTurnItemPayload,
@@ -70,6 +76,7 @@ type ShellPendingTurnItemRow = PayloadRow & {
 type ShellThreadRow = {
   readonly thread_id: string;
   readonly payload_json: string;
+  readonly updated_at: string;
   readonly inherits_history: number;
   readonly worktree_path: string | null;
   readonly latest_run_id: string | null;
@@ -125,6 +132,7 @@ type SettlementThreadRow = Pick<
   ShellThreadRow,
   | "thread_id"
   | "payload_json"
+  | "updated_at"
   | "latest_run_id"
   | "latest_run_status"
   | "latest_run_requested_at"
@@ -146,6 +154,7 @@ const shellIndexLineage = (row: {
   readonly parent_thread_id: string | null;
   readonly root_thread_id: string;
   readonly side_chat: number | null;
+  readonly workflow_step: number | null;
 }): OrchestrationV2ThreadShell["lineage"] => ({
   parentThreadId: row.parent_thread_id === null ? null : ThreadId.make(row.parent_thread_id),
   relationshipToParent:
@@ -154,6 +163,7 @@ const shellIndexLineage = (row: {
       : null,
   rootThreadId: ThreadId.make(row.root_thread_id),
   ...(row.side_chat === null ? {} : { sideChat: row.side_chat === 1 }),
+  ...(row.workflow_step === null ? {} : { workflowStep: row.workflow_step === 1 }),
 });
 
 const PullRequestThread = OrchestrationV2AppThreadJsonSchema.mapFields(
@@ -192,6 +202,28 @@ const decodePullRequestThread = Schema.decodeUnknownEffect(
   Schema.fromJsonString(PullRequestThread),
 );
 
+const decodeSubagentThreadIds = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(ThreadId)),
+);
+
+const SweepThread = OrchestrationV2AppThreadJsonSchema.mapFields((fields) => ({
+  ...PullRequestThread.fields,
+  handoff: fields.handoff,
+  activeProviderThreadId: fields.activeProviderThreadId,
+  delegatedFrom: fields.delegatedFrom,
+  guestShare: fields.guestShare,
+  pinnedAt: fields.pinnedAt,
+  autoSettleDisabledAt: fields.autoSettleDisabledAt,
+  snoozedUntil: fields.snoozedUntil,
+  snoozedAt: fields.snoozedAt,
+  lastSnoozeWakeAt: fields.lastSnoozeWakeAt,
+}));
+const decodeSweepThread = Schema.decodeUnknownEffect(Schema.fromJsonString(SweepThread));
+
+const decodePullRequestThreadRow = (row: ThreadPayloadRow) =>
+  decodePullRequestThread(row.payload_json).pipe(
+    Effect.map((thread) => overlayThreadUpdatedAt(thread, row.updated_at)),
+  );
 export function makeProjectionShellReads(
   sql: SqlClient.SqlClient,
   digests: Digest.Digest["Service"],
@@ -375,7 +407,8 @@ export function makeProjectionShellReads(
       AND message.role = 'user'
       ${
         authored
-          ? sql`AND json_extract(message.payload_json, '$.createdBy') = 'user'
+          ? sql`AND json_valid(message.payload_json)
+                AND json_extract(message.payload_json, '$.createdBy') = 'user'
                 AND json_extract(message.payload_json, '$.scheduledTaskId') IS NULL`
           : sql``
       }
@@ -416,6 +449,7 @@ export function makeProjectionShellReads(
             SELECT
               t.thread_id,
               t.payload_json,
+              t.updated_at,
               ${inheritsShellHistory} AS inherits_history,
               json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
               presented.run_id AS latest_run_id,
@@ -870,12 +904,21 @@ export function makeProjectionShellReads(
     return { providerThreadsByThreadId, pendingTurnItemsByThreadId };
   });
 
+  // Settlement and PR sweeps hold all matching rows. Drop unused fields before the
+  // SQLite worker copies them to the server, using only keys from the stored schema.
+  const unusedSweepPaths = sql.literal(
+    Object.keys(OrchestrationV2AppThreadJsonSchema.fields)
+      .filter((key) => !Object.hasOwn(SweepThread.fields, key))
+      .map((key) => `'$.${key}'`)
+      .join(", "),
+  );
   const getSettlementCandidates: ProjectionStoreV2Shape["getSettlementCandidates"] = (threadId) =>
     sql
       .withTransaction(
         Effect.gen(function* () {
           const rows = yield* sql<SettlementThreadRow>`
-            SELECT t.thread_id, t.payload_json,
+            SELECT t.thread_id, json_remove(t.payload_json, ${unusedSweepPaths}) AS payload_json,
+              t.updated_at,
               r.run_id AS latest_run_id,
               r.status AS latest_run_status,
               r.requested_at AS latest_run_requested_at,
@@ -1010,7 +1053,10 @@ export function makeProjectionShellReads(
             });
           return yield* Effect.forEach(rows, (row) =>
             Effect.gen(function* () {
-              const thread = yield* decodeThreadPayload(row.payload_json);
+              const thread = overlayThreadUpdatedAt(
+                yield* decodeSweepThread(row.payload_json),
+                row.updated_at,
+              );
               const status = shellStatusFromStoredRunStatus(row.latest_run_status);
               const latestRunId = row.latest_run_id === null ? null : RunId.make(row.latest_run_id);
               return {
@@ -1069,17 +1115,9 @@ export function makeProjectionShellReads(
     readonly subagent_id: string;
   }>`
       SELECT thread_id, subagent_id FROM orchestration_v2_projection_subagents
-      WHERE origin = 'app_owned'
-        AND child_thread_id IS NULL
-        AND json_type(payload_json, '$.remoteChild') = 'object'
-        AND (
-          json_type(payload_json, '$.result') = 'null'
-          OR (
-            json_extract(payload_json, '$.status') IN ('cancelled', 'interrupted')
-            AND json_type(payload_json, '$.remoteChild.stoppedThere') IS NOT 'true'
-          )
-          OR json_type(payload_json, '$.remoteChild.stoppedThere') = 'false'
-        )
+        INDEXED BY orchestration_v2_projection_subagents_remote_idx
+      WHERE ${sql.literal(REMOTE_DELEGATED_TASK_CONDITION)}
+        AND ${sql.literal(OPEN_REMOTE_DELEGATED_TASK)} = 1
     `.pipe(
     Effect.map((rows) =>
       rows.map((row) => ({
@@ -1105,7 +1143,7 @@ export function makeProjectionShellReads(
       function* (threadId, options) {
         // Keep the pull request filter identical to migration 123's WHERE so sweeps walk that index.
         const rows = yield* sql<PayloadRow & { readonly thread_id: string }>`
-          SELECT thread_id, payload_json
+          SELECT thread_id, json_remove(payload_json, ${unusedSweepPaths}) AS payload_json
           FROM orchestration_v2_projection_threads
           WHERE deleted_at IS NULL${threadId === undefined ? sql`` : sql` AND thread_id = ${threadId}`}
             ${options?.includeArchived === true ? sql`` : sql`AND archived_at IS NULL`}
@@ -1124,7 +1162,7 @@ export function makeProjectionShellReads(
               cacheHits++;
               return cached.thread;
             }
-            return yield* decodeThreadPayload(row.payload_json).pipe(
+            return yield* decodeSweepThread(row.payload_json).pipe(
               Effect.map((thread): ProjectionThreadPullRequests => ({
                 id: thread.id,
                 projectId: thread.projectId,
@@ -1195,7 +1233,7 @@ export function makeProjectionShellReads(
       >;
     }) {
       const { row, itemCount, providerThreadsByThreadId, pendingTurnItemsByThreadId } = input;
-      const thread = yield* decodeThreadPayload(row.payload_json);
+      const thread = yield* decodeThreadRow(row);
       const latestUserAuthoredMessageAt =
         row.latest_user_authored_message_at === null
           ? null
@@ -1524,8 +1562,8 @@ export function makeProjectionShellReads(
           : sql` OR t.thread_id IN (SELECT value FROM json_each(${encodeIdList(settled.threadIds)}))`;
     const { rows, sequenceRows } = yield* sql.withTransaction(
       Effect.gen(function* () {
-        const rows = yield* sql<PayloadRow>`
-          SELECT t.payload_json FROM orchestration_v2_projection_threads t
+        const rows = yield* sql<ThreadPayloadRow>`
+        SELECT t.payload_json, t.updated_at FROM orchestration_v2_projection_threads t
           WHERE ${visible}${settled === undefined ? sql`` : sql` AND (${unsettled}${backfill})`}
           ORDER BY t.updated_at ASC, t.thread_id ASC
         `;
@@ -1538,7 +1576,7 @@ export function makeProjectionShellReads(
     );
     // Decode after releasing the reader, keeping rows and sequence from the same transaction.
     const threads = yield* Effect.forEach(rows, (row) =>
-      decodePullRequestThread(row.payload_json).pipe(
+      decodePullRequestThreadRow(row).pipe(
         Effect.map((thread) => ({ ...thread, pullRequests: threadPullRequestsOf(thread) })),
       ),
     );
@@ -1586,22 +1624,28 @@ export function makeProjectionShellReads(
         FROM orchestration_v2_projection_provider_threads provider_thread
         WHERE ${providerThreadHasPendingTasksSql}
       )
-      -- Only a thread with a pull request link reads its payload. CASE, not AND: SQLite
-      -- 3.50 evaluates both AND operands here.
-      OR CASE WHEN ${indexedField("$.pullRequests[0]", "json_type")} IS NOT NULL
-        THEN EXISTS (
-          SELECT 1 FROM json_each(t.payload_json, '$.pullRequests') link
-          WHERE json_type(link.value, '$.watch') IS NOT NULL
-        )
-        ELSE 0 END
+      -- One list for the whole read: only watch candidates parse their links. CASE, not AND:
+      -- SQLite 3.50 evaluates both AND operands here.
+      OR t.thread_id IN (
+        SELECT w.thread_id FROM orchestration_v2_projection_threads w
+          INDEXED BY orchestration_v2_projection_threads_pull_request_watch_idx
+        WHERE ${sql.literal(PULL_REQUEST_WATCH_CANDIDATE_CONDITION)}
+          AND CASE WHEN (CASE WHEN json_valid(w.payload_json)
+              THEN json_type(w.payload_json, '$.pullRequests[0]') END) IS NOT NULL
+            THEN EXISTS (
+              SELECT 1 FROM json_each(w.payload_json, '$.pullRequests') link
+              WHERE json_type(link.value, '$.watch') IS NOT NULL
+            )
+            ELSE 0 END
+      )
     `;
 
-  // Match the active shell index, whose lineage omits workflowStep.
   const activeListedShellSql = sql`
     t.deleted_at IS NULL
     AND t.archived_at IS NULL
     AND ${indexedField("$.lineage.relationshipToParent")} IS NOT 'subagent'
     AND ${indexedField("$.lineage.sideChat")} IS NOT 1
+    AND ${indexedField("$.lineage.workflowStep")} IS NOT 1
   `;
 
   const getAgentAwarenessSnapshot = Effect.fn("ProjectionStore.getAgentAwarenessSnapshot")(
@@ -1620,32 +1664,38 @@ export function makeProjectionShellReads(
               readonly thread_id: string;
               readonly is_child: number;
             }>`
-                SELECT t.thread_id, 0 AS is_child
+                -- One active index walk for listed threads, subagents, and recently completed
+                -- side chats, so the live-work lists are built once.
+                SELECT t.thread_id, ${indexedField("$.lineage.relationshipToParent")} IS 'subagent' AS is_child
                 FROM orchestration_v2_projection_threads t
-                WHERE ${activeListedShellSql}
+                  INDEXED BY orchestration_v2_projection_threads_active_shell_idx
+                WHERE t.deleted_at IS NULL
+                  AND t.archived_at IS NULL
                   AND (
-                    ${mayBeLiveSql}
-                    OR EXISTS (
-                      SELECT 1 FROM orchestration_v2_projection_runs r
-                      WHERE r.thread_id = t.thread_id
-                        AND r.status <> 'queued'
-                        AND NOT (
-                          r.status = 'cancelled'
-                          AND json_extract(r.payload_json, '$.startedAt') IS NULL
-                        )
-                        AND (r.completed_at IS NULL) = 0
-                        AND r.completed_at > ${completedAfter}
+                    (
+                      (
+                        ${indexedField("$.lineage.relationshipToParent")} IS 'subagent'
+                        OR ${indexedField("$.lineage.sideChat")} IS NOT 1
+                      )
+                      AND (${mayBeLiveSql})
+                    )
+                    OR (
+                      ${indexedField("$.lineage.relationshipToParent")} IS NOT 'subagent'
+                      AND EXISTS (
+                        SELECT 1 FROM orchestration_v2_projection_runs r
+                        WHERE r.thread_id = t.thread_id
+                          AND r.status <> 'queued'
+                          AND NOT (
+                            r.status = 'cancelled'
+                            AND json_extract(r.payload_json, '$.startedAt') IS NULL
+                          )
+                          AND (r.completed_at IS NULL) = 0
+                          AND r.completed_at > ${completedAfter}
+                      )
                     )
                   )
                 UNION ALL
-                SELECT t.thread_id, 1 AS is_child
-                FROM orchestration_v2_projection_threads t
-                WHERE t.deleted_at IS NULL
-                  AND t.archived_at IS NULL
-                  AND ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
-                  AND (${mayBeLiveSql})
-                UNION ALL
-                -- A side chat reaches its parent only through a wait that needs the user.
+                -- A side chat also reaches its parent through a wait that needs the user.
                 SELECT t.thread_id, 1 AS is_child
                 FROM orchestration_v2_projection_threads t
                 WHERE t.deleted_at IS NULL
@@ -1742,6 +1792,7 @@ export function makeProjectionShellReads(
             latestRunQuiet: state.latestRunQuiet,
             pendingRuntimeRequest: state.pendingRuntimeRequest,
             pendingBackgroundTasks: state.pendingBackgroundTasks,
+            runningSubagentCount: state.runningSubagentCount,
           })),
         ),
       );
@@ -1792,16 +1843,19 @@ export function makeProjectionShellReads(
 
   const listActiveSubagentThreadIds = Effect.fn("ProjectionStore.listActiveSubagentThreadIds")(
     function* () {
-      const rows = yield* sql<{ readonly thread_id: string }>`
-        SELECT thread_id
-        FROM orchestration_v2_projection_threads t
-        WHERE deleted_at IS NULL
-          AND archived_at IS NULL
-          AND ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
-        -- This order lets SQLite read the relationship from the active shell index without parsing each payload.
-        ORDER BY updated_at
+      // A shell resume can have thousands of children. Send one string from the SQLite
+      // worker and keep the inner scan ordered by the active shell index.
+      const [row] = yield* sql<{ readonly ids: string }>`
+        SELECT json_group_array(thread_id) AS ids FROM (
+          SELECT thread_id
+          FROM orchestration_v2_projection_threads t
+          WHERE deleted_at IS NULL
+            AND archived_at IS NULL
+            AND ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
+          ORDER BY updated_at
+        )
       `;
-      return rows.map((row) => ThreadId.make(row.thread_id));
+      return yield* decodeSubagentThreadIds(row?.ids ?? "[]");
     },
     Effect.mapError(shellSnapshotReadError),
   );
@@ -1849,6 +1903,7 @@ export function makeProjectionShellReads(
       readonly parent_thread_id: string | null;
       readonly root_thread_id: string;
       readonly side_chat: number | null;
+      readonly workflow_step: number | null;
       readonly delegated_from_environment_id: string | null;
       readonly delegated_from_thread_id: string | null;
       readonly delegated_from_title: string | null;
@@ -1867,6 +1922,7 @@ export function makeProjectionShellReads(
           ${indexedField("$.lineage.parentThreadId")} AS parent_thread_id,
           ${indexedField("$.lineage.rootThreadId")} AS root_thread_id,
           ${indexedField("$.lineage.sideChat")} AS side_chat,
+          ${indexedField("$.lineage.workflowStep")} AS workflow_step,
           ${indexedField("$.delegatedFrom.environmentId")} AS delegated_from_environment_id,
           ${indexedField("$.delegatedFrom.threadId")} AS delegated_from_thread_id,
           ${indexedField("$.delegatedFrom.title")} AS delegated_from_title,
@@ -1879,13 +1935,12 @@ export function makeProjectionShellReads(
           -- and pending background work. Each source is one list for the whole read, found
           -- through its partial index, so finished threads cost no lookups.
           (${mayBeLiveSql}) AS may_be_live,
-          -- One list for the whole read, found through the child_thread_id index. A lookup per
-          -- thread would parse the payload of every subagent row.
+          -- One list for the whole read, from the partial index alone. Pinned: SQLite otherwise
+          -- picks child_thread_idx and parses every remote task's payload.
           t.thread_id IN (
-            SELECT subagent.thread_id FROM orchestration_v2_projection_subagents subagent
-            WHERE subagent.origin = 'app_owned'
-              AND subagent.child_thread_id IS NULL
-              AND json_type(subagent.payload_json, '$.remoteChild') = 'object'
+            SELECT thread_id FROM orchestration_v2_projection_subagents
+              INDEXED BY orchestration_v2_projection_subagents_remote_idx
+            WHERE ${sql.literal(REMOTE_DELEGATED_TASK_CONDITION)}
           ) AS has_remote_tasks
         FROM orchestration_v2_projection_threads t
         WHERE t.deleted_at IS NULL
@@ -1919,10 +1974,58 @@ export function makeProjectionShellReads(
     }));
   }, Effect.mapError(shellSnapshotReadError));
 
+  const listActiveThreadPage: ProjectionStoreV2Shape["listActiveThreadPage"] = Effect.fn(
+    "ProjectionStore.listActiveThreadPage",
+  )(function* ({ projectId, cursor, limit }) {
+    const projectFilter =
+      projectId === null
+        ? sql``
+        : sql`
+      AND t.project_id = ${projectId}
+      AND t.updated_at BETWEEN
+        (SELECT MIN(updated_at) FROM orchestration_v2_projection_threads WHERE project_id = ${projectId})
+        AND (SELECT MAX(updated_at) FROM orchestration_v2_projection_threads WHERE project_id = ${projectId})`;
+    // Read whole timestamp ties at both page edges. SQLite's binary id order differs
+    // from localeCompare, so only JavaScript can decide which tied ids belong on the page.
+    const rows = yield* sql<{
+      readonly id: ThreadId | null;
+      readonly updated_at: string | null;
+      readonly total: number;
+      readonly skipped: number;
+    }>`
+      WITH active AS NOT MATERIALIZED (
+        SELECT t.thread_id, t.updated_at FROM orchestration_v2_projection_threads t
+          INDEXED BY orchestration_v2_projection_threads_active_shell_idx
+        WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
+          AND ${indexedField("$.lineage.sideChat")} IS NOT 1
+          AND ${indexedField("$.lineage.workflowStep")} IS NOT 1
+          ${projectFilter}
+      ), page AS MATERIALIZED (
+        SELECT updated_at FROM active ORDER BY updated_at DESC LIMIT ${limit} OFFSET ${cursor}
+      ), counts AS (
+        SELECT COUNT(*) AS total,
+          COUNT(*) FILTER (WHERE updated_at > (SELECT MAX(updated_at) FROM page)) AS skipped
+        FROM active
+      ), tied AS MATERIALIZED (
+        SELECT thread_id AS id, updated_at FROM active
+        WHERE updated_at BETWEEN (SELECT MIN(updated_at) FROM page) AND (SELECT MAX(updated_at) FROM page)
+      )
+      SELECT counts.*, tied.* FROM counts LEFT JOIN tied ON TRUE
+    `;
+    const total = rows[0]?.total ?? 0;
+    const start = cursor - (rows[0]?.skipped ?? 0);
+    const threads = rows.flatMap(({ id, updated_at }) =>
+      id === null || updated_at === null ? [] : [{ id, updatedAt: updated_at }],
+    );
+    threads.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id));
+    return { total, threads: threads.slice(start, start + limit) };
+  }, Effect.mapError(shellSnapshotReadError));
+
   const listActiveThreads = Effect.fn("ProjectionStore.listActiveThreads")(function* (
     projectId?: ProjectId,
     liveCandidatesOnly?: boolean,
     threadId?: ThreadId,
+    archived?: boolean,
   ) {
     // After ANALYZE SQLite can scan the table and parse every payload for PR links.
     // The active shell index stores whether a thread has links.
@@ -1965,7 +2068,7 @@ export function makeProjectionShellReads(
           json_extract(t.payload_json, '$.snoozedUntil') AS snoozed_until
         FROM orchestration_v2_projection_threads t ${index}
         WHERE t.deleted_at IS NULL
-          AND t.archived_at IS NULL
+          ${archived ? sql`AND t.archived_at IS NOT NULL` : sql`AND t.archived_at IS NULL`}
           ${projectId === undefined ? sql`` : sql`AND t.project_id = ${projectId}`}
           ${threadId === undefined ? sql`` : sql`AND t.thread_id = ${threadId}`}
           ${liveCandidatesOnly ? sql`AND (${mayBeLiveSql})` : sql``}
@@ -1974,10 +2077,7 @@ export function makeProjectionShellReads(
       id: ThreadId.make(row.thread_id),
       projectId: ProjectId.make(row.project_id),
       title: row.title,
-      lineage: {
-        ...shellIndexLineage(row),
-        ...(row.workflow_step === 1 ? { workflowStep: true } : {}),
-      },
+      lineage: shellIndexLineage(row),
       ...(row.delegated_from_environment_id === null || row.delegated_from_thread_id === null
         ? {}
         : {
@@ -2054,6 +2154,7 @@ export function makeProjectionShellReads(
           AND t.archived_at IS NULL
           AND ${field("$.lineage.relationshipToParent")} IS NOT 'subagent'
           AND ${field("$.lineage.sideChat")} IS NOT 1
+          AND ${field("$.lineage.workflowStep")} IS NOT 1
           AND ${field("$.settledOverride")} = 'settled'
           ${projectIds === undefined ? sql`` : sql`AND t.project_id IN ${sql.in(projectIds)}`}
       `;
@@ -2103,7 +2204,6 @@ export function makeProjectionShellReads(
     sql<{ readonly thread_id: ThreadId; readonly cwd: string }>`
         SELECT thread_id, json_extract(payload_json, '$.cwd') AS cwd
         FROM orchestration_v2_projection_checkpoint_scopes
-        ORDER BY thread_id, ordinal_within_parent ASC, scope_id ASC
       `.pipe(
       Effect.map((rows) => Map.groupBy(rows, (row) => row.thread_id)),
       Effect.mapError(shellSnapshotReadError),
@@ -2128,6 +2228,11 @@ export function makeProjectionShellReads(
     countThreads,
     listActiveShellIndex,
     listActiveThreads,
+    listActiveThreadPage,
+    readShellRows,
+    decodeShells,
+    selectShellThreadRows,
+    shellSnapshotReadError,
     getThreadLinkMetadata,
     getThreadTitles,
     listOlderSettledThreads,

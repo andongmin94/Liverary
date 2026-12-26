@@ -2,10 +2,10 @@ import {
   retainTerminalSnapshotHistory,
   skipTerminalSnapshotContinuation,
   TERMINAL_SEQUENCE_GROUND,
-  type TerminalSessionSnapshot,
   terminalSequenceEnd,
   terminalSequenceStateAfter,
-} from "@liverary/contracts";
+  type TerminalSessionSnapshot,
+} from "@liverary/contracts/terminal";
 
 export interface TerminalOutputChunk {
   readonly startOffset: number;

@@ -1,4 +1,4 @@
-import type { SourceControlProviderKind } from "@liverary/contracts";
+import type { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import type {
   SourceControlDriver,
   SourceControlDriverInstance,

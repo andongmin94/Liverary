@@ -2,11 +2,11 @@ import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 
 import { createAdvertisedEndpoint } from "@liverary/shared/advertisedEndpoint";
-import {
-  ExecutionEnvironmentDescriptor,
-  type AdvertisedEndpoint,
-  type AdvertisedEndpointProvider,
-} from "@liverary/contracts";
+import { ExecutionEnvironmentDescriptor } from "@liverary/contracts/environment";
+import type {
+  AdvertisedEndpoint,
+  AdvertisedEndpointProvider,
+} from "@liverary/contracts/remoteAccess";
 import {
   buildTailscaleHttpsBaseUrl,
   isTailscaleIpv4Address,

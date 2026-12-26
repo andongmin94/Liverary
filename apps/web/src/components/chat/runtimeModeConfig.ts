@@ -2,11 +2,9 @@ import {
   managedRuntimeModeDenial,
   providerRuntimeModeLimitMessage,
 } from "@liverary/client-runtime/contract-labels";
-import type {
-  ManagedPolicySummary,
-  ProviderRuntimeModeLimit,
-  RuntimeMode,
-} from "@liverary/contracts";
+import type { ManagedPolicySummary } from "@liverary/contracts/managedPolicy";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
+import type { ProviderRuntimeModeLimit } from "@liverary/contracts/server";
 import { msg, type Msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "~/i18n/messages";

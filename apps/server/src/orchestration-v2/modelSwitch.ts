@@ -1,9 +1,9 @@
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import {
   isCompactionCommandMessage,
-  type ModelSelection,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 import { modelSelectionsEqual } from "@liverary/shared/model";
 import { runRanAfter } from "@liverary/shared/orchestrationV2ThreadError";
 

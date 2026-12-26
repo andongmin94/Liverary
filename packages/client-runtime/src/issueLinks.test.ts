@@ -1,6 +1,6 @@
-import { EnvironmentId, ProjectId, SourceControlProviderKind } from "@liverary/contracts";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { describe, expect, it } from "vite-plus/test";
-
 import { resolveIssueLinkTarget } from "./issueLinks.ts";
 
 const project = (id: string, repository: string, origin?: string) =>

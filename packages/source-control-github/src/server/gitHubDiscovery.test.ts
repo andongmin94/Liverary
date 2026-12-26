@@ -1,4 +1,5 @@
-import { ServerSettings, SourceControlProviderKind } from "@liverary/contracts";
+import { ServerSettings } from "@liverary/contracts/settings";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseScopedProjectKey, scopedProjectKey } from "@liverary/client-runtime/environment";
-import type { EnvironmentId, ProjectCloneSnapshot, ScopedProjectRef } from "@liverary/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@liverary/contracts/environment";
+import type { ProjectCloneSnapshot } from "@liverary/contracts/projectClone";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { create } from "zustand";
 
 import { environmentServerConfigsAtom } from "./server";

@@ -1,4 +1,4 @@
-import type { EnvironmentId, ProjectId } from "@liverary/contracts";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
 
 interface FilterProject {
   readonly id: ProjectId;

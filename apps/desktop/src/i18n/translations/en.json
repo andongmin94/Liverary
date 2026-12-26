@@ -520,5 +520,10 @@
   "f4b67f746d309236": "The bundled WSL backend binary (node-pty) could not be loaded in this distro. This usually means an unsupported CPU architecture or incompatible system libraries (glibc). Use a glibc-based x64/arm64 WSL distro such as Ubuntu; if you already are, please report this with your distro and the output of `uname -m`.",
   "5d441beed8d63320": "Could not read media.",
   "081d006a55c5a114": "Imported cookies could not be flushed to disk.",
-  "0aafa4fff829e6a6": ["Could not write imported cookie ", ["cookieName"], " for ", ["url"], "."]
+  "0aafa4fff829e6a6": ["Could not write imported cookie ", ["cookieName"], " for ", ["url"], "."],
+  "7ac6c5e098aabe51": "wslpath timed out waiting for WSL to respond.",
+  "98f22d2462790e6b": "Turn off local environment?",
+  "8e5feceb38ad311e": "The background service is already running, so Liverary can't start its own server. The service keeps running, and you can connect to it in Settings → Environments.",
+  "ef38662af2745542": "Turn off and open",
+  "e7526290d42a763c": ["Open ", ["appName"]]
 }

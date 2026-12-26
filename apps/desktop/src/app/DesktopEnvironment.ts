@@ -2,7 +2,7 @@ import type {
   DesktopAppBranding,
   DesktopRuntimeArch,
   DesktopRuntimeInfo,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

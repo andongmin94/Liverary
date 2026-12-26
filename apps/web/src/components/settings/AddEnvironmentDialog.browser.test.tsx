@@ -1,14 +1,17 @@
-import { Atom, AsyncResult } from "effect/reactivity";
-import * as Option from "effect/Option";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { AtomCommandResult } from "@liverary/client-runtime/state/runtime";
-import { SshConnectionProfile, SshConnectionTarget } from "@liverary/client-runtime/connection";
-import { EnvironmentId, type DesktopDiscoveredSshHost } from "@liverary/contracts";
 import { useState } from "react";
 import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import { render, stubGlobal } from "../../../test/render";
 import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { AddEnvironmentPrefill } from "~/state/linkedThreadView";
+import { AddEnvironmentDialog } from "./AddEnvironmentDialog";
+import * as Option from "effect/Option";
+import { SshConnectionProfile, SshConnectionTarget } from "@liverary/client-runtime/connection";
+import type { DesktopDiscoveredSshHost } from "@liverary/contracts";
 import type { EnvironmentPresentation } from "~/state/environments";
 
 const mocks = vi.hoisted(() => ({
@@ -50,9 +53,6 @@ vi.mock(import("~/state/server"), async (original) => ({
   ...(await original()),
   primaryServerKeybindingsAtom: Atom.make([]) as never,
 }));
-
-import type { AddEnvironmentPrefill } from "~/state/linkedThreadView";
-import { AddEnvironmentDialog } from "./AddEnvironmentDialog";
 
 function Owner({
   prefill = null,

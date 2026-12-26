@@ -1,9 +1,5 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  UsageDay,
-  type UsagePricing,
-  type UsageSummaryInput,
-} from "@liverary/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@liverary/contracts/settings";
+import { UsageDay, type UsagePricing, type UsageSummaryInput } from "@liverary/contracts/usage";
 import { describe, expect, it } from "@effect/vitest";
 
 import * as Story from "../testkit/story/Story.ts";

@@ -1,4 +1,4 @@
-import type { PreviewAnnotationPayload } from "@liverary/contracts";
+import type { PreviewAnnotationPayload } from "@liverary/contracts/ipc";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { capturePreviewAnnotationScreenshot } from "./previewAnnotation";

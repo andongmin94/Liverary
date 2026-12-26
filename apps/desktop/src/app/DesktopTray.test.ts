@@ -1,3 +1,6 @@
+import * as DesktopState from "./DesktopState.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -14,6 +17,7 @@ const { createTray, buildMenu } = vi.hoisted(() => ({
 
 vi.mock("electron", () => ({
   Tray: createTray,
+  nativeImage: { createFromPath: () => ({ resize: () => ({ isEmpty: () => false }) }) },
   Menu: { buildFromTemplate: buildMenu },
 }));
 
@@ -22,7 +26,7 @@ import * as DesktopWindow from "../window/DesktopWindow.ts";
 import * as DesktopAssets from "./DesktopAssets.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
-import * as DesktopTray from "./DesktopTray.ts";
+import * as DesktopTray from "../window/DesktopTray.ts";
 
 function layerTest(
   platform: NodeJS.Platform,
@@ -32,6 +36,9 @@ function layerTest(
   return DesktopTray.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
+        DesktopState.layer,
+        Layer.mock(ElectronWindow.ElectronWindow)({ currentMainOrFirst: Effect.succeedNone }),
+        Layer.mock(DesktopClientSettings.DesktopClientSettings)({ get: Effect.succeedNone }),
         DesktopEnvironment.layer({
           dirname: "/repo/apps/desktop/dist-electron",
           homeDirectory: "/home/test",
@@ -100,7 +107,7 @@ describe("DesktopTray", () => {
 
         yield* Effect.scoped(
           Effect.gen(function* () {
-            yield* (yield* DesktopTray.DesktopTray).configure;
+            yield* (yield* DesktopTray.DesktopTray).configure(true);
             click("open");
             yield* Deferred.await(opened);
             assert.isTrue(visible);
@@ -123,7 +130,7 @@ describe("DesktopTray", () => {
   it.effect("leaves macOS activation and quitting to the Dock", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        yield* (yield* DesktopTray.DesktopTray).configure;
+        yield* (yield* DesktopTray.DesktopTray).configure(true);
         assert.equal(createTray.mock.calls.length, 0);
       }).pipe(
         Effect.provide(

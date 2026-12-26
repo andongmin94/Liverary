@@ -150,18 +150,20 @@ export function claudeRewrittenVersion(
     : undefined;
 }
 
+/** Liverary's own wording names Claude already, and so does some of Claude Code's. */
+const claudeQuoteSource = (text: string) => (/^\s*Claude\b/.test(text) ? undefined : "Claude Code");
+
 function providerFailureFromResult(
   message: SDKResultMessage,
   receivedAt: DateTime.Utc,
-  failureHint: string | undefined,
-  usageLimited: boolean,
+  failureHint?: string,
+  usageLimited = false,
 ): OrchestrationV2ProviderFailure | null {
-  const reason = resultReason(message);
   const gatewayResetAt =
     failureHint === undefined &&
     message.subtype === "success" &&
     message.is_error &&
-    reason === "api_error" &&
+    message.terminal_reason === "api_error" &&
     message.api_error_status === 503
       ? gatewayCooldownResetAt(
           /^API Error: 503 \[[^\]\r\n]+\] \[429\]: \{"type":"error","error":\{"type":"rate_limit_error",[^\r\n]*\} \(reset after (?:(\d+)h ?)?(?:(\d+)m ?)?(?:(\d+)s)?\)/.exec(
@@ -186,20 +188,27 @@ function providerFailureFromResult(
   const listedError = reportedResultErrors(message)[0];
   const apiErrorMessage =
     message.subtype === "success" &&
-    reason === "api_error" &&
-    message.result.trim().startsWith("API Error:")
+    message.terminal_reason === "api_error" &&
+    (message.is_error
+      ? message.result.trim().length > 0
+      : message.result.trim().startsWith("API Error:"))
       ? withoutTrailingHighSurrogate(
-          makeProviderFailure({ message: message.result }).message.slice(0, 500),
+          makeProviderFailure({
+            message: message.result,
+            quotedFrom: claudeQuoteSource(message.result),
+          }).message.slice(0, 500),
         )
       : undefined;
   const structuredError = isOverloadedResult(message)
     ? "Claude API is overloaded (529). Try again shortly."
     : message.subtype === "success" && message.api_error_status === 429
       ? "Claude API rate limit reached. Try again later."
-      : terminalResultError(reason, failureHint ?? apiErrorMessage);
+      : terminalResultError(message.terminal_reason, failureHint ?? apiErrorMessage);
   if (message.subtype !== "success") {
+    const text = listedError ?? structuredError ?? message.errors.join("\n");
     return makeProviderFailure({
-      message: listedError ?? structuredError,
+      message: text,
+      quotedFrom: text === structuredError ? undefined : claudeQuoteSource(text),
       code: message.subtype,
       class: failureClass,
     });
@@ -228,9 +237,15 @@ function providerFailureFromResult(
           receivedAt,
         )
       : undefined;
+  const text = listedError ?? structuredError ?? failureHint ?? message.result;
   return makeProviderFailure({
-    message: listedError ?? structuredError ?? failureHint ?? message.result,
-    code: apiErrorStatus === null ? (reason ?? "sdk_result_error") : `api_error_${apiErrorStatus}`,
+    message: text,
+    quotedFrom:
+      text === listedError || text === message.result ? claudeQuoteSource(text) : undefined,
+    code:
+      apiErrorStatus === null
+        ? (message.terminal_reason ?? "sdk_result_error")
+        : `api_error_${apiErrorStatus}`,
     class: failureClass,
     retryable: apiErrorStatus === 429 || apiErrorStatus === 529 ? true : null,
     resetAt: resetAt ?? null,
@@ -241,8 +256,10 @@ export function providerFailureFromApiRetry(
   message: SDKAPIRetryMessage,
 ): OrchestrationV2ProviderFailure {
   const errorName = message.error.replaceAll("_", " ");
+  const detail =
+    message.error_status === null ? errorName : errorName + " (" + message.error_status + ")";
   return makeProviderFailure({
-    message: `Claude API ${errorName}.`,
+    message: `Claude API ${detail}.`,
     code:
       message.error_status === null
         ? message.error

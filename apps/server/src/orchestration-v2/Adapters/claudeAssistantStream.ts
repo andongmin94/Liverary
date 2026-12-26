@@ -63,6 +63,11 @@ export function makeClaudeAssistantStream(input: {
   } | null = null;
 
   const state = {
+    get messageId() {
+      return messageId;
+    },
+    abandonedMessageIds: new Set<string>(),
+    snapshotBlockIndex: new Map<string, number>(),
     fallbackText: "",
     // Result-only replies of steered segments before the current one.
     earlierFallbackText: "",
@@ -90,6 +95,10 @@ export function makeClaudeAssistantStream(input: {
 
   const receive = Effect.fnUntraced(function* (event: SDKPartialAssistantMessage["event"]) {
     switch (event.type) {
+      case "message_stop":
+        if (messageId !== null) state.abandonedMessageIds.add(messageId);
+        messageId = null;
+        return;
       case "message_start":
         messageId = event.message.id;
         active.text.clear();
@@ -173,6 +182,7 @@ export function makeClaudeAssistantStream(input: {
         continue;
       }
       if (block.type === "text") {
+        state.snapshotBlockIndex.set(id, (state.snapshotBlockIndex.get(id) ?? 0) + 1);
         const itemId = nextSnapshotId(id, "text");
         const streamed = state.streamItems.get(itemId);
         if (streamed === undefined) {

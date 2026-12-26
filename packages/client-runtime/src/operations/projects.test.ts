@@ -1,7 +1,8 @@
-import { SourceControlProviderKind } from "@liverary/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, ProjectId } from "@liverary/contracts";
-
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { SourceControlDiscoveryResult } from "@liverary/contracts/sourceControl";
+import { SourceControlProviderKind } from "@liverary/contracts";
+import * as Option from "effect/Option";
 import {
   findExistingAddProject,
   getCloneDestinationForPickedFolder,
@@ -9,10 +10,11 @@ import {
   getCloneDirectoryLeafName,
   getCloneDirectoryName,
   getCloneDirectoryPath,
+  type KnownSourceControlHosts,
+  normalizePastedCloneUrl,
   getAddProjectInitialQuery,
   getDefaultCloneUrl,
   githubIncompleteOwnerRepositoryMessage,
-  normalizePastedCloneUrl,
   sortAddProjectProviderSources,
 } from "./projects.ts";
 import type { EnvironmentProject } from "../state/models.ts";
@@ -85,6 +87,7 @@ describe("add project shared logic", () => {
     expect(normalizePastedCloneUrl("group/subgroup/project")).toBe("group/subgroup/project");
     expect(normalizePastedCloneUrl("/srv/git/repo.git")).toBe("/srv/git/repo.git");
     for (const gitlabProject of [
+      "https://gitlab.com/groups/gitlab-org/-/epics/7023",
       "https://gitlab.com/acme/tools/src/branch/worker.git",
       "https://scm.example.test/acme/tools/src/branch/worker.git",
       "https://scm.example.test/acme/tools/src/branch/worker",
@@ -142,6 +145,79 @@ describe("add project shared logic", () => {
     ] as const) {
       expect.soft(normalizePastedCloneUrl(pageUrl)).toBe(repositoryUrl);
     }
+  });
+
+  it("clones the repository from a page on a host only the environment knows is GitHub", () => {
+    const github = SourceControlProviderKind.make("github");
+    const unknown: KnownSourceControlHosts = { discovery: null, settings: null, projects: [] };
+    const ghLogin: SourceControlDiscoveryResult = {
+      versionControlSystems: [],
+      sourceControlProviders: [
+        {
+          kind: github,
+          label: "GitHub",
+          status: "available",
+          version: Option.none(),
+          installHint: "Install gh.",
+          detail: Option.none(),
+          auth: {
+            status: "authenticated",
+            account: Option.some("octocat"),
+            host: Option.some("github.com"),
+            detail: Option.none(),
+            accounts: ["github.com", "code.example.com"].map((host) => ({
+              host,
+              account: "octocat",
+              active: true,
+              authenticated: true,
+            })),
+          },
+        },
+      ],
+    };
+    const savedToken = (token: string) => ({
+      sourceControlHosts: { github: { tokens: { "code.example.com": token } } },
+    });
+    const project = (provider: SourceControlProviderKind) => ({
+      repositoryIdentity: {
+        canonicalKey: "code.example.com/acme/api",
+        locator: {
+          source: "git-remote" as const,
+          remoteName: "origin",
+          remoteUrl: "git@code.example.com:acme/api.git",
+        },
+        provider,
+      },
+    });
+    const unidentified = project(SourceControlProviderKind.make("unknown"));
+    const page = "https://code.example.com/acme/web/tree/main";
+    for (const [source, known] of Object.entries({
+      "gh login": { ...unknown, discovery: ghLogin },
+      "saved token": { ...unknown, settings: savedToken("••••••") },
+      project: { ...unknown, projects: [unidentified, project(github)] },
+    })) {
+      expect
+        .soft(normalizePastedCloneUrl(page, known), source)
+        .toBe("https://code.example.com/acme/web");
+      const otherHost = "https://other.example.com/acme/web/tree/main";
+      expect.soft(normalizePastedCloneUrl(otherHost, known), source).toBe(otherHost);
+    }
+    expect(
+      normalizePastedCloneUrl(page, {
+        ...unknown,
+        settings: savedToken(""),
+        projects: [unidentified],
+      }),
+    ).toBe(page);
+  });
+
+  it("leaves page URLs of unsupported hosts intact", () => {
+    for (const url of [
+      "https://code.example.test/team/repo/pipelines#latest",
+      "https://git.example.test/project/_git/repo/commits",
+      "https://code.example.test/team/_git/subgroup/pullrequest/12",
+    ])
+      expect(normalizePastedCloneUrl(url)).toBe(url);
   });
 
   it("derives the clone folder name from any pasted clone URL", () => {

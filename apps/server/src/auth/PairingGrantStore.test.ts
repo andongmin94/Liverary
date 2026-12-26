@@ -1,4 +1,4 @@
-import { AuthStandardClientScopes } from "@liverary/contracts";
+import { AuthStandardClientScopes } from "@liverary/contracts/auth";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";

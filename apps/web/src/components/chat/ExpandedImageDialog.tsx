@@ -3,7 +3,7 @@ import type { ExpandedImageDialogProps } from "./ExpandedImageDialogContent";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import type { AttachPreviewFile } from "../media/mediaContent";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { expandedImageKey } from "./ExpandedImagePreview";
 import { registerChatOverlay } from "./threadOverlayRetention";

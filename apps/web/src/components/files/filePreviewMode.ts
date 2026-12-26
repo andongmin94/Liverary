@@ -1,4 +1,6 @@
-import type { AssetResource, ProjectReadFileError, ScopedThreadRef } from "@liverary/contracts";
+import type { AssetResource } from "@liverary/contracts/assets";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { ProjectReadFileError } from "@liverary/contracts/project";
 import { mediaFileReference } from "@liverary/client-runtime/media-reference";
 import { isHostPath, workspaceRelativeFilePath } from "@liverary/shared/path";
 import { msg } from "gt-react";
@@ -10,6 +12,9 @@ export function resolveFilePreviewPath(path: string | null, cwd: string): string
   if (path === null) return null;
   return path === "." || workspaceRelativeFilePath(path, cwd) === "." ? null : path;
 }
+
+export const RENDER_MARKDOWN_STORAGE_KEY = "liverary.renderMarkdown";
+export const RENDER_MARKDOWN_IN_DIALOG_STORAGE_KEY = "liverary.renderMarkdownInDialog";
 
 export const isMarkdownPreviewFile = (path: string): boolean =>
   /\.(?:md|mdx|markdown|mdown|mkd)$/i.test(path);

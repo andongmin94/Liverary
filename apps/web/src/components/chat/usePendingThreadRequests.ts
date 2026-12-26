@@ -1,18 +1,14 @@
-import { m } from "~/i18n/messages";
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-
 import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
+import { AuthOrchestrationOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type {
+  ProviderApprovalDecision,
+  UserInputAttachments,
+} from "@liverary/contracts/providerPolicy";
 import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ProviderApprovalDecision,
-  type RuntimeRequestId,
-  type ThreadId,
-  type UserInputAttachments,
-} from "@liverary/contracts";
-import {
-  derivePendingThreadRequests,
+  type PendingThreadRequests,
   questionAnswerModel,
   seedUserInputDraftAnswers,
   userInputDraftKey,
@@ -24,12 +20,12 @@ import {
 import { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
-  composerTargetKey,
-  EMPTY_THREAD_DRAFT,
   type ComposerThreadDraftState,
-  type ComposerThreadTarget,
   type DraftId,
   useComposerDraftStore,
+  composerTargetKey,
+  EMPTY_THREAD_DRAFT,
+  type ComposerThreadTarget,
 } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
@@ -72,8 +68,10 @@ import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { toastManager } from "../ui/toast";
-import { returnPreparingComposerImagesFromThread } from "./preparingComposerImages";
+import { returnPreparingComposerImagesFromThread } from "./preparingImageStore";
+
 import { notifyIfDraftWorkPending } from "./pendingDraftWork";
+import { m } from "~/i18n/messages";
 
 const EMPTY_PENDING_USER_INPUT_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
 const NO_PENDING_REQUESTS = { approvals: [], userInputs: [] } as const;
@@ -427,7 +425,9 @@ export function usePendingUserInputDraft(
 export function usePendingThreadRequests(input: {
   readonly environmentId: EnvironmentId;
   readonly activeThreadId: ThreadId | null;
-  readonly serverProjection: ThreadStructure | null;
+  readonly serverProjection: Pick<ThreadStructure, "thread"> | null;
+  /** The thread's pending requests, read apart from `serverProjection` so tool calls leave it be. */
+  readonly pendingRequests: PendingThreadRequests | null;
   readonly supportsQuestionAttachments: boolean;
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly setThreadError: (threadId: ThreadId, error: string | null) => void;
@@ -437,6 +437,7 @@ export function usePendingThreadRequests(input: {
     environmentId,
     activeThreadId,
     serverProjection,
+    pendingRequests: threadPendingRequests,
     supportsQuestionAttachments,
     composerDraftTarget,
     setThreadError,
@@ -454,8 +455,10 @@ export function usePendingThreadRequests(input: {
   const [respondingRequestIds, setRespondingRequestIds] = useState<RuntimeRequestId[]>([]);
   const [respondingUserInputKeys, setRespondingUserInputKeys] = useState<readonly string[]>([]);
   const pendingRequests =
-    serverProjection !== null && serverProjection.thread.id === activeThreadId
-      ? derivePendingThreadRequests(serverProjection)
+    serverProjection !== null &&
+    serverProjection.thread.id === activeThreadId &&
+    threadPendingRequests !== null
+      ? threadPendingRequests
       : NO_PENDING_REQUESTS;
   // The projection changes on every streamed event, so shared empties keep the
   // composer and approval panel from re-rendering while nothing is pending.

@@ -1,14 +1,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { AuthEnvironmentScope } from "@liverary/contracts/auth";
+import { AuthSessionId, ProjectId } from "@liverary/contracts/baseSchemas";
 import {
-  AuthSessionId,
-  type AuthEnvironmentScope,
   EnvironmentAuthenticatedAuth,
   EnvironmentAuthenticatedPrincipal,
   EnvironmentHttpApi,
-  ProjectId,
-  PullRequestDiffResult,
-  SourceControlProviderKind,
-} from "@liverary/contracts";
+} from "@liverary/contracts/environmentHttp";
+import { PullRequestDiffResult } from "@liverary/contracts/pullRequest";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { fakePullRequestProvider } from "@liverary/source-control-testing/fakeSourceControlDriver";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

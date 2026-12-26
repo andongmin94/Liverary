@@ -1,4 +1,4 @@
-import type { ServerProviderSkill } from "@liverary/contracts";
+import type { ServerProviderSkill } from "@liverary/contracts/server";
 import { SKILL_MENTION_PATTERN } from "@liverary/shared/composerInlineTokens";
 
 /**

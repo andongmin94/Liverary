@@ -1,4 +1,5 @@
-import { AuthOrchestrationReadScope, EnvironmentHttpApi } from "@liverary/contracts";
+import { AuthOrchestrationReadScope } from "@liverary/contracts/auth";
+import { EnvironmentHttpApi } from "@liverary/contracts/environmentHttp";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 

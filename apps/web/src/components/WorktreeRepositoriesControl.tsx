@@ -4,7 +4,7 @@ import {
   type WorktreeRepositoryChoice,
 } from "@liverary/client-runtime/state/thread-repositories";
 import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
-import { trimAsciiWhitespace } from "@liverary/contracts";
+import { trimAsciiWhitespace } from "@liverary/contracts/baseSchemas";
 import { foldSearchText } from "@liverary/shared/path";
 import { FolderGitIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
@@ -168,6 +168,7 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
                   <T>Start from this branch where a repository has it</T>
                 </MenuGroupLabel>
                 <MenuSearchInput
+                  dir="ltr"
                   value={baseBranch}
                   onChange={(event) =>
                     setWorktreeBaseBranch(

@@ -1,4 +1,5 @@
-import { AuthFilesystemWriteScope, EnvironmentId, ProjectId } from "@liverary/contracts";
+import { AuthFilesystemWriteScope } from "@liverary/contracts/auth";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
 import { describe, it } from "@effect/vitest";
 
 import type { EnvironmentProject } from "../src/state/models.ts";

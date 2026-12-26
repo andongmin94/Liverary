@@ -1,21 +1,24 @@
-import { scopeProjectRef, scopeThreadRef } from "@liverary/client-runtime/environment";
-import { EnvironmentId, ProjectId, ProviderDriverKind, ThreadId } from "@liverary/contracts";
+import { scopeThreadRef, scopeProjectRef } from "@liverary/client-runtime/environment";
+import { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import { expect, it } from "vite-plus/test";
-
-import { composerTargetKey, DraftId, useComposerDraftStore } from "../../composerDraftStore";
+import { composerTargetKey, useComposerDraftStore, DraftId } from "../../composerDraftStore";
+import {
+  getPreparingComposerImages,
+  movedPreparingImageThread,
+  movePreparingComposerImagesToThread,
+  returnPreparingComposerImagesFromThread,
+} from "./preparingImageStore";
 import {
   addPreparingComposerImages,
   cancelHeldComposerSend,
   cancelPreparingComposerImages,
   holdComposerSend,
-  getPreparingComposerImages,
   joinPreparedImagesToDraft,
-  movedPreparingImageThread,
-  movePreparingComposerImagesToThread,
   removePreparingComposerImages,
-  returnPreparingComposerImagesFromThread,
   watchComposerSendEdits,
 } from "./preparingComposerImages";
+import { ProjectId } from "@liverary/contracts";
 
 function preparingImage(id: string) {
   return { id, name: `${id}.png`, file: new File(["png"], `${id}.png`), hidden: false };

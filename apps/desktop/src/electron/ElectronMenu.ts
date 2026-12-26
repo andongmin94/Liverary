@@ -1,4 +1,4 @@
-import type { ContextMenuItem, ContextMenuSource } from "@liverary/contracts";
+import type { ContextMenuItem, ContextMenuSource } from "@liverary/contracts/ipc";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

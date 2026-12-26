@@ -1,5 +1,5 @@
 import { Alert, AlertDescription } from "../ui/alert";
-import type { AuthSessionState } from "@liverary/contracts";
+import type { AuthSessionState } from "@liverary/contracts/auth";
 import { errorDisplayMessage } from "@liverary/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";

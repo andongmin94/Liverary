@@ -18,7 +18,7 @@ import { lazy, Suspense, useRef, useState } from "react";
 import { CopyIcon } from "lucide-react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
-import { isWebUrl } from "../../browser/webUrl";
+import { isWebUrl } from "@liverary/shared/url";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -31,6 +31,38 @@ import { localizeSignInLabel } from "./settingsCopy";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { readProviderAuthCallbackMode } from "./providerSignInRouting";
+import { Spinner } from "../ui/spinner";
+
+/** Whether the provider may save the sign-in in a file without encryption. */
+export function ProviderAuthPlaintextChoice({
+  size,
+  disabled,
+  onChoose,
+}: {
+  readonly size: "xs" | "sm";
+  readonly disabled: boolean;
+  // The clicked button shows progress until the promise it returns settles.
+  readonly onChoose: (allow: boolean) => unknown;
+}) {
+  const [choosing, setChoosing] = useState<boolean | null>(null);
+  const choose = async (allow: boolean) => {
+    setChoosing(allow);
+    await onChoose(allow);
+    setChoosing(null);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size={size} variant="outline" disabled={disabled} onClick={() => void choose(true)}>
+        {choosing === true ? <Spinner aria-hidden /> : null}
+        <T>Save without encryption</T>
+      </Button>
+      <Button size={size} variant="ghost" disabled={disabled} onClick={() => void choose(false)}>
+        {choosing === false ? <Spinner aria-hidden /> : null}
+        <T>Don't save</T>
+      </Button>
+    </div>
+  );
+}
 
 const ProviderAuthTerminal = lazy(() => import("./ProviderAuthTerminal"));
 

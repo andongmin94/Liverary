@@ -1,4 +1,4 @@
-import type { ProjectScript } from "@liverary/contracts";
+import type { ProjectScript } from "@liverary/contracts/project";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

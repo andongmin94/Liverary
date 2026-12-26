@@ -1,4 +1,4 @@
-import { resolveEnvironmentMachineKind } from "@liverary/contracts";
+import { resolveEnvironmentMachineKind } from "@liverary/contracts/server";
 import { msg, T, useGT, useMessages } from "gt-react";
 
 import {

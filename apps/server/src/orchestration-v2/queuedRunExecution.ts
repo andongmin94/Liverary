@@ -1,3 +1,4 @@
+import { startedByScheduledFreshRun } from "./contextBoundary.ts";
 import {
   CommandId,
   type OrchestrationV2AppThread,
@@ -129,6 +130,11 @@ export function queuedProviderThreadFor({
     const followsLatestContext =
       followsCurrentConversation(queuedMessage) ||
       !sameProvider ||
+      (queuedMessage.notification === undefined &&
+        activeProviderThread !== undefined &&
+        activeProviderThread.id !== storedProviderThread.id &&
+        startedByScheduledFreshRun(projection, storedProviderThread) &&
+        !startedByScheduledFreshRun(projection, activeProviderThread)) ||
       retiredByCompaction.has(storedProviderThread.id) ||
       providerThreadPredatesBoundary(storedProviderThread, contextBoundary) ||
       (storedProviderThread.nativeThreadRef === null &&

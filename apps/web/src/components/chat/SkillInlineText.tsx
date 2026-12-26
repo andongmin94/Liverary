@@ -1,6 +1,10 @@
 import { collectComposerModelMentions } from "@liverary/client-runtime/composer-model-mentions";
-import type { ProviderMentionSkill } from "@liverary/client-runtime/providerSkills";
-import type { EnvironmentId, ScopedThreadRef } from "@liverary/contracts";
+import {
+  providerSkillHasFile,
+  type ProviderMentionSkill,
+} from "@liverary/client-runtime/providerSkills";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { formatProviderSkillDisplayName } from "@liverary/shared/inlineSkills";
 import { T, useGT } from "gt-react";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
@@ -115,7 +119,7 @@ export function skillInstructionsOpener(
   skill: Pick<ProviderMentionSkill, "path"> | undefined,
 ) {
   const path = skill?.path;
-  if (!threadRef || !path) return undefined;
+  if (!threadRef || !path || !providerSkillHasFile({ path })) return undefined;
   return () => useRightPanelStore.getState().openFile(threadRef, path);
 }
 

@@ -1,10 +1,9 @@
-import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
+import type { V2AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { buildRuntimeInstructions } from "@liverary/provider-core/server/runtimeInstructions";
-
 import {
+  liveraryOrchestrationSections,
   LIVERARY_BROWSER_TOOL_INSTRUCTIONS,
   LIVERARY_DEVICE_TOOL_INSTRUCTIONS,
-  liveraryOrchestrationSections,
 } from "@liverary/provider-core/server/orchestrationInstructions";
 
 /** Codex silently truncates additionalContext values over 1,000 tokens, counted as UTF-8 bytes / 4. */
@@ -40,7 +39,7 @@ export interface CodexRuntimeInfo {
 export function buildCodexAdditionalContext(
   runtime: CodexRuntimeInfo,
   toolsAvailable: boolean | LiveraryToolAvailability = true,
-): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+): Record<string, V2AdditionalContextEntry> {
   const availability = normalizeAvailability(toolsAvailable);
   const tools = toolInstructions(availability);
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.

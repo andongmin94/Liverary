@@ -1,11 +1,8 @@
 import { availableScratchWorkspaceRoot } from "@liverary/client-runtime/operations/projects";
 import { isScratchProject } from "@liverary/client-runtime/state/projects";
 import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
-import {
-  type EnvironmentId,
-  type ProjectId,
-  resolveEnvironmentMachineKind,
-} from "@liverary/contracts";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@liverary/contracts/server";
 
 import type { EnvironmentOption } from "../components/BranchToolbar.logic";
 import {

@@ -1,4 +1,7 @@
-import { managedUpdatesMessage, type ManagedPolicyDocument } from "@liverary/contracts";
+import {
+  managedUpdatesMessage,
+  type ManagedPolicyDocument,
+} from "@liverary/contracts/managedPolicy";
 
 /**
  * The update mirror the policy sends updates to, or `undefined` for the public releases. It wins

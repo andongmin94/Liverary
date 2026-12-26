@@ -221,7 +221,9 @@ export function pullRequestLinkCommit(url: string | null | undefined): string | 
     const { pathname, searchParams } = new URL(url);
     const commit = /\/-\/merge_requests\/\d+\/diffs\/?$/i.test(pathname)
       ? searchParams.get("commit_id")
-      : /\/(?:pull|pull-requests)\/\d+\/commits\/([a-f0-9]+)\/?$/i.exec(pathname)?.[1];
+      : /\/(?:(?:pulls?|pull-requests)\/\d+\/commits|pull\/\d+\/changes)\/([a-f0-9]+)\/?$/i.exec(
+          pathname,
+        )?.[1];
     return commit && COMMIT_ID.test(commit) ? commit.toLowerCase() : null;
   } catch {
     return null;

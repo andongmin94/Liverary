@@ -15,9 +15,36 @@ const moves = new Map([
 export function rewriteLiveraryNames(path: string, text: string): string {
   if (/^scripts\/(?:audit-upstream-merge|liverary-names)(?:\.test)?\.ts$/.test(path)) return text;
   let result = text
+    .replaceAll("mcp_t3-code_", "mcp_liverary_")
+    .replaceAll("liverary_code_instructions", "liverary_instructions")
+    .replaceAll(/\bT3(?= dependencies\b| releases\b| blue\b)/g, "Liverary")
     .replaceAll("@t3tools/", "@liverary/")
     .replaceAll(plugin, "oxlint-plugin-liverary")
+    .replaceAll("__T3CODE_SERVER_ASSETS__", "__LIVERARY_SERVER_ASSETS__")
+    .replaceAll(/\b(?:isAgentMcpServerInT3|allT3|ranByT3)\b/g, (name) =>
+      name.replace("T3", "Liverary"),
+    )
+    .replaceAll(/\b(?:t3Sessions|t3CostUsd)\b/g, (name) => name.replace("t3", "liverary"))
+    .replaceAll(/__t3(?=Recorder\b|Preview(?:Focus|Composition)\b)/g, "__liverary")
+    .replaceAll(/__T3CODE_ENV_(?=[A-Z_]+__(?:\b|\\n))/g, "__LIVERARY_ENV_")
+    .replaceAll(/\bT3(?= tools\b|'s MCP tools\b| docs\b)/g, "Liverary")
+    .replaceAll(/__t3ok\b/g, "__liveraryok")
+    .replaceAll(/mcp__liverary__t3_/g, "mcp__liverary__liverary_")
+    .replaceAll('"user-agent": "t3code"', '"user-agent": "liverary"')
+    .replaceAll("__T3_SETUP_DONE__", "__LIVERARY_SETUP_DONE__")
     .replaceAll(/\bt3code\/(?=(?:no|require|max|prefer|namespace)-)/g, "liverary/");
+  if (
+    path.endsWith("newWorkflow.js.template") ||
+    (path.startsWith("evals/") && path.endsWith(".ndjson"))
+  ) {
+    result = result.replaceAll(/\bT3\b(?! Code (?:v|release))/g, "Liverary");
+  }
+  if (/\.test\.tsx?$/.test(path)) {
+    result = result
+      .replaceAll(/\bt3tools([/-])(?:liverary|t3code)\b/g, "andongmin94$1liverary")
+      .replaceAll(/\bt3code-(?=[ab]\.scope\b)/g, "liverary-")
+      .replaceAll("t3code:pull-request-review-drafts:", "liverary:pull-request-review-drafts:");
+  }
   if (path === "packages/contracts/src/rpc.ts") {
     result = result.replaceAll(
       "t3/contracts/RpcScopeAuthorization",
@@ -110,7 +137,12 @@ function rewriteCheckout(write: boolean) {
   }
   const changed: string[] = [];
   for (const path of git("grep", "-Ilz", "-i", "-e", "t3", "--", ".").split("\0")) {
-    if (!path || !/\.(?:[cm]?[jt]sx?|jsonc?|ya?ml|md|sh|graphql|zig|ndjson|html|rs|py)$/.test(path))
+    if (
+      !path ||
+      !/\.(?:[cm]?[jt]sx?|jsonc?|ya?ml|md|sh|graphql|zig|ndjson|html|rs|py|css|template)$/.test(
+        path,
+      )
+    )
       continue;
     const source = NodeFS.readFileSync(path, "utf8");
     const result = rewriteLiveraryNames(path, source);

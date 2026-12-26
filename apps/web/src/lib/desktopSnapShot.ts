@@ -1,4 +1,4 @@
-import type { DesktopBridge } from "@liverary/contracts";
+import type { DesktopBridge } from "@liverary/contracts/ipc";
 
 const SNAP_SHOT_FOCUS_EVENT = "liverary:focus-composer";
 

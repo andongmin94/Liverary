@@ -1,4 +1,4 @@
-import type { ThreadId, TurnItemId } from "@liverary/contracts";
+import type { ThreadId, TurnItemId } from "@liverary/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";

@@ -1,11 +1,8 @@
-import type { RuntimeMode } from "@liverary/contracts";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
 import { useAtomValue } from "@effect/atom-react";
 import { use } from "react";
 import { T, useGT, useMessages } from "gt-react";
-
 import { shortcutLabelForCommand } from "../keybindings";
-import { ComposerPermissionsContext } from "../state/runtimeModeLimits";
-import type { ComposerPermissions } from "./chat/useComposerPermissions";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { HiddenThreadContext } from "./chat/backgroundThread";
 import { ComposerControl } from "./chat/ComposerControl";
@@ -16,6 +13,8 @@ import { runtimeModeConfig } from "./chat/runtimeModeConfig";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { Menu, MenuPopup, MenuTrigger } from "./ui/menu";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { ComposerPermissionsContext } from "../state/runtimeModeLimits";
+import type { ComposerPermissions } from "./chat/useComposerPermissions";
 
 export function ComposerContextPermissions(props: {
   permissions: ComposerPermissions;

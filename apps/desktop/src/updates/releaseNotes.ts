@@ -1,5 +1,4 @@
-import type { DesktopUpdateReleaseNote } from "@liverary/contracts";
-
+import type { DesktopUpdateReleaseNote } from "@liverary/contracts/ipc";
 import { isStableReleaseVersion } from "@liverary/shared/cliRelease";
 
 interface ElectronReleaseNoteInfo {

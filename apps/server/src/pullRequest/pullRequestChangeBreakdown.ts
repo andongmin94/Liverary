@@ -1,4 +1,4 @@
-import type { PullRequestChangeBreakdown } from "@liverary/contracts";
+import type { PullRequestChangeBreakdown } from "@liverary/contracts/pullRequest";
 import { summarizeChangedFiles } from "@liverary/shared/changedFileKind";
 import type { ProviderFileStats } from "@liverary/source-control-core/server/PullRequestProvider";
 

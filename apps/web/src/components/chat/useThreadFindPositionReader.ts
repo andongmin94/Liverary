@@ -1,6 +1,6 @@
 import { useMessages } from "gt-react";
 import { useLayoutEffect } from "react";
-import type { RunId } from "@liverary/contracts";
+import type { RunId } from "@liverary/contracts/baseSchemas";
 import type { ToolCallVisibility } from "@liverary/contracts/settings";
 import type { TimelineEntry } from "../../session-logic";
 import {

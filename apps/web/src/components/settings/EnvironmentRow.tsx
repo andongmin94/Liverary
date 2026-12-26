@@ -4,7 +4,8 @@ import {
   connectionRouteLabelText,
   connectionRoutes,
 } from "@liverary/client-runtime/connection";
-import type { DesktopSshEnvironmentTarget, EnvironmentMachineKind } from "@liverary/contracts";
+import type { EnvironmentMachineKind } from "@liverary/contracts/environment";
+import type { DesktopSshEnvironmentTarget } from "@liverary/contracts/ipc";
 import * as Option from "effect/Option";
 import { msg, useMessages } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";

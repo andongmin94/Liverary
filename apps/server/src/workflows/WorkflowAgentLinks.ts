@@ -1,12 +1,12 @@
 // Agent steps in a linked environment: the same three operations, as that environment's Liverary tools.
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   OrchestratorMcpFailure,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadResult,
   OrchestratorMcpThreadSendResult,
   OrchestratorMcpThreadWaitResult,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestratorMcp";
 import {
   fileBasename,
   isWindowsDrivePath,

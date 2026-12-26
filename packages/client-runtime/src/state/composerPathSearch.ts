@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 
 export interface ComposerPathSearchEntry {
   readonly path: string;

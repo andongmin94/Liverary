@@ -1,27 +1,21 @@
-import {
-  useKnownTerminalSessions,
-  useThreadRunningTerminalIds,
-} from "../../state/terminalSessions";
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@liverary/client-runtime/state/shell";
 import type { ComposerHandleRef } from "../../composerHandleContext";
-import type { selectThreadTerminalUiState } from "../../terminalUiStateStore";
+import {
+  type selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../../terminalUiStateStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useThreadTerminalActions } from "../terminal/useThreadTerminalActions";
 import { getTerminalLabel, resolveTerminalSessionLabel } from "@liverary/shared/terminalLabelsCopy";
-import {
-  AuthTerminalReadScope,
-  AuthTerminalOperateScope,
-  type EnvironmentId,
-  type ProjectScript,
-  type ResolvedKeybindingsConfig,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+import { AuthTerminalReadScope, AuthTerminalOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { ProjectScript } from "@liverary/contracts/project";
 import { projectScriptTerminalInput } from "@liverary/shared/projectScripts";
 import {
   isAtomCommandInterrupted,
@@ -31,6 +25,7 @@ import { MAX_TERMINALS_PER_GROUP } from "../../types";
 import {
   selectThreadRightPanelState,
   type RightPanelSurface,
+  startPanelOpen,
   useRightPanelStore,
 } from "../../rightPanelStore";
 import { openUrlInPreview } from "../../browser/openFileInPreview";
@@ -42,13 +37,12 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { confirmTerminalClose } from "../../lib/terminalCloseConfirm";
 import { findReusableProjectScriptTerminal } from "../../lib/projectScriptTerminal";
 import { closingTerminalIds } from "../terminal/closingTerminals";
-import { type TerminalContextSelection } from "../../lib/terminalContext";
+import type { TerminalContextSelection } from "../../lib/terminalContext";
 import {
   focusActiveDrawerTerminal,
   focusActivePanelTerminal,
   focusTerminal,
 } from "../../lib/terminalFocus";
-import { useTerminalUiStateStore } from "../../terminalUiStateStore";
 import {
   LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
   LastInvokedScriptByProjectSchema,
@@ -59,6 +53,11 @@ import { previewEnvironment } from "../../state/preview";
 import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
+import {
+  useKnownTerminalSessions,
+  useThreadRunningTerminalIds,
+} from "../../state/terminalSessions";
+import type { ResolvedKeybindingsConfig } from "@liverary/contracts";
 import { shortcutLabelForCommand } from "../../keybindings";
 
 const SCRIPT_TERMINAL_COLS = 120;
@@ -229,6 +228,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
             runningTerminalIds,
             closingTerminalIds: closingTerminalIds(activeThreadRef),
           });
+    const openPanel = startPanelOpen();
     const launched = terminalActions.launchTerminal({
       // The drawer opens with the target already placed: opening it empty would claim
       // DEFAULT_THREAD_TERMINAL_ID, which a right-panel terminal may already own.
@@ -248,31 +248,27 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     if (!launched) return;
     const targetTerminalId = launched.terminalId;
     focusTerminal(activeThreadRef, targetTerminalId);
+    const reportFailure = (error?: unknown) =>
+      setThreadError(
+        activeThread.id,
+        thrownErrorMessage(error, m) ?? m(msg`Failed to run script "${{ name: script.name }}".`),
+      );
     const openResult = await launched.result;
     if (openResult._tag === "Failure") {
-      if (!isAtomCommandInterrupted(openResult)) {
-        const error = squashAtomCommandFailure(openResult);
-        setThreadError(
-          activeThreadRef.threadId,
-          thrownErrorMessage(error, m) ?? m(msg`Failed to run script "${{ name: script.name }}".`),
-        );
-      }
+      if (!isAtomCommandInterrupted(openResult))
+        reportFailure(squashAtomCommandFailure(openResult));
       return;
     }
 
     const writeResult = await terminalActions.writeToTerminal(
       targetTerminalId,
       source === "code-block" ? `${script.command}\r` : projectScriptTerminalInput(script.command),
+      reportFailure,
     );
     if (!writeResult) return;
     if (writeResult._tag === "Failure") {
-      if (!isAtomCommandInterrupted(writeResult)) {
-        const error = squashAtomCommandFailure(writeResult);
-        setThreadError(
-          activeThreadRef.threadId,
-          thrownErrorMessage(error, m) ?? m(msg`Failed to run script "${{ name: script.name }}".`),
-        );
-      }
+      if (!isAtomCommandInterrupted(writeResult))
+        reportFailure(squashAtomCommandFailure(writeResult));
       return;
     }
     if (
@@ -284,6 +280,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
         threadRef: activeThreadRef,
         url: resolveDiscoveredServerUrl(activeThreadRef.environmentId, script.previewUrl),
         openPreview,
+        openPanel,
       });
       if (previewResult._tag === "Failure" && !isAtomCommandInterrupted(previewResult)) {
         const error = squashAtomCommandFailure(previewResult);

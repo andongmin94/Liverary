@@ -1,7 +1,8 @@
 // oxlint-disable effecttsgo/node-builtin-import -- node:http sends the one-shot loopback callback with no proxy, redirect handling, or response logging.
 import * as NodeHttp from "node:http";
 
-import { ProviderSetupError, type ProviderInstanceId } from "@liverary/contracts";
+import type { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { ProviderSetupError } from "@liverary/contracts/providerSetup";
 import * as Effect from "effect/Effect";
 
 export interface AntigravityPendingCallback {

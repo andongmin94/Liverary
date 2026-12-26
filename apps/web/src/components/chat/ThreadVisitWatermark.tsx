@@ -3,8 +3,8 @@ import { scopedThreadKey } from "@liverary/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@liverary/client-runtime/state/entities";
 import { threadWokeAt } from "@liverary/client-runtime/state/thread-settled";
 import { createThreadVisitTracker } from "@liverary/client-runtime/state/thread-visits";
-import { type ScopedThreadRef } from "@liverary/contracts";
-import { Atom } from "effect/reactivity";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadHtmlPreviewTheme } from "../../hooks/useHtmlRenderTheme";

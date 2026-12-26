@@ -1,10 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
-import {
-  type EnvironmentId,
-  type PreviewEvent,
-  type PreviewSessionSnapshot,
-  ThreadId,
-} from "@liverary/contracts";
+import { type EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { PreviewEvent, PreviewSessionSnapshot } from "@liverary/contracts/preview";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import {

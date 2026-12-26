@@ -1,3 +1,4 @@
+import { isLoopbackHostname } from "~/environments/primary/target";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import * as DateTime from "effect/DateTime";
 import type { TimestampFormat } from "@liverary/contracts/settings";
@@ -9,10 +10,9 @@ import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@liverary/shared/r
 import type { MessageResolver } from "../../i18n/messages";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import {
-  isLoopbackHostname,
   type ServerClientSessionRecord,
   type ServerPairingLinkRecord,
-} from "~/environments/primary";
+} from "~/environments/primary/auth";
 import {
   type AdvertisedEndpoint,
   type AuthClientSession,
@@ -25,7 +25,6 @@ import {
   type DesktopSshEnvironmentTarget,
   type DesktopUpdateState,
   type DesktopWslState,
-  type EnvironmentId,
   type ServerAuthPolicy,
   type ServerDirectEndpoint,
 } from "@liverary/contracts";
@@ -483,23 +482,4 @@ export function endpointShareHint(
     case "loopback":
       return resolve(msg("Clients on this machine"));
   }
-}
-
-/** An explicit choice while it is listed, else the primary, else a connected environment. */
-export function resolveAccessEnvironmentId(input: {
-  readonly primaryEnvironmentId: EnvironmentId | null;
-  readonly environments: ReadonlyArray<{
-    readonly environmentId: EnvironmentId;
-    readonly connected: boolean;
-  }>;
-  readonly selected: EnvironmentId | null;
-}): EnvironmentId | null {
-  const isListed = (environmentId: EnvironmentId | null) =>
-    input.environments.some((environment) => environment.environmentId === environmentId);
-  if (isListed(input.selected)) return input.selected;
-  if (isListed(input.primaryEnvironmentId)) return input.primaryEnvironmentId;
-  return (
-    (input.environments.find((environment) => environment.connected) ?? input.environments[0])
-      ?.environmentId ?? null
-  );
 }

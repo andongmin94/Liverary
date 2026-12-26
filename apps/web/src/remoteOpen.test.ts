@@ -4,7 +4,8 @@ import {
   SshConnectionProfile,
   SshConnectionTarget,
 } from "@liverary/client-runtime/connection";
-import { buildRemoteOpenUrl, EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { buildRemoteOpenUrl } from "@liverary/contracts/editor";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Hex from "effect/encoding/Hex";

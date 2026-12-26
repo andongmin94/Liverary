@@ -51,6 +51,7 @@
       // Vite+ pack entries and the launcher used by installed background services.
       "entry": [
         "src/bin.ts!",
+        "src/**/*.raw.{js,mjs,cjs}!",
         "src/claude-history-worker.ts!",
         "scripts/cli.ts",
         "scripts/acp-replay-agent.ts",
@@ -118,7 +119,7 @@
     "packages/shared": {
       "includeEntryExports": true,
       // The HTML render generator bundles these entries by path.
-      "entry": ["src/htmlRender/{bootstrap,escape,filePreviewScroll}.js!"],
+      "entry": ["src/htmlRender/{bootstrap,escape,filePreviewScroll,selection}.js!"],
     },
     "packages/effect-acp": {
       "includeEntryExports": true,

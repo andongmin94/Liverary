@@ -1,5 +1,5 @@
 import { formatDiffCount } from "@liverary/client-runtime/diff-count";
-import type { PullRequestChangeBreakdown } from "@liverary/contracts";
+import type { PullRequestChangeBreakdown } from "@liverary/contracts/pullRequest";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 
 const KIND_LABELS = {

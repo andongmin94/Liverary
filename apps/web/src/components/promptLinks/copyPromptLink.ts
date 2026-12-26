@@ -6,11 +6,9 @@ import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
 } from "@liverary/shared/composerContextReferences";
-import {
-  type ModelSelection,
-  repositoryGroupingKeyOf,
-  type ServerProvider,
-} from "@liverary/contracts";
+import { repositoryGroupingKeyOf } from "@liverary/contracts/environment";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { ServerProvider } from "@liverary/contracts/server";
 import { trimMessageText } from "@liverary/shared/model";
 import {
   buildNewThreadLink,

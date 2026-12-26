@@ -1,6 +1,8 @@
-import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@liverary/contracts";
+import {
+  DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+  type SpeechStreamEvent,
+} from "@liverary/contracts/speech";
 import { expect, it, vi } from "vite-plus/test";
-import { type SpeechStreamEvent } from "@liverary/contracts";
 import { openSpeechStream } from "./stream.ts";
 
 class TestSocket extends EventTarget {

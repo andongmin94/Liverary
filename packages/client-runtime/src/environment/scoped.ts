@@ -4,9 +4,8 @@ import {
   ThreadId,
   type EnvironmentId as EnvironmentIdType,
   type ProjectId as ProjectIdType,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+} from "@liverary/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@liverary/contracts/environment";
 
 export function scopeProjectRef(
   environmentId: EnvironmentIdType,

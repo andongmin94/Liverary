@@ -1,4 +1,5 @@
-import { ORCHESTRATION_PROTOCOL_VERSION, type ServerConfigStreamEvent } from "@liverary/contracts";
+import { ORCHESTRATION_PROTOCOL_VERSION } from "@liverary/contracts/environment";
+import type { ServerConfigStreamEvent } from "@liverary/contracts/server";
 import { expect } from "@effect/vitest";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

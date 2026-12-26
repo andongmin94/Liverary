@@ -2,7 +2,10 @@ import { msg, plural, part } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 
 import type { MessageResolver } from "../../i18n/messages";
-import type { BrowserImportFailureReason, BrowserImportSource } from "@liverary/contracts";
+import type {
+  BrowserImportFailureReason,
+  BrowserImportSource,
+} from "@liverary/contracts/browserImport";
 
 export interface WizardTargetProfile {
   readonly id: string;

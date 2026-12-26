@@ -1,5 +1,5 @@
 import { connectionRouteId } from "../connection/routes.ts";
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

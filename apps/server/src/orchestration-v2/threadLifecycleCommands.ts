@@ -110,9 +110,11 @@ export const makeThreadLifecycleCommands = Effect.fn("Orchestrator.makeThreadLif
               ],
         ...(command.linkOrigin === undefined ? {} : { linkOrigin: command.linkOrigin }),
         // Only stamped work names a remote parent, so a client cannot claim one.
-        ...(command.linkOrigin === undefined || command.delegatedFrom === undefined
-          ? {}
-          : { delegatedFrom: command.delegatedFrom }),
+        ...(command.linkOrigin !== undefined && command.delegatedFrom !== undefined
+          ? { delegatedFrom: command.delegatedFrom }
+          : command.launchedFrom === undefined
+            ? {}
+            : { launchedFrom: command.launchedFrom }),
         ...(command.workflowRun === undefined ? {} : { workflowRun: command.workflowRun }),
         lineage: {
           parentThreadId: null,

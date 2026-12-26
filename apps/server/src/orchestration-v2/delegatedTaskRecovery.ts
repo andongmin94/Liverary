@@ -181,7 +181,7 @@ export const makeDelegatedTaskRecovery = Effect.fn("Orchestrator.makeDelegatedTa
         );
         if (taskId !== undefined) {
           const runs = delegatedTaskRuns(child, taskId);
-          const run = delegatedTaskResultRun(runs);
+          const run = delegatedTaskResultRun(runs, child.messages);
           if (
             run === undefined ||
             delegatedTaskTerminalStatus(run.status) === null ||

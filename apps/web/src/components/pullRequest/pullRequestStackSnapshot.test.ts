@@ -1,7 +1,8 @@
-import type { ThreadPullRequestLink } from "@liverary/contracts";
-import { ProjectId } from "@liverary/contracts";
+import { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ThreadPullRequestLink } from "@liverary/contracts/threadPullRequest";
 import { describe, expect, it } from "vite-plus/test";
-import { savedPullRequestStack, pullRequestStackView } from "./pullRequestStackSnapshot";
+import { savedPullRequestStack } from "@liverary/client-runtime/pull-request-stack";
+import { pullRequestStackView } from "./pullRequestStackSnapshot";
 
 const reference = {
   projectId: ProjectId.make("project"),

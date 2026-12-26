@@ -2,15 +2,15 @@
 // Windows cleanup must outlive this executable to delete its directory; scoped ChildProcess kills children on exit.
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
-
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Command, Flag, Prompt } from "effect/cli";
-
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as Prompt from "effect/cli/Prompt";
 import * as BootService from "../cloud/bootService.ts";
 import {
   findPosixLauncher,
@@ -356,9 +356,13 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     yield* service.uninstall;
     yield* Console.log("Removed the background service.");
   }
+  // Check them all before removing any, since an alias stops resolving once its launcher is gone.
+  const owned = yield* Effect.filter(plan.launchers, (launcher) =>
+    ownsLauncher(launcher, plan.versionsDir),
+  );
   for (const launcher of plan.launchers) {
-    if (!(yield* ownsLauncher(launcher, plan.versionsDir, plan.sharedWithUpstream))) {
-      yield* Console.log(`Left ${launcher}: it no longer runs this Liverary CLI.`);
+    if (!owned.includes(launcher)) {
+      yield* Console.log(`Left ${launcher}: it no longer runs this liverary.`);
       continue;
     }
     yield* fs.remove(launcher, { force: true }).pipe(

@@ -1,4 +1,4 @@
-import { ClientSettingsSchema, type ClientSettings } from "@liverary/contracts";
+import { ClientSettingsSchema, type ClientSettings } from "@liverary/contracts/settings";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
 

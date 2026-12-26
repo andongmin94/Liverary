@@ -1,7 +1,7 @@
-import { type RefObject } from "react";
 import { useGT } from "gt-react";
-import { lazy, Suspense, useRef, type ReactNode } from "react";
-
+import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
+import { useRef, type ReactNode, type RefObject, lazy, Suspense } from "react";
+import { restoreWorkspaceFocusFromPalette } from "../lib/workspaceFocus";
 import {
   dispatchCommandPalette,
   getCommandPaletteReturnFocus,
@@ -9,20 +9,18 @@ import {
   useCommandPalettePopupMount,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
-import {
-  type ChatComposerHandle,
-  ComposerHandleContext,
-  useComposerHandleContext,
-} from "../composerHandleContext";
 import { cn } from "../lib/utils";
-import { restoreWorkspaceFocusFromPalette } from "../lib/workspaceFocus";
-import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
-import type {
-  CommandPaletteOpenIntent,
-  CommandPaletteReturnContext,
-  SearchOverlayMode,
+import {
+  type CommandPaletteOpenIntent,
+  type CommandPaletteReturnContext,
+  type SearchOverlayMode,
 } from "./CommandPalette.logic";
 import { CommandDialog, CommandDialogPopup } from "./ui/command";
+import {
+  ComposerHandleContext,
+  useComposerHandleContext,
+  type ChatComposerHandle,
+} from "../composerHandleContext";
 import { Spinner } from "./ui/spinner";
 
 const OpenCommandPaletteDialog = lazy(() =>

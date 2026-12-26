@@ -1,6 +1,6 @@
 import type { DelegatedChildControls } from "./delegatedTaskRecords.ts";
 import { isUnreadSteer } from "./runReactions.ts";
-import { continuationStartRetryDelayMs } from "./RestartBackgroundNote.ts";
+import { continuationStartRetryDelayMs, carriesAwaitedWorkOf } from "./RestartBackgroundNote.ts";
 import { QUEUED_TURN_START_GRACE_MS } from "./threadMutationGuards.ts";
 import {
   latestExecutedRun,
@@ -193,7 +193,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
   });
 
   const childAwaitsFollowUp = (
-    child: Pick<DelegatedChildControls, "turnItems">,
+    child: Pick<DelegatedChildControls, "turnItems" | "runs">,
     runs: ReadonlyArray<OrchestrationV2Run>,
     resultRun: OrchestrationV2Run,
     settledContinuationOf?: RunId,
@@ -203,11 +203,14 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
     if (child.turnItems.some((item) => item.runId === resultRun.id && isUnreadSteer(item))) {
       return Effect.succeed(true);
     }
+    const runIds = new Set(runs.map((run) => run.id));
     return Effect.forEach(
-      runs.filter(
+      child.runs.filter(
         (run) =>
           run.id !== settledContinuationOf &&
-          (run.id === resultRun.id || runRanAfter(run, resultRun)),
+          (runIds.has(run.id)
+            ? run.id === resultRun.id || runRanAfter(run, resultRun)
+            : carriesAwaitedWorkOf(run, (id) => runIds.has(id))),
       ),
       awaitsRestartContinuation,
     ).pipe(Effect.map((pending) => pending.includes(true)));
@@ -247,6 +250,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
       ...(input.cleanup === undefined ? {} : { cleanup: input.cleanup }),
       occurredAt: now,
       payload: makeInterruptRequestTurnItem({
+        stoppedBy: command.stoppedBy,
         idAllocator,
         run,
         nodeId: run.rootNodeId,
@@ -708,6 +712,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
 
     const emitEvent = emit(events, command);
     const interruptRequestItem = makeInterruptRequestTurnItem({
+      stoppedBy: command.stoppedBy,
       idAllocator,
       run,
       nodeId: rootNode.id,
@@ -1045,6 +1050,13 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
         yield* emitEvent(event);
       }
       if (targetRunId === undefined) return undefined;
+      const stoppedBy =
+        command.type !== "message.dispatch"
+          ? undefined
+          : (command.linkedSender ??
+            (command.senderThreadId === undefined
+              ? undefined
+              : { threadId: command.senderThreadId }));
       const interruptEvents = yield* Ref.make<Array<OrchestrationV2DomainEvent>>([]);
       const interruptEffects = yield* Ref.make<Array<PendingOrchestrationEffectV2>>([]);
       const interrupted = yield* Effect.exit(
@@ -1055,6 +1067,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
             threadId: command.threadId,
             runId: targetRunId,
             reason: input.reason,
+            ...(stoppedBy === undefined ? {} : { stoppedBy }),
           },
           interruptEvents,
           interruptEffects,
@@ -1134,6 +1147,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
             runId: target.id,
             holdQueue: true,
             ...(command.reason === undefined ? {} : { reason: command.reason }),
+            ...(command.stoppedBy === undefined ? {} : { stoppedBy: command.stoppedBy }),
           },
           interruptEvents,
           interruptEffects,

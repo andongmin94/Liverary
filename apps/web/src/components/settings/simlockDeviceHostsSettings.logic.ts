@@ -1,9 +1,9 @@
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
   SimlockDeviceHostConfig,
-  type EnvironmentId,
-  type SettingsSecretValue,
   type SimlockDeviceHostConfig as SimlockDeviceHostConfigType,
-} from "@liverary/contracts";
+} from "@liverary/contracts/device";
+import type { SettingsSecretValue } from "@liverary/contracts/settingsSecretValue";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { msg, plural, part } from "gt-react";

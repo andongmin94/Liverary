@@ -1,10 +1,10 @@
+import type { ChatAttachment } from "@liverary/contracts/chatAttachment";
 import type {
-  ChatAttachment,
   ComposerContextId,
   EnvironmentContextRecord,
-  PreviewAnnotationPayload,
   ThreadContextRecord,
-} from "@liverary/contracts";
+} from "@liverary/contracts/composerContext";
+import type { PreviewAnnotationPayload } from "@liverary/contracts/ipc";
 import { useEffect, useState } from "react";
 
 import {

@@ -223,7 +223,7 @@ export function withClaudeAppContext(
   const content = message.message.content;
   if (
     appContext.length === 0 ||
-    (!message.client_composed && typeof content === "string" && content.startsWith("/"))
+    (!message.client_composed && typeof content === "string" && /^\/[^\s/]*(?:\s|$)/u.test(content))
   ) {
     return { message, appContextOffered: undefined };
   }

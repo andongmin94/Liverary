@@ -1,6 +1,6 @@
 import * as NodeNet from "node:net";
 import { writeFakeCli } from "@liverary/provider-testing/fakeCli";
-import { ThreadId } from "@liverary/contracts";
+import { ThreadId } from "@liverary/contracts/baseSchemas";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

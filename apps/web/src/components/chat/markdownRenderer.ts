@@ -9,8 +9,12 @@ import { rehypeSpeechOffsets } from "../../speech/rehypeSpeechOffsets";
 
 export type MarkdownUrlTransform = (url: string, key: string, node: Element) => string;
 
+export interface MarkdownParseOptions extends WordsHastOptions {
+  readonly speechOffsets?: boolean;
+}
+
 interface MarkdownRendererOptions {
-  readonly markdown: WordsHastOptions;
+  readonly markdown: MarkdownParseOptions;
   readonly components: Partial<Components>;
   readonly urlTransform: MarkdownUrlTransform;
 }
@@ -43,6 +47,23 @@ function remember(key: string, entry: Rendered) {
     if (cachedChars <= MAX_CACHED_CHARS) break;
     rendered.delete(oldest);
     cachedChars -= entrySize(oldest);
+  }
+}
+
+/** Passes every URL attribute in `node` through `urlTransform`, as react-markdown did. */
+export function transformMarkdownUrls(node: Nodes, urlTransform: MarkdownUrlTransform) {
+  if (!("children" in node)) return;
+  for (const child of node.children) {
+    if (child.type !== "element") continue;
+    const { properties } = child;
+    for (const key in properties) {
+      if (!Object.hasOwn(urlAttributes, key)) continue;
+      const tags = urlAttributes[key];
+      if (tags === null || tags?.includes(child.tagName)) {
+        properties[key] = urlTransform(String(properties[key] || ""), key, child);
+      }
+    }
+    transformMarkdownUrls(child, urlTransform);
   }
 }
 
@@ -83,7 +104,7 @@ export function createMarkdownRenderer({
       return cached;
     }
     const tree = wordsHast(text, markdown);
-    addSpeechOffsets(tree, offset);
+    if (markdown.speechOffsets) addSpeechOffsets(tree, offset);
     const tables: Element[] = [];
     prepare(tree, tables);
     return { key, tree, tables };

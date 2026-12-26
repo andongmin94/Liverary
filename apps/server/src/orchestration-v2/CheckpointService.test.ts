@@ -8,11 +8,13 @@ import {
   ProviderThreadId,
   RunId,
   ThreadId,
-  type OrchestrationV2CheckpointScope,
+} from "@liverary/contracts/baseSchemas";
+import type { OrchestrationV2CheckpointScope } from "@liverary/contracts/orchestrationV2";
+import {
   VcsProcessExitError,
   VcsProcessTimeoutError,
   VcsUnsupportedOperationError,
-} from "@liverary/contracts";
+} from "@liverary/contracts/vcs";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

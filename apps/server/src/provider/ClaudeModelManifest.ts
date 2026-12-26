@@ -1,4 +1,4 @@
-import { TrimmedNonEmptyString } from "@liverary/contracts";
+import { TrimmedNonEmptyString } from "@liverary/contracts/baseSchemas";
 import { compareSemverVersions, parseSemver } from "@liverary/shared/semver";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

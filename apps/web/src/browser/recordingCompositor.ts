@@ -1,7 +1,7 @@
 import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 
-import type { DesktopPreviewRecordingInput } from "@liverary/contracts";
+import type { DesktopPreviewRecordingInput } from "@liverary/contracts/ipc";
 
 import { readPreviewAnnotationTheme } from "./annotationTheme";
 

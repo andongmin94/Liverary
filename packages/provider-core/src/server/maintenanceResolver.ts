@@ -8,11 +8,8 @@ import type {
   ProviderMaintenanceCapabilities,
   ProviderMaintenanceCommandAction,
 } from "@liverary/provider-core/server/maintenance";
-import {
-  ProviderDriverKind,
-  type ServerProvider,
-  type ServerProviderVersionAdvisory,
-} from "@liverary/contracts";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ServerProvider, ServerProviderVersionAdvisory } from "@liverary/contracts/server";
 import { stripAppImageRuntimeEnv } from "@liverary/shared/appImageRuntimeEnv";
 import { compareSemverVersions, satisfiesSemverRange } from "@liverary/shared/semver";
 import * as HostProcess from "@liverary/shared/HostProcess";
@@ -1215,6 +1212,7 @@ const resolveHomebrewProviderMaintenance = Effect.fn("resolveHomebrewProviderMai
       // does first. Every keg of this brew shares the one update lock, hence the one key.
       refreshLatestVersionSource: {
         key: ["homebrew-update", brewPath].join("\0"),
+        lockKey: HOMEBREW_UPDATE_LOCK_KEY,
         run: Effect.gen(function* () {
           // Brew reports the opt-out itself, since brew.env can set it too.
           const config = yield* runProbe(brewPath, ["config"], context.env);

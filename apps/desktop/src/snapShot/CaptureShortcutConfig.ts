@@ -12,7 +12,7 @@ import type {
   DesktopCaptureConfigApplied,
   DesktopCaptureConfigPreview,
   DesktopCaptureConfigRequest,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import {
   captureConfigKeys,
   editCaptureConfig,

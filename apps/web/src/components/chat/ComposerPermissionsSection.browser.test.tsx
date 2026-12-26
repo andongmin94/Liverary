@@ -1,23 +1,8 @@
-import { RegistryContext } from "@effect/atom-react";
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  SourceControlProviderKind,
-  type RuntimeMode,
-  type ServerConfig,
-  type ManagedPolicySummary,
-} from "@liverary/contracts";
-import { environmentCatalog } from "../../connection/catalog";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { environmentProjects } from "../../state/projects";
-import { serverEnvironment } from "../../state/server";
-import type { Project } from "../../types";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
 import { act, render } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { ComposerContextPermissions } from "../ComposerContextPermissions";
@@ -30,6 +15,20 @@ import {
 } from "./composerEventScope";
 import { ComposerPermissionsSection } from "./ComposerFooterControls";
 import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
+import { RegistryContext } from "@effect/atom-react";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  SourceControlProviderKind,
+  type ServerConfig,
+  type ManagedPolicySummary,
+} from "@liverary/contracts";
+import { environmentCatalog } from "../../connection/catalog";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { environmentProjects } from "../../state/projects";
+import { serverEnvironment } from "../../state/server";
+import type { Project } from "../../types";
 import { useComposerPermissions } from "./useComposerPermissions";
 
 function permissionsFixture(props: Parameters<typeof ContextPermissions>[0] = {}) {

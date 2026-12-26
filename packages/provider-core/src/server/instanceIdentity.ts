@@ -1,4 +1,5 @@
-import type { ProviderDriverKind, ServerProvider } from "@liverary/contracts";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
 
 import type { ProviderInstance } from "@liverary/provider-core/server/driver";
 import type { ServerProviderDraft } from "@liverary/provider-core/server/snapshotProbe";

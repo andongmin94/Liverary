@@ -1,7 +1,7 @@
 import * as Cause from "effect/Cause";
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
-import { EnvironmentId, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

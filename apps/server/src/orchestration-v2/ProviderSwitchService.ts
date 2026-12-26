@@ -1,9 +1,6 @@
-import {
-  ModelSelection,
-  OrchestrationV2ThreadProjection,
-  ProviderSessionId,
-  ThreadId,
-} from "@liverary/contracts";
+import { ProviderSessionId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { ModelSelection } from "@liverary/contracts/modelSelection";
+import { OrchestrationV2ThreadProjection } from "@liverary/contracts/orchestrationV2";
 import { modelSelectionsEqual } from "@liverary/shared/model";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

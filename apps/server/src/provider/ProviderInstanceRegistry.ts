@@ -1,18 +1,20 @@
+import { PROVIDER_DISPLAY_NAMES } from "@liverary/contracts/model";
 import {
-  PROVIDER_DISPLAY_NAMES,
-  providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
   type ProviderInstanceConfig,
   type ProviderInstanceConfigMap,
   type ProviderInstanceEnvironment,
   type ProviderDriverKind,
   type ResolvedProviderInstanceEnvironment,
-  type SecretReference,
+} from "@liverary/contracts/providerInstance";
+import type { SecretReference } from "@liverary/contracts/secretReference";
+import type { ServerProvider } from "@liverary/contracts/server";
+import { providerInstanceConfigEnabledFlag } from "@liverary/contracts/settings";
+import {
   secretReferencesInSettings,
-  type ServerProvider,
-  type SettingsSecretSlot,
   withSettingsSecrets,
-} from "@liverary/contracts";
+  type SettingsSecretSlot,
+} from "@liverary/contracts/settingsSecretValue";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

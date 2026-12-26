@@ -1,6 +1,5 @@
-import { type PullRequestLinkedThreadsResult } from "@liverary/contracts";
-
-import { type ChangeRequestTerminology } from "./sourceControlClients.ts";
+import type { PullRequestLinkedThreadsResult } from "@liverary/contracts/pullRequest";
+import type { ChangeRequestTerminology } from "./sourceControlClients.ts";
 
 export type PullRequestAgentTask = "ask" | "explain" | "feedback" | "conflicts" | "watch";
 

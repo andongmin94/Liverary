@@ -2,21 +2,23 @@
  * Translatable copies of the English labels in `@liverary/contracts` helpers. Same ids, same
  * English; apps call these instead of the contracts helpers so the text follows the UI language.
  */
+import type { BrowserImportFailureReason } from "@liverary/contracts/browserImport";
 import {
-  type BrowserImportFailureReason,
-  isRuntimeModeAbove,
   managedCapabilityDenial as contractsManagedCapabilityDenial,
   managedUpdatesDenial as contractsManagedUpdatesDenial,
   type ManagedPolicySummary,
-  type ProjectCloneSnapshot,
-  type ProjectCloneStage,
-  type ProviderRuntimeModeLimit,
+} from "@liverary/contracts/managedPolicy";
+import {
   RUN_STOPPED_BY_PROVIDER_REASON,
   RUN_STOPPED_BY_USER_REASON,
-  type RuntimeMode,
+} from "@liverary/contracts/orchestrationV2";
+import type { ProjectCloneSnapshot, ProjectCloneStage } from "@liverary/contracts/projectClone";
+import { isRuntimeModeAbove, type RuntimeMode } from "@liverary/contracts/providerPolicy";
+import type { ProviderRuntimeModeLimit } from "@liverary/contracts/server";
+import {
   type WorktreeSetupStageId,
   worktreeSetupStageLabel as contractsWorktreeSetupStageLabel,
-} from "@liverary/contracts";
+} from "@liverary/contracts/worktreeSetup";
 import type { IdleCompactionMode } from "@liverary/contracts/settings";
 import { mSource, msg, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";

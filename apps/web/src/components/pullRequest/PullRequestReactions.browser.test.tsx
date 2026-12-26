@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, type PullRequestReaction } from "@liverary/contracts";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestReaction } from "@liverary/contracts/pullRequest";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 

@@ -2,8 +2,8 @@ import {
   AuthOrchestrationOperateScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+} from "@liverary/contracts/auth";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import { getTerminalLabel } from "@liverary/shared/terminalLabelsCopy";
 import { agentControlledBrowserCloseConfirmation } from "../components/ChatView.logic";

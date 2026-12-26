@@ -242,7 +242,7 @@ export function planPullRequestWatchSync(
         source:
           wake.notification.source.kind === "monitor"
             ? {
-                kind: "monitor",
+                ...wake.notification.source,
                 pullRequest: stamps[0]!,
                 ...(stamps.length > 1 ? { otherPullRequests: stamps.slice(1) } : {}),
               }

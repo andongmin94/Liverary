@@ -1,7 +1,7 @@
-import type { EnvironmentId } from "@liverary/contracts";
+import { resolveAccessEnvironmentId } from "@liverary/client-runtime/environment-access";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { resolveAccessEnvironmentId } from "./ConnectionsSettings.logic";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 /**

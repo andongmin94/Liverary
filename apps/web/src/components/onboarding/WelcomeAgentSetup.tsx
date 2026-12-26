@@ -1,11 +1,9 @@
-import type {
-  EnvironmentId,
-  ProviderAuthState,
-  ProviderInstallState,
-  ProviderInstanceId,
-  ServerProvider,
-  ServerSettings,
-} from "@liverary/contracts";
+import { textDirection } from "~/textDirection";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ProviderAuthState, ProviderInstallState } from "@liverary/contracts/providerSetup";
+import type { ServerProvider } from "@liverary/contracts/server";
+import type { ServerSettings } from "@liverary/contracts/settings";
 import { resolveProviderInstanceDisplayName as agentName } from "@liverary/client-runtime/state/provider-instance-display";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import {
@@ -13,13 +11,15 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@liverary/client-runtime/state/runtime";
+import { plaintextStorageQuestion } from "@liverary/client-runtime/provider-sign-in";
+import { vendorInstallerNote } from "@liverary/client-runtime/provider-install";
 import { vendorCliInstallCommand } from "@liverary/shared/vendorCliInstall";
-import type { Atom } from "effect/reactivity";
+import type * as Atom from "effect/reactivity/Atom";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { isWebUrl } from "../../browser/webUrl";
+import { isWebUrl } from "@liverary/shared/url";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ensureLocalApi } from "../../localApi";
 import { cn } from "../../lib/utils";
@@ -44,7 +44,10 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { waitForQuerySettled } from "../../state/waitForQuerySettled";
 import { CommandBlock } from "../CommandBlock";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { ProviderAuthCredentialsForm } from "../settings/ProviderAuthenticationSection";
+import {
+  ProviderAuthCredentialsForm,
+  ProviderAuthPlaintextChoice,
+} from "../settings/ProviderAuthenticationSection";
 import { getProviderMessageDetail } from "../settings/providerStatus";
 import { localizeSignInLabel } from "../settings/settingsCopy";
 import { readProviderAuthCallbackMode } from "../settings/providerSignInRouting";
@@ -510,12 +513,13 @@ function openSignInPage(url: string) {
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
 
 /**
- * A first-class agent's row on the Welcome page. Closed, it is one line with a status and an
+ * A guided agent's row on the Welcome page. Closed, it is one line with a status and an
  * action. Open, it lists the numbered steps to set the agent up, with one main action on the
  * current step.
  */
 export function SetupAgentRow({
   environmentId,
+  environmentLabel,
   provider,
   settings,
   phase,
@@ -530,6 +534,7 @@ export function SetupAgentRow({
   settingsLink,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly provider: ServerProvider;
   readonly settings: ComputerSettings | null | undefined;
   readonly phase: WelcomeSetupStep;
@@ -621,6 +626,7 @@ export function SetupAgentRow({
     <OpenAgentSetup
       key={auth?.flowId ?? "no-flow"}
       environmentId={environmentId}
+      environmentLabel={environmentLabel}
       provider={provider}
       phase={phase}
       install={install}
@@ -646,6 +652,7 @@ function InstallProgressText({ install }: { readonly install: ProviderInstallSta
 // Keyed by the sign-in flow, so what the user did on one sign-in never carries to the next.
 function OpenAgentSetup({
   environmentId,
+  environmentLabel,
   provider,
   phase,
   install,
@@ -659,6 +666,7 @@ function OpenAgentSetup({
   onOpenTerminal,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly provider: ServerProvider;
   readonly phase: WelcomeSetupStep;
   readonly install: ProviderInstallState | null;
@@ -728,6 +736,7 @@ function OpenAgentSetup({
               step={step}
               status={index < current ? "done" : index === current ? "current" : "todo"}
               environmentId={environmentId}
+              environmentLabel={environmentLabel}
               provider={provider}
               install={install}
               auth={auth}
@@ -789,8 +798,18 @@ function StepTitle({ children, done }: { readonly children: ReactNode; readonly 
   );
 }
 
-function StepText({ children }: { readonly children: ReactNode }) {
-  return <p className="mt-0.5 text-muted-foreground">{children}</p>;
+function StepText({
+  children,
+  dir,
+}: {
+  readonly children: ReactNode;
+  readonly dir?: ReturnType<typeof textDirection>;
+}) {
+  return (
+    <p dir={dir} className="mt-0.5 text-muted-foreground">
+      {children}
+    </p>
+  );
 }
 
 function StepActions({ children }: { readonly children: ReactNode }) {
@@ -801,6 +820,7 @@ function StepBody({
   step,
   status,
   environmentId,
+  environmentLabel,
   provider,
   install,
   auth,
@@ -817,6 +837,7 @@ function StepBody({
   readonly step: AgentSetupStep;
   readonly status: StepStatus;
   readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   readonly provider: ServerProvider;
   readonly install: ProviderInstallState | null;
   readonly auth: ProviderAuthState | null;
@@ -950,6 +971,7 @@ function StepBody({
       const running = isInstallRunning(install);
       const startError = setup.installErrors.get(instanceId) ?? null;
       const failed = startError !== null || install?.phase === "failed";
+      const installerNote = vendorInstallerNote(provider, install);
       const command = isFirstClassAgentDriver(provider.driver)
         ? vendorCliInstallCommand(provider.driver, platform)
         : null;
@@ -971,15 +993,18 @@ function StepBody({
               {startError ?? install?.message ?? gt`Could not install.`}
             </p>
           ) : (
-            <StepText>
+            <>
               {running ? (
-                <InstallProgressText install={install} />
+                <StepText>
+                  <InstallProgressText install={install} />
+                </StepText>
               ) : setup.preparing.has(instanceId) ? (
-                gt`Starting the official installer…`
-              ) : (
-                gt`Installs with the official installer.`
-              )}
-            </StepText>
+                <StepText>{gt`Starting the official installer…`}</StepText>
+              ) : null}
+            </>
+          )}
+          {installerNote === null ? null : (
+            <StepText dir={textDirection(m(installerNote))}>{m(installerNote)}</StepText>
           )}
           <StepActions>
             {!running && !setup.preparing.has(instanceId) ? (
@@ -1051,11 +1076,12 @@ function StepBody({
             </p>
           ) : (
             <StepText>
-              {step.status === "verifying"
-                ? gt`Checking your sign-in…`
-                : step.status === "stopped" && !starting
-                  ? gt`Sign-in stopped.`
-                  : gt`Getting the sign-in page ready…`}
+              {step.message ??
+                (step.status === "verifying"
+                  ? gt`Checking your sign-in…`
+                  : step.status === "stopped" && !starting
+                    ? gt`Sign-in stopped.`
+                    : gt`Getting the sign-in page ready…`)}
             </StepText>
           )}
           <StepActions>
@@ -1249,6 +1275,37 @@ function StepBody({
             }
           />
           <StepActions>{otherWays}</StepActions>
+          {errorLine}
+        </>
+      );
+    }
+    case "plaintextStorage": {
+      const title = <StepTitle done={done}>{gt`Save your sign-in`}</StepTitle>;
+      if (!current || flowId === null) return title;
+      const question = m(plaintextStorageQuestion(name, environmentLabel));
+      return (
+        <>
+          {title}
+          <StepText dir={textDirection(question)}>{question}</StepText>
+          <StepActions>
+            <ProviderAuthPlaintextChoice
+              size="xs"
+              disabled={disabled}
+              onChoose={(allow) =>
+                void send(() =>
+                  respond({
+                    environmentId,
+                    input: {
+                      instanceId,
+                      flowId,
+                      interactionId: step.interactionId,
+                      response: { type: "plaintextStorage", allow },
+                    },
+                  }),
+                )
+              }
+            />
+          </StepActions>
           {errorLine}
         </>
       );

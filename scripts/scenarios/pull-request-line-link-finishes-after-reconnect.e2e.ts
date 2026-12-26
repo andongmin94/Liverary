@@ -1,16 +1,16 @@
 /// <reference lib="dom" />
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The scenario computes GitHub's file anchor digest.
 import * as NodeCrypto from "node:crypto";
-import {
-  EnvironmentHttpApi,
-  SourceControlProviderKind,
-  type PullRequestActivity,
-  type PullRequestDetail,
-  type PullRequestDiffResult,
-} from "@liverary/contracts";
+import { EnvironmentHttpApi } from "@liverary/contracts/environmentHttp";
+import type {
+  PullRequestActivity,
+  PullRequestDetail,
+  PullRequestDiffResult,
+} from "@liverary/contracts/pullRequest";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import { LIVERARY_HOME } from "../e2e.config.ts";

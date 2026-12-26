@@ -1,4 +1,13 @@
-import { useAtomValue } from "@effect/atom-react";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@liverary/client-runtime/state/runtime";
+import {
+  secretRequestFailureMessage,
+  type PastedSecretSource,
+} from "@liverary/client-runtime/secret-request";
+import { wslImagePasteReader } from "./composerFocusRedirect";
+import { getPendingKeys } from "./pendingKeys";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { DraftId } from "../../composerDraftStore";
@@ -46,7 +55,15 @@ import type { useComposerAttachmentIntake } from "./useComposerAttachmentIntake"
 type AttachmentIntake = ReturnType<typeof useComposerAttachmentIntake>;
 interface ComposerPasteInput {
   readonly freezesEditor: boolean;
+  readonly canStorePastedSecrets: boolean;
   readonly canOperateThread: boolean;
+  readonly insertText: (
+    text: string,
+    at: number,
+    options: { ensureLeadingBoundary: boolean; reservedDraftKey: string },
+  ) => boolean;
+  readonly addingSecret: { insertAt: { readonly prompt: string; readonly at: number } } | null;
+  readonly stageComposerAttachments: AttachmentIntake["stageComposerAttachments"];
   readonly environmentId: EnvironmentId;
   readonly routeThreadId: ThreadId;
   readonly keys: ReturnType<typeof usePendingKeys>[0];
@@ -83,6 +100,10 @@ function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
 
 export function useComposerPaste({
   canOperateThread,
+  insertText,
+  canStorePastedSecrets,
+  addingSecret,
+  stageComposerAttachments,
   environmentId,
   routeThreadId,
   setPendingKeys,
@@ -112,12 +133,6 @@ export function useComposerPaste({
   focusComposer,
 }: ComposerPasteInput) {
   const gt = useGT();
-  const supportsPastedSecretFiles = useAtomValue(
-    serverEnvironment.configValueAtom(environmentId),
-    (config) => config?.pastedSecretFiles === true,
-  );
-  const permitted = useAtomValue(serverEnvironment.storePastedSecret.permissionAtom(environmentId));
-  const canStorePastedSecrets = canOperateThread && permitted && supportsPastedSecretFiles;
   const storeKey = useAtomCommand(serverEnvironment.storePastedSecret, {
     label: "store pasted secret",
     // Failure causes can contain the key.
@@ -210,7 +225,7 @@ export function useComposerPaste({
       if (!paste.text) return true;
     }
     const remaining = importPastedComposerText(
-      { text: paste.text, context: clipboard.context },
+      { ...clipboard, text: paste.text },
       importContextFragment,
     );
     if (selection && (remaining || selection.start !== selection.end)) {
@@ -244,13 +259,21 @@ export function useComposerPaste({
       if (original && original.id !== id) removeKey(original.id);
     }
   });
-  const saveKeys = async () => {
+  /** `insertAt` places the references where the dialog opened, while the draft is unchanged. */
+  const saveKeys = async (
+    pending: typeof keys,
+    insertAt?: { readonly prompt: string; readonly at: number },
+  ) => {
     try {
       const saved = [];
-      for (const key of keys) {
+      for (const key of pending) {
+        const threadId = activeThreadId ?? routeThreadId;
         const result = await storeKey({
           environmentId,
-          input: { threadId: activeThreadId ?? routeThreadId, value: key.value },
+          input:
+            key.reference === undefined
+              ? { threadId, value: key.value }
+              : { threadId, reference: key.reference },
         });
         if (
           !composerMountedRef.current ||
@@ -262,7 +285,14 @@ export function useComposerPaste({
         )
           return;
         if (result._tag !== "Success") {
-          toastManager.add({ type: "error", title: gt`Could not secure all keys. Try again.` });
+          toastManager.add({
+            type: "error",
+            title: gt`Could not secure all keys. Try again.`,
+            // A provider read can fail for a reason the user can fix, like a locked vault.
+            ...(key.reference !== undefined && !isAtomCommandInterrupted(result)
+              ? { description: secretRequestFailureMessage(squashAtomCommandFailure(result), m) }
+              : {}),
+          });
           break;
         }
         saved.push({ key, file: result.value.file });
@@ -272,12 +302,13 @@ export function useComposerPaste({
       );
       const ready = saved.filter(({ key }) => !liveNames.has(key.name));
       const references = ready.map(({ key, file }) => pastedSecretReference(key.name, file));
+      const insertOptions = { ensureLeadingBoundary: true, reservedDraftKey: attachmentTargetKey };
+      const text = references.join(" ") + " ";
       if (
         references.length &&
-        insertTextAtEnd(references.join(" ") + " ", {
-          ensureLeadingBoundary: true,
-          reservedDraftKey: attachmentTargetKey,
-        })
+        (insertAt?.prompt === promptRef.current
+          ? insertText(text, insertAt.at, insertOptions)
+          : insertTextAtEnd(text, insertOptions))
       ) {
         const inserted = new Set(ready.map(({ key }) => key));
         setPendingKeys((current) => current.filter((key) => !inserted.has(key)));
@@ -286,27 +317,70 @@ export function useComposerPaste({
       toastManager.add({ type: "error", title: gt`Could not secure all keys. Try again.` });
     }
   };
-  const secureKeys = () => {
-    if (!canStorePastedSecrets || duplicateNames || savingRef.current) return;
+  // A key added while another save runs is saved right after it instead of being left pending.
+  const queuedSave = useRef<{ readonly insertAt?: Parameters<typeof saveKeys>[1] } | null>(null);
+  const secureKeys = function secure(
+    pending: typeof keys = keys,
+    insertAt?: Parameters<typeof saveKeys>[1],
+  ) {
+    if (!canStorePastedSecrets || duplicateNames) return;
+    if (savingRef.current) {
+      queuedSave.current = insertAt === undefined ? {} : { insertAt };
+      return;
+    }
     savingRef.current = true;
     setSavingKeys(true);
-    pendingDraftWork.begin(attachmentTargetKey);
-    void saveKeys().finally(() => {
-      pendingDraftWork.end(attachmentTargetKey);
+    const draftKey = attachmentTargetKey;
+    pendingDraftWork.begin(draftKey);
+    void saveKeys(pending, insertAt).finally(() => {
+      pendingDraftWork.end(draftKey);
       savingRef.current = false;
       setSavingKeys(false);
+      const queued = queuedSave.current;
+      queuedSave.current = null;
+      if (queued !== null) secure(getPendingKeys(draftKey), queued.insertAt);
     });
   };
-  const secureKeysStable = useStableCallback(secureKeys);
+  const secureKeysStable = useStableCallback(() => secureKeys());
+  const addSecret = (name: string, secret: PastedSecretSource) => {
+    const insertAt = addingSecret?.insertAt;
+    const key =
+      "value" in secret
+        ? { name, value: secret.value, text: secret.value }
+        : {
+            name,
+            value: secret.reference.reference,
+            text: secret.reference.reference,
+            reference: secret.reference,
+          };
+    setPendingKeys((current) => appendPendingKeys(current, [key]));
+    secureKeys(getPendingKeys(attachmentTargetKey), insertAt);
+  };
 
   /** Handles files and keys for focused and unfocused pastes; `handled` means nothing is left to insert as text. */
   const routeComposerPaste = (
     clipboardData: DataTransfer,
     bypassAutoAttachment: boolean,
     readClipboard: (plainTextOnly: boolean) => PastedComposerClipboard,
-    options?: { readonly appendAtEnd?: boolean },
+    options: { readonly appendAtEnd?: boolean; readonly trusted: boolean },
   ): { handled: true } | { handled: false; paste: PastedComposerClipboard } => {
-    const appendAtEnd = options?.appendAtEnd ?? false;
+    const appendAtEnd = options.appendAtEnd ?? false;
+    const takeImage = !bypassAutoAttachment && wslImagePasteReader(clipboardData, options.trusted);
+    if (takeImage) {
+      const draftKey = attachmentTargetKeyRef.current;
+      void pendingDraftWork.stageAttachment(draftKey, async () => {
+        const png = await takeImage().catch(() => null);
+        // An empty clipboard is a no-op and must not invalidate an already queued send.
+        if (!png) return true;
+        if (!composerMountedRef.current || attachmentTargetKeyRef.current !== draftKey)
+          return false;
+        if (appendAtEnd) composerEditorRef.current?.focusAtEnd();
+        const file = new File([Uint8Array.from(png)], "image.png", { type: "image/png" });
+        const result = await stageComposerAttachments([file]);
+        return result.staged > 0;
+      });
+      return { handled: true };
+    }
     const { files, folders, unreadyImages } = splitTransferredFiles(clipboardData);
     if (clipboardImageNotReady({ types: clipboardData.types, files, folders, unreadyImages })) {
       setThreadError(
@@ -389,13 +463,15 @@ export function useComposerPaste({
       return;
     }
     const bypassAutoAttachment = consumePasteAsTextShortcut(pasteAsTextShortcutUntilRef);
-    const routed = routeComposerPaste(event.clipboardData, bypassAutoAttachment, readClipboard);
+    const routed = routeComposerPaste(event.clipboardData, bypassAutoAttachment, readClipboard, {
+      trusted: event.isTrusted,
+    });
     if (routed.handled) {
       event.preventDefault();
       event.stopPropagation();
       return;
     }
-    if (routed.paste.context?.records.length) return;
+    if (routed.paste.hasCopiedContext) return;
     if (!foldPastedText(routed.paste.text, bypassAutoAttachment)) {
       return;
     }
@@ -413,7 +489,7 @@ export function useComposerPaste({
       bypassAutoAttachment,
       (plainTextOnly) =>
         readPastedComposerClipboard(clipboardData, plainTextOnly || isLiteralPendingAnswer),
-      { appendAtEnd: true },
+      { appendAtEnd: true, trusted: options.trusted },
     );
     if (routed.handled) return true;
     const paste = routed.paste;
@@ -424,6 +500,7 @@ export function useComposerPaste({
     }
     const promptLength = promptRef.current.length;
     if (
+      !paste.hasCopiedContext &&
       foldPastedText(paste.text, bypassAutoAttachment, {
         start: promptLength,
         end: promptLength,
@@ -442,7 +519,7 @@ export function useComposerPaste({
     replaceKey,
     secureKeysStable,
     savingKeys,
-    canStorePastedSecrets,
+    addSecret,
     onComposerPaste: useStableCallback(onComposerPaste),
     pasteTextAtEnd: useStableCallback(pasteTextAtEnd),
   };

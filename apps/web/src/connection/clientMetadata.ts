@@ -1,9 +1,9 @@
 import type {
   AuthClientMetadataDeviceType,
   AuthClientPresentationMetadata,
-  ClientOs,
-  DesktopBridge,
-} from "@liverary/contracts";
+} from "@liverary/contracts/auth";
+import type { ClientOs } from "@liverary/contracts/baseSchemas";
+import type { DesktopBridge } from "@liverary/contracts/ipc";
 
 export interface BrowserIdentity {
   readonly userAgent: string;

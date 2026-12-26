@@ -1,7 +1,7 @@
 import type {
   DesktopPreviewAnnotationTheme,
   DesktopPreviewRecordingInput,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 
 import {
   DEFAULT_RECORDING_INPUT_OPTIONS,

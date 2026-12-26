@@ -1,8 +1,6 @@
-import type {
-  ModelCapabilities,
-  ProviderDriverKind,
-  ServerProviderModel,
-} from "@liverary/contracts";
+import type { ModelCapabilities } from "@liverary/contracts/model";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
+import type { ServerProviderModel } from "@liverary/contracts/server";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 

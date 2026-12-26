@@ -1,12 +1,10 @@
 import type { ConnectionRouteKind, EnvironmentConnectionPhase } from "./connection/index.ts";
 import { linkBackOffer } from "./linkBatch.ts";
 import { peerLinkHealth, type PeerLinkHealth } from "./state/peerLinks.ts";
-import {
-  AuthMcpClientAccess,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type PeerLinkSummary,
-} from "@liverary/contracts";
+import { AuthMcpClientAccess } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@liverary/contracts/environment";
+import type { PeerLinkSummary } from "@liverary/contracts/peerLink";
 import { normalizeSearchText } from "@liverary/shared/searchRanking";
 import type * as DateTime from "effect/DateTime";
 

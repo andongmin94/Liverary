@@ -584,6 +584,7 @@ function AgentsSection({
         <WelcomeSection title={gt`Agents`}>
           {firstClass.map((provider) => (
             <SetupAgentRow
+              environmentLabel={label}
               key={provider.instanceId}
               environmentId={environmentId}
               provider={provider}

@@ -1,8 +1,5 @@
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ResolvedKeybindingsConfig,
-} from "@liverary/contracts";
+import type { ResolvedKeybindingsConfig } from "@liverary/contracts/keybindings";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";

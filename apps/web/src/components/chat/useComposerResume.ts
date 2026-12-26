@@ -1,8 +1,7 @@
-import type { PersistThreadSettingsForNextTurn } from "./useTurnSettings";
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-
-import { type EnvironmentId, type RunId, type RuntimeMode } from "@liverary/contracts";
+import type { EnvironmentId, RunId } from "@liverary/contracts/baseSchemas";
+import type { RuntimeMode } from "@liverary/contracts/providerPolicy";
 import type { EnvironmentThreadShell } from "@liverary/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,
@@ -18,6 +17,7 @@ import type { makeThreadErrorSetter } from "../ChatView.logic";
 import { draftSendState } from "./chatViewSend";
 import type { useTimelineFollow } from "./useTimelineFollow";
 import type { useUsageLimitsPanel } from "./useUsageLimitsPanel";
+import type { PersistThreadSettingsForNextTurn } from "./useTurnSettings";
 
 interface ComposerResumeInput {
   readonly environmentId: EnvironmentId;

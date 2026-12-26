@@ -8,12 +8,10 @@ import {
   squashAtomCommandFailure,
 } from "@liverary/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
-import type { EnvironmentId } from "@liverary/contracts";
-import { useRouter } from "@tanstack/react-router";
-import type { AtomRegistry } from "effect/reactivity";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { getMessages, msg } from "gt-react";
 import { useContext } from "react";
-
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import {
   type EnvironmentPresentation,
@@ -22,6 +20,7 @@ import {
 } from "~/state/environments";
 import { projectEnvironment } from "~/state/projects";
 import { type NewThreadHandler, useNewThreadHandler } from "./useHandleNewThread";
+import { useRouter } from "@tanstack/react-router";
 
 async function reportScratchFailure(error: unknown, title?: string) {
   const m = await getMessages();

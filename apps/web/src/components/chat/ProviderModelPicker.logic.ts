@@ -1,4 +1,4 @@
-import type { ProviderDriverKind } from "@liverary/contracts";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 
 import type { ModelEsque } from "./providerIconUtils";
 

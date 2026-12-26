@@ -1,10 +1,9 @@
+import type { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import {
-  type EnvironmentId,
   isListedThreadLineage,
   type OrchestrationV2ThreadShell,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 
 import { threadKey } from "./entities.ts";
 

@@ -1,5 +1,5 @@
+import type { ThreadOutline } from "@liverary/client-runtime/state/shell";
 import { runAtomCommand } from "@liverary/client-runtime/state/runtime";
-import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
 import {
   isCompleteTurnItemRow,
   shouldShowLoadEarlierControl,
@@ -7,7 +7,6 @@ import {
 import {
   isOrchestrationV2RunTerminal,
   type MessageId,
-  type OrchestrationV2ProjectedTurnItem,
   type ScopedThreadRef,
 } from "@liverary/contracts";
 import { useGT } from "gt-react";
@@ -16,7 +15,16 @@ import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelin
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { deriveTimelineEntriesFromVisibleTurnItems, type TimelineEntry } from "../../session-logic";
-import { useQuietThreadVisibleTurnItems, useThreadHistory } from "../../state/entities";
+import {
+  selectConversationRows,
+  selectCompactionRows,
+  selectHasDeferredTurnWork,
+} from "./threadSelections";
+import {
+  useQuietThreadVisibleTurnItems,
+  useQuietThreadVisibleTurnItemsValue,
+  useThreadHistory,
+} from "../../state/entities";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { useComposerFeedback } from "./ComposerFeedback";
@@ -30,7 +38,7 @@ import { useOptimisticUserMessages } from "./useOptimisticUserMessages";
 function createPromptHistoryReader(input: {
   readonly threadRef: ScopedThreadRef | null;
   readonly entries: ReadonlyArray<TimelineEntry>;
-  readonly renderedRows: ReturnType<typeof useQuietThreadVisibleTurnItems>;
+  readonly renderedRows: ReturnType<typeof selectConversationRows>;
 }) {
   const { threadRef, entries, renderedRows } = input;
   return (): ComposerPromptHistory => {
@@ -38,7 +46,9 @@ function createPromptHistoryReader(input: {
       threadRef && appAtomRegistry.get(environmentThreadDetails.historyAtom(threadRef));
     const rows =
       threadRef &&
-      appAtomRegistry.get(environmentThreadDetails.quietVisibleTurnItemsAtom(threadRef));
+      appAtomRegistry.get(
+        environmentThreadDetails.quietVisibleTurnItemsValueAtom(threadRef, selectConversationRows),
+      );
     // A completed page can reach the store before React commits its timeline entries.
     const currentEntries =
       rows === null || rows === renderedRows
@@ -95,6 +105,14 @@ function useTimelineHistory(routeThreadDetailRef: ScopedThreadRef | null) {
     reportFailure: false,
   });
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
+  const serverConversationRows = useQuietThreadVisibleTurnItemsValue(
+    routeThreadDetailRef,
+    selectConversationRows,
+  );
+  const serverCompactionRows = useQuietThreadVisibleTurnItemsValue(
+    routeThreadDetailRef,
+    selectCompactionRows,
+  );
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
   const loadOldestTimelineHistory = (signal: AbortSignal) => {
     if (routeThreadDetailRef === null) return;
@@ -106,8 +124,9 @@ function useTimelineHistory(routeThreadDetailRef: ScopedThreadRef | null) {
       { signal },
     );
   };
-  const hasDeferredTurnWork = serverVisibleTurnItems.some(
-    (row) => row.item.deferredWork?.deferredTurn === true,
+  const hasDeferredTurnWork = useQuietThreadVisibleTurnItemsValue(
+    routeThreadDetailRef,
+    selectHasDeferredTurnWork,
   );
   const threadHistoryControls = ((): MessagesTimelineHistoryControls | undefined => {
     const historyGaps = serverThreadHistory.gaps ?? [];
@@ -144,6 +163,8 @@ function useTimelineHistory(routeThreadDetailRef: ScopedThreadRef | null) {
   })();
   return {
     serverVisibleTurnItems,
+    serverConversationRows,
+    serverCompactionRows,
     threadHistoryControls,
     loadOldestTimelineHistory,
     hasMoreHistory: serverThreadHistory.hasMoreHistory,
@@ -161,7 +182,7 @@ export function useChatTimeline({
   readonly routeThreadRef: ScopedThreadRef;
   readonly routeThreadDetailRef: ScopedThreadRef | null;
   readonly activeThreadKey: string | null;
-  readonly serverProjection: ThreadStructure | null;
+  readonly serverProjection: ThreadOutline | null;
   readonly isServerThread: boolean;
   readonly anchoredTimelineMessages: ReturnType<
     typeof useComposerFeedback
@@ -171,6 +192,8 @@ export function useChatTimeline({
   const {
     loadOldestTimelineHistory,
     serverVisibleTurnItems,
+    serverConversationRows,
+    serverCompactionRows,
     threadHistoryControls,
     hasMoreHistory,
   } = useTimelineHistory(routeThreadDetailRef);
@@ -208,7 +231,6 @@ export function useChatTimeline({
       ? {}
       : {
           attempts: serverProjection.attempts,
-          nodes: serverProjection.nodes,
           plans: serverProjection.plans,
         }),
   };
@@ -216,13 +238,9 @@ export function useChatTimeline({
     timelineAnchorMessageId !== null || anchoredTimelineMessages.length > 0;
   // ThreadTimeline derives the full work log. ChatView only needs work rows for scroll
   // anchoring and feedback placement; otherwise keep user messages and question cards (for answer folding).
-  const serverTimelineRows = serverVisibleTurnItems.filter(
-    (row): row is OrchestrationV2ProjectedTurnItem =>
-      isCompleteTurnItemRow(row) &&
-      (needsChatViewWorkEntries ||
-        row.item.type === "user_message" ||
-        row.item.type === "user_input_request"),
-  );
+  const serverTimelineRows = needsChatViewWorkEntries
+    ? serverVisibleTurnItems.filter(isCompleteTurnItemRow)
+    : serverConversationRows;
   const serverTimelineEntries = useIncrementalTimelineEntries(activeThreadKey, {
     ...timelineEntriesInput,
     visibleTurnItems: serverTimelineRows,
@@ -241,7 +259,7 @@ export function useChatTimeline({
     createPromptHistoryReader({
       threadRef: isServerThread ? routeThreadDetailRef : null,
       entries: timelineEntries,
-      renderedRows: serverVisibleTurnItems,
+      renderedRows: serverConversationRows,
     }),
   );
   const timelineMessages = timelineEntries.flatMap((entry) =>
@@ -249,6 +267,8 @@ export function useChatTimeline({
   );
   return {
     serverVisibleTurnItems,
+    serverConversationRows,
+    serverCompactionRows,
     hasMessages,
     loadOldestTimelineHistory,
     hasMoreHistory,

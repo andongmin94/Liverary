@@ -10,27 +10,27 @@ import { makeManualOnlyProviderMaintenanceCapabilities } from "@liverary/provide
 import { fromRunner } from "@liverary/provider-core/server/textGenerationOperations";
 import * as FeatureFlags from "@liverary/shared/FeatureFlags";
 import * as SourceControlRateLimit from "@liverary/source-control-core/server/SourceControlRateLimit";
+import { AuthEnvironmentScope } from "@liverary/contracts/auth";
 import {
-  AuthEnvironmentScope,
   AuthSessionId,
-  CALM_HOST_PRESSURE,
   EventId,
   NodeId,
-  ORCHESTRATION_PROTOCOL_VERSION,
-  ProviderDriverKind,
-  ProviderInstanceId,
   RunId,
   TurnItemId,
-  VcsProcessSpawnError,
   type EnvironmentId,
-  type ProjectEntry,
-  type PullRequestDiffResult,
+} from "@liverary/contracts/baseSchemas";
+import { ORCHESTRATION_PROTOCOL_VERSION } from "@liverary/contracts/environment";
+import type { VcsStatusLocalResult, VcsStatusRemoteResult } from "@liverary/contracts/git";
+import type { ProjectEntry } from "@liverary/contracts/project";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { PullRequestDiffResult } from "@liverary/contracts/pullRequest";
+import {
+  CALM_HOST_PRESSURE,
   type ResourceMonitorSnapshotEvent,
-  type ReviewDiffPreviewResult,
-  type ServerProvider,
-  type VcsStatusLocalResult,
-  type VcsStatusRemoteResult,
-} from "@liverary/contracts";
+} from "@liverary/contracts/resourceTelemetry";
+import type { ReviewDiffPreviewResult } from "@liverary/contracts/review";
+import type { ServerProvider } from "@liverary/contracts/server";
+import { VcsProcessSpawnError } from "@liverary/contracts/vcs";
 import * as Clock from "effect/Clock";
 import type * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -41,7 +41,6 @@ import * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-
 import * as EnvironmentAuth from "../src/auth/EnvironmentAuth.ts";
 import * as PairingGrantStore from "../src/auth/PairingGrantStore.ts";
 import * as ServerSecretStore from "../src/auth/ServerSecretStore.ts";
@@ -272,6 +271,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
       readHistory: () => Effect.succeed(input.telemetrySnapshots),
     }),
     ResourceAttribution.layer,
+
     Layer.effect(
       ProviderRegistry.ProviderRegistry,
       Effect.map(ProviderRegistry.ProviderRegistry, (base) =>

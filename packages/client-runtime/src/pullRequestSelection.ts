@@ -1,7 +1,7 @@
 import {
   PULL_REQUEST_CHANGE_BATCH_LIMIT,
   type PullRequestLabelCandidate,
-} from "@liverary/contracts";
+} from "@liverary/contracts/pullRequest";
 import { foldPullRequestCompletionSearch } from "@liverary/shared/pullRequestComposerTrigger";
 
 /** Picks that differ from the host, keyed by candidate. Nothing is sent until the picker closes. */

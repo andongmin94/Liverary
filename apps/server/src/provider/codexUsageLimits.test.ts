@@ -1,5 +1,5 @@
 import * as DateTime from "effect/DateTime";
-import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { exhaustedUsageWindow } from "@liverary/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 

@@ -1,4 +1,4 @@
-import type { DesktopSshPasswordPromptRequest } from "@liverary/contracts";
+import type { DesktopSshPasswordPromptRequest } from "@liverary/contracts/ipc";
 import { expect, it } from "vite-plus/test";
 
 import { render, stubGlobal } from "../../../test/render";

@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import type { AssistantCitation, ResponseContextRecord } from "@liverary/contracts";
+import type { AssistantCitation } from "@liverary/contracts/assistantCitations";
+import type { ResponseContextRecord } from "@liverary/contracts/composerContext";
 import {
   assistantCitationLabel,
   serializeAssistantCitation,

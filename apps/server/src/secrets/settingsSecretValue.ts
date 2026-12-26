@@ -2,9 +2,9 @@ import {
   isSecretReference,
   secretReferencesInSettings,
   SettingsSecretUnresolvedError,
-  type SettingsSecretValue,
   withSettingsSecrets,
-} from "@liverary/contracts";
+  type SettingsSecretValue,
+} from "@liverary/contracts/settingsSecretValue";
 import type * as SecretResolver from "@liverary/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";

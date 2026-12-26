@@ -1,4 +1,4 @@
-import { MessageId, RunId } from "@liverary/contracts";
+import { MessageId, RunId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import {

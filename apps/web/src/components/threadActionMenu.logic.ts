@@ -1,4 +1,6 @@
-import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@liverary/contracts";
+import type { ContextMenuItem } from "@liverary/contracts/ipc";
+import type { KeybindingCommand } from "@liverary/contracts/keybindings";
+import type { ThreadGroup } from "@liverary/contracts/orchestrationV2";
 import type { SnoozePreset } from "@liverary/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";

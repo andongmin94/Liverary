@@ -1,14 +1,9 @@
 import { RegistryContext } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/environment";
 import { scopeProject, presentThreadShell } from "@liverary/client-runtime/state/models";
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type EnvironmentMachineKind,
-} from "@liverary/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@liverary/contracts/environment";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { compileResolvedKeybindingsConfig } from "@liverary/shared/keybindings";
 import {
   createMemoryHistory,
@@ -20,7 +15,8 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 

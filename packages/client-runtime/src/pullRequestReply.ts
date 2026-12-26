@@ -1,4 +1,4 @@
-import type { PullRequestState } from "@liverary/contracts";
+import type { PullRequestState } from "@liverary/contracts/pullRequest";
 
 interface ObservedPullRequest {
   readonly state: PullRequestState;

@@ -1,5 +1,5 @@
 import type { PreparedConnection } from "@liverary/client-runtime/connection";
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { isLoopbackHost } from "@liverary/shared/preview";
 
 import { readPreparedConnection } from "../../state/session";

@@ -3,7 +3,7 @@ import { m } from "../i18n/messages.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem.access has no execute check.
 import * as NodeFSP from "node:fs/promises";
 
-import type { DesktopCliCommandState } from "@liverary/contracts";
+import type { DesktopCliCommandState } from "@liverary/contracts/ipc";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";

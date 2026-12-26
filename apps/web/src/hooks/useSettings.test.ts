@@ -1,16 +1,10 @@
-import { DEFAULT_SERVER_SETTINGS, ProjectId, ProviderInstanceId } from "@liverary/contracts";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@liverary/contracts/settings";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  DEFAULT_CLIENT_SETTINGS,
+  type ClientSettings,
+} from "@liverary/contracts/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
-const persistenceMocks = vi.hoisted(() => ({
-  getClientSettings: vi.fn<() => Promise<ClientSettings | null>>(),
-  setClientSettings: vi.fn<(settings: ClientSettings) => Promise<void>>(),
-}));
-
-vi.mock("~/localApi", () => ({
-  ensureLocalApi: () => ({ persistence: persistenceMocks }),
-}));
-
 import {
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
@@ -23,6 +17,16 @@ import {
   splitSettingsPatch,
 } from "./useSettings";
 import { applyServerSettingsPatch } from "@liverary/shared/serverSettings";
+import { ProjectId } from "@liverary/contracts";
+
+const persistenceMocks = vi.hoisted(() => ({
+  getClientSettings: vi.fn<() => Promise<ClientSettings | null>>(),
+  setClientSettings: vi.fn<(settings: ClientSettings) => Promise<void>>(),
+}));
+
+vi.mock("~/localApi", () => ({
+  ensureLocalApi: () => ({ persistence: persistenceMocks }),
+}));
 
 beforeEach(() => {
   persistenceMocks.getClientSettings.mockReset().mockResolvedValue(null);

@@ -1,12 +1,8 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-import {
-  AuthOrchestrationOperateScope,
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProjectScript,
-  type ProjectScriptIcon,
-  type ResolvedKeybindingsConfig,
-} from "@liverary/contracts";
+import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@liverary/contracts/keybindings";
+import type { ProjectScript, ProjectScriptIcon } from "@liverary/contracts/project";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -514,7 +510,6 @@ function ProjectScriptEditorForm({
                 </Popover>
                 <Input
                   id="script-name"
-                  dir="auto"
                   ref={nameInputRef}
                   placeholder={gt({ context: "example action name" })`Test`}
                   value={name}
@@ -547,6 +542,7 @@ function ProjectScriptEditorForm({
                 <T>Command</T>
               </Label>
               <Textarea
+                dir="ltr"
                 id="script-command"
                 data-script-command-input
                 // oxlint-disable-next-line liverary/no-untranslated-copy -- example shell command

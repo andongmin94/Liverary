@@ -1,5 +1,5 @@
 import { wholeUploadPercent } from "@liverary/client-runtime/upload-progress";
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { msg, type Msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

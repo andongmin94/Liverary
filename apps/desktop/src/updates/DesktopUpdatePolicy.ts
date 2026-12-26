@@ -1,3 +1,9 @@
+import type { ManagedPolicyDocument, ManagedUpdatesMode } from "@liverary/contracts/managedPolicy";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
+import * as DesktopObservability from "../app/DesktopObservability.ts";
 import { m } from "../i18n/messages.ts";
 import { msg } from "gt-i18n";
 /**
@@ -7,13 +13,6 @@ import { msg } from "gt-i18n";
  *
  * @module DesktopUpdatePolicy
  */
-import { type ManagedPolicyDocument, type ManagedUpdatesMode } from "@liverary/contracts";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-
-import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
-import * as DesktopObservability from "../app/DesktopObservability.ts";
 
 export interface UpdatePolicy {
   readonly mode: ManagedUpdatesMode;

@@ -24,6 +24,7 @@ import {
   latestExecutedRun,
   latestRootProviderFailure,
   usageLimitBlockedRun,
+  usageLimitRecoveryResetAt,
 } from "@liverary/shared/orchestrationV2ThreadError";
 import { builtInSourceControlDefinitions } from "@liverary/source-control-definitions/registry";
 import * as DateTime from "effect/DateTime";
@@ -243,21 +244,17 @@ export const validateLimitRecovery = Effect.fn("Orchestrator.validateLimitRecove
   }
   const { runs, turnItems, runtimeRequests } = yield* store
     .getThreadRecords(threadId, ["runs", "runtimeRequests", "turnItems"], {
-      ...latestExecution,
       turnItemTypes: ["error"],
-      turnItemRunIds: [limitRecovery.runId],
       runtimeRequestStatuses: ["pending"],
     })
     .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
   const run = usageLimitBlockedRun(runs, turnItems, null);
-  const failure = latestRootProviderFailure(run, turnItems);
+  const resetAt = usageLimitRecoveryResetAt(run, runs, turnItems);
   if (
     !Number.isFinite(resetMs) ||
     thread.archivedAt !== null ||
     run?.id !== limitRecovery.runId ||
-    failure?.class !== "usage_limit" ||
-    failure.resetAt !== limitRecovery.resetAt ||
-    resetMs <= DateTime.toEpochMillis(run.completedAt ?? run.requestedAt) ||
+    resetAt !== limitRecovery.resetAt ||
     runtimeRequests.length > 0
   ) {
     return yield* rejectThreadMutation(

@@ -548,12 +548,22 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
 describe.skipIf(!installsFromScript)("installer checksum", () => {
   it.each([
     ...["home\\data", "home\ndata"].flatMap((homeName) =>
-      [true, false].map((validChecksum) => ({ homeName, validChecksum, defaultHome: false })),
+      [true, false].map((validChecksum) => ({
+        homeName,
+        validChecksum,
+        defaultHome: false,
+        cache: "empty" as const,
+      })),
     ),
-    { homeName: ".liverary", validChecksum: true, defaultHome: true },
+    ...(["empty", "missing binary", "non-executable binary"] as const).map((cache) => ({
+      homeName: ".liverary",
+      validChecksum: true,
+      defaultHome: true,
+      cache,
+    })),
   ])(
-    "verifies home $homeName (checksum: $validChecksum, default: $defaultHome)",
-    async ({ homeName, validChecksum, defaultHome }) => {
+    "verifies home $homeName (checksum: $validChecksum, default: $defaultHome, cache: $cache)",
+    async ({ homeName, validChecksum, defaultHome, cache }) => {
       const availableTools = ["sha256sum", "shasum"].filter(
         (tool) =>
           NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", tool]).status === 0,
@@ -577,6 +587,7 @@ describe.skipIf(!installsFromScript)("installer checksum", () => {
             "tar",
             "gzip",
             "cut",
+            "cat",
             "curl",
             "grep",
             "mkdir",
@@ -607,6 +618,15 @@ echo 'liverary v1.2.3'
             const oldData = NodePath.join(root, ".liverary/userdata");
             await NodeFSP.mkdir(oldData, { recursive: true });
             await NodeFSP.writeFile(NodePath.join(oldData, "existing"), "saved");
+          }
+          if (cache !== "empty") {
+            const cached = NodePath.join(home, "runtime", "versions", version);
+            await NodeFSP.mkdir(cached, { recursive: true });
+            await NodeFSP.writeFile(NodePath.join(cached, ".install-complete"), `${version}\n`);
+            if (cache === "non-executable binary")
+              await NodeFSP.writeFile(NodePath.join(cached, "liverary"), "#!/bin/sh\n", {
+                mode: 0o644,
+              });
           }
           const archivePath = NodePath.join(root, archiveName);
           NodeChildProcess.execFileSync("tar", ["-czf", archivePath, "-C", root, stem]);

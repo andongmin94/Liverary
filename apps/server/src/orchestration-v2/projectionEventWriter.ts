@@ -1,3 +1,4 @@
+import { type ThreadPayloadRow, decodeThreadRow } from "./projectionPayloads.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import * as DateTime from "effect/DateTime";
 import { cjkSearchPairs } from "./messageSearchIndex.ts";
@@ -51,7 +52,6 @@ import {
   encodeCheckpointPayload,
   encodeContextHandoffPayload,
   encodeContextTransferPayload,
-  decodeThreadPayload,
   decodeProviderThreadPayload,
   decodeProviderTurnPayload,
   parseEncodedPayload,
@@ -75,9 +75,7 @@ export class ProviderBatchProjectionState extends Context.Reference<
 
 const threadTouch = (sql: SqlClient.SqlClient, threadId: ThreadId, updatedAt: string) => sql`
   UPDATE orchestration_v2_projection_threads
-  SET
-    updated_at = ${updatedAt},
-    payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
+  SET updated_at = ${updatedAt}
   WHERE thread_id = ${threadId}
 `;
 
@@ -174,13 +172,13 @@ export function makeProjectionEventWriter(
   );
 
   // A read must see every preceding event, including any writes still queued for this worker.
-  const readProjectionRow = Effect.fnUntraced(function* (
+  const readProjectionRow = Effect.fnUntraced(function* <Row extends PayloadRow>(
     writes: Array<Statement.Statement<unknown>>,
-    query: Statement.Statement<PayloadRow>,
+    query: Statement.Statement<Row>,
   ) {
     if (writes.length === 0) return yield* query;
     const results = yield* sql.batch([...writes.splice(0), query]);
-    return results[results.length - 1] as ReadonlyArray<PayloadRow>;
+    return results[results.length - 1] as ReadonlyArray<Row>;
   });
 
   // A complete progress mutation inserts the event immediately before its
@@ -485,8 +483,7 @@ export function makeProjectionEventWriter(
           case "node.updated": {
             const payloadJson = encoded ?? (yield* encodeNodePayload(event.payload));
             const payload = parseEncodedPayload(payloadJson);
-            // Node readers use the provider IDs in payload_json. Clear older writers' copies on update.
-            writes.push(sql`
+            const insert = sql`
               INSERT INTO orchestration_v2_projection_nodes (
                 node_id,
                 thread_id,
@@ -509,22 +506,51 @@ export function makeProjectionEventWriter(
                 ${event.payload.status},
                 ${nullableStringField(payload, "startedAt")},
                 ${nullableStringField(payload, "completedAt")},
-                ${encoded === undefined ? payloadJson : insertedPayload}
-              ${encoded === undefined ? sql`` : sql`WHERE changes() > 0`}
-              ON CONFLICT(node_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                run_id = excluded.run_id,
-                parent_node_id = excluded.parent_node_id,
-                root_node_id = excluded.root_node_id,
-                kind = excluded.kind,
-                status = excluded.status,
-                provider_thread_id = NULL,
-                provider_turn_id = NULL,
-                started_at = excluded.started_at,
-                completed_at = excluded.completed_at,
-                payload_json = excluded.payload_json
-            `);
+                ${payloadJson}
+            `;
+            // An unchanged tool node inserts no event. Its projection and the thread touch must
+            // both leave the prior row alone, so the touch goes first and carries changes() on.
+            if (encoded !== undefined && event.cleanup !== true) {
+              const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
+              writes.push(sql`${threadTouch(sql, event.threadId, updatedAt)} AND changes() > 0`);
+            }
+            // As for messages, changes() must see the guarded upsert immediately before it.
+            // Node readers use the provider IDs in payload_json. Clear older writers' copies on update.
+            writes.push(
+              sql`${insert}
+                ${encoded === undefined ? sql`` : sql`WHERE changes() > 0`}
+                ON CONFLICT(node_id) DO UPDATE SET
+                  status = excluded.status,
+                  provider_thread_id = NULL,
+                  provider_turn_id = NULL,
+                  started_at = excluded.started_at,
+                  completed_at = excluded.completed_at,
+                  payload_json = excluded.payload_json
+                WHERE thread_id IS excluded.thread_id
+                  AND run_id IS excluded.run_id
+                  AND parent_node_id IS excluded.parent_node_id
+                  AND root_node_id IS excluded.root_node_id
+                  AND kind IS excluded.kind
+                `,
+              sql`${insert}
+                WHERE changes() = 0 AND NOT EXISTS (
+                  SELECT 1 FROM orchestration_v2_projection_nodes
+                  WHERE node_id = ${event.payload.id} AND payload_json = ${payloadJson}
+                )
+                ON CONFLICT(node_id) DO UPDATE SET
+                  thread_id = excluded.thread_id,
+                  run_id = excluded.run_id,
+                  parent_node_id = excluded.parent_node_id,
+                  root_node_id = excluded.root_node_id,
+                  kind = excluded.kind,
+                  status = excluded.status,
+                  provider_thread_id = NULL,
+                  provider_turn_id = NULL,
+                  started_at = excluded.started_at,
+                  completed_at = excluded.completed_at,
+                  payload_json = excluded.payload_json
+                `,
+            );
             batch?.nodeReads.set(event.payload.id, payloadJson);
             break;
           }
@@ -731,8 +757,8 @@ export function makeProjectionEventWriter(
             ) {
               const threadRows = yield* readProjectionRow(
                 writes,
-                sql<PayloadRow>`
-                SELECT payload_json
+                sql<ThreadPayloadRow>`
+              SELECT payload_json, updated_at
                 FROM orchestration_v2_projection_threads
                 WHERE thread_id = ${event.payload.appThreadId}
                 LIMIT 1
@@ -740,7 +766,7 @@ export function makeProjectionEventWriter(
               );
               const threadRow = threadRows[0];
               if (threadRow !== undefined) {
-                const thread = yield* decodeThreadPayload(threadRow.payload_json);
+                const thread = yield* decodeThreadRow(threadRow);
                 const updatedThread = {
                   ...thread,
                   activeProviderThreadId: event.payload.id,
@@ -1018,11 +1044,18 @@ export function makeProjectionEventWriter(
                 payload_json = excluded.payload_json,
                 inline_work_output = excluded.inline_work_output
             `;
-            if (isOrchestrationV2WorkActive(event.payload.status) && canRepeatPayload(payload)) {
+            if (canRepeatPayload(payload)) {
+              const active = isOrchestrationV2WorkActive(event.payload.status);
               // As for messages, changes() must see the guarded upsert immediately before it.
               writes.push(
                 sql`${insert} VALUES (${row})
                 ON CONFLICT(turn_item_id) DO UPDATE SET
+                  ${
+                    active
+                      ? sql``
+                      : sql`status = excluded.status,
+                  inline_work_output = excluded.inline_work_output,`
+                  }
                   updated_at = excluded.updated_at,
                   payload_json = excluded.payload_json
                 WHERE thread_id IS excluded.thread_id
@@ -1033,8 +1066,12 @@ export function makeProjectionEventWriter(
                   AND parent_item_id IS excluded.parent_item_id
                   AND ordinal IS excluded.ordinal
                   AND type IS excluded.type
-                  AND status IS excluded.status
-                  AND inline_work_output IS excluded.inline_work_output
+                  ${
+                    active
+                      ? sql`AND status IS excluded.status
+                  AND inline_work_output IS excluded.inline_work_output`
+                      : sql``
+                  }
                 `,
                 sql`${insert} SELECT ${row} WHERE changes() = 0 ${full}`,
               );
@@ -1130,8 +1167,26 @@ export function makeProjectionEventWriter(
           case "checkpoint.rollback-requested":
             break;
           case "context-handoff.updated": {
-            const payloadJson = yield* encodeContextHandoffPayload(event.payload);
+            const { bodyOmitted, ...record } = event.payload;
+            const payloadJson = yield* encodeContextHandoffPayload(record);
             const payload = parseEncodedPayload(payloadJson);
+            if (bodyOmitted === true) {
+              const withSummary = sql`json_set(${payloadJson}, '$.summaryText', payload_json -> '$.summaryText')`;
+              writes.push(sql`
+                UPDATE orchestration_v2_projection_context_handoffs
+                SET target_run_id = ${record.targetRunId},
+                  to_provider_thread_id = ${record.toProviderThreadId},
+                  strategy = ${record.strategy},
+                  status = ${record.status},
+                  updated_at = ${stringField(payload, "updatedAt")},
+                  payload_json = CASE
+                    WHEN json_type(payload_json, '$.history') IS NULL THEN ${withSummary}
+                    ELSE json_set(${withSummary}, '$.history', payload_json -> '$.history')
+                  END
+                WHERE context_handoff_id = ${record.id} AND thread_id = ${record.threadId}
+              `);
+              break;
+            }
             writes.push(sql`
               INSERT INTO orchestration_v2_projection_context_handoffs (
                 context_handoff_id,
@@ -1207,16 +1262,7 @@ export function makeProjectionEventWriter(
         if (!threadEvent && isThreadActivity(event)) {
           const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
           if (batch !== undefined) batch.threadTouches.set(event.threadId, updatedAt);
-          else {
-            const touch = threadTouch(sql, event.threadId, updatedAt);
-            // An unchanged tool node inserts no event. Its projection and
-            // the subsequent thread touch must both leave the prior row alone.
-            writes.push(
-              encoded !== undefined && event.type === "node.updated"
-                ? sql`${touch} AND changes() > 0`
-                : touch,
-            );
-          }
+          else writes.push(threadTouch(sql, event.threadId, updatedAt));
         }
         if (pending === undefined || writes.length >= 64) yield* sql.batch(writes.splice(0));
       },

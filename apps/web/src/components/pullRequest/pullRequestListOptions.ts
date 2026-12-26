@@ -1,4 +1,4 @@
-import type { PullRequestInvolvement, PullRequestListState } from "@liverary/contracts";
+import type { PullRequestInvolvement, PullRequestListState } from "@liverary/contracts/pullRequest";
 import {
   CalendarArrowDownIcon,
   CalendarArrowUpIcon,

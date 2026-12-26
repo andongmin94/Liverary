@@ -1,6 +1,6 @@
 import type { ElementType } from "react";
 
-import type { SourceControlProviderInfo } from "@liverary/contracts";
+import type { SourceControlProviderInfo } from "@liverary/contracts/sourceControl";
 import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
 import type {
   ChangeRequestTerminology,

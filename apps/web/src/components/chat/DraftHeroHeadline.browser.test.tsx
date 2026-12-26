@@ -1,16 +1,12 @@
-import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef } from "@liverary/client-runtime/environment";
-import { ProjectId, WS_METHODS } from "@liverary/contracts";
-import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
+import { ProjectId } from "@liverary/contracts/baseSchemas";
+import { WS_METHODS } from "@liverary/contracts/rpc";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { AppRoot } from "~/AppRoot";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { __setClientSettingsForTests } from "~/hooks/useSettings";
-import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -18,7 +14,7 @@ import {
   installFakeEnvironment,
   type FakeDriver,
 } from "../../../test/fakeEnvironment";
-import { render } from "../../../test/render";
+import { openApp } from "../../../test/openApp";
 
 // Warm the lazy route outside the browser test timeout, including on a cold transform cache.
 await import("~/components/ChatView");
@@ -45,22 +41,13 @@ it("starting without a project moves focus to the newly mounted No project trigg
   using _scratchRpc = answerRpc(WS_METHODS.projectsEnsureScratch, () =>
     Effect.succeed({ projectId: scratchProjectId }),
   );
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
 
   const emptyDraft = DraftId.make("draft-scratch-focus-empty");
   useComposerDraftStore
     .getState()
     .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), emptyDraft);
 
-  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${emptyDraft}`] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
+  await using _app = await openApp(`/draft/${emptyDraft}`);
 
   const startScratchButton = page.getByRole("button", { name: "또는 프로젝트 없이 시작" });
   await expect.element(startScratchButton).toBeVisible();
@@ -82,19 +69,13 @@ it("lays a right-to-left project name out right to left in the project tooltip",
   using _environment = installFakeEnvironment([], {
     extraProjects: [{ id: rtlProjectId, title: projectTitle }],
   });
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
 
   const draftId = DraftId.make("draft-rtl-project-tooltip");
   useComposerDraftStore
     .getState()
     .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, rtlProjectId), draftId);
 
-  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await using _app = await openApp(`/draft/${draftId}`);
 
   const trigger = page.getByRole("combobox", { name: projectTitle });
   await expect.element(trigger).toBeVisible();

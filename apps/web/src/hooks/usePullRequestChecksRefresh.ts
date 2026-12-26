@@ -1,5 +1,5 @@
 import { pullRequestChecksRefreshIntervalMs } from "@liverary/client-runtime/pull-request-checks";
-import type { PullRequestCheck } from "@liverary/contracts";
+import type { PullRequestCheck } from "@liverary/contracts/pullRequest";
 
 import { useLiveRefresh } from "./useLiveRefresh";
 

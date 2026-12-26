@@ -1,10 +1,7 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerSettings,
-} from "@liverary/contracts";
+import { ProjectId } from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@liverary/contracts/settings";
 import { isAgentMcpServerOff } from "@liverary/shared/agentTools";
 import { describe, expect, it } from "vite-plus/test";
 

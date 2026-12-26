@@ -1,9 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  ProjectId,
-  SourceControlProviderKind,
-  type PullRequestListEntry,
-} from "@liverary/contracts";
+import { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestListEntry } from "@liverary/contracts/pullRequest";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 
 import {
   DEFAULT_PR_LIST_CONTROLS,

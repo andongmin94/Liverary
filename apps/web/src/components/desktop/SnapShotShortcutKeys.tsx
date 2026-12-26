@@ -1,4 +1,4 @@
-import type { SnapShotShortcut } from "@liverary/contracts";
+import type { SnapShotShortcut } from "@liverary/contracts/settings";
 import { snapShotShortcutKeyLabels } from "../../lib/snapShotShortcut";
 import { Kbd, KbdGroup } from "../ui/kbd";
 

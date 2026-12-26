@@ -1,4 +1,4 @@
-import { MessageId, ProjectId, ThreadId } from "@liverary/contracts";
+import { MessageId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { isMacPlatform } from "@liverary/shared/keybindings";
 import { normalizeSearchText } from "@liverary/shared/searchRanking";
 import { type CxOptions, cx } from "class-variance-authority";

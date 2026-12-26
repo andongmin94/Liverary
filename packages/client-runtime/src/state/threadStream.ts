@@ -2,7 +2,7 @@ import type {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadStreamItem,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 import { boundedSnapshotProjection } from "@liverary/shared/orchestrationV2BoundedSnapshot";
 
 import {

@@ -1,9 +1,6 @@
-import type {
-  EnvironmentId,
-  PullRequestArtifactsInput,
-  PullRequestRef,
-  ScopedThreadRef,
-} from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { PullRequestArtifactsInput, PullRequestRef } from "@liverary/contracts/pullRequest";
 import { pullRequestArtifactDocument } from "@liverary/shared/pullRequestArtifact";
 import { T, useGT } from "gt-react";
 import {

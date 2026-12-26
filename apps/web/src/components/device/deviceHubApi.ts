@@ -3,7 +3,7 @@ import { m } from "../../i18n/messages";
 
 import { withDeviceHubQuery } from "@liverary/client-runtime/state/deviceHubAccess";
 import type { DeviceHubAccess } from "@liverary/client-runtime/state/deviceHubAccess";
-import type { DevicePlatform } from "@liverary/contracts";
+import type { DevicePlatform } from "@liverary/contracts/device";
 
 export interface DeviceAxElement {
   readonly id: string;

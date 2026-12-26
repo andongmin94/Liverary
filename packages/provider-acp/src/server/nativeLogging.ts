@@ -1,4 +1,5 @@
-import type { ProviderDriverKind, ThreadId } from "@liverary/contracts";
+import type { ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import { causeErrorTag } from "@liverary/shared/observability";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";

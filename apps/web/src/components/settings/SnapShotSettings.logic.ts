@@ -1,4 +1,5 @@
-import type { ClientSettingsPatch, DesktopSnapShotState, SnapShotSound } from "@liverary/contracts";
+import type { DesktopSnapShotState } from "@liverary/contracts/ipc";
+import type { ClientSettingsPatch, SnapShotSound } from "@liverary/contracts/settings";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

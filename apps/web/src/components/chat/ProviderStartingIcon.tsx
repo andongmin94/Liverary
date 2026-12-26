@@ -1,11 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type EnvironmentId,
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-} from "@liverary/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { PROVIDER_DISPLAY_NAMES } from "@liverary/contracts/model";
+import type { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import * as Atom from "effect/reactivity/Atom";
 
 import { resolveProviderInstanceDisplayName } from "@liverary/client-runtime/state/provider-instance-display";
 import { serverEnvironment } from "~/state/server";

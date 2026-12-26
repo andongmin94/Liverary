@@ -1,4 +1,5 @@
-import { type EnvironmentId, isListedThreadLineage } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { isListedThreadLineage } from "@liverary/contracts/orchestrationV2";
 
 import type { EnvironmentProject, EnvironmentThreadShell } from "./models.ts";
 import { mSource, msg, plural, part } from "gt-i18n";

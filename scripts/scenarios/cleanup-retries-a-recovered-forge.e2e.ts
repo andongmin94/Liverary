@@ -1,4 +1,5 @@
-import { CommandId, ProviderInstanceId, ThreadId } from "@liverary/contracts";
+import { CommandId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import { writeFakeCli } from "@liverary/provider-testing/fakeCli";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";

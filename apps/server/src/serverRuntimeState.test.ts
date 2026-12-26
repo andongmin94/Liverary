@@ -27,15 +27,15 @@ const startBesideBootService = Effect.fn("test.startBesideBootService")(function
   readonly platform: "darwin" | "linux";
   readonly outputs: Readonly<Record<string, { readonly code: number; readonly stdout?: string }>>;
   readonly unitServesOtherHome?: boolean;
-  /** Registers the unit under the names Liverary used to share with Liverary. */
+  /** Registers the unit under the names Liverary used to share with its upstream. */
   readonly legacyNamesOf?: "Liverary" | "T3 Code";
-  readonly restartPending?: boolean;
   readonly pendingUpdateProtocol?: SupportedLauncherProtocol;
   readonly activeVersion?: string;
-  readonly npmRuntime?: boolean;
-  readonly missingServiceState?: boolean;
   readonly environment?: NodeJS.ProcessEnv;
   readonly connected?: boolean;
+  readonly npmRuntime?: boolean;
+  readonly missingServiceState?: boolean;
+  readonly restartPending?: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;

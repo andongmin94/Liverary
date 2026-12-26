@@ -1,5 +1,6 @@
 /** Instances sharing a login directory share credits; serialize redemptions on that directory. */
-import type { ProviderConsumeResetCreditOutcome, ServerProvider } from "@liverary/contracts";
+import type { ProviderConsumeResetCreditOutcome } from "@liverary/contracts/providerUsageLimits";
+import type { ServerProvider } from "@liverary/contracts/server";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

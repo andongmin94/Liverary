@@ -1,3 +1,4 @@
+import { pullRequestWatchChecksRunning } from "./pullRequestWatch.ts";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ServerCommand,
@@ -39,7 +40,12 @@ function syncedPullRequestWatch(
 ): ThreadPullRequestWatch | undefined {
   if (command.watch === null) return undefined;
   // Only the agent sets `until`, so a read in flight keeps what the watch has now.
-  const watch = withUntil(command.watch, existing?.until ?? "checks");
+  const watch = withUntil(
+    existing?.requestedAt === undefined
+      ? command.watch
+      : { ...command.watch, requestedAt: existing.requestedAt },
+    existing?.until ?? "checks",
+  );
   // A push cleared the answer while this read was in flight, so its answer is the old head's.
   if (command.checksPendingBefore === undefined || existing?.checksPending !== undefined) {
     return watch;
@@ -58,9 +64,16 @@ function withUntil(
 }
 
 const withoutChecksAnswer = (
-  { checksPending: _answer, ...watch }: ThreadPullRequestWatch,
+  watch: ThreadPullRequestWatch,
   pushedAt?: string,
-): ThreadPullRequestWatch => (pushedAt === undefined ? watch : { ...watch, pushedAt });
+): ThreadPullRequestWatch => {
+  const { checksPending: _answer, ...rest } = watch;
+  return {
+    ...rest,
+    ...(pullRequestWatchChecksRunning(watch) && { checksExpected: true }),
+    ...(pushedAt !== undefined && { pushedAt }),
+  };
+};
 
 /**
  * Links stored before a forge's key canonicalization widened (a TanStack Source companion
@@ -203,39 +216,16 @@ export function updatePullRequestLink(
     if (!existing) return thread;
     const folded = foldDuplicatesInto(existing, links);
     if (command.type === "thread.pull-request.unlink") {
-      // Clients show the branch's pull request when nothing is linked, so it needs a
-      // tombstone too, or unlinking it brings it straight back.
-      const isBranchPullRequest =
-        thread.branchPullRequest != null &&
-        threadPullRequestKeysEqual(legacyThreadPullRequestKey(thread.branchPullRequest), key);
-      const keepsTombstone =
-        isBranchPullRequest ||
-        existing.source === "stack" ||
-        existing.stack !== null ||
-        links.some(
-          (link) => link.source === "stack-dismissed" && threadPullRequestKeysEqual(link, key),
-        ) ||
-        links.some((link) => {
-          if (!link.stack) return false;
-          const normalized = normalizeThreadPullRequestKey(link);
-          return (
-            normalized.host === key.host &&
-            normalized.repository === key.repository &&
-            link.stack.layers.some((layer) => layer.number === key.number)
-          );
-        });
-      pullRequests = folded.links.flatMap((link) =>
+      pullRequests = folded.links.map((link) =>
         link !== folded.existing
-          ? [link]
-          : keepsTombstone
-            ? [
-                {
-                  ...endPullRequestWatch(link),
-                  source: "stack-dismissed" as const,
-                  reviewTarget: undefined,
-                },
-              ]
-            : [],
+          ? link
+          : {
+              ...endPullRequestWatch(link),
+              source: "stack-dismissed" as const,
+              snapshot: null,
+              stack: null,
+              reviewTarget: undefined,
+            },
       );
     } else {
       pullRequests = folded.links.map((link) =>
@@ -300,9 +290,6 @@ function startWatch(
     }),
     ...(existing.endedWatch?.awaitingApproval !== undefined && {
       awaitingApproval: existing.endedWatch.awaitingApproval,
-    }),
-    ...(existing.endedWatch?.approvalAnnounced !== undefined && {
-      approvalAnnounced: existing.endedWatch.approvalAnnounced,
     }),
     // CI pending with no failure yet at the start may fail before the first
     // read. A caller's fresh read beats the link's last sync; a finished-checks
@@ -382,7 +369,9 @@ export function updatePullRequestWatch(
       : !command.watching
         ? undefined
         : withUntil(
-            existing.watch ?? startWatch(existing, startedAt, command.checksPending),
+            existing.watch
+              ? { ...existing.watch, requestedAt: startedAt }
+              : startWatch(existing, startedAt, command.checksPending),
             command.until,
           );
   if (watch === existing.watch && links === linked) return thread;

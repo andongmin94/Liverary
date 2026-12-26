@@ -1,4 +1,4 @@
-import { ThreadId, TurnItemId } from "@liverary/contracts";
+import { ThreadId, TurnItemId } from "@liverary/contracts/baseSchemas";
 import { assert, it } from "@effect/vitest";
 import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";

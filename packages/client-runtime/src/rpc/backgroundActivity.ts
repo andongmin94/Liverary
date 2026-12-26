@@ -1,9 +1,6 @@
-import {
-  type BackgroundScope,
-  type ClientActivityReportInput,
-  type EnvironmentId,
-  WS_METHODS,
-} from "@liverary/contracts";
+import type { BackgroundScope, ClientActivityReportInput } from "@liverary/contracts/background";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { WS_METHODS } from "@liverary/contracts/rpc";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

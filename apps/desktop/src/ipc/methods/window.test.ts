@@ -1,17 +1,35 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EDITORS, REMOTE_CAPABLE_EDITOR_IDS } from "@liverary/contracts";
-import { resolveEditorCommand } from "@liverary/shared/editor";
 import * as HostProcess from "@liverary/shared/HostProcess";
-import { makePathDirectoryListings, PathDirectoryListings } from "@liverary/shared/shell";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 import type * as Electron from "electron";
+import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
+import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
+import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
+import * as DesktopBackendPool from "../../backend/DesktopBackendPool.ts";
+import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
+import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
+import * as ElectronDialog from "../../electron/ElectronDialog.ts";
+import * as ElectronWindow from "../../electron/ElectronWindow.ts";
+import {
+  getLocalEnvironmentBootstraps,
+  pickFolder,
+  probeRemoteEditors,
+  readMedia,
+  syncHtmlFullscreen,
+  toLocalBackendPath,
+  pickProjectFavicon,
+} from "./window.ts";
+import { EDITORS, REMOTE_CAPABLE_EDITOR_IDS } from "@liverary/contracts";
+import { resolveEditorCommand } from "@liverary/shared/editor";
+import { makePathDirectoryListings, PathDirectoryListings } from "@liverary/shared/shell";
+import * as TestClock from "effect/testing/TestClock";
+import * as DesktopConfig from "../../app/DesktopConfig.ts";
 
 const { focusedWebContents, ownerWindow } = vi.hoisted(() => ({
   focusedWebContents: vi.fn(),
@@ -21,25 +39,6 @@ vi.mock("electron", () => ({
   webContents: { getFocusedWebContents: focusedWebContents },
   BrowserWindow: { fromWebContents: ownerWindow },
 }));
-
-import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
-import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
-import * as DesktopBackendPool from "../../backend/DesktopBackendPool.ts";
-import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
-import * as DesktopConfig from "../../app/DesktopConfig.ts";
-import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
-import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
-import * as ElectronDialog from "../../electron/ElectronDialog.ts";
-import * as ElectronWindow from "../../electron/ElectronWindow.ts";
-import {
-  getLocalEnvironmentBootstraps,
-  pickFolder,
-  pickProjectFavicon,
-  probeRemoteEditors,
-  readMedia,
-  syncHtmlFullscreen,
-  toLocalBackendPath,
-} from "./window.ts";
 
 const readyWslConfig: DesktopBackendManager.DesktopBackendStartConfig = {
   executablePath: "wsl.exe",

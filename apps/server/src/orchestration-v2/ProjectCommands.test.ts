@@ -1,21 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  CommandId,
-  EventId,
-  ProjectCreatePayload,
-  ProjectId,
-  type ProjectScript,
-} from "@liverary/contracts";
+import { CommandId, EventId, ProjectId } from "@liverary/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
-
 import {
   planProjectCommand,
   type ProjectCommand,
   type ProjectCommandState,
 } from "./ProjectCommands.ts";
 import type { ProjectRow } from "./ProjectStore.ts";
+import { ProjectCreatePayload, type ProjectScript } from "@liverary/contracts";
+import * as Schema from "effect/Schema";
 
 const now = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
 const projectId = ProjectId.make("project-scripts");

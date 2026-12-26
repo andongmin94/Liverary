@@ -1,12 +1,11 @@
+import type { McpServerConfig } from "@liverary/contracts/agentTools";
+import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@liverary/contracts/auth";
+import { ProjectId } from "@liverary/contracts/baseSchemas";
 import {
-  AuthProvidersManageScope,
-  AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
-  ProjectId,
   requiredScopesForServerSettingsPatch,
   ServerSettings,
-  type McpServerConfig,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
 import { applyThreadToolOverrides } from "./agentTools.ts";

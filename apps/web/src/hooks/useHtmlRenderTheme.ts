@@ -1,14 +1,14 @@
 import { HTML_RENDER_DEFAULT_FONTS, htmlRenderTheme } from "@liverary/shared/htmlRender";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ScopedThreadRef } from "@liverary/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { useSyncExternalStore } from "react";
 
 import { appearanceFontStack } from "../appearanceFonts";
 import { environmentPresentations } from "../state/presentation";
 import { previewEnvironment } from "../state/preview";
 import {
-  getStandardThemeColors,
   getThemeColorsForMode,
   getThemeDefinition,
   resolveThemeHalf,
@@ -18,6 +18,7 @@ import {
   type ThemeHalves,
   type ThemePreference,
 } from "../themePalette";
+import { getStandardThemeColors } from "@liverary/shared/themeColors";
 import { useClientSettings } from "./useSettings";
 import { useTheme } from "./useTheme";
 

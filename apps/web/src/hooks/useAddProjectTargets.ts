@@ -1,6 +1,7 @@
 import { canCreateProjectInEnvironment } from "@liverary/client-runtime/operations/projects";
 import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
-import { AuthSourceControlWriteScope, resolveEnvironmentMachineKind } from "@liverary/contracts";
+import { AuthSourceControlWriteScope } from "@liverary/contracts/auth";
+import { resolveEnvironmentMachineKind } from "@liverary/contracts/server";
 
 import type { EnvironmentOption } from "../components/BranchToolbar.logic";
 import { useEnvironments } from "../state/environments";

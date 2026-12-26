@@ -1,8 +1,8 @@
-import { AuthSettingsWriteScope } from "@liverary/contracts";
+import { AuthSettingsWriteScope } from "@liverary/contracts/auth";
+import type { SshDeviceHostConfig } from "@liverary/contracts/device";
 import { readEnvironmentScope } from "../../state/session";
 import { useRef, useState } from "react";
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
-import type { SshDeviceHostConfig } from "@liverary/contracts";
 import { deviceEnvironment } from "../../state/device";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {

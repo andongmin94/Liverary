@@ -1,9 +1,9 @@
+import type { ChatAttachment } from "@liverary/contracts/chatAttachment";
 import {
-  type ChatAttachment,
   isCompactionCommandMessage,
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 import { assistantCitationsToPlainText } from "@liverary/shared/assistantCitations";
 import { isAttachmentOnlyBootstrapPrompt } from "@liverary/shared/composerContextReferences";
 import { voiceMessageDuration } from "@liverary/shared/speech";

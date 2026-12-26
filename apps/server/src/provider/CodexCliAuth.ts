@@ -1,8 +1,5 @@
-import {
-  ProviderSetupError,
-  type ProviderAuthMethod,
-  type ProviderInstanceId,
-} from "@liverary/contracts";
+import type { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { ProviderSetupError, type ProviderAuthMethod } from "@liverary/contracts/providerSetup";
 import * as ProviderAuthFlow from "@liverary/provider-core/server/providerAuthFlow";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

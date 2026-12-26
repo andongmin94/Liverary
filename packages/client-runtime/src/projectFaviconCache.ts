@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { mediaMimeType } from "@liverary/shared/mediaPreview";
 import {
   getProjectFaviconCacheKey,

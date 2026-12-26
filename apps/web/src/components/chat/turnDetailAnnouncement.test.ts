@@ -1,4 +1,5 @@
-import { MessageId, RunId, type ScreenReaderAnnouncements } from "@liverary/contracts";
+import { MessageId, RunId } from "@liverary/contracts/baseSchemas";
+import type { ScreenReaderAnnouncements } from "@liverary/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { TimelineEntry, WorkLogEntry } from "../../session-logic";

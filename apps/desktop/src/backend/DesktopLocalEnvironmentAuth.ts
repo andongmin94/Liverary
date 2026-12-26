@@ -1,6 +1,6 @@
 import { bootstrapRemoteBearerSession } from "@liverary/client-runtime/authorization";
 import type { RemoteEnvironmentRequestError } from "@liverary/client-runtime/rpc";
-import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@liverary/contracts";
+import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@liverary/contracts/ipc";
 import { currentDesktopBootstrapToken } from "@liverary/shared/desktopBootstrapToken";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -20,6 +20,7 @@ import * as DesktopBackendPool from "./DesktopBackendPool.ts";
 // Each /oauth/token attempt may take 10 s, so a backend busy after ready needs several attempts.
 const BOOTSTRAP_TRANSIENT_RETRY_TIMEOUT = Duration.seconds(60);
 const BOOTSTRAP_TRANSIENT_RETRY_INTERVAL = Duration.millis(500);
+const BEARER_REFRESH_SKEW_MS = 60_000;
 const TRANSIENT_BOOTSTRAP_STATUS_CODES = new Set([502, 503, 504]);
 
 const isTransientBearerBootstrapError = (error: RemoteEnvironmentRequestError): boolean => {
@@ -62,6 +63,8 @@ export class DesktopLocalEnvironmentAuth extends Context.Service<
   DesktopLocalEnvironmentAuth,
   {
     readonly getBearerToken: Effect.Effect<string, DesktopLocalEnvironmentAuthError>;
+    /** Drops a token the server refused, so the next `getBearerToken` signs in again. */
+    readonly forgetBearerToken: (token: string) => Effect.Effect<void>;
   }
 >()("@liverary/desktop/backend/DesktopLocalEnvironmentAuth") {}
 
@@ -71,7 +74,7 @@ export const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
   const mac = yield* Mac.Mac;
   const tokenRef = yield* Ref.make(
-    Option.none<{ readonly token: string; readonly expiresAt: number }>(),
+    Option.none<{ readonly token: string; readonly refreshAtMs: number }>(),
   );
   const mutex = yield* Semaphore.make(1);
 
@@ -79,7 +82,7 @@ export const make = Effect.gen(function* () {
     .withPermits(1)(
       Effect.gen(function* () {
         const cached = yield* Ref.get(tokenRef);
-        if (Option.isSome(cached) && (yield* Clock.currentTimeMillis) < cached.value.expiresAt) {
+        if (Option.isSome(cached) && (yield* Clock.currentTimeMillis) < cached.value.refreshAtMs) {
           return cached.value.token;
         }
 
@@ -133,19 +136,20 @@ export const make = Effect.gen(function* () {
               : new DesktopLocalEnvironmentAuthSessionBootstrapError({ cause }),
           ),
         );
-        yield* Ref.set(
-          tokenRef,
-          Option.some({
-            token: session.access_token,
-            expiresAt: issuedAt + session.expires_in * 1_000,
-          }),
-        );
+        const refreshAtMs = issuedAt + session.expires_in * 1_000 - BEARER_REFRESH_SKEW_MS;
+        yield* Ref.set(tokenRef, Option.some({ token: session.access_token, refreshAtMs }));
         return session.access_token;
       }),
     )
     .pipe(Effect.withSpan("desktop.localEnvironmentAuth.getBearerToken"));
 
-  return DesktopLocalEnvironmentAuth.of({ getBearerToken });
+  const forgetBearerToken = (token: string) =>
+    Ref.update(
+      tokenRef,
+      Option.filter((cached) => cached.token !== token),
+    );
+
+  return DesktopLocalEnvironmentAuth.of({ getBearerToken, forgetBearerToken });
 });
 
 export const layer = Layer.effect(DesktopLocalEnvironmentAuth, make);

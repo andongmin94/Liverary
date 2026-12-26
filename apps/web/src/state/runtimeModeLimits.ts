@@ -1,13 +1,10 @@
-import type {
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  ProviderRuntimeModeLimit,
-} from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { ProviderRuntimeModeLimit } from "@liverary/contracts/server";
 import { createContext } from "react";
-
 import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
+import type { ProjectId } from "@liverary/contracts";
 
 export interface RuntimeModeLimitsTarget {
   readonly environmentId: EnvironmentId;

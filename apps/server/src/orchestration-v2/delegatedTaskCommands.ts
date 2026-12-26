@@ -1,3 +1,4 @@
+import { remoteQuestionMessagePrefix } from "../peer/remoteQuestion.ts";
 import {
   isOrchestrationV2RunLive as isLiveRun,
   type NodeId,
@@ -97,20 +98,14 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
       events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     ) {
       const parentProjection = yield* projectionStore
-        .getThreadRecords(command.parentThreadId, [
-          "runs",
-          "providerTurns",
-          "attempts",
-          "subagents",
-        ])
+        .getThreadRecords(command.parentThreadId, ["runs", "subagents"], {
+          runStatuses: ["preparing", "starting", "running", "waiting"],
+        })
         .pipe(
           Effect.mapError(
             (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
           ),
         );
-      const parentRun = parentProjection.runs.find(
-        (candidate) => candidate.id === command.parentRunId,
-      );
       // A follow-up to a finished task there binds as one to a child here does.
       const followsUp = parentProjection.subagents.some(
         (task) =>
@@ -118,11 +113,25 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
           task.remoteChild?.environmentId === command.remoteChild.environmentId &&
           task.remoteChild.threadId === command.remoteChild.threadId,
       );
+      // Finding the last run scans the parent's history, so only an idle parent's follow-up does it.
+      const parentRuns =
+        followsUp && parentProjection.runs.length === 0
+          ? (yield* projectionStore
+              .getThreadRecords(command.parentThreadId, ["runs"], {
+                runStatuses: [],
+                includeLatestExecutedRun: true,
+              })
+              .pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
+                ),
+              )).runs
+          : parentProjection.runs;
+      const parentRun = parentRuns.find((candidate) => candidate.id === command.parentRunId);
       if (
         parentRun === undefined ||
-        (followsUp
-          ? parentRun.id !== followUpOwnerRun(parentProjection.runs)?.id
-          : !isActiveRun(parentRun)) ||
+        (followsUp ? parentRun.id !== followUpOwnerRun(parentRuns)?.id : !isActiveRun(parentRun)) ||
         parentRun.rootNodeId === null
       ) {
         return yield* new OrchestratorDispatchError({
@@ -138,6 +147,13 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
           cause: `Parent run ${command.parentRunId} is stopping.`,
         });
       }
+      const parentRunRecords = yield* projectionStore
+        .getRunProviderRecords(command.parentThreadId, parentRun.id, parentRun.rootNodeId)
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
+          ),
+        );
       const now = yield* DateTime.now;
       const taskNodeId = idAllocator.derive.delegatedTaskNode({ commandId: command.commandId });
       const taskTurnItemId = idAllocator.derive.delegatedTaskTurnItem({
@@ -219,7 +235,7 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
           runId: parentRun.id,
           nodeId: taskNodeId,
           providerThreadId: parentRun.providerThreadId,
-          providerTurnId: providerTurnForRun(parentProjection, parentRun)?.id ?? null,
+          providerTurnId: providerTurnForRun(parentRunRecords, parentRun)?.id ?? null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: yield* nextTurnItemOrdinal(parentProjection),
@@ -267,7 +283,7 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
           candidate.origin === "app_owned" &&
           candidate.remoteChild !== undefined,
       );
-      if (task === undefined) {
+      if (task?.remoteChild === undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -276,13 +292,13 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
       }
       if (
         command.stoppedThere === "stopped" &&
-        (command.stopCount ?? 0) !== (task.remoteChild?.stopCount ?? 0)
+        (command.stopCount ?? 0) !== (task.remoteChild.stopCount ?? 0)
       )
         return;
       const remoteChild =
         command.stoppedThere === undefined
           ? task.remoteChild
-          : { ...task.remoteChild!, stoppedThere: true };
+          : { ...task.remoteChild, stoppedThere: true };
       // The first result stands; a repeated follower report records nothing, which
       // the dispatcher refuses. A stop there after the result is still recorded, but
       // a run that ended by itself does not settle a stop the task here still owes.
@@ -315,12 +331,36 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
         });
         return;
       }
+      // Cancelling a wake can move delivery to a sibling between the follower's lookup
+      // and this commit. Check who owns the answer now, under the parent lock.
+      const owner =
+        command.remoteResultRunId === undefined
+          ? undefined
+          : (yield* loadProjectionForCommand(command, ["subagents"], {
+              subagentRemoteResult: {
+                environmentId: remoteChild.environmentId,
+                threadId: remoteChild.threadId,
+                runId: command.remoteResultRunId,
+              },
+            })).subagents[0];
       const now = yield* DateTime.now;
       const updatedTask: OrchestrationV2Subagent = {
         ...task,
         remoteChild,
         status: command.status,
         result: command.result,
+        ...(command.remoteResultRunId === undefined
+          ? {}
+          : { remoteResultRunId: command.remoteResultRunId }),
+        ...(owner !== undefined && task.completionDelivery === undefined
+          ? {
+              completionDelivery: {
+                state: "disposed",
+                observedByRunId: null,
+                sharedRemoteResult: true,
+              },
+            }
+          : {}),
         ...(command.executedModel === undefined ? {} : { executedModel: command.executedModel }),
         completedAt: now,
         updatedAt: now,
@@ -337,6 +377,36 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
       }).pipe(mapDispatchError(command));
       const emitEvent = emit(events, command);
       for (const event of delegatedTaskEvents(parentTask, plan)) yield* emitEvent(event);
+      const questionPrefix = remoteQuestionMessagePrefix(task.id);
+      const queuedQuestionRuns = parentProjection.runs.filter(
+        (run) => run.status === "queued" && run.userMessageId?.startsWith(questionPrefix) === true,
+      );
+      if (queuedQuestionRuns.length > 0) {
+        const questionRecords = yield* projectionStore
+          .getThreadRecords(command.parentThreadId, ["nodes", "attempts"], {
+            nodeIds: queuedQuestionRuns.flatMap((run) =>
+              run.rootNodeId === null ? [] : [run.rootNodeId],
+            ),
+            attemptIds: queuedQuestionRuns.flatMap((run) =>
+              run.activeAttemptId === null ? [] : [run.activeAttemptId],
+            ),
+          })
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
+            ),
+          );
+        for (const run of queuedQuestionRuns) {
+          yield* emitQueuedRunCancellation({
+            command,
+            events,
+            projection: questionRecords,
+            run,
+            now,
+          });
+        }
+      }
     });
 
     /** Runs a pending remote task: the queued run there that carries it started. */

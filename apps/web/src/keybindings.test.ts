@@ -5,12 +5,12 @@ import {
   mergeWithDefaultKeybindings,
 } from "@liverary/shared/keybindings";
 
-import {
-  type KeybindingCommand,
-  type KeybindingShortcut,
-  type KeybindingWhenNode,
-  type ResolvedKeybindingsConfig,
-} from "@liverary/contracts";
+import type {
+  KeybindingCommand,
+  KeybindingShortcut,
+  KeybindingWhenNode,
+  ResolvedKeybindingsConfig,
+} from "@liverary/contracts/keybindings";
 import {
   findStepFromShortcut,
   formatShortcutLabel,

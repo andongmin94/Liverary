@@ -1,17 +1,12 @@
-import {
-  CommandId,
-  type EnvironmentId,
-  type RuntimeMode,
-  type ModelSelection,
-  type ScopedThreadRef,
-  type ThreadId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-} from "@liverary/contracts";
+import { CommandId, type EnvironmentId, type ThreadId } from "@liverary/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@liverary/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import {
   wasBootstrapThreadDeleted,
   wasBootstrapThreadNotCreated,
 } from "@liverary/client-runtime/errors";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { type M, getMessages, msg, plural, part } from "gt-react";
 import {
   squashAtomCommandFailure,
@@ -23,27 +18,23 @@ import {
   refreshExpiredAttachmentUploads,
 } from "../../lib/attachmentUploadQueue";
 import { findRevertCheckpoint } from "@liverary/client-runtime/state/thread-checkpoints";
-import { type ChatMessage } from "../../types";
-import { randomUUID } from "~/lib/utils";
+import type { ChatMessage } from "../../types";
+import { randomUUID, newThreadId } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { newThreadId } from "~/lib/utils";
 import {
-  composerTargetKey,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   type ComposerThreadTarget,
   terminalContextDedupKey,
   useComposerDraftStore,
   DraftId,
+  composerTargetKey,
 } from "../../composerDraftStore";
 import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@liverary/shared/composerContextReferences";
 import { createModelSelection } from "@liverary/shared/model";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import {
-  buildExpiredTerminalContextToastCopy,
-  type planComposerTurn,
-  type makeThreadErrorSetter,
   formatOutgoingPrompt,
   getAntigravitySendBlockReason,
   cloneComposerImageForRetry,
@@ -51,13 +42,20 @@ import {
   readFileAsDataUrl,
   prepareRevertedMessageAttachments,
   waitForRevertedMessage,
+  buildExpiredTerminalContextToastCopy,
+  type planComposerTurn,
+  type makeThreadErrorSetter,
 } from "../ChatView.logic";
-
+import { readPreparedConnection } from "../../state/session";
 import { recallComposerMessage } from "./composerPromptHistory";
 import {
   asKnownContextRecord,
   fileContextReference,
   imageContextReference,
+  isResponseContextRecord,
+  previewAnnotationContextId,
+  previewAnnotationContextReference,
+  previewAnnotationFromRecord,
   reviewCommentContextId,
   reviewCommentContextReference,
   reviewCommentFromRecord,
@@ -67,11 +65,11 @@ import {
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { formatInlineContextReference } from "@liverary/client-runtime/composer-editor/inline-context-references";
+import type { RuntimeMode } from "@liverary/contracts";
 import {
   composerAttachmentCapabilities,
   fileAttachmentCapabilityBlockReason,
 } from "./composerAttachmentFiles";
-import { readPreparedConnection } from "../../state/session";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import type { readFreshSessionArm } from "./freshSessionArms";
@@ -333,12 +331,35 @@ export async function rewindToMessage(input: {
         ),
       });
     }
+    const records = message.context?.records ?? [];
+    // Page annotations go back as drafts; the store replaces by id, so a held id gets a fresh one.
+    const heldAnnotations = store.getComposerDraft(draftTarget)?.previewAnnotations ?? [];
+    const annotationChips = new Map<string, string>();
+    const annotationIdByScreenshot = new Map<string, string>();
+    const previewAnnotations = records.flatMap((candidate) => {
+      const record = asKnownContextRecord(candidate);
+      if (record?.kind !== "preview-annotation") return [];
+      const imported = previewAnnotationFromRecord(record);
+      const restored = heldAnnotations.some((entry) => entry.id === imported.id)
+        ? { ...imported, id: randomUUID() }
+        : imported;
+      annotationChips.set(
+        record.contextId,
+        formatInlineContextReference(previewAnnotationContextReference(restored)),
+      );
+      const screenshot = records.find((entry) => entry.contextId === record.screenshotContextId);
+      if (screenshot && "attachmentId" in screenshot) {
+        annotationIdByScreenshot.set(screenshot.attachmentId, restored.id);
+      }
+      return [restored];
+    });
     const images: ComposerImageAttachment[] = [];
     const restoredFiles: ComposerFileAttachment[] = [];
     const chipsByAttachmentId = new Map<string, string>();
     files.forEach((file, index) => {
       const attachment = {
-        id: randomUUID(),
+        // An annotation finds its screenshot by sharing its id.
+        id: annotationIdByScreenshot.get(message.attachments?.[index]?.id ?? "") ?? randomUUID(),
         name: file.name,
         mimeType: file.type,
         sizeBytes: file.size,
@@ -362,15 +383,16 @@ export async function rewindToMessage(input: {
       if (original) chipsByAttachmentId.set(original.id, formatInlineContextReference(reference));
     });
     // The sent text names attachments by their old chip ids; point those chips at the copies.
-    const attachmentChips = new Map(
-      (message.context?.records ?? []).flatMap((record) => {
+    const attachmentChips = new Map([
+      ...annotationChips,
+      ...records.flatMap((record) => {
         const chip =
           (record.kind === "image" || record.kind === "file") && "attachmentId" in record
             ? chipsByAttachmentId.get(record.attachmentId)
             : undefined;
         return chip === undefined ? [] : [[record.contextId, chip] as const];
       }),
-    );
+    ]);
     // Terminal excerpts go back as drafts; one the draft already holds keeps its chip.
     const heldTerminalContexts = store.getComposerDraft(draftTarget)?.terminalContexts ?? [];
     const terminalContexts: TerminalContextDraft[] = [];
@@ -436,6 +458,18 @@ export async function rewindToMessage(input: {
       if (restoredPrompt.includes(reviewCommentContextId(comment.id))) {
         store.addReviewComment(draftTarget, comment, { appendReference: false });
       }
+    }
+    for (const annotation of previewAnnotations) {
+      if (restoredPrompt.includes(previewAnnotationContextId(annotation.id))) {
+        store.addPreviewAnnotation(draftTarget, annotation, { appendReference: false });
+      }
+    }
+    // The reply shows above the composer, not in the text. One picked since then wins.
+    const reply = records
+      .filter(isResponseContextRecord)
+      .find((record) => message.text.includes(record.contextId));
+    if (reply && !store.getComposerDraft(draftTarget)?.replyTo) {
+      store.setReplyTo(draftTarget, reply);
     }
     store.addImages(draftTarget, images, { allowDuplicates: true });
     store.addFiles(draftTarget, restoredFiles, { allowDuplicates: true });

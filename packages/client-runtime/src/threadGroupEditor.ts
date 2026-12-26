@@ -1,10 +1,9 @@
+import { sameThreadGroup, type ThreadGroup } from "@liverary/contracts/orchestrationV2";
 import {
   ProjectMonogramText,
-  sameThreadGroup,
   type ProjectIconColor,
   type ProjectIconOverride,
-  type ThreadGroup,
-} from "@liverary/contracts";
+} from "@liverary/contracts/project";
 import { countProjectMonogramGraphemes, projectMonogram } from "@liverary/shared/projectMonogram";
 import * as Schema from "effect/Schema";
 import emojiRegex from "emoji-regex";

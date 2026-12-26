@@ -1,4 +1,5 @@
-import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@liverary/contracts/environment";
 import * as Schema from "effect/Schema";
 
 import { MarkedText } from "../errors/translatable.ts";

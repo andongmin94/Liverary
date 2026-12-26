@@ -1,4 +1,6 @@
-import { linkOriginIsFenced, ProjectId, type ProjectScript, ThreadId } from "@liverary/contracts";
+import { ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { linkOriginIsFenced } from "@liverary/contracts/orchestrationV2";
+import type { ProjectScript } from "@liverary/contracts/project";
 import { splitsSurrogatePair } from "@liverary/shared/assistantCitations";
 import {
   projectScriptRuntimeEnv,
@@ -23,7 +25,7 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ProjectService from "./ProjectService.ts";
-import { cutGraphemes } from "./WorktreeSetupTracker.ts";
+import { graphemePrefix } from "@liverary/shared/graphemes";
 
 export interface ProjectSetupScriptRunnerResultNoScript {
   readonly status: "no-script";
@@ -256,7 +258,11 @@ function wrapCommandForCompletion(
         // Parse the script at run time: a syntax error or a throw would otherwise drop the sentinel.
         // Only the script itself sees its `$?`: record it at the end of its last block, inside a named block's braces.
         // A native success leaves `$LASTEXITCODE` at 0 through a later cmdlet failure, so a zero code defers to `$?`.
-        "try { $__liverarya = [scriptblock]::Create($__liverarys).Ast; $__liverarye = @($__liverarya.EndBlock, $__liverarya.ProcessBlock, $__liverarya.BeginBlock) | Where-Object { $_ } | Select-Object -First 1; if ($__liverarye) { $__liverarys = $__liverarys.Insert($__liverarye.Extent.EndOffset - [int](-not $__liverarye.Unnamed), [char]13 + '$global:__liveraryok = $?' + [char]13) }; & ([scriptblock]::Create($__liverarys)); $__liveraryc = if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $__liveraryok) { 1 } else { 0 } } catch { $_ | Out-Host; $__liveraryc = 1 }",
+        // `exit` ends this shell, so a script with one that fits a Windows command line runs in a child.
+        "try { $__liverarya = [scriptblock]::Create($__liverarys).Ast; $__liverarye = @($__liverarya.EndBlock, $__liverarya.ProcessBlock, $__liverarya.BeginBlock) | Where-Object { $_ } | Select-Object -First 1; if ($__liverarye) { $__liverarys = $__liverarys.Insert($__liverarye.Extent.EndOffset - [int](-not $__liverarye.Unnamed), [char]13 + '$global:__liveraryok = $?' + [char]13) };\r" +
+          // On macOS the terminal holds a line over 1,023 bytes until the shell reads raw. PowerShell then
+          // waits for a cursor reply and garbles the line when no viewer sends one, so keep each line shorter.
+          "$__liveraryq = $__liverarys -replace '[''\\u2018-\\u201b]', '$0$0'; if ($__liveraryq.Length -lt 10000 -and $__liverarya.Find({ $args[0] -is [System.Management.Automation.Language.ExitStatementAst] }, $true)) { & (Get-Process -Id $PID).Path -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('$global:LASTEXITCODE = $null; try { & ([scriptblock]::Create(''' + $__liveraryq + ''')) } catch { $_ | Out-Host; exit 1 }; exit $(if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $global:__liveraryok) { 1 } else { 0 })'))) } else { & ([scriptblock]::Create($__liverarys)) }; $__liveraryc = if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($false -eq $__liveraryok) { 1 } else { 0 } } catch { $_ | Out-Host; $__liveraryc = 1 }",
         `Write-Host "${sentinel}$__liveraryc"`,
       ].join("; ");
     }
@@ -350,7 +356,7 @@ export const make = Effect.gen(function* () {
           ) {
             return Effect.void;
           }
-          return input.onOutputLine(cutGraphemes(cleaned, OUTPUT_LINE_MAX_LENGTH));
+          return input.onOutputLine(graphemePrefix(cleaned, OUTPUT_LINE_MAX_LENGTH));
         });
 
       const unsubscribe = yield* terminalManager.subscribe((event) => {
@@ -696,26 +702,40 @@ export const make = Effect.gen(function* () {
       Effect.onInterrupt(() =>
         Fiber.interrupt(commandWriter).pipe(
           Effect.andThen(Effect.sync(() => readiness.unsubscribe())),
-          Effect.andThen(terminalManager.close({ threadId: input.threadId, terminalId })),
+          Effect.andThen(
+            shellPid === null
+              ? Effect.void
+              : terminalManager.close({
+                  threadId: input.threadId,
+                  terminalId,
+                  expectedPid: shellPid,
+                }),
+          ),
           Effect.ignore,
         ),
       ),
       Effect.tap(({ exitCode }) => {
-        if (exitCode !== 0) return Effect.void;
+        if (exitCode !== 0 || shellPid === null) return Effect.void;
         // Nothing closes a settle shell later, so a prompt hook still running (a git prompt)
         // must not fail an idle check and leave it holding the settled worktree.
         if (trigger === "settle") {
-          return terminalManager.close({ threadId: input.threadId, terminalId }).pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("failed to close settle script terminal", {
-                ...errorContext,
-                terminalId,
-                error: error.message,
-              }),
-            ),
-          );
+          return terminalManager
+            .close({ threadId: input.threadId, terminalId, expectedPid: shellPid })
+            .pipe(
+              Effect.catch((error) =>
+                Effect.logWarning("failed to close settle script terminal", {
+                  ...errorContext,
+                  terminalId,
+                  error: error.message,
+                }),
+              ),
+            );
         }
-        return terminalManager.closeIdle({ threadId: input.threadId, terminalId });
+        return terminalManager.closeIdle({
+          threadId: input.threadId,
+          terminalId,
+          expectedPid: shellPid,
+        });
       }),
     );
 

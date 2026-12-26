@@ -1,27 +1,23 @@
-import { vi } from "vite-plus/test";
 import * as CodexSampleUsage from "./CodexSampleUsage.ts";
-// oxlint-disable effecttsgo/node-builtin-import -- the suite seeds and grows real
-// transcript trees on disk, outside the service's Effect FileSystem.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The integration fixture exercises Node process and file APIs directly.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The integration fixture exercises Node process and file APIs directly.
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeZlib from "node:zlib";
-
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import { mergeUsage } from "@liverary/shared/usageMerge";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
-  EnvironmentId,
   ProviderDriverKind,
-  type ProviderInstanceConfig,
   ProviderInstanceId,
-  UsageDay,
-  type UsageSummary,
-  type UsageSummaryInput,
-} from "@liverary/contracts";
+  type ProviderInstanceConfig,
+} from "@liverary/contracts/providerInstance";
+import { UsageDay, type UsageSummary, type UsageSummaryInput } from "@liverary/contracts/usage";
 import * as Duration from "effect/Duration";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -37,8 +33,9 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -50,6 +47,8 @@ import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
 import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import * as UsageService from "./UsageService.ts";
 import { SCAN_CACHE_FILE_NAME } from "./usageScanCache.ts";
+import { vi } from "vite-plus/test";
+// transcript trees on disk, outside the service's Effect FileSystem.
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -120,6 +119,27 @@ const WINDOW: UsageSummaryInput = {
   sinceDay: UsageDay.make("2026-07-31"),
   untilDay: UsageDay.make("2026-08-02"),
 };
+
+const HOURLY: UsageSummaryInput = {
+  ...WINDOW,
+  resolution: "hour",
+  sinceTime: "2026-08-01T09:00:00Z",
+  untilTime: "2026-08-01T11:00:00Z",
+};
+
+const OLD_TRANSCRIPT_MTIME = Date.parse("2026-08-01T10:00:00Z") / 1000;
+
+async function seedOldTranscript(file: string, id: number, tokens: number, model?: string) {
+  await NodeFSP.writeFile(file, claudeLine(id, tokens, model));
+  await NodeFSP.utimes(file, OLD_TRANSCRIPT_MTIME, OLD_TRANSCRIPT_MTIME);
+}
+
+async function checkScanDelta(cachePath: string, base: { ino: number; size: number }) {
+  const saved = await NodeFSP.stat(cachePath);
+  assert.strictEqual(saved.ino, base.ino);
+  assert.strictEqual(saved.size, base.size);
+  assert.isBelow((await NodeFSP.stat(`${cachePath}.changes`)).size, base.size);
+}
 
 const setup = Effect.gen(function* () {
   const home = yield* Effect.promise(() =>
@@ -585,6 +605,118 @@ describe("UsageService", () => {
         ),
       );
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("counts compressed Codex rollouts across refresh, rewrites, and cache restarts", () =>
+    Effect.gen(function* () {
+      const { home, settings } = yield* setup;
+      const sessions = NodePath.join(home, "codex", "sessions");
+      const compressedPath = NodePath.join(sessions, "compressed.jsonl.zst");
+      const usage = (output_tokens: number, timestamp = "2026-08-01T10:00:00Z") =>
+        encodeUnknownJsonString({
+          type: "event_msg",
+          timestamp,
+          payload: {
+            type: "token_count",
+            info: { last_token_usage: { input_tokens: 10, output_tokens } },
+          },
+        }) + "\n";
+      const rollout = (id: string, output: number) =>
+        [
+          { type: "session_meta", payload: { id } },
+          { type: "turn_context", payload: { model: "gpt-6-astra" } },
+        ]
+          .map((line) => encodeUnknownJsonString(line))
+          .join("\n") +
+        "\n" +
+        usage(output);
+      const compressed = rollout("compressed-session", 23);
+      yield* Effect.promise(async () => {
+        await NodeFSP.mkdir(sessions, { recursive: true });
+        await NodeFSP.writeFile(
+          NodePath.join(sessions, "plain.jsonl"),
+          rollout("plain-session", 17),
+        );
+        await NodeFSP.writeFile(compressedPath, NodeZlib.zstdCompressSync(compressed));
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* UsageService.make;
+        const first = yield* service.readSummary(WINDOW);
+        assert.strictEqual(totalOutputTokens(first), 40);
+        assert.strictEqual(
+          first.sources.find((source) => source.fingerprint.provider === "codex")?.distinctSessions,
+          2,
+        );
+        assert.deepStrictEqual((yield* service.readSummary(WINDOW)).buckets, first.buckets);
+        yield* service.awaitPersisted;
+        // The same rollout may remain in a plain file while compression finishes.
+        yield* Effect.promise(() =>
+          NodeFSP.writeFile(NodePath.join(sessions, "copy.jsonl"), compressed),
+        );
+        assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 40);
+        yield* Effect.promise(() =>
+          NodeFSP.writeFile(
+            compressedPath,
+            NodeZlib.zstdCompressSync(compressed + usage(31, "2026-08-01T10:00:05Z")),
+          ),
+        );
+        const rewritten = yield* service.readSummary(WINDOW);
+        assert.strictEqual(totalOutputTokens(rewritten), 71);
+        assert.deepStrictEqual((yield* service.readSummary(WINDOW)).buckets, rewritten.buckets);
+        yield* service.awaitPersisted;
+        const { stateDir } = yield* ServerConfig.ServerConfig;
+        const cachePath = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
+        const originalPath = (yield* Effect.promise(() => NodeFSP.realpath(compressedPath))).slice(
+          0,
+          -4,
+        );
+        yield* Effect.promise(async () => {
+          const document = decodeUnknownJsonString(await NodeFSP.readFile(cachePath, "utf8")) as {
+            files: Record<
+              string,
+              { cs: Record<string, unknown>; r: unknown[]; t: unknown[]; mr: number; mt: number[] }
+            >;
+          };
+          const archived = document.files[await NodeFSP.realpath(compressedPath)];
+          assert.ok(archived);
+          document.files[originalPath] = {
+            ...archived,
+            r: [],
+            t: [],
+            mr: 1,
+            mt: [Date.parse("2026-08-01T10:00:00Z")],
+            cs: { ...archived.cs, malformedRecords: 1 },
+          };
+          await NodeFSP.writeFile(cachePath, encodeUnknownJsonString(document));
+        });
+        const base = yield* Effect.promise(() => NodeFSP.stat(cachePath));
+        const restarted = yield* UsageService.make;
+        const restored = yield* restarted.readSummary(WINDOW);
+        assert.deepStrictEqual(restored.buckets, rewritten.buckets);
+        assert.strictEqual(
+          restored.sources.find((source) => source.fingerprint.provider === "codex")
+            ?.malformedRecords,
+          0,
+        );
+        yield* restarted.awaitPersisted;
+        yield* Effect.promise(async () => {
+          await checkScanDelta(cachePath, base);
+          await NodeFSP.rm(compressedPath);
+        });
+        const removed = yield* UsageService.make;
+        const retained = yield* removed.readSummary(WINDOW);
+        assert.deepStrictEqual(retained.buckets, rewritten.buckets);
+        assert.strictEqual(
+          retained.sources.find((source) => source.fingerprint.provider === "codex")
+            ?.malformedRecords,
+          0,
+        );
+        yield* removed.awaitPersisted;
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(layerService({ prefix: "usage-compressed-codex", home, settings })),
+      );
+    }),
   );
 
   it.live.each(["sessions", "archived_sessions"] as const)(
@@ -1377,12 +1509,6 @@ describe("UsageService", () => {
         ],
       };
       const exclude = { exclude: [{ model: "drift-9" }] };
-      const HOURLY: UsageSummaryInput = {
-        ...WINDOW,
-        resolution: "hour",
-        sinceTime: "2026-08-01T09:00:00Z",
-        untilTime: "2026-08-01T11:00:00Z",
-      };
       const cells = (summary: UsageSummary) =>
         summary.buckets.map(({ model, totals, costUsd, records, sessions }) => ({
           model,
@@ -1688,6 +1814,45 @@ describe("UsageService", () => {
               settings,
               ratesDocument: COPY_RATES,
             }),
+          ),
+        );
+      }),
+  );
+
+  it.effect(
+    "keeps Claude fork sessions distinct when the original is replaced and the cache restarts",
+    () =>
+      Effect.gen(function* () {
+        const { transcript, settings, home } = yield* setup;
+        const fork = NodePath.join(NodePath.dirname(transcript), "fork.jsonl");
+        const line = (id: number, session: string) => claudeLine(id, id, "claude-fable-5", session);
+        yield* Effect.promise(() =>
+          NodeFSP.writeFile(transcript, line(1, "original") + line(2, "original")),
+        );
+        yield* Effect.gen(function* () {
+          const service = yield* UsageService.make;
+          yield* service.readSummary(WINDOW);
+          yield* Effect.promise(() =>
+            NodeFSP.writeFile(fork, line(1, "fork") + line(2, "fork") + line(3, "fork")),
+          );
+          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 6);
+          yield* service.awaitPersisted;
+          yield* Effect.promise(() => NodeFSP.writeFile(transcript, line(4, "replacement")));
+          const summary = yield* service.readSummary(WINDOW);
+          assert.strictEqual(totalOutputTokens(summary), 10);
+          assert.strictEqual(summary.buckets[0]?.sessions, 2);
+          assert.strictEqual(
+            summary.sources.find((s) => s.fingerprint.provider === "claude")?.distinctSessions,
+            2,
+          );
+          assert.closeTo(summary.buckets[0]?.costUsd ?? 0, 40 * 1e-5 + 10 * 5e-5, 1e-12);
+          assert.strictEqual((yield* service.readSummary(HOURLY)).buckets[0]?.sessions, 2);
+          yield* service.awaitPersisted;
+          const restored = yield* UsageService.make;
+          assert.deepStrictEqual((yield* restored.readSummary(WINDOW)).buckets, summary.buckets);
+        }).pipe(
+          Effect.provide(
+            layerService({ prefix: "usage-fork", home, settings, ratesDocument: COPY_RATES }),
           ),
         );
       }),
@@ -2225,8 +2390,71 @@ describe("UsageService", () => {
     }),
   );
 
+  it.effect("persists walked files ahead of deleted copies without replacing the base", () =>
+    Effect.gen(function* () {
+      const { transcript, settings, home } = yield* setup;
+      yield* TestClock.setTime(Date.parse("2026-08-03T12:00:00Z"));
+      const expired = `${transcript}-old.jsonl`;
+      yield* Effect.promise(() => seedOldTranscript(expired, 2, 11));
+      const paths = Array.from({ length: 16 }, (_, i) => `${transcript}-${i}.jsonl`);
+      yield* Effect.forEach(paths, (file, i) =>
+        Effect.promise(() => NodeFSP.writeFile(file, claudeLine(1, 5, `copy-${i}`))),
+      );
+      yield* Effect.gen(function* () {
+        const { stateDir } = yield* ServerConfig.ServerConfig;
+        const cachePath = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
+        const service = yield* UsageService.make;
+        const first = yield* service.readSummary(HOURLY);
+        yield* service.awaitPersisted;
+        const base = yield* Effect.promise(() => NodeFSP.stat(cachePath));
+        const firstPath = paths.find((_, i) => first.buckets.some((b) => b.model === `copy-${i}`));
+        assert.ok(firstPath);
+        yield* Effect.promise(() => NodeFSP.rm(firstPath));
+        const reordered = yield* service.readSummary(HOURLY);
+        assert.notDeepEqual(reordered.buckets, first.buckets);
+        yield* service.awaitPersisted;
+        const checkDelta = Effect.promise(() => checkScanDelta(cachePath, base));
+        yield* checkDelta;
+        yield* Effect.promise(async () => {
+          for (const file of paths) if (file !== firstPath) await NodeFSP.rm(file);
+          await NodeFSP.rm(expired);
+          await seedOldTranscript(transcript, 1, 7, "new-owner");
+        });
+        const next = yield* UsageService.make;
+        const exact = yield* next.readSummary(HOURLY);
+        assert.strictEqual(totalOutputTokens(exact), 18);
+        assert.isTrue(exact.buckets.some((bucket) => bucket.model === "new-owner"));
+        yield* next.awaitPersisted;
+        yield* checkDelta;
+        const restarted = yield* UsageService.make;
+        const restored = yield* restarted.readSummary({ ...HOURLY, provisional: true });
+        assert.isTrue(restored.sources.some((source) => source.refreshing));
+        assert.deepStrictEqual(restored.buckets, exact.buckets);
+        assert.deepStrictEqual((yield* restarted.readSummary(HOURLY)).buckets, exact.buckets);
+        const config = yield* ServerSettings.ServerSettingsService;
+        yield* config.updateSettings({ usageHistoryRetentionDays: 1 });
+        yield* Effect.promise(() => NodeFSP.rm(transcript));
+        const pruned = yield* restarted.readSummary(HOURLY);
+        assert.strictEqual(totalOutputTokens(pruned), 5);
+        assert.deepStrictEqual(
+          pruned.buckets,
+          reordered.buckets.filter((b) => b.model.startsWith("copy-")),
+        );
+        yield* restarted.awaitPersisted;
+        yield* checkDelta;
+        yield* config.updateSettings({ usageHistoryRetentionDays: "unlimited" });
+        const widened = yield* UsageService.make;
+        assert.deepStrictEqual((yield* widened.readSummary(HOURLY)).buckets, pruned.buckets);
+        yield* widened.awaitPersisted;
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(layerService({ prefix: "usage-delta-order", home, settings })),
+      );
+    }),
+  );
+
   it.effect.each(["readable", "malformed", "unreadable"] as const)(
-    "upgrades a v20 cache with the usage saved in its %s changes file",
+    "merges deleted history from v22, v21 and v20 caches and their %s changes files",
     (changesFile) =>
       Effect.gen(function* () {
         const { transcript, settings, home } = yield* setup;
@@ -2234,65 +2462,98 @@ describe("UsageService", () => {
           NodePath.join(NodePath.dirname(transcript), `session-${i}.jsonl`),
         );
         yield* Effect.forEach(paths, (file, i) =>
-          Effect.promise(() => NodeFSP.writeFile(file, claudeLine(i, 1))),
+          Effect.promise(() =>
+            i === 0 ? seedOldTranscript(file, i, 100) : NodeFSP.writeFile(file, claudeLine(i, 1)),
+          ),
         );
         yield* Effect.gen(function* () {
           const { stateDir } = yield* ServerConfig.ServerConfig;
           const cachePath = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
-          const legacyPath = NodePath.join(stateDir, "usage-scan-cache-v20.json");
           const cacheFiles = Effect.promise(async () =>
             (await NodeFSP.readdir(stateDir))
-              .filter((name) => name.startsWith("usage-scan-cache-v20"))
+              .filter((name) => /^usage-scan-cache-v2[012]\./.test(name))
               .toSorted(),
           );
           const service = yield* UsageService.make;
           yield* service.readSummary(WINDOW);
           yield* service.awaitPersisted;
-          yield* Effect.promise(() => NodeFSP.appendFile(paths[0]!, claudeLine(20, 2)));
-          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 18);
+          yield* Effect.promise(async () => {
+            // The same mtime and a smaller size still replace the snapshot.
+            await seedOldTranscript(paths[0]!, 0, 3);
+            await NodeFSP.appendFile(paths[1]!, claudeLine(21, 4));
+          });
+          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 22);
           yield* service.awaitPersisted;
 
-          let legacyChanges = "";
-          yield* Effect.promise(async () => {
+          const readable = changesFile === "readable";
+          const patches = yield* Effect.promise(async () => {
+            const saved = new Map<string, string>();
             for (const suffix of ["", ".changes"]) {
               const document = decodeUnknownJsonString(
                 await NodeFSP.readFile(`${cachePath}${suffix}`, "utf8"),
-              ) as object;
-              legacyChanges = encodeUnknownJsonString({ ...document, version: 20 });
-              await NodeFSP.writeFile(`${legacyPath}${suffix}`, legacyChanges);
+              ) as { files: Record<string, unknown> };
+              for (const version of [22, 21, 20]) {
+                const files = Object.fromEntries(
+                  Object.entries(document.files).filter(([path]) => {
+                    const name = NodePath.basename(path);
+                    return (
+                      version ===
+                      (name === "session-0.jsonl" ? 22 : name === "session-1.jsonl" ? 21 : 20)
+                    );
+                  }),
+                );
+                const text = encodeUnknownJsonString({
+                  ...document,
+                  files,
+                  version,
+                  baseId: String(version),
+                });
+                const target = NodePath.join(
+                  stateDir,
+                  `usage-scan-cache-v${version}.json${suffix}`,
+                );
+                if (suffix === ".changes" && !readable) {
+                  saved.set(target, text);
+                  if (changesFile === "malformed") await NodeFSP.writeFile(target, "{");
+                  else await NodeFSP.mkdir(target);
+                } else await NodeFSP.writeFile(target, text);
+              }
               await NodeFSP.rm(`${cachePath}${suffix}`);
             }
             for (const file of paths) await NodeFSP.rm(file);
-            if (changesFile === "readable") return;
-            await NodeFSP.rm(`${legacyPath}.changes`);
-            if (changesFile === "malformed") await NodeFSP.writeFile(`${legacyPath}.changes`, "{");
-            else await NodeFSP.mkdir(`${legacyPath}.changes`);
+            return saved;
           });
 
-          if (changesFile !== "readable") {
+          if (!readable) {
             const upgraded = yield* UsageService.make;
-            assert.strictEqual(totalOutputTokens(yield* upgraded.readSummary(WINDOW)), 16);
+            assert.strictEqual(totalOutputTokens(yield* upgraded.readSummary(WINDOW)), 115);
             yield* upgraded.awaitPersisted;
             yield* Effect.promise(() => NodeFSP.stat(cachePath));
             assert.deepStrictEqual(yield* cacheFiles, [
               "usage-scan-cache-v20.json",
               "usage-scan-cache-v20.json.changes",
+              "usage-scan-cache-v21.json",
+              "usage-scan-cache-v21.json.changes",
+              "usage-scan-cache-v22.json",
+              "usage-scan-cache-v22.json.changes",
             ]);
             yield* Effect.promise(async () => {
-              await NodeFSP.rm(`${legacyPath}.changes`, { recursive: true });
-              await NodeFSP.writeFile(`${legacyPath}.changes`, legacyChanges);
+              for (const [path, text] of patches) {
+                await NodeFSP.rm(path, { recursive: true });
+                await NodeFSP.writeFile(path, text);
+              }
             });
           }
 
           const merged = yield* UsageService.make;
-          assert.strictEqual(totalOutputTokens(yield* merged.readSummary(WINDOW)), 18);
+          assert.strictEqual(totalOutputTokens(yield* merged.readSummary(WINDOW)), 22);
           yield* merged.awaitPersisted;
           assert.deepStrictEqual(yield* cacheFiles, []);
           const restarted = yield* UsageService.make;
-          assert.strictEqual(totalOutputTokens(yield* restarted.readSummary(WINDOW)), 18);
+          assert.strictEqual(totalOutputTokens(yield* restarted.readSummary(WINDOW)), 22);
         }).pipe(
           Effect.scoped,
-          Effect.provide(layerService({ prefix: "usage-v20-changes-upgrade", home, settings })),
+          Effect.provide(layerService({ prefix: "usage-changes-upgrade", home, settings })),
         );
       }),
   );
@@ -2318,13 +2579,17 @@ describe("UsageService", () => {
           ) as object;
           await NodeFSP.rm(cachePath);
           await NodeFSP.rm(deleted);
+          await NodeFSP.writeFile(legacyPath, "{");
           return encodeUnknownJsonString({ ...document, version: 20 });
         });
 
         const current = yield* UsageService.make;
         assert.strictEqual(totalOutputTokens(yield* current.readSummary(WINDOW)), 10);
         yield* current.awaitPersisted;
-        yield* Effect.promise(() => NodeFSP.writeFile(legacyPath, legacySnapshot));
+        yield* Effect.promise(async () => {
+          assert.strictEqual(await NodeFSP.readFile(legacyPath, "utf8"), "{");
+          await NodeFSP.writeFile(legacyPath, legacySnapshot);
+        });
 
         const merged = yield* UsageService.make;
         assert.strictEqual(totalOutputTokens(yield* merged.readSummary(WINDOW)), 15);

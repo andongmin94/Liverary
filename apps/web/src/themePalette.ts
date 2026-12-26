@@ -1,10 +1,8 @@
-import { LIVERARY_DARK_THEME_COLORS } from "@liverary/shared/themePalettes";
-import { LIVERARY_LIGHT_THEME_COLORS } from "@liverary/shared/themePalettes";
-import type { EnvironmentTheme } from "@liverary/contracts";
+import type { EnvironmentTheme } from "@liverary/contracts/server";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "./i18n/messages";
@@ -13,7 +11,6 @@ import {
   createVividThemeColors,
   formatThemeColorNumber,
   getDefaultThemeColors,
-  decodeThemeColors,
   isThemeColor,
   mixThemeRgbColors,
   parseThemeColor,
@@ -75,6 +72,7 @@ import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
+import { getStandardThemeColors } from "@liverary/shared/themeColors";
 
 export {
   EMBER_THEME,
@@ -310,7 +308,7 @@ function publishedThemeColors(
   const base =
     appearance === theme.appearance && theme.canvas !== undefined && theme.accent !== undefined
       ? createVividThemeColors(appearance, theme.canvas, theme.accent)
-      : getDefaultThemeColors(appearance);
+      : getStandardPaintedThemeColors(appearance);
   return { ...base, ...lenientThemeColorOverrides(colors ?? {}) };
 }
 
@@ -472,133 +470,22 @@ function legacyThemeMode(theme: ThemePreference): ThemeAppearance | null {
   return theme === LEGACY_CHAT_DARK_THEME_ID ? "dark" : null;
 }
 
-let standardLightThemeColors: ThemeColors | undefined;
-let standardDarkThemeColors: ThemeColors | undefined;
-export function getStandardThemeColors(appearance: ThemeAppearance): ThemeColors {
-  // Liverary's web defaults mirror index.css; shared mobile and saved themes keep their palettes.
-  if (appearance === "dark") {
-    return (standardDarkThemeColors ??= decodeThemeColors({
-      ...LIVERARY_DARK_THEME_COLORS,
-      canvas: "#202027",
-      chrome: "#000000",
-      toolbar: "#000000",
-      toolbarForeground: "#e5e5e6",
-      toolbarBorder: "#dedeff30",
-      toolbarControl: "#202027",
-      toolbarControlForeground: "#e5e5e6",
-      toolbarControlHover: "#27324c",
-      surface: "#202027",
-      surfaceRaised: "#202027",
-      surfaceOverlay: "#202027",
-      text: "#e5e5e6",
-      textMuted: "#c6c6c9",
-      border: "#dedeff30",
-      input: "#dedeff4d",
-      focus: "#3485fa",
-      accent: "#3485fa",
-      accentForeground: "#202027",
-      secondary: "#2b2b32",
-      secondaryForeground: "#e5e5e6",
-      muted: "#2b2b32",
-      mutedForeground: "#c6c6c9",
-      placeholder: "#a2a2a9",
-      secondaryLabel: "#a2a2a9",
-      iconMuted: "#a2a2a9",
-      error: "#f04251",
-      errorForeground: "#fb8890",
-      errorSurface: "#f0445229",
-      warning: "#ffb134",
-      warningForeground: "#ffb134",
-      warningSurface: "#ffb33129",
-      update: "#3485fa",
-      updateForeground: "#64a8ff",
-      updateSurface: "#27324c",
-      accentSurface: "#27324c",
-      accentSurfaceForeground: "#e5e5e6",
-      messageSurface: "#2b2b32",
-      messageForeground: "#e5e5e6",
-      messageAction: "#64a8ff",
-      messageActionForeground: "#202027",
-      messageActionHover: "#90c2ff",
-      codeBackground: "#202027",
-      codeForeground: "#e5e5e6",
-      sidebar: "#000000",
-      sidebarForeground: "#e5e5e6",
-      sidebarMutedForeground: "#c6c6c9",
-      sidebarControlSurface: "#202027",
-      sidebarRowHover: "#202027",
-      sidebarRowActive: "#27324c",
-      sidebarRowSelected: "#0d182d",
-      sidebarBorder: "#dedeff30",
-      terminalBackground: "#202027",
-      terminalForeground: "#e5e5e6",
-      terminalCursor: "#64a8ff",
-      terminalSelection: "#27324c",
-      terminalScrollbar: "#444450",
-      terminalScrollbarHover: "#64646d",
-    }));
-  }
-  return (standardLightThemeColors ??= decodeThemeColors({
-    ...LIVERARY_LIGHT_THEME_COLORS,
-    canvas: "#ffffff",
-    chrome: "#f2f4f6",
-    toolbar: "#f2f4f6",
-    toolbarForeground: "#333d4b",
-    toolbarBorder: "#001b371a",
-    toolbarControl: "#ffffff",
-    toolbarControlForeground: "#333d4b",
-    toolbarControlHover: "#eaf3fe",
-    surfaceRaised: "#ffffff",
-    text: "#333d4b",
-    textMuted: "#4e5968",
-    border: "#001b371a",
-    input: "#001b3733",
-    focus: "#3182f6",
-    accent: "#3182f6",
-    secondary: "#f9fafb",
-    secondaryForeground: "#333d4b",
-    muted: "#f9fafb",
-    mutedForeground: "#4e5968",
-    placeholder: "#4e5968",
-    secondaryLabel: "#4e5968",
-    iconMuted: "#4e5968",
-    error: "#f04452",
-    errorForeground: "#bc1b2a",
-    errorSurface: "#f0445229",
-    warning: "#faa131",
-    warningForeground: "#8a4b00",
-    warningSurface: "#ffb33129",
-    update: "#3182f6",
-    updateForeground: "#1b64da",
-    updateSurface: "#eaf3fe",
-    accentSurface: "#eaf3fe",
-    accentSurfaceForeground: "#333d4b",
-    messageSurface: "#f2f4f6",
-    messageForeground: "#333d4b",
-    messageAction: "#1b64da",
-    messageActionHover: "#1957c2",
-    codeBackground: "#f9fafb",
-    codeForeground: "#333d4b",
-    sidebar: "#f2f4f6",
-    sidebarForeground: "#333d4b",
-    sidebarMutedForeground: "#4e5968",
-    sidebarControlSurface: "#f9fafb",
-    sidebarRowHover: "#f9fafb",
-    sidebarRowActive: "#eaf3fe",
-    sidebarRowSelected: "#eaf3fe",
-    sidebarBorder: "#001b371a",
-    terminalBackground: "#ffffff",
-    terminalForeground: "#333d4b",
-    terminalCursor: "#1b64da",
-    terminalSelection: "#eaf3fe",
-    terminalScrollbar: "#d1d6db",
-    terminalScrollbarHover: "#b0b8c1",
-  }));
-}
+// Roles where index.css visibly differs from the shared palette mobile uses: the message
+// bubbles, and the true black dark canvas, chrome, toolbar and terminal.
+const STANDARD_WEB_PAINTED_COLORS: Record<ThemeAppearance, Partial<ThemeColors>> = {
+  light: { messageSurface: "#ebebed" },
+  dark: {
+    canvas: "#000000",
+    chrome: "#000000",
+    toolbar: "#000000",
+    terminalBackground: "#000000",
+    messageSurface: "#1e1e1e",
+  },
+};
 
-/** Canvas, card, raised and message surfaces match index.css for context-chip contrast solves. */
+/** Close to what index.css paints with no theme selected; other roles, like muted text, differ. */
 function getStandardPaintedThemeColors(appearance: ThemeAppearance): ThemeColors {
-  return getStandardThemeColors(appearance);
+  return { ...getStandardThemeColors(appearance), ...STANDARD_WEB_PAINTED_COLORS[appearance] };
 }
 
 /** A chip kind's per-theme contrast-solved lightness with `color`'s hue and chroma. */

@@ -1,14 +1,14 @@
-import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts";
+import { MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import type { ChatMessage } from "../../types";
 import {
   applyOptimisticUserMessagesAction,
-  createOptimisticBlobPreviews,
   dropOptimisticHandoff,
   emptyOptimisticUserMessages,
   reconcileOptimisticUserMessages,
+  createOptimisticBlobPreviews,
 } from "./optimisticUserMessages";
+import { EnvironmentId } from "@liverary/contracts";
 
 const threadA = ThreadId.make("thread-a");
 const threadB = ThreadId.make("thread-b");

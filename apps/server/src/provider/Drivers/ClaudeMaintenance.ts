@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@liverary/contracts";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import {
   makeCachedProviderMaintenanceResolution,
   makeManualOnlyProviderMaintenanceCapabilities,

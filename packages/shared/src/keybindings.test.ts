@@ -1,9 +1,9 @@
+import { canonicalJsonDigest } from "@liverary/contracts/canonicalDigest";
 import {
   MAX_KEYBINDINGS_COUNT,
-  canonicalJsonDigest,
   type KeybindingRule,
   type ResolvedKeybindingsConfig,
-} from "@liverary/contracts";
+} from "@liverary/contracts/keybindings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

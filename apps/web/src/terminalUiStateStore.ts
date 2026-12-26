@@ -1,5 +1,5 @@
 import { parseScopedThreadKey, scopedThreadKey } from "@liverary/client-runtime/environment";
-import { type ScopedThreadRef } from "@liverary/contracts";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { resolveStorage } from "./lib/storage";

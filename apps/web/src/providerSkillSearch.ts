@@ -1,5 +1,5 @@
 import { formatProviderSkillDisplayName } from "@liverary/shared/inlineSkills";
-import type { ServerProviderSkill } from "@liverary/contracts";
+import type { ServerProviderSkill } from "@liverary/contracts/server";
 import {
   dedupeProviderSkillsByName,
   isProviderSkillUserInvocable,

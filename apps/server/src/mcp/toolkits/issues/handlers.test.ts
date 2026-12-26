@@ -2,18 +2,20 @@ import {
   CommandId,
   EnvironmentId,
   EventId,
-  IssueTrackerKind,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
   RunId,
-  SourceControlProviderKind,
   ThreadId,
+} from "@liverary/contracts/baseSchemas";
+import {
+  IssueTrackerKind,
   type IssueDetail,
-  type OrchestrationProjectShell,
-  type OrchestrationV2DomainEvent,
   type ThreadIssueLink,
-} from "@liverary/contracts";
+} from "@liverary/contracts/issue";
+import type { OrchestrationProjectShell } from "@liverary/contracts/orchestrationProject";
+import type { OrchestrationV2DomainEvent } from "@liverary/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { describe, expect, it } from "@effect/vitest";
 
 import * as DateTime from "effect/DateTime";
@@ -22,7 +24,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import type { Tool } from "effect/ai";
+import type * as Tool from "effect/ai/Tool";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as IssueService from "../../../issue/IssueService.ts";
@@ -422,7 +424,7 @@ describe("issue toolkit handlers", () => {
     ),
   );
 
-  it.effect("lists linked issues from the thread shell as they were named when linked", () =>
+  it.effect("lists linked issues as named when linked and unlinks by display key", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const harness = yield* makeHarness({
@@ -443,8 +445,8 @@ describe("issue toolkit handlers", () => {
         });
         const result = yield* harness.call("list_thread_issues", {});
         expect(result.issues).toMatchObject([{ key: "7", title: "Seven", displayKey: "#7" }]);
-        const unlinked = yield* harness.call("unlink_issue", { url: detail.url });
-        expect(unlinked.wasLinked).toBe(true);
+        const unlinked = yield* harness.call("unlink_issue", { key: "#7" });
+        expect(unlinked).toMatchObject({ key: "7", wasLinked: true });
       }),
     ),
   );

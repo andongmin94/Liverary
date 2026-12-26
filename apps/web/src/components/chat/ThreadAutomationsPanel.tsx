@@ -9,13 +9,9 @@ import type { MessageResolver } from "~/i18n/messages";
 import { CalendarClockIcon, PencilIcon, PlayIcon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
 import { textDirection } from "~/textDirection";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ScheduledTask,
-  type ThreadId,
-  reportedScheduledRunStatus,
-} from "@liverary/contracts";
+import { AuthOrchestrationOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { type ScheduledTask, reportedScheduledRunStatus } from "@liverary/contracts/scheduledTask";
 import type { TimestampFormat } from "@liverary/contracts/settings";
 import {
   isAtomCommandInterrupted,

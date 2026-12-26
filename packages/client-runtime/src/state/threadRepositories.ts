@@ -1,21 +1,20 @@
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
+import type { CheckpointScopeId, RunId } from "@liverary/contracts/baseSchemas";
+import type { ThreadTurnRepositoryDiff } from "@liverary/contracts/checkpointDiff";
+import type { VcsStatusResult } from "@liverary/contracts/git";
 import {
   repositoryRewindCheckpoint,
+  type OrchestrationV2Checkpoint,
+  type OrchestrationV2CheckpointFileTotals,
+  type OrchestrationV2CheckpointScope,
+  type OrchestrationV2ThreadProjection,
+} from "@liverary/contracts/orchestrationV2";
+import {
   TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   type TaskFolder,
-} from "@liverary/contracts";
-import type {
-  CheckpointScopeId,
-  OrchestrationV2Checkpoint,
-  OrchestrationV2CheckpointFileTotals,
-  OrchestrationV2CheckpointScope,
-  OrchestrationV2ThreadProjection,
-  RunId,
-  ThreadTurnRepositoryDiff,
-  VcsStatusResult,
-  WorkspaceFolder,
-} from "@liverary/contracts";
+  type WorkspaceFolder,
+} from "@liverary/contracts/workspaceFolders";
 import { fileBasename, isAbsolutePath } from "@liverary/shared/path";
 
 type ChangedFiles = OrchestrationV2Checkpoint["files"];

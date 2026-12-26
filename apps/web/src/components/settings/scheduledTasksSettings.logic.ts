@@ -1,21 +1,17 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { isWebhookDedupeTemplate } from "@liverary/contracts";
+import { EnvironmentId, ScheduledTaskId, type ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { RuntimeMode, ProviderInteractionMode } from "@liverary/contracts/providerPolicy";
 import {
-  EnvironmentId,
-  type ProjectId,
-  ScheduledTaskId,
+  isWebhookDedupeTemplate,
+  scheduledTaskThreadMode,
   type ScheduledTask,
   type ScheduledTaskSchedule,
   type ScheduledTaskThreadMode,
   type ScheduledTaskSendMode,
   type ScheduledTaskUpsertSchedule,
-  scheduledTaskThreadMode,
-  type ModelSelection,
-  type RuntimeMode,
-  type ProviderInteractionMode,
-  type ServerSettings,
-} from "@liverary/contracts";
+} from "@liverary/contracts/scheduledTask";
 import {
   parseWebhookFilterDrafts,
   webhookDedupeDraft,
@@ -31,17 +27,9 @@ import type { TimestampFormat } from "@liverary/contracts/settings";
 import { type M, getLocale, msg, type Msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 
-import {
-  resolveProjectSettings,
-  type LegacyProjectSettingsFields,
-} from "@liverary/shared/projectSettings";
 import type { MessageResolver } from "../../i18n/messages";
-import type { ProviderInstanceEntry } from "../../providerInstances";
-import {
-  formatDateTimeTimestamp,
-  formatRelativeTime,
-  formatTimeOfDay,
-} from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@liverary/client-runtime/relative-time";
+import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
 
 import type { ResolvedSettingsScope } from "./settingsScope";
 
@@ -269,8 +257,10 @@ export function scheduleFromDraft(
     const coalesceWindowSeconds = draft.coalesceWindowSeconds.trim()
       ? Number(draft.coalesceWindowSeconds)
       : undefined;
-    const parsedFilters = parseWebhookFilterDrafts(draft.filters);
-    if (!("filters" in parsedFilters)) return null;
+    const sendFilters =
+      sendWebhookSettings || webhookFilterDraftsChanged(draft.savedFilters, draft.filters);
+    const parsedFilters = sendFilters ? parseWebhookFilterDrafts(draft.filters) : null;
+    if (parsedFilters !== null && !("filters" in parsedFilters)) return null;
     const secret = draft.signatureSecret.trim();
     return {
       type: "webhook",
@@ -292,9 +282,7 @@ export function scheduleFromDraft(
           }
         : {}),
       // Only edited filters are sent; the server keeps the stored ones otherwise.
-      ...(sendWebhookSettings || webhookFilterDraftsChanged(draft.savedFilters, draft.filters)
-        ? { filters: parsedFilters.filters }
-        : {}),
+      ...(parsedFilters !== null ? { filters: parsedFilters.filters } : {}),
     };
   }
   if (draft.scheduleMode === "interval") {
@@ -394,40 +382,6 @@ export function changeDraftProject(
   return { ...unbindDraftFromThread(draft), projectId, baseRef: "", existingWorktreePath: "" };
 }
 
-export function scheduledTaskDefaultModel(
-  settings: ServerSettings,
-  project: (LegacyProjectSettingsFields & { readonly id: ProjectId }) | null,
-  entries: readonly ProviderInstanceEntry[],
-): ModelSelection | null {
-  const available = entries.filter(
-    (entry) =>
-      entry.enabled &&
-      entry.installed &&
-      entry.isAvailable &&
-      entry.snapshot.auth.status !== "unauthenticated",
-  );
-  const configured = resolveProjectSettings(settings, project?.id ?? null, project).settings
-    .defaultModelSelection;
-  for (const selection of [configured, settings.defaultModelSelection]) {
-    if (
-      selection &&
-      available.some(
-        (entry) =>
-          entry.instanceId === selection.instanceId &&
-          entry.models.find((model) => model.slug === selection.model)?.isLegacy !== true,
-      )
-    )
-      return selection;
-  }
-  const models = available.flatMap((entry) =>
-    entry.models
-      .filter((model) => !model.isLegacy)
-      .map((model) => ({ instanceId: entry.instanceId, model })),
-  );
-  const fallback = models.find(({ model }) => model.isDefault) ?? models[0];
-  return fallback ? { instanceId: fallback.instanceId, model: fallback.model.slug } : null;
-}
-
 /**
  * A new task's project: a pinned open project, then any open one. An archived
  * project only when Settings is scoped to it, so that scope can still save.
@@ -450,7 +404,7 @@ export function defaultScheduledTaskProjectId<
   );
 }
 
-/** formatRelativeTime handles only the past; upcoming runs need future labels. */
+/** formatRelativeTimeLabel handles only the past; upcoming runs need future labels. */
 export function scheduledRelativeLabel(
   value: string | null,
   nowMs: number,
@@ -459,9 +413,7 @@ export function scheduledRelativeLabel(
   if (!value) return resolve(msg("Not scheduled"));
   const diffMs = new Date(value).getTime() - nowMs;
   if (diffMs <= 0) {
-    const relative = formatRelativeTime(value, nowMs, resolve);
-    if (!relative) return resolve(msg("Not scheduled"));
-    return relative.label;
+    return formatRelativeTimeLabel(value, resolve, nowMs) || resolve(msg("Not scheduled"));
   }
   const minutes = Math.ceil(diffMs / 60_000);
   if (minutes < 2) return resolve(msg("in under a minute"));

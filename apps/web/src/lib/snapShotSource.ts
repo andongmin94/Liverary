@@ -1,4 +1,4 @@
-import type { SnapShotAccessibilityNode, SnapShotSource } from "@liverary/contracts";
+import type { SnapShotAccessibilityNode, SnapShotSource } from "@liverary/contracts/chatAttachment";
 
 export function resizeSnapShotSource(
   source: SnapShotSource,

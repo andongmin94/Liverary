@@ -1,7 +1,7 @@
 import { useMessages, msg } from "gt-react";
 
 import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
-import type { UnifiedSettings } from "@liverary/contracts";
+import type { UnifiedSettings } from "@liverary/contracts/settings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { scopeProjectRef } from "@liverary/client-runtime/environment";
 import { resolveProjectSettings } from "@liverary/shared/projectSettings";

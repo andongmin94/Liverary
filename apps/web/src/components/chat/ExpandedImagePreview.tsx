@@ -1,13 +1,10 @@
-import type { SnapShotSource } from "@liverary/contracts";
+import type { AssetCreateUrlResult, AssetResource } from "@liverary/contracts/assets";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { SnapShotSource } from "@liverary/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 
 import type { ComposerFileAttachment } from "../../composerDraftStore";
 import { type ChatFileAttachment, type ChatImageAttachment, isVideoAttachment } from "../../types";
-import type {
-  AssetCreateUrlResult,
-  AssetResource,
-  EnvironmentId,
-  ScopedThreadRef,
-} from "@liverary/contracts";
 import { imageMimeType } from "@liverary/shared/image";
 import { videoMimeType } from "@liverary/shared/video";
 import { getMessages, msg } from "gt-react";

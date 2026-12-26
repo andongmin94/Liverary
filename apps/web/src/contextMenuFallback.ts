@@ -1,4 +1,4 @@
-import type { ContextMenuItem, ContextMenuSource } from "@liverary/contracts";
+import type { ContextMenuItem, ContextMenuSource } from "@liverary/contracts/ipc";
 import { type M, msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

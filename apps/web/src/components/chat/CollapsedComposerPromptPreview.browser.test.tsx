@@ -1,6 +1,6 @@
 import "~/index.css";
 
-import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { serializeAssistantCitation } from "@liverary/shared/assistantCitations";
 import { expect, it } from "vite-plus/test";
 

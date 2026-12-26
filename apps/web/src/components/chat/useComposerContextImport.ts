@@ -6,17 +6,22 @@ import {
 } from "@liverary/client-runtime/connection";
 import { EnvironmentRpcUnavailableError } from "@liverary/client-runtime/rpc";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
+import {
+  type AttachmentAddition,
+  beginAttachmentAddition,
+  endAttachmentAddition,
+} from "@liverary/client-runtime/state/attachments";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type { RefObject } from "react";
+import type { EnvironmentId } from "@liverary/contracts";
 import {
   type ChatAttachment,
-  type ComposerContextClipboardFragment,
-  type ComposerContextRecord,
-  type EnvironmentId,
   type ThreadId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
 } from "@liverary/contracts";
+import type { ComposerContextRecord } from "@liverary/contracts/composerContext";
+import type { ComposerContextClipboardFragment } from "@liverary/contracts/composerContextClipboard";
 import {
   type ComposerFileAttachment,
   type ComposerImageAttachment,
@@ -78,7 +83,8 @@ import {
 
 import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { countPreparingComposerImages, invalidatePendingSubmit } from "./preparingComposerImages";
+import { countPreparingComposerImages, invalidatePendingSubmit } from "./preparingImageStore";
+
 import type { QueuedAttachmentContextBinding } from "./composerContextUndo";
 import { matchRestorableQueuedAttachment } from "./queuedMessageEdit";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -115,7 +121,7 @@ export function useComposerContextImport(input: {
   readonly pendingThreadImportsRef: RefObject<Map<string, number>>;
   readonly addComposerFilesToDraft: (
     files: ComposerFileAttachment[],
-    options?: { readonly allowDuplicates?: boolean },
+    options?: { readonly allowDuplicates?: boolean; readonly addition?: AttachmentAddition },
   ) => {
     readonly committedIds: ReadonlyArray<string>;
   };
@@ -206,6 +212,7 @@ export function useComposerContextImport(input: {
     sourceEnvironmentId: EnvironmentId,
     questionPreparation: ReturnType<typeof holdQuestionAttachmentPreparation> | null,
     fail: (reason: string) => void,
+    addition: AttachmentAddition,
   ) => {
     const copiedFile = copiedComposerAttachmentFile(sourceEnvironmentId, record.attachmentId);
     let file = copiedFile;
@@ -334,7 +341,10 @@ export function useComposerContextImport(input: {
     questionPreparation?.release();
     if (stagedImage) {
       const image = { ...stagedImage, previewUrl: URL.createObjectURL(file) };
-      const accepted = addComposerDraftImages(attachmentDraftTarget, [image], { allowDuplicates });
+      const accepted = addComposerDraftImages(attachmentDraftTarget, [image], {
+        allowDuplicates,
+        addition,
+      });
       if (!accepted.includes(localId)) {
         fail(m(msg("The draft rejected this attachment (duplicate or attachment limit reached).")));
         return;
@@ -345,7 +355,7 @@ export function useComposerContextImport(input: {
     } else {
       const { committedIds } = addComposerFilesToDraft(
         [{ type: "file", id: localId, ...metadata, file }],
-        { allowDuplicates: heldDifferentBytes },
+        { allowDuplicates: heldDifferentBytes, addition },
       );
       if (!committedIds.includes(localId))
         fail(m(msg("The draft rejected this attachment (duplicate or attachment limit reached).")));
@@ -373,9 +383,19 @@ export function useComposerContextImport(input: {
         description: m(msg`${{ reason }} Remove the chip or attach the file again.`),
       });
     };
-    await runAttachmentImport(record, localId, sourceEnvironmentId, questionPreparation, fail)
+    // Pasted now, downloaded later: what joins the draft meanwhile goes behind it.
+    const addition = beginAttachmentAddition();
+    await runAttachmentImport(
+      record,
+      localId,
+      sourceEnvironmentId,
+      questionPreparation,
+      fail,
+      addition,
+    )
       .catch(() => fail(m(msg("Downloading it from the source failed."))))
       .finally(() => {
+        endAttachmentAddition(addition);
         questionPreparation?.release();
         releaseRequests?.();
         pendingDraftWork.end(importTargetKey);

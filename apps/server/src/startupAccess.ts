@@ -20,7 +20,7 @@ import { buildPairingAppLink } from "@liverary/shared/remote";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { HttpServer } from "effect/http";
+import * as HttpServer from "effect/http/HttpServer";
 import * as NetAddress from "effect/net/NetAddress";
 
 import * as ServerConfig from "./config.ts";
@@ -38,6 +38,7 @@ export interface HeadlessServeAccessInfo {
 type NetworkInterfacesMap = ReturnType<typeof NodeOS.networkInterfaces>;
 
 /**
+
  * A private-network listener binds every interface but serves only
  * connections that stay on loopback, a LAN, or the tailnet. Both ends must be
  * private: a cloud VM or a router port forward hands public clients to a

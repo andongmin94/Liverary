@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import type { SupervisorConnectionState } from "./model.ts";
 import { presentConnectionState } from "./presentation.ts";
 

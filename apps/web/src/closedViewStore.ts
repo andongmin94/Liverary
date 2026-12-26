@@ -1,10 +1,8 @@
 import { scopedThreadKey } from "@liverary/client-runtime/environment";
-import {
-  ChatFileAttachment,
-  INCOGNITO_BROWSER_PROFILE_ID,
-  PreviewSessionSnapshot,
-  ScopedThreadRef,
-} from "@liverary/contracts";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@liverary/contracts/browserProfile";
+import { ChatFileAttachment } from "@liverary/contracts/chatAttachment";
+import { ScopedThreadRef } from "@liverary/contracts/environment";
+import { PreviewSessionSnapshot } from "@liverary/contracts/preview";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";

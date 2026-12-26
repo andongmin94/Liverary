@@ -1,5 +1,5 @@
 import { getFiletypeFromFileName } from "@pierre/diffs";
-import type { ProjectContentMatch } from "@liverary/contracts";
+import type { ProjectContentMatch } from "@liverary/contracts/project";
 import { splitMatchedLine } from "@liverary/client-runtime/project-content-search";
 import { memo, Suspense, use, type CSSProperties } from "react";
 

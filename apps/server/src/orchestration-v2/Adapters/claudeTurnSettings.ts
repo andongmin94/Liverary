@@ -15,6 +15,7 @@ import { queryRunnerError } from "./ClaudeAgentSdkQueryRunner.ts";
 
 const ClaudePromptCacheTtl = Schema.Literals(["5m", "1h"]);
 const decodeClaudePromptCacheTtl = Schema.decodeUnknownOption(ClaudePromptCacheTtl);
+// Claude Code's notice when the organization restricts the picked model; the SDK types omit it.
 const decodeClaudeSubagentCacheSettings = Schema.decodeUnknownEffect(
   fromLenientJson(
     Schema.StructWithRest(
@@ -86,6 +87,7 @@ const parseClaudeEnvTokenCount = (value: string) => {
 };
 
 export function makeClaudeTurnSettings({
+  platform,
   resolveSettings,
   settings,
   environment,
@@ -94,6 +96,7 @@ export function makeClaudeTurnSettings({
   fileSystem,
   path,
 }: {
+  readonly platform: string;
   readonly resolveSettings: typeof resolveClaudeSettings;
   readonly settings: ClaudeSettings;
   readonly environment: NodeJS.ProcessEnv;
@@ -177,25 +180,35 @@ export function makeClaudeTurnSettings({
       }
       return undefined;
     };
-    return { contents, readEnv, homeContent: rawFiles.at(-1) };
+    return { contents, readEnv, envSources, homeContent: rawFiles.at(-1) };
   });
   type SettingsSnapshot = Effect.Success<ReturnType<typeof readSettingsSnapshot>>;
 
-  const resolveToolSearchOverride = Effect.fn("ClaudeAdapter.resolveToolSearchOverride")(function* (
+  const mcpWaitVariables = [
+    "MCP_TIMEOUT",
+    "MCP_CONNECTION_NONBLOCKING",
+    "MCP_CONNECT_TIMEOUT_MS",
+    "CLAUDE_CODE_MCP_STARTUP_WAIT_MS",
+  ];
+  const hasMcpWait = (env: Readonly<Record<string, unknown>> | undefined) =>
+    env !== undefined &&
+    Object.keys(env).some(
+      (name) =>
+        env[name] !== undefined &&
+        mcpWaitVariables.includes(platform === "win32" ? name.toUpperCase() : name),
+    );
+  const resolveStartupSettings = Effect.fn("ClaudeAdapter.resolveStartupSettings")(function* (
     cwd: string | null,
     launchArgSettings: ClaudeSdkSettings | undefined,
   ) {
-    const launchValue = launchArgSettings?.env?.ENABLE_TOOL_SEARCH;
-    if (typeof launchValue === "string") {
-      return { toolSearchOverride: claudeToolSearchOverride(launchValue), snapshot: undefined };
-    }
     const snapshot = yield* readSettingsSnapshot(cwd, launchArgSettings);
+    const { readEnv, envSources } = snapshot;
     return {
-      toolSearchOverride: claudeToolSearchOverride(snapshot.readEnv("ENABLE_TOOL_SEARCH")),
+      toolSearchOverride: claudeToolSearchOverride(readEnv("ENABLE_TOOL_SEARCH")),
       snapshot,
+      allowMcpRetry: !envSources.some(hasMcpWait),
     };
   });
-
   const resolveAutoCompactWindow = Effect.fn("ClaudeAdapter.resolveAutoCompactWindow")(function* (
     cwd: string | null,
     modelSelection: ModelSelection,
@@ -265,7 +278,8 @@ export function makeClaudeTurnSettings({
   return {
     readSettingsSnapshot,
     resolveSubagentPromptCacheTtl,
-    resolveToolSearchOverride,
+    resolveStartupSettings,
+    hasMcpWait,
     resolveAutoCompactWindow,
   };
 }

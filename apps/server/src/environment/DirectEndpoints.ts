@@ -32,6 +32,7 @@ import {
   isVirtualInterface,
   WINDOWS_HOST_ADAPTER_MAC,
 } from "./networkInterfaces.ts";
+import { isBenchmarkingAddressHost } from "@liverary/shared/hostClassification";
 
 type NetworkInterfacesMap = ReturnType<typeof NodeOS.networkInterfaces>;
 
@@ -86,6 +87,8 @@ export function resolveBoundEndpoints(input: {
             !entry.internal &&
             entry.family === "IPv4" &&
             isAdvertisableAddress(entry.address) &&
+            // VPN and proxy clients number their tunnels here, so it is never a LAN.
+            !isBenchmarkingAddressHost(entry.address) &&
             !(input.platform === "win32" && WINDOWS_HOST_ADAPTER_MAC.test(entry.mac)),
         )
         .map((entry) => entry.address)

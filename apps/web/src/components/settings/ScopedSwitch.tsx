@@ -1,4 +1,4 @@
-import type { ServerSettings } from "@liverary/contracts";
+import type { ServerSettings } from "@liverary/contracts/settings";
 import type { ComponentProps } from "react";
 
 import { Switch } from "../ui/switch";

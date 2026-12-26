@@ -1,5 +1,9 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@liverary/contracts";
+import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@liverary/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@liverary/contracts/keybindings";
+import type { ProjectScript } from "@liverary/contracts/project";
+import type { ServerSettings } from "@liverary/contracts/settings";
 import { readEnvironmentScope } from "../../state/session";
 import {
   isAtomCommandInterrupted,
@@ -7,16 +11,9 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@liverary/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type ProjectId,
-  type ProjectScript,
-  type ResolvedKeybindingsConfig,
-  type ServerSettings,
-} from "@liverary/contracts";
 import { resolveProjectScripts } from "@liverary/shared/projectScripts";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type M, useMessages, msg, useGT } from "gt-react";
 import { useRef, useState } from "react";
 
@@ -176,9 +173,7 @@ export function useProjectScriptSettings(
               (other) =>
                 other.environmentId === environmentId &&
                 other.id !== project?.id &&
-                (project ? resolveProjectScripts(settings, other) : other.scripts).some(
-                  (script) => script.id === id,
-                ),
+                resolveProjectScripts(settings, other).some((script) => script.id === id),
             ));
         const bindingResult = next
           ? await upsertKeybinding({

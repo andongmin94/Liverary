@@ -1,18 +1,13 @@
-import type {
-  EnvironmentId,
-  OrchestrationProjectShell,
-  OrchestrationV2ShellSnapshot,
-  ProjectId,
-  ScopedProjectRef,
-  ServerConfig,
-} from "@liverary/contracts";
-import { normalizeProjectPathForComparison } from "@liverary/shared/path";
-import { Atom } from "effect/reactivity";
-
-import type { EnvironmentProject } from "./models.ts";
-import { scopeProject } from "./models.ts";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@liverary/contracts/environment";
+import type { OrchestrationProjectShell } from "@liverary/contracts/orchestrationProject";
+import type { OrchestrationV2ShellSnapshot } from "@liverary/contracts/orchestrationV2";
+import type { ServerConfig } from "@liverary/contracts/server";
+import * as Atom from "effect/reactivity/Atom";
+import { type EnvironmentProject, scopeProject } from "./models.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
 import { arrayElementsEqual, parseProjectKey, projectKey, projectRefsEqual } from "./entities.ts";
+import { normalizeProjectPathForComparison } from "@liverary/shared/path";
 
 const EMPTY_PROJECTS: ReadonlyArray<OrchestrationProjectShell> = Object.freeze([]);
 const EMPTY_PROJECT_INDEX: ReadonlyMap<ProjectId, OrchestrationProjectShell> = new Map();

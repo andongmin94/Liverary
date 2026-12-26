@@ -1,8 +1,5 @@
 import type { ThreadId } from "@liverary/contracts";
-import type {
-  EnvironmentThreadShell,
-  EnvironmentThreadStructure,
-} from "@liverary/client-runtime/state/shell";
+import type { EnvironmentThreadShell, ThreadOutline } from "@liverary/client-runtime/state/shell";
 import {
   filterNonRolledBackSubagentShells,
   hasAnyThreadSubagents,
@@ -24,7 +21,7 @@ export function useSubagentsPanelState({
 }: {
   readonly activeThreadRef: ScopedThreadRef | null;
   readonly activeThreadShell: EnvironmentThreadShell | null;
-  readonly serverProjection: EnvironmentThreadStructure["projection"] | null;
+  readonly serverProjection: ThreadOutline | null;
   readonly embedded: boolean;
 }) {
   const isServerThread = activeThreadShell !== null;

@@ -188,7 +188,7 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
     </CollapsedComposerStopAction>
   );
   await using screen = await render(collapsed({ hasSendableContent: true }));
-  await expect.element(screen.getByRole("button", { name: "Send message" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "메시지 보내기" })).toBeVisible();
   await screen.rerender(collapsed());
   using _timers = fakeTimers();
   await act(() =>
@@ -199,7 +199,7 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
     .element(screen.getByRole("button", { name: "중지하는 중", exact: true }))
     .toBeDisabled();
   await screen.rerender(collapsed({ canInterrupt: false }));
-  const send = screen.getByRole("button", { name: "Send message" }).element() as HTMLButtonElement;
+  const send = screen.getByRole("button", { name: "메시지 보내기" }).element() as HTMLButtonElement;
   await act(() => send.click());
   await act(() => vi.advanceTimersByTime(499));
   await act(() => send.click());
@@ -207,5 +207,24 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
   await act(() => vi.advanceTimersByTime(1));
   await act(() => send.click());
   expect(onSend).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("button", { name: "Send message" }).element()).toBe(send);
+  expect(screen.getByRole("button", { name: "메시지 보내기" }).element()).toBe(send);
+});
+
+it("previews the action the held modifier selects after paste resets shortcut state", async () => {
+  const props = setup();
+  await using screen = await render(<ComposerPrimaryActions {...props} hasSendableContent />);
+  const send = () =>
+    screen.getByRole("button", { name: /메시지로 방향 조정|메시지 대기열에 추가/ }).element();
+  const modifier = navigator.platform.toLowerCase().includes("mac") ? "metaKey" : "ctrlKey";
+  const key = modifier === "metaKey" ? "Meta" : "Control";
+
+  await act(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, [modifier]: true }));
+    window.dispatchEvent(new Event("paste"));
+    send().dispatchEvent(new PointerEvent("pointermove", { bubbles: true, [modifier]: true }));
+  });
+  expect(send()).toHaveAccessibleName("메시지 대기열에 추가");
+
+  await act(() => window.dispatchEvent(new KeyboardEvent("keyup", { key })));
+  expect(send()).toHaveAccessibleName("메시지로 방향 조정");
 });

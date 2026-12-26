@@ -1,4 +1,4 @@
-import type { ProjectScript } from "@liverary/contracts";
+import type { ProjectScript } from "@liverary/contracts/project";
 
 export function getConfiguredPreviewUrls(
   scripts: ReadonlyArray<ProjectScript> | undefined,

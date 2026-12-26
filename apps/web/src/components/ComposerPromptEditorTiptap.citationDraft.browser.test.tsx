@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@liverary/contracts/baseSchemas";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,

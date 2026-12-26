@@ -1,5 +1,7 @@
-import type { DesktopSshPasswordPromptRequest } from "@liverary/contracts";
-import { DesktopSshPasswordPromptResolutionInputSchema } from "@liverary/contracts";
+import {
+  type DesktopSshPasswordPromptRequest,
+  DesktopSshPasswordPromptResolutionInputSchema,
+} from "@liverary/contracts/ipc";
 import type { SshPasswordRequest } from "@liverary/ssh/auth";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

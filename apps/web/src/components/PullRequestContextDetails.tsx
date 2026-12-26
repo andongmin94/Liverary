@@ -1,4 +1,4 @@
-import type { PullRequestContextMetadata } from "@liverary/contracts";
+import type { PullRequestContextMetadata } from "@liverary/contracts/composerContext";
 import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
 import { useGT, useMessages, select } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";

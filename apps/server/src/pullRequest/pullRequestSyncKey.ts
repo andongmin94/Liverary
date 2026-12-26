@@ -1,9 +1,7 @@
-import {
-  ProjectId,
-  type PullRequestRef,
-  type RepositoryIdentity,
-  type ThreadPullRequestKey,
-} from "@liverary/contracts";
+import { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { RepositoryIdentity } from "@liverary/contracts/environment";
+import type { PullRequestRef } from "@liverary/contracts/pullRequest";
+import type { ThreadPullRequestKey } from "@liverary/contracts/threadPullRequest";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { normalizeThreadPullRequestKey } from "../sourceControl/threadPullRequests.ts";
 

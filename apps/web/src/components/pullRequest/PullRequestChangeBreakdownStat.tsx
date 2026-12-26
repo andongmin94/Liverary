@@ -1,5 +1,6 @@
 import { formatDiffCount } from "@liverary/client-runtime/diff-count";
-import type { EnvironmentId, PullRequestRef } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestRef } from "@liverary/contracts/pullRequest";
 import { T } from "gt-react";
 import { useState } from "react";
 

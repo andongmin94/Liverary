@@ -1,4 +1,4 @@
-import type { PreviewAnnotationPoint } from "@liverary/contracts";
+import type { PreviewAnnotationPoint } from "@liverary/contracts/ipc";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

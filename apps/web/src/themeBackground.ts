@@ -1,6 +1,6 @@
 import { resolveAssetUrl } from "@liverary/client-runtime/state/assets";
 import { executeAtomQuery } from "@liverary/client-runtime/state/runtime";
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { assetEnvironment } from "./state/assets";

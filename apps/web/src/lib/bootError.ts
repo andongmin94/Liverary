@@ -2,7 +2,7 @@ import { msg } from "gt-react";
 import { initializeI18n } from "../i18n/initializeI18n";
 import { m } from "../i18n/messages";
 
-import type { DesktopBridge, DesktopUpdateState } from "@liverary/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@liverary/contracts/ipc";
 
 const DOWNLOAD_URL = "https://github.com/andongmin94/Liverary/releases";
 const ISSUE_URL = "https://github.com/andongmin94/Liverary/issues/new";

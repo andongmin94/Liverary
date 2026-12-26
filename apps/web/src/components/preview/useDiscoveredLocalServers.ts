@@ -1,7 +1,7 @@
-import type { DiscoveredLocalServer } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { DiscoveredLocalServer } from "@liverary/contracts/preview";
 import { isLoopbackHost } from "@liverary/shared/preview";
 
-import type { EnvironmentId } from "@liverary/contracts";
 import { resolveDiscoveredServerUrl } from "~/browser/browserTargetResolver";
 import { useDiscoveredPortsState } from "~/portDiscoveryState";
 

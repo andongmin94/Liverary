@@ -1,3 +1,4 @@
+import type { ThreadId, TurnItemId } from "@liverary/contracts/baseSchemas";
 import {
   McpAppRequestError,
   type McpAppCallToolInput,
@@ -7,10 +8,8 @@ import {
   type McpAppToolInfo,
   type McpAppToolInfoInput,
   type McpAppUpdateModelContextInput,
-  type OrchestrationV2AppThread,
-  type ThreadId,
-  type TurnItemId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/mcpApps";
+import type { OrchestrationV2AppThread } from "@liverary/contracts/orchestrationV2";
 import { mcpAppToolCallableByApp, type McpAppReference } from "@liverary/shared/mcpApp";
 import { mcpAppFromToolItem } from "@liverary/shared/toolOutput";
 import * as Context from "effect/Context";

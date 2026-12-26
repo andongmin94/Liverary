@@ -1,16 +1,14 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import {
-  EventId,
-  ProjectId,
-  ProviderInstanceId,
-  SourceControlProviderKind,
-  ThreadId,
-  type OrchestrationProjectShell,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ServerCommand as OrchestrationCommand,
-  type PullRequestSummary,
-  type ThreadPullRequestLink,
-} from "@liverary/contracts";
+import { EventId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@liverary/contracts/orchestrationProject";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ServerCommand as OrchestrationCommand,
+} from "@liverary/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
+import type { PullRequestSummary } from "@liverary/contracts/pullRequest";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
+import type { ThreadPullRequestLink } from "@liverary/contracts/threadPullRequest";
 import { PullRequestProviderError } from "@liverary/source-control-core/server/PullRequestProvider";
 import { fakePullRequestProvider } from "@liverary/source-control-testing/fakeSourceControlDriver";
 import { describe, expect, it } from "@effect/vitest";
@@ -290,6 +288,38 @@ describe("PullRequestWatchService", () => {
           repository: "liverarytools/liverary",
           number: 9,
           wasWatching: true,
+        });
+      }),
+    ),
+  );
+
+  it.effect("watches and unwatches the branch's PR when the call names none", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makeHarness({
+          thread: makeThread([makeLink(7)], {
+            branch: "feature",
+            branchPullRequest: {
+              projectId: PROJECT_ID,
+              repository: "andongmin94/liverary",
+              number: 9,
+              url: "https://github.com/andongmin94/liverary/pull/9",
+            },
+          }),
+        });
+        expect(yield* harness.setWatching(true, {})).toMatchObject({ number: 9, watching: true });
+        expect(yield* harness.setWatching(false, {})).toMatchObject({
+          number: 9,
+          wasWatching: true,
+        });
+        // A repository alone names no pull request, and may not be the branch's.
+        expect(
+          yield* harness.setWatching(false, { repository: "acme/web" }).pipe(Effect.flip),
+        ).toMatchObject({ _tag: "PullRequestTargetIncompleteError" });
+
+        const none = yield* makeHarness({ thread: makeThread([makeLink(7)]) });
+        expect(yield* none.setWatching(false, {}).pipe(Effect.flip)).toMatchObject({
+          _tag: "PullRequestBranchHasNoneError",
         });
       }),
     ),

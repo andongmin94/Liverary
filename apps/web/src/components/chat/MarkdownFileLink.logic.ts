@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { splitFilePathPosition } from "@liverary/shared/fileLinks";
 import { type M, msg } from "gt-react";
 

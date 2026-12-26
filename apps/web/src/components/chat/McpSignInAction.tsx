@@ -1,10 +1,6 @@
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type McpStartupFailure,
-  type ProviderThreadId,
-  type ThreadId,
-} from "@liverary/contracts";
+import { AuthSettingsWriteScope } from "@liverary/contracts/auth";
+import type { EnvironmentId, ProviderThreadId, ThreadId } from "@liverary/contracts/baseSchemas";
+import type { McpStartupFailure } from "@liverary/contracts/server";
 import { useAtomValue } from "@effect/atom-react";
 import { writeAgentMcpServerOff } from "@liverary/client-runtime/state/server";
 import { isAgentMcpServerOff, isLiveraryMcpServer } from "@liverary/shared/agentTools";

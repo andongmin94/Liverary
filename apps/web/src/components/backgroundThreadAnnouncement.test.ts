@@ -1,4 +1,4 @@
-import { RunId } from "@liverary/contracts";
+import { RunId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

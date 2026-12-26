@@ -1,19 +1,17 @@
-import {
-  resolveIdleCompaction,
-  type OrchestrationV2ProviderTurn,
-  type OrchestrationV2ProviderTurnTokenUsage,
-  type OrchestrationV2ProviderThread,
-  type ServerProvider,
-  type ServerSettings,
-  type ThreadTokenUsageSnapshot,
-} from "@liverary/contracts";
+import type {
+  OrchestrationV2ProviderTurn,
+  OrchestrationV2ProviderTurnTokenUsage,
+  OrchestrationV2ProviderThread,
+} from "@liverary/contracts/orchestrationV2";
+import type { ThreadTokenUsageSnapshot } from "@liverary/contracts/providerRuntime";
+import type { ServerProvider } from "@liverary/contracts/server";
+import { resolveIdleCompaction, type ServerSettings } from "@liverary/contracts/settings";
 import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
   COMPACTION_SUGGESTION_MIN_TOKENS,
   isClaudeResumeCompactionQuestion,
 } from "@liverary/shared/claudeCompaction";
 import * as DateTime from "effect/DateTime";
-
 import type { ThreadStructure, ThreadStructureTurnItem } from "./models.ts";
 
 // Fallback TTL: Claude's 1h cache plus slack.

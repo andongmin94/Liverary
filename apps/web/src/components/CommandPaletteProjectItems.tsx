@@ -1,4 +1,5 @@
-import type { EnvironmentId, EnvironmentMachineKind } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@liverary/contracts/environment";
 import { groupIconFallbacks } from "@liverary/client-runtime/state/project-grouping";
 import { projectSearchPathTerm } from "@liverary/shared/paletteSearch";
 import { T, useGT } from "gt-react";
@@ -164,7 +165,9 @@ function ProjectLocationDescription(props: {
         </span>
       </span>
       <CommandPaletteMetaDot />
-      <span className="min-w-0 flex-1 truncate">{props.workspaceRoot}</span>
+      <span dir="ltr" className="min-w-0 flex-1 truncate">
+        {props.workspaceRoot}
+      </span>
     </span>
   );
 }

@@ -1,6 +1,6 @@
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import type { ChatAttachment } from "@liverary/contracts";
+import type { ChatAttachment } from "@liverary/contracts/chatAttachment";
 import { assistantCitationsToPlainText } from "@liverary/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@liverary/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@liverary/shared/composerInlineTokens";

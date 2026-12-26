@@ -8,7 +8,7 @@ import {
   type PullRequestFilesViewedResult,
   type PullRequestRef,
   type PullRequestSetFilesViewedInput,
-} from "@liverary/contracts";
+} from "@liverary/contracts/pullRequest";
 
 import type * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
 import type {
@@ -39,8 +39,8 @@ interface FileRevisionsDependencies {
 const makeFileRevisions = (dependencies: FileRevisionsDependencies) => {
   const { runFork, refEpoch, fileRevisionsEpoch, toPullRequestError } = dependencies;
   interface HeldFileRevisions {
-    readonly at: number;
     readonly asked: ReadonlyMap<string, number>;
+    readonly sequences: ReadonlyMap<string, number>;
     readonly revisions: ReadonlyMap<string, string>;
   }
   const heldFileRevisions = new Map<string, HeldFileRevisions>();
@@ -67,31 +67,46 @@ const makeFileRevisions = (dependencies: FileRevisionsDependencies) => {
     freshness: "held" | "fresh",
   ) =>
     Effect.map(Clock.currentTimeMillis, (at) => {
+      const staleMs = Duration.toMillis(FILE_REVISIONS_STALE_WINDOW);
       const held = heldFileRevisions.get(key);
-      const carried =
-        held !== undefined && at - held.at <= Duration.toMillis(FILE_REVISIONS_STALE_WINDOW)
-          ? held
-          : null;
-      const revisions = new Map(carried?.revisions ?? []);
-      const asked = new Map(carried?.asked ?? []);
+      const revisions = new Map<string, string>();
+      const asked = new Map<string, number>();
+      const sequences = new Map<string, number>();
+      if (held !== undefined) {
+        for (const [path, pathAt] of held.asked) {
+          if (at - pathAt > staleMs) continue;
+          asked.set(path, pathAt);
+          sequences.set(path, held.sequences.get(path) ?? 0);
+          const revision = held.revisions.get(path);
+          if (revision !== undefined) revisions.set(path, revision);
+        }
+      }
       const learned = answer.complete === true ? [...answer.revisions.keys(), ...paths] : paths;
       for (const path of learned) {
-        const previous = asked.get(path) ?? 0;
-        if (previous > sequence) continue;
-        const revision = answer.revisions.get(path);
+        if ((sequences.get(path) ?? 0) > sequence) continue;
+        const previousAt = asked.get(path);
         asked.delete(path);
-        asked.set(path, revision === undefined ? previous : sequence);
+        const revision = answer.revisions.get(path);
         if (revision !== undefined) {
+          sequences.set(path, sequence);
           revisions.delete(path);
           revisions.set(path, revision);
+          asked.set(path, at);
         } else if (freshness === "fresh") {
           // A press cannot use a carried revision as the baseline for an unanswered path.
           revisions.delete(path);
+          asked.set(path, at);
+        } else if (revisions.has(path)) {
+          // Retain the carried timestamp so unanswered revisions cannot outlive their freshness.
+          asked.set(path, previousAt ?? at);
+        } else {
+          asked.set(path, at);
         }
       }
       for (const path of asked.keys()) {
         if (asked.size <= MAX_FILE_REVISION_PATHS) break;
         asked.delete(path);
+        sequences.delete(path);
         revisions.delete(path);
       }
       heldFileRevisions.delete(key);
@@ -99,13 +114,7 @@ const makeFileRevisions = (dependencies: FileRevisionsDependencies) => {
         const oldest = heldFileRevisions.keys().next().value;
         if (oldest !== undefined) heldFileRevisions.delete(oldest);
       }
-      // Partial answers retain the oldest timestamp so carried revisions cannot outlive their freshness.
-      const stamped = [...revisions.keys()].every(
-        (path) => asked.get(path) === sequence && answer.revisions.has(path),
-      )
-        ? at
-        : (carried?.at ?? at);
-      heldFileRevisions.set(key, { at: stamped, asked, revisions });
+      heldFileRevisions.set(key, { asked, revisions, sequences });
       return revisions;
     });
 
@@ -114,8 +123,14 @@ const makeFileRevisions = (dependencies: FileRevisionsDependencies) => {
     if (held === undefined) return null;
     heldFileRevisions.delete(key);
     heldFileRevisions.set(key, held);
-    if (now - held.at > Duration.toMillis(FILE_REVISIONS_STALE_WINDOW)) return null;
-    return paths.every((path) => held.asked.has(path)) ? held : null;
+    const staleMs = Duration.toMillis(FILE_REVISIONS_STALE_WINDOW);
+    let oldestAt = paths.length === 0 ? now : Number.POSITIVE_INFINITY;
+    for (const path of paths) {
+      const pathAt = held.asked.get(path);
+      if (pathAt === undefined || now - pathAt > staleMs) return null;
+      if (pathAt < oldestAt) oldestAt = pathAt;
+    }
+    return { at: oldestAt, revisions: held.revisions };
   };
 
   // Held reads refresh off the critical path; presses need fresh revisions to avoid saving obsolete heads.

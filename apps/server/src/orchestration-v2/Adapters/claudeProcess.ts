@@ -1,5 +1,5 @@
+import { routineSpan } from "@liverary/shared/observability";
 import {
-  type Options as ClaudeQueryOptions,
   type SpawnOptions as ClaudeSpawnOptions,
   type SpawnedProcess as ClaudeSpawnedProcess,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -8,10 +8,7 @@ import * as NodeChildProcess from "node:child_process";
 import { AgentScope } from "@liverary/shared/AgentScope";
 import * as LaunchedChild from "../../process/launchedChild.ts";
 import * as ProviderProcesses from "../../process/providerProcesses.ts";
-import * as SpawnWorker from "../../process/SpawnWorker.ts";
 import * as HostProcess from "@liverary/shared/HostProcess";
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- the SDK's synchronous spawn callback needs a marker per child.
-import * as NodeCrypto from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -33,13 +30,13 @@ export const isClaudeScript = (binaryPath: string) =>
   CLAUDE_SCRIPT_EXTENSIONS.some((ext) => binaryPath.endsWith(ext));
 
 // Matches the stderr tail the SDK keeps for a CLI it spawns itself.
-const CLAUDE_STDERR_TAIL_LENGTH = 2_048;
+export const CLAUDE_STDERR_TAIL_LENGTH = 2_048;
 // The process group is killed on exit, so its stderr closes promptly.
-const CLAUDE_STDERR_DRAIN_TIMEOUT = Duration.seconds(1);
+export const CLAUDE_STDERR_DRAIN_TIMEOUT = Duration.seconds(1);
 // How often a working CLI's process tree is recorded when no agent scope will stop what it leaves.
 const CLAUDE_DESCENDANT_POLL = "1 second";
 // Names one CLI in the environment of every process it starts, so a detached job is found by it.
-const CLAUDE_CLI_MARKER_ENV = "LIVERARY_CLAUDE_CLI";
+export const CLAUDE_CLI_MARKER_ENV = "LIVERARY_CLAUDE_CLI";
 
 // fd 4 gates the launch until the server has recorded the process it is about to become.
 // The shell enters the cwd itself: as a native cwd, a mount that hangs chdir freezes the server.
@@ -62,7 +59,7 @@ const CLAUDE_GROUP_WATCH_SCRIPT = [
  */
 export function spawnClaudeProcessGroup(
   options: ClaudeSpawnOptions,
-  onExit?: () => void,
+  onExit?: (sigkill: boolean) => void,
   onStderr: (text: string) => void = () => {},
   onStderrClose: () => void = () => {},
   register?: (pid: number) => () => void,
@@ -90,14 +87,14 @@ export function spawnClaudeProcessGroup(
   let forget: (() => void) | undefined;
   // Always drained, so a chatty CLI never blocks on a full stderr pipe.
   child.stderr?.setEncoding("utf8").on("data", onStderr).once("close", onStderrClose);
-  child.once("exit", () => {
+  child.once("exit", (_code, signal) => {
     try {
       signalProcessGroup(child.pid ?? 0, "SIGKILL");
     } catch {}
     try {
       forget?.();
     } catch {}
-    onExit?.();
+    onExit?.(signal === "SIGKILL");
   });
   const gate = child.stdio[4];
   const release = (pid: number) => {
@@ -266,12 +263,15 @@ function claudeDescendants(
 /** What one CLI started, validated by pid and start time on every successful read. */
 function makeClaudeDescendantTracker(cliPid: number) {
   const tracked = new Map<number, ClaudeProcessRow>();
+  // Gateway commands are siblings of the CLI. Include their children even if a helper
+  // clears its environment and loses the CLI marker.
+  const commands = new Set<number>();
   let cliStartSeconds: number | undefined;
   const record = (table: ClaudeProcessTable, cliRunning: boolean) => {
     // An empty table means the read failed. Keep the previous observations for a later read.
     if (table.byPid.size === 0) return;
     if (cliRunning) cliStartSeconds ??= table.byPid.get(cliPid)?.startTimeSeconds;
-    const roots = cliRunning ? [cliPid] : [];
+    const roots = cliRunning ? [cliPid, ...commands] : [...commands];
     for (const [pid, row] of tracked) {
       const current = table.byPid.get(pid);
       if (
@@ -294,6 +294,7 @@ function makeClaudeDescendantTracker(cliPid: number) {
   };
   return {
     tracked: tracked as ReadonlyMap<number, ClaudeProcessRow>,
+    commands,
     record,
     /** Processes the table lists that started no earlier than the CLI, other than its tree. */
     startedSince: (table: ClaudeProcessTable) =>
@@ -341,14 +342,23 @@ export function makeClaudeDescendantPoll(
                 );
               }),
             )
-            .pipe(Effect.withSpan("ClaudeAgentSdkQueryRunner.trackDescendants")),
+            .pipe(
+              Effect.withSpan("ClaudeAgentSdkQueryRunner.trackDescendants", {
+                attributes: routineSpan,
+              }),
+            ),
     ),
     track: (cliPid: number) => {
       const tracker = makeClaudeDescendantTracker(cliPid);
       let exited = false;
       const refresh = read((rows) => void tracker.record(rows, !exited));
+      const retire = () => {
+        exited = true;
+        live.delete(tracker);
+      };
       return {
         tracked: tracker.tracked,
+        commands: tracker.commands,
         refresh,
         /** Polls this CLI from now until its turn settles. */
         work: () => {
@@ -362,10 +372,8 @@ export function makeClaudeDescendantPoll(
          * Reads the table after the CLI exited: what it left that is still the same process, and
          * what else started since the CLI did, which a job that left its tree may be among.
          */
-        leftovers: Effect.sync(() => {
-          exited = true;
-          live.delete(tracker);
-        }).pipe(
+        retire,
+        leftovers: Effect.sync(retire).pipe(
           Effect.andThen(
             read((rows) => {
               tracker.record(rows, false);
@@ -509,154 +517,23 @@ export const makeClaudeProcessLauncher = Effect.fn("ClaudeProcess.makeLauncher")
         for (const row of rows) killClaudeDescendant(row);
       }),
     );
-    return { refresh: tracker.refresh, work, settle: tracker.settle, stop };
+    return {
+      refresh: tracker.refresh,
+      work,
+      settle: tracker.settle,
+      retire: tracker.retire,
+      stop,
+      commands: tracker.commands,
+    };
   };
 
-  return Effect.fn("ClaudeProcess.prepare")(function* (
-    queryOptions: ClaudeQueryOptions,
-    threadId: string | undefined,
-  ) {
-    // The SDK can prepend a scope wrapper to native binaries; script entries run through node.
-    const binaryPath = queryOptions.pathToClaudeCodeExecutable;
-    const launch =
-      binaryPath === undefined || isClaudeScript(binaryPath)
-        ? undefined
-        : yield* agentScope.wrap({
-            command: binaryPath,
-            args: [],
-            name: "claude",
-            threadId,
-            env: queryOptions.env,
-          });
-    const options =
-      launch === undefined || launch.args.length === 0
-        ? queryOptions
-        : {
-            ...queryOptions,
-            pathToClaudeCodeExecutable: launch.command,
-            executableArgs: [...launch.args, ...(queryOptions.executableArgs ?? [])],
-          };
-    const unit = launch?.unit;
-    const stopScope = unit === undefined ? undefined : () => void runFork(agentScope.stop(unit));
-
-    // Only a CLI that fails before its first message explains itself on
-    // stderr. The known root refusal becomes a curated failure; any other
-    // stderr can hold private text, so it stays out of turn failures.
-    let stderrTail = "";
-    let stderrClosed: Promise<void> = Promise.resolve();
-    let answered = false;
-    const appendStderr = (text: string) => {
-      if (answered) return;
-      stderrTail = (stderrTail + text).slice(-CLAUDE_STDERR_TAIL_LENGTH);
-    };
-    let descendants: ReturnType<typeof trackDescendants> | undefined;
-    const spawnProcess =
-      options.spawnClaudeCodeProcess ??
-      ((spawnOptions: ClaudeSpawnOptions) => {
-        // Node can report "exit" before it has read the stderr the CLI wrote.
-        let stderrDone = () => {};
-        stderrClosed = new Promise((resolve) => (stderrDone = resolve));
-        if (platform !== "win32") {
-          const cliId = NodeCrypto.randomUUID();
-          const child = spawnClaudeProcessGroup(
-            unit === undefined
-              ? {
-                  ...spawnOptions,
-                  env: { ...spawnOptions.env, [CLAUDE_CLI_MARKER_ENV]: cliId },
-                }
-              : spawnOptions,
-            stopScope,
-            appendStderr,
-            stderrDone,
-            providerProcesses.register,
-            launchChild,
-          );
-          if (unit === undefined) {
-            const track = (pid: number) => {
-              const unregister = agentScope.processes?.register(pid, "claude", threadId);
-              if (unregister) child.once("exit", unregister);
-              const tracker = trackDescendants(pid, `${CLAUDE_CLI_MARKER_ENV}=${cliId}`);
-              child.once("exit", () => runFork(tracker.stop));
-              descendants = tracker;
-            };
-            if (child.pid !== undefined) track(child.pid);
-            else child.once("spawn", () => child.pid !== undefined && track(child.pid));
-          }
-          return child;
-        }
-        const child = SpawnWorker.spawnPiped(spawnOptions.command, spawnOptions.args, {
-          cwd: spawnOptions.cwd,
-          env: spawnOptions.env,
-          signal: spawnOptions.signal,
-          windowsHide: true,
-        });
-        if (unit !== undefined && stopScope !== undefined) {
-          // The job holds what the CLI starts, including work whose shell has exited.
-          const hold = (pid: number) => runFork(agentScope.hold(unit, pid));
-          if (child.pid !== undefined) hold(child.pid);
-          else child.once("spawn", () => child.pid !== undefined && hold(child.pid));
-          child.once("exit", stopScope);
-        }
-        child.stderr
-          .setEncoding("utf8")
-          .on("data", (chunk: string) => {
-            appendStderr(chunk);
-            options.stderr?.(chunk);
-          })
-          .once("close", stderrDone);
-        return child;
-      });
-    let spawnedProcess: ClaudeSpawnedProcess | undefined;
-    let processExited = false;
-    let processExit: Promise<void> | undefined;
-    const spawnClaudeCodeProcess = (spawnOptions: ClaudeSpawnOptions) => {
-      const child = spawnProcess(spawnOptions);
-      spawnedProcess = child;
-      // A spawn that fails emits only "error".
-      const releaseAgent = portDiscovery.trackAgent();
-      child.once("exit", releaseAgent);
-      child.on("error", releaseAgent);
-      processExited = child.exitCode !== null || child.signalCode != null;
-      processExit = new Promise<void>((resolve) => {
-        if (processExited) resolve();
-        else
-          child.once("exit", () => {
-            processExited = true;
-            resolve();
-          });
-      });
-      return child;
-    };
-
-    return {
-      options: { ...options, spawnClaudeCodeProcess },
-      killAndWait: async () => {
-        if (spawnedProcess !== undefined && !processExited) {
-          spawnedProcess.kill("SIGKILL");
-        }
-        await processExit;
-      },
-      startupStderr: Effect.suspend(() =>
-        answered
-          ? Effect.undefined
-          : Effect.promise(() => stderrClosed).pipe(
-              Effect.timeoutOption(CLAUDE_STDERR_DRAIN_TIMEOUT),
-              Effect.map(() => stderrTail),
-            ),
-      ),
-      exited: Effect.promise(() => processExit ?? Promise.resolve()),
-      work: () => descendants?.work(),
-      onMessage: (kind: string) => {
-        answered = true;
-        if (descendants === undefined) return Effect.void;
-        // The final tree read must finish before a result can close the session.
-        if (kind === "result") return descendants.settle;
-        if (kind === "assistant") descendants.work();
-        return Effect.void;
-      },
-      refresh: Effect.suspend(() =>
-        processExited || descendants === undefined ? Effect.void : descendants.refresh,
-      ),
-    };
-  });
+  return {
+    agentScope,
+    providerProcesses,
+    platform,
+    runFork,
+    launchChild,
+    portDiscovery,
+    trackDescendants,
+  };
 });

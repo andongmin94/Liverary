@@ -11,9 +11,13 @@ import {
   type ComposerSubmissionIntent,
   type ComposerTrigger,
   collapseExpandedComposerCursor,
+  isComposerMenuShown,
 } from "../../composer-logic";
 import { promptSuggestionToAccept } from "./usePromptSuggestion";
-import { type EnvironmentContextRecord, type ThreadContextRecord } from "@liverary/contracts";
+import type {
+  EnvironmentContextRecord,
+  ThreadContextRecord,
+} from "@liverary/contracts/composerContext";
 import { composerTargetKey, type ComposerThreadTarget } from "../../composerDraftStore";
 import {
   type ComposerListEdit,
@@ -230,7 +234,7 @@ export function composerCommandKeyHandler(input: {
         key === "ArrowRight")
         ? resolveActiveComposerTrigger().trigger
         : null;
-    const menuIsActive = trigger !== null;
+    const menuIsActive = isComposerMenuShown(trigger, composerMenuItemsRef.current.length);
     if (key === "Escape") {
       if (event.isComposing || event.keyCode === 229) return false;
       if (cancelHeldSend) {

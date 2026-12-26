@@ -1,7 +1,7 @@
 import {
   EasDeviceHostConfig,
   type EasDeviceHostConfig as EasDeviceHostConfigType,
-} from "@liverary/contracts";
+} from "@liverary/contracts/device";
 import * as Schema from "effect/Schema";
 import { msg, plural, part } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";

@@ -220,6 +220,7 @@ export const makeQueuedRunCommands = Effect.fn("Orchestrator.makeQueuedRunComman
         });
       }
     }
+    return queuedMessage?.delegatedCompletion?.parentRunId;
   });
 
   const dispatchRunOutputSubmit = Effect.fn("Orchestrator.dispatchRunOutputSubmit")(function* (

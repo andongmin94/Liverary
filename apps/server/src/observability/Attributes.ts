@@ -1,4 +1,4 @@
-import { ANTIGRAVITY_DEFAULT_MODEL } from "@liverary/contracts";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@liverary/contracts/model";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 

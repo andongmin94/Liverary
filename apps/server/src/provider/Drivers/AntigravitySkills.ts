@@ -1,4 +1,4 @@
-import type { ServerProviderSkill } from "@liverary/contracts";
+import type { ServerProviderSkill } from "@liverary/contracts/server";
 import { compareEntryNames, resolveEntryType } from "@liverary/shared/directoryEntries";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

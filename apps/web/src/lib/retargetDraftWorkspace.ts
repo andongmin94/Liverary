@@ -1,8 +1,6 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  type ScopedProjectRef,
-  type LiveraryProjectFile,
-} from "@liverary/contracts";
+import type { ScopedProjectRef } from "@liverary/contracts/environment";
+import { DEFAULT_SERVER_SETTINGS } from "@liverary/contracts/settings";
+import type { LiveraryProjectFile } from "@liverary/contracts/liveraryProjectFile";
 import { resolveNewThreadEnvMode, resolveProjectSettings } from "@liverary/shared/projectSettings";
 
 import type { DraftSessionState } from "../composerDraftStore";

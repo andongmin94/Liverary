@@ -1,9 +1,7 @@
-import {
-  AuthFilesystemReadScope,
-  FILESYSTEM_METADATA_PATH_MAX_LENGTH,
-  type EnvironmentId,
-  type ScopedThreadRef,
-} from "@liverary/contracts";
+import { AuthFilesystemReadScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import { FILESYSTEM_METADATA_PATH_MAX_LENGTH } from "@liverary/contracts/filesystem";
 import {
   joinPath,
   parseFileUrlHref,

@@ -1,4 +1,6 @@
-import type { ModelSelection, ProjectId, ServerProvider } from "@liverary/contracts";
+import type { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
+import type { ServerProvider } from "@liverary/contracts/server";
 import type { UnifiedSettings } from "@liverary/contracts/settings";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";

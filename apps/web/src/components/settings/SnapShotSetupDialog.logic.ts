@@ -1,4 +1,4 @@
-import type { DesktopSnapShotState } from "@liverary/contracts";
+import type { DesktopSnapShotState } from "@liverary/contracts/ipc";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 

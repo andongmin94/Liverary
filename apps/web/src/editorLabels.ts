@@ -1,4 +1,4 @@
-import { EDITORS, type EditorId } from "@liverary/contracts";
+import { EDITORS, type EditorId } from "@liverary/contracts/editor";
 
 import { getLocalFileManagerName } from "~/lib/utils";
 import { msg } from "gt-react";

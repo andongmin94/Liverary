@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import { MessageId, ProviderDriverKind, ProviderTurnId, ThreadId } from "@liverary/contracts";
+import { MessageId, ProviderTurnId, ThreadId } from "@liverary/contracts/baseSchemas";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import * as KeyedLock from "@liverary/shared/KeyedLock";
 import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";

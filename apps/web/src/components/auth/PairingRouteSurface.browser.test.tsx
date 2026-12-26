@@ -1,6 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
-
-import { act, render, stubGlobal } from "../../../test/render";
+import { render, act, stubGlobal } from "../../../test/render";
 import { PairingRouteSurface } from "./PairingRouteSurface";
 
 // regression: a link opened in a tab already on the pairing page changes only the hash.

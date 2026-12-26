@@ -1,9 +1,6 @@
-import {
-  type EnvironmentId,
-  type VcsStatusResult,
-  type VcsStatusSubscriptionInput,
-  WS_METHODS,
-} from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { VcsStatusResult, VcsStatusSubscriptionInput } from "@liverary/contracts/git";
+import { WS_METHODS } from "@liverary/contracts/rpc";
 import { applyGitStatusStreamEvent } from "@liverary/shared/git";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

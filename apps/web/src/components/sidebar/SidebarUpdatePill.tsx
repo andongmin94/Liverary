@@ -1,20 +1,17 @@
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
-import { type DesktopUpdateState } from "@liverary/contracts";
+import { managedUpdatesDenial } from "@liverary/client-runtime/contract-labels";
+import type { DesktopUpdateState } from "@liverary/contracts/ipc";
 import { TriangleAlertIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { settlePromise, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { isElectron } from "../../env";
-import { DESKTOP_DOWNLOAD_URL } from "../../branding";
-import { m } from "../../i18n/messages";
-import { managedUpdatesDenial } from "@liverary/client-runtime/contract-labels";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
-import { useHasNewerPublishedVersion } from "../../state/publishedRelease";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   canCheckForUpdate,
@@ -28,7 +25,6 @@ import {
   resolveDesktopUpdateButtonAction,
   shouldShowArm64IntelBuildWarning,
 } from "../desktopUpdate.logic";
-import { downloadLocalUpdate, installLocalUpdate } from "../desktopUpdate.actions";
 import { openDesktopUpdateReleaseNotes } from "../desktopUpdate.toast";
 import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
@@ -51,6 +47,10 @@ import {
   useUpdateEverythingRun,
 } from "./updateEverythingRun";
 import { useUpdateEverything } from "./useUpdateEverything";
+import { DESKTOP_DOWNLOAD_URL } from "../../branding";
+import { m } from "../../i18n/messages";
+import { useHasNewerPublishedVersion } from "../../state/publishedRelease";
+import { downloadLocalUpdate, installLocalUpdate } from "../desktopUpdate.actions";
 
 type SidebarUpdatePopoverChangeDetails = Parameters<
   NonNullable<ComponentProps<typeof Popover>["onOpenChange"]>
@@ -254,6 +254,8 @@ function SidebarUpdateControl() {
     if (isInteractionDisabled) return;
 
     if (confirmsEverything) {
+      // A screen reader's press can move focus to the dialog without Base UI closing the popover.
+      setReleaseNotesOpen(false);
       setIsConfirmingEverything(true);
       // Machines that still cache an older latest version add their rows while the dialog is open.
       setProviderCheck("dialog");
@@ -279,6 +281,7 @@ function SidebarUpdateControl() {
     }
 
     if (action === "install") {
+      setReleaseNotesOpen(false);
       const expectedVersion = state.downloadedVersion;
       if (expectedVersion === null) {
         setIsActionPending(false);
@@ -395,6 +398,11 @@ function SidebarUpdateControl() {
       serversOnly={localUpdateVersion === null}
       providerCount={everything.providerCount}
       rows={everything.rows}
+      releaseNotes={
+        localUpdateVersion !== null && state && state.releaseNotes.length > 0 ? (
+          <SidebarUpdateReleaseNotes embedded shell={window.desktopBridge} state={state} />
+        ) : null
+      }
       restarts={everything.restarts}
       checking={providerCheck === "dialog"}
       onConfirm={() => void runEverything()}

@@ -1,4 +1,4 @@
-import type { DesktopAppBranding } from "@liverary/contracts";
+import type { DesktopAppBranding } from "@liverary/contracts/ipc";
 
 function readInjectedDesktopAppBranding(): DesktopAppBranding | null {
   if (typeof window === "undefined") {

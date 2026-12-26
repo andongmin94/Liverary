@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { scopeProjectRef, scopeThreadRef } from "@liverary/client-runtime/environment";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -9,9 +9,9 @@ import {
   DraftId,
   useComposerDraftStore,
 } from "../composerDraftStore";
+import { countPreparingComposerImages } from "../components/chat/preparingImageStore";
 import {
   addPreparingComposerImages,
-  countPreparingComposerImages,
   removePreparingComposerImages,
 } from "../components/chat/preparingComposerImages";
 import { useThreadUndoNotice } from "../hooks/showThreadUndoNotice";

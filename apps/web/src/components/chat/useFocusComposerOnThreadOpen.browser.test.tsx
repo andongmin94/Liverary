@@ -1,5 +1,5 @@
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import { EnvironmentId, ThreadId } from "@liverary/contracts";
+import { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { useRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 

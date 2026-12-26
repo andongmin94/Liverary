@@ -8,7 +8,8 @@ import {
   squashAtomCommandFailure,
 } from "@liverary/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
-import type { EnvironmentId, ScopedProjectRef } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@liverary/contracts/environment";
 import { type M, msg, useMessages } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";

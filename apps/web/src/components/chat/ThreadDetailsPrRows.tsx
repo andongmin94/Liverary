@@ -1,11 +1,8 @@
 import { ThreadDetailsMoreButton } from "./ThreadDetailsControl";
-import type {
-  EnvironmentId,
-  ProjectId,
-  ScopedThreadRef,
-  ThreadPullRequestLink,
-  VcsStatusResult,
-} from "@liverary/contracts";
+import type { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
+import type { VcsStatusResult } from "@liverary/contracts/git";
+import type { ThreadPullRequestLink } from "@liverary/contracts/threadPullRequest";
 import type { EnvironmentProject } from "@liverary/client-runtime/state/shell";
 import {
   pullRequestListLines,

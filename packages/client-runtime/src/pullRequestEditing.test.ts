@@ -4,7 +4,7 @@ import type {
   PullRequestComment,
   PullRequestDetail,
   PullRequestViewerPermissions,
-} from "@liverary/contracts";
+} from "@liverary/contracts/pullRequest";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

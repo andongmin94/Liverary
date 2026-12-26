@@ -1,9 +1,6 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  type RepositoryIdentity,
-  SourceControlProviderKind,
-} from "@liverary/contracts";
+import { EnvironmentId, ProjectId } from "@liverary/contracts/baseSchemas";
+import type { RepositoryIdentity } from "@liverary/contracts/environment";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

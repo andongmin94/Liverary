@@ -1,21 +1,46 @@
-import { isLatestRunSettled } from "@liverary/client-runtime/state/models";
-import { threadCanSteer } from "@liverary/client-runtime/state/thread-workflows";
+import { isProviderCheckPending } from "@liverary/client-runtime/state/provider-instance-display";
 import { toServerClock } from "@liverary/client-runtime/clock";
 import { deriveThreadTitleSeed } from "@liverary/client-runtime/operations";
 import { replaceComposerContextReferences } from "@liverary/shared/composerContextReferences";
 import { getMessages, msg, plural, part } from "gt-react";
-import { m as koreanMessages } from "~/i18n/messages";
 import type { MessageResolver } from "../i18n/messages";
+import type { AssetCreateUrlInput, AssetCreateUrlResult } from "@liverary/contracts/assets";
+import {
+  type RunAttemptId,
+  type CommandId,
+  type EnvironmentId,
+  type MessageId,
+  type ProviderThreadId,
+  type ThreadId,
+  type RunId,
+  ProjectId,
+} from "@liverary/contracts/baseSchemas";
+import {
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  type ChatFileAttachment,
+} from "@liverary/contracts/chatAttachment";
+import type {
+  OrchestrationMessageContext,
+  ThreadContextRecord,
+  EnvironmentContextRecord,
+  ResponseContextRecord,
+} from "@liverary/contracts/composerContext";
+import type { ScopedProjectRef, ScopedThreadRef } from "@liverary/contracts/environment";
+import type { PreviewAnnotationPayload } from "@liverary/contracts/ipc";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@liverary/contracts/model";
+import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import {
   findProviderHandoffAtRewindBoundary,
-  isCompactionCommandMessage,
   type OrchestrationV2ProviderTurn,
-  type RunAttemptId,
-} from "@liverary/contracts";
+} from "@liverary/contracts/orchestrationV2";
 import {
-  deriveLatestThreadRun,
-  deriveThreadRuntime,
-} from "@liverary/client-runtime/state/thread-execution";
+  isProviderDriverKind,
+  ProviderDriverKind,
+  type ProviderInstanceId,
+} from "@liverary/contracts/providerInstance";
+import type { ServerProvider } from "@liverary/contracts/server";
+import type { ThreadLinkedPullRequest } from "@liverary/contracts/threadPullRequest";
+import type { WorktreeSetupSnapshot } from "@liverary/contracts/worktreeSetup";
 import { findRevertCheckpoint } from "@liverary/client-runtime/state/thread-checkpoints";
 import { turnChanges } from "@liverary/client-runtime/state/thread-repositories";
 import { COMPACT_COMMAND_PATTERN } from "@liverary/client-runtime/state/context-window";
@@ -32,42 +57,17 @@ import {
   sanitizeThreadErrorMessage,
   thrownErrorMessage,
 } from "@liverary/client-runtime/errors";
-import type {
-  EnvironmentThread,
-  ThreadStructure,
-  ThreadStructureRuntime,
+import {
+  type EnvironmentThread,
+  type ThreadOutline,
+  type ThreadRunSummary,
+  type ThreadStructure,
+  type ThreadStructureRuntime,
+  presentThreadShell,
 } from "@liverary/client-runtime/state/shell";
 import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type AssetCreateUrlInput,
-  type AssetCreateUrlResult,
-  type ChatFileAttachment,
-  type CommandId,
-  type EnvironmentId,
-  isProviderDriverKind,
-  ProjectId,
-  type MessageId,
-  type ModelSelection,
-  type OrchestrationMessageContext,
-  type PreviewAnnotationPayload,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderThreadId,
-  type ServerProvider,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-  type ThreadContextRecord,
-  type EnvironmentContextRecord,
-  type ResponseContextRecord,
-  type ThreadId,
-  type ThreadLinkedPullRequest,
-  type RunId,
-  type WorktreeSetupSnapshot,
-} from "@liverary/contracts";
-import {
-  resolveWorktreeSetupSnapshot,
   worktreeSetupAgentStarted,
+  resolveWorktreeSetupSnapshot,
 } from "@liverary/client-runtime/worktree-setup";
 import * as DateTime from "effect/DateTime";
 import { resolveAssetUrl } from "@liverary/client-runtime/state/assets";
@@ -78,12 +78,6 @@ import {
 import { readComposerImageBytes } from "./chat/composerAttachmentFiles";
 import { videoMimeType } from "@liverary/shared/video";
 import {
-  appendCodexArtifactTemplateUsePrompt,
-  codexArtifactTemplateUsePrompt,
-  type CodexArtifactTemplate,
-} from "@liverary/shared/codexArtifactTemplates";
-import { presentThreadShell } from "@liverary/client-runtime/state/shell";
-import {
   type ChatMessage,
   isFileAttachment,
   isImageAttachment,
@@ -92,11 +86,12 @@ import {
   type Thread,
   type TurnDiffSummary,
 } from "../types";
-import {
-  type ComposerFileAttachment,
-  type ComposerImageAttachment,
-  type DraftId,
-  type DraftThreadState,
+import type {
+  ComposerFileAttachment,
+  ComposerImageAttachment,
+  DraftId,
+  DraftThreadState,
+  DraftThreadEnvMode,
 } from "../composerDraftStore";
 import * as Schema from "effect/Schema";
 import { threadHasStarted } from "../lib/chatThreadActions";
@@ -113,14 +108,13 @@ import {
   stripInlineContextReferences,
 } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import {
-  buildMessageContext,
   previewAnnotationContextLabel,
   reviewCommentContextLabel,
   terminalContextReference,
+  buildMessageContext,
 } from "../lib/composerContextRecords";
 import type { ComposerDispatchMode } from "@liverary/client-runtime/state/composer-dispatch";
-import type { DraftThreadEnvMode } from "../composerDraftStore";
-import { type ComposerSubmissionIntent } from "../composer-logic";
+import type { ComposerSubmissionIntent } from "../composer-logic";
 import type { ReviewCommentContext } from "../reviewCommentContext";
 import { derivePhase, type TimelineEntry } from "../session-logic";
 import type { PreviewMiniPlayerSource } from "../previewMiniPlayerStore";
@@ -131,6 +125,10 @@ import {
   resolveSelectableProviderInstanceEntry,
   type ProviderInstanceEntry,
 } from "../providerInstances";
+import { isLatestRunSettled } from "@liverary/client-runtime/state/models";
+import { threadCanSteer } from "@liverary/client-runtime/state/thread-workflows";
+import { m as koreanMessages } from "~/i18n/messages";
+import { isCompactionCommandMessage } from "@liverary/contracts";
 
 type ThreadProjection = EnvironmentThread["projection"];
 type ThreadStructureRow = ThreadStructure["visibleTurnItems"][number];
@@ -315,13 +313,31 @@ export function resolveProactiveTurnDiffAction(input: {
   return totals.count >= 3 || totals.additions + totals.deletions >= 50 ? "open" : "ignore";
 }
 
-export function codexArtifactTemplatePromptToAppend(
-  currentDraft: string,
-  template: CodexArtifactTemplate,
-): string | null {
-  return appendCodexArtifactTemplateUsePrompt(currentDraft, template) === currentDraft
-    ? null
-    : codexArtifactTemplateUsePrompt(template);
+interface ProactiveTurnDiffDeferral {
+  readonly turnId: RunId;
+  readonly revision: number;
+}
+
+/**
+ * A diff waiting for its checkpoint keeps the revision it was first deferred with, so a panel
+ * picked meanwhile still wins after the thread re-reads its revision. `deferral` is what to
+ * remember for the thread, set only while the diff waits.
+ */
+export function resolveProactiveTurnDiffRevision(input: {
+  readonly deferral: ProactiveTurnDiffDeferral | undefined;
+  readonly completedTurnId: RunId;
+  readonly diffAction: "defer" | "ignore" | "open";
+  readonly userActionRevision: number;
+}): { readonly revision: number; readonly deferral: ProactiveTurnDiffDeferral | undefined } {
+  const revision =
+    input.deferral?.turnId === input.completedTurnId
+      ? input.deferral.revision
+      : input.userActionRevision;
+  return {
+    revision,
+    deferral:
+      input.diffAction === "defer" ? { turnId: input.completedTurnId, revision } : undefined,
+  };
 }
 
 export const LastInvokedScriptByProjectSchema = Schema.Record(ProjectId, Schema.String);
@@ -632,6 +648,9 @@ export function getAntigravitySendBlockReason(
   resolve: MessageResolver = koreanMessages,
 ): string | null {
   if (provider?.driver !== "antigravity") return null;
+  if (isProviderCheckPending(provider)) {
+    return resolve(msg`Checking ${{ name: "Antigravity" }}.`);
+  }
   if (!provider.installed) {
     return resolve(msg("Install Antigravity in provider settings before sending."));
   }
@@ -1314,7 +1333,8 @@ export function formatOutgoingPrompt(params: {
 }
 
 export function deriveChatCompaction(input: {
-  readonly projection: ThreadStructure | null;
+  readonly stopRequested?: boolean;
+  readonly projection: ThreadOutline | null;
   readonly visibleTurnItems: ReadonlyArray<ThreadStructureRow>;
   readonly activityRun: Thread["latestRun"] | null;
   readonly runtime: Pick<ThreadStructureRuntime, "activeRunId"> | null;
@@ -1370,6 +1390,7 @@ export function deriveChatCompaction(input: {
       (isSendBusy || phase === "connecting" || phase === "running") &&
       (compactionRunning || compactCommandIsActive),
     canSteer: threadCanSteer(projection, {
+      stopRequested: input.stopRequested ?? false,
       compactCommandIsActive,
       compactionRunning,
       activeRunId: runtime?.activeRunId,
@@ -1587,7 +1608,9 @@ export function snapshotComposerSend(contents: ComposerSendContents) {
     messageText,
     /** What a failed send puts back in the composer: the reply returns above it, not in the text. */
     draftText: contents.replyTo
-      ? removeInlineContextReference(messageText, contents.replyTo.contextId).prompt.trimStart()
+      ? trimMessageText(
+          removeInlineContextReference(messageText, contents.replyTo.contextId).prompt,
+        )
       : messageText,
   };
 }
@@ -1762,15 +1785,19 @@ export function deriveComposerSendTitle(
 export function presentThreadShellFromProjection(
   environmentId: EnvironmentId,
   threadId: ThreadId,
-  projection: ThreadStructure,
+  projection: ThreadOutline,
   live: {
     readonly updatedAt: ThreadProjection["updatedAt"];
     readonly lastVisitedAt: ThreadProjection["thread"]["lastVisitedAt"];
+    readonly latestRun: ThreadRunSummary | null;
+    readonly runtime: ThreadStructureRuntime | null;
+    readonly itemCount: number;
+    readonly visibleItemCount: number;
   },
 ) {
-  const { updatedAt, lastVisitedAt } = live;
-  const latestRun = deriveLatestThreadRun(projection);
-  const runtime = deriveThreadRuntime({ ...projection, updatedAt });
+  const { updatedAt, lastVisitedAt, latestRun } = live;
+  const runtime =
+    live.runtime === null ? null : { ...live.runtime, updatedAt: DateTime.formatIso(updatedAt) };
   const pendingRuntimeRequest =
     projection.runtimeRequests.findLast((request) => request.status === "pending") ?? null;
   // Direct links can hydrate detail before the thread enters the shell index.
@@ -1799,8 +1826,8 @@ export function presentThreadShellFromProjection(
         projection.providerThreads.find(
           (thread) => thread.id === projection.thread.activeProviderThreadId,
         )?.goal ?? null,
-      itemCount: projection.turnItems.length,
-      visibleItemCount: projection.visibleTurnItems.length,
+      itemCount: live.itemCount,
+      visibleItemCount: live.visibleItemCount,
       updatedAt,
     }),
     latestRun,
@@ -1809,14 +1836,15 @@ export function presentThreadShellFromProjection(
 }
 
 export function hasThreadStartCheckpoint(
-  projection: ThreadStructure | null,
+  projection: (ThreadOutline & Partial<Pick<ThreadStructure, "visibleTurnItems">>) | null,
   hasMoreHistory: boolean,
+  visibleTurnItems: ThreadStructure["visibleTurnItems"] = projection?.visibleTurnItems ?? [],
 ) {
   if (!projection || !findRevertCheckpoint(projection, 0)) return false;
   // The current fork's marker separates the paged parent prefix from all local runs.
   return (
     !hasMoreHistory ||
-    projection.visibleTurnItems.some(
+    visibleTurnItems.some(
       (row) =>
         row.visibility === "synthetic" &&
         row.item.type === "fork" &&
@@ -1826,7 +1854,7 @@ export function hasThreadStartCheckpoint(
 }
 
 /** A visible predecessor pins a rewind through its provider turn or the first destination handoff. */
-export function deriveAvailableRevertTurnCounts(projection: ThreadStructure | null) {
+export function deriveAvailableRevertTurnCounts(projection: ThreadOutline | null) {
   const available = new Map<RunId | null, number>();
   const providerThread = projection?.providerThreads.find(
     (candidate) => candidate.id === projection.thread.activeProviderThreadId,

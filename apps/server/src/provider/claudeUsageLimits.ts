@@ -3,7 +3,7 @@ import type {
   ProviderUsageLimitsUpdate,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
-} from "@liverary/contracts";
+} from "@liverary/contracts/providerUsageLimits";
 import { claudeScopedWindowId } from "@liverary/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

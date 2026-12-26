@@ -1,4 +1,4 @@
-import { missingWorkspaceMessage } from "@liverary/contracts";
+import { missingWorkspaceMessage } from "@liverary/contracts/orchestrationV2";
 import * as Schema from "effect/Schema";
 
 export class ProviderInstanceNotFoundError extends Schema.TaggedError<ProviderInstanceNotFoundError>()(

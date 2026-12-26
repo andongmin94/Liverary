@@ -1,4 +1,4 @@
-import type { ResolvedKeybindingsConfig } from "@liverary/contracts";
+import type { ResolvedKeybindingsConfig } from "@liverary/contracts/keybindings";
 import {
   parseScopedThreadKey,
   scopedThreadKey,

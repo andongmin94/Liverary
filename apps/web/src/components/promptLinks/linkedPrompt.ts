@@ -11,7 +11,9 @@ import {
 } from "~/composerDraftStore";
 import { discardComposerDraftContent } from "~/lib/discardComposerDraft";
 
-import { countPreparingComposerImages } from "../chat/preparingComposerImages";
+import { hasPendingKeys } from "../chat/pendingKeys";
+import { countPreparingComposerImages } from "../chat/preparingImageStore";
+
 import { toastManager } from "../ui/toast";
 
 export function warnAboutHiddenCharacters(prompt: LinkedPrompt, m: M): void {
@@ -52,13 +54,16 @@ export function placeLinkedPrompt(
   const existing = draft?.prompt ?? "";
   // Same keys discardComposerDraftContent cancels: the composer may key them by the draft id.
   const draftKey = resolveComposerDraftKey(store, target);
+  const targetKey = composerTargetKey(target);
   const preparingImages =
-    countPreparingComposerImages(composerTargetKey(target)) +
+    countPreparingComposerImages(targetKey) +
     (draftKey === null ? 0 : countPreparingComposerImages(draftKey));
+  const pendingKeys = hasPendingKeys(targetKey) || (draftKey !== null && hasPendingKeys(draftKey));
   if (
     (existing.trim().length === 0 || existing === prompt.text) &&
     !composerDraftHasUserContent(draft && { ...draft, prompt: "" }) &&
-    preparingImages === 0
+    preparingImages === 0 &&
+    !pendingKeys
   ) {
     place();
     return;

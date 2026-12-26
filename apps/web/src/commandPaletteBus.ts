@@ -1,4 +1,5 @@
-import type { EnvironmentId, PullRequestLinkedThreadsResult } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { PullRequestLinkedThreadsResult } from "@liverary/contracts/pullRequest";
 
 import type { DraftId } from "./composerDraftStore";
 import {

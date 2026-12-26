@@ -1,4 +1,4 @@
-import type { ProjectIconColor } from "@liverary/contracts";
+import type { ProjectIconColor } from "@liverary/contracts/project";
 import { projectIconColorClassName } from "../projectIconColors";
 import { cn } from "~/lib/utils";
 

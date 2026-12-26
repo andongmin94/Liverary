@@ -6,12 +6,12 @@ import {
   issueCommentDraftAtom,
 } from "@liverary/client-runtime/state/issues";
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
-import type { EnvironmentId, IssueRef } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { IssueRef } from "@liverary/contracts/issue";
 import { useMessages, msg, useGT } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";
 import { useContext, useRef } from "react";
 import { flushSync } from "react-dom";
-
 import {
   TextFieldDictationCover,
   TextFieldSpeechControls,
@@ -20,7 +20,6 @@ import {
 import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { markdownProseDirection } from "~/textDirection";
-
 import { ComposerSurface } from "../chat/ComposerSurface";
 import { readableFailure } from "../pullRequest/pullRequestDetail.logic";
 import { Spinner } from "../ui/spinner";

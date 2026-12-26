@@ -1,4 +1,4 @@
-import type { ScopedProjectRef } from "@liverary/contracts";
+import type { ScopedProjectRef } from "@liverary/contracts/environment";
 import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@liverary/shared/usageLimits";
 

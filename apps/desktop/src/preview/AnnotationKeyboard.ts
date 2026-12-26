@@ -1,4 +1,4 @@
-import type { PreviewAnnotationSubmission } from "@liverary/contracts";
+import type { PreviewAnnotationSubmission } from "@liverary/contracts/ipc";
 
 interface AnnotationKeyboardEvent {
   readonly isTrusted: boolean;

@@ -1,9 +1,6 @@
-import type {
-  ProviderOptionChoice,
-  ProviderOptionDescriptor,
-  ProviderOptionSelection,
-} from "@liverary/contracts";
+import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@liverary/contracts/model";
 import type * as EffectAcpSchema from "effect-acp/compat";
+import type { ProviderOptionSelection } from "@liverary/contracts";
 
 export interface AcpSessionMode {
   readonly id: string;

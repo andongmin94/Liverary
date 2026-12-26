@@ -1,7 +1,7 @@
 import * as NodeOS from "node:os";
 import * as NodePerfHooks from "node:perf_hooks";
 
-import type { ServerEventLoopStall } from "@liverary/contracts";
+import type { ServerEventLoopStall } from "@liverary/contracts/server";
 import { RotatingFileSink, RotatingFileSinkError } from "@liverary/shared/logging";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

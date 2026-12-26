@@ -1,6 +1,6 @@
 import "~/index.css";
 
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import type {
   PreviewStreamControl,
   PreviewStreamEvents,

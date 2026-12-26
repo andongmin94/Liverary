@@ -16,6 +16,12 @@ import * as Effect from "effect/Effect";
 import { CLAUDE_PROVIDER } from "./ClaudeAdapterSupport.ts";
 
 interface RequestSource<Context> {
+  readonly subagent?:
+    | {
+        readonly task: Pick<OrchestrationV2ExecutionNode, "id">;
+        readonly rootNodeId: OrchestrationV2ExecutionNode["id"];
+      }
+    | undefined;
   readonly context: Context;
   readonly nativeRequestId: string;
   readonly parentNodeId?: OrchestrationV2ExecutionNode["id"];
@@ -64,6 +70,8 @@ export function makeClaudeRuntimeRequests<
       providerTurnId: source.context.providerTurnId,
       nativeRequestId: source.nativeRequestId,
     });
+    const runId = source.subagent === undefined ? source.context.input.runId : null;
+    const providerTurnId = source.subagent === undefined ? source.context.providerTurnId : null;
     const nodeId = idAllocator.derive.approvalNode({ requestId });
     const providerSessionId = source.context.input.providerThread.providerSessionId;
     if (providerSessionId === null) {
@@ -84,19 +92,20 @@ export function makeClaudeRuntimeRequests<
     const node: OrchestrationV2ExecutionNode = {
       id: nodeId,
       threadId: source.context.input.threadId,
-      runId: source.context.input.runId,
+      runId,
       parentNodeId:
         source.parentNodeId ??
+        source.subagent?.task.id ??
         idAllocator.derive.nodeFromProviderItem({
           driver: CLAUDE_PROVIDER,
           nativeItemId: source.nativeRequestId,
         }),
-      rootNodeId: source.context.input.rootNodeId,
+      rootNodeId: source.subagent?.rootNodeId ?? source.context.input.rootNodeId,
       kind: card.requestKind !== "user_input" ? "approval_request" : "user_input_request",
       status: "waiting",
       countsForRun: false,
       providerThreadId: source.context.input.providerThread.id,
-      providerTurnId: source.context.providerTurnId,
+      providerTurnId,
       nativeItemRef,
       runtimeRequestId: requestId,
       checkpointScopeId: null,
@@ -106,7 +115,7 @@ export function makeClaudeRuntimeRequests<
     const request: OrchestrationV2RuntimeRequest = {
       id: requestId,
       nodeId,
-      providerTurnId: source.context.providerTurnId,
+      providerTurnId,
       nativeRequestRef: nativeItemRef,
       kind: card.requestKind,
       status: "pending",
@@ -123,10 +132,10 @@ export function makeClaudeRuntimeRequests<
     const turnItem: OrchestrationV2TurnItem = {
       id: idAllocator.derive.approvalTurnItem({ requestId }),
       threadId: source.context.input.threadId,
-      runId: source.context.input.runId,
+      runId,
       nodeId,
       providerThreadId: source.context.input.providerThread.id,
-      providerTurnId: source.context.providerTurnId,
+      providerTurnId,
       nativeItemRef,
       parentItemId: null,
       ordinal,
@@ -152,6 +161,7 @@ export function makeClaudeRuntimeRequests<
     const closeRequest = emitProviderEvent({
       type: "runtime_request.updated",
       driver: CLAUDE_PROVIDER,
+      ...(request.providerTurnId === null ? { threadId: node.threadId } : {}),
       runtimeRequest: { ...request, status: "cancelled", resolvedAt: now },
     });
     if (request.kind !== "mcp-elicitation") yield* closeRequest;
@@ -202,6 +212,7 @@ export function makeClaudeRuntimeRequests<
           yield* emitProviderEvent({
             type: "runtime_request.updated",
             driver: CLAUDE_PROVIDER,
+            ...(request.providerTurnId === null ? { threadId: node.threadId } : {}),
             runtimeRequest: request,
           });
           yield* emitProviderEvent({

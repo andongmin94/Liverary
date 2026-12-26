@@ -1,4 +1,4 @@
-import type { UsageTokenTotals } from "@liverary/contracts";
+import type { UsageTokenTotals } from "@liverary/contracts/usage";
 import {
   isModelCostUnknown,
   splitOutputTokens,

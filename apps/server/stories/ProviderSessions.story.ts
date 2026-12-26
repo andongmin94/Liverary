@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderDriverKind } from "@liverary/contracts";
+import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import { makeProviderFailure } from "@liverary/provider-core/server/failure";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";

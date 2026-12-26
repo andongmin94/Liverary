@@ -1,3 +1,7 @@
+import {
+  ProviderEnvironmentSection,
+  readProviderEnvironmentVariable,
+} from "./ProviderEnvironmentSection";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import { Spinner } from "~/components/ui/spinner";
 import { useAtomValue } from "@effect/atom-react";
@@ -9,15 +13,12 @@ import {
   CopyIcon,
   DownloadIcon,
   LayersIcon,
-  PlusIcon,
   Trash2Icon,
   XIcon,
-  LockIcon,
-  LockOpenIcon,
 } from "lucide-react";
 import * as Arr from "effect/Array";
 import * as Result from "effect/Result";
-import { Fragment, useState, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   isProviderDriverKind,
@@ -61,12 +62,7 @@ import type {
   ProviderClientDefinition,
   ProviderEnvironmentField,
 } from "@liverary/provider-core/client";
-import {
-  deriveProviderSettingsFields,
-  ProviderSettingsForm,
-  reconcileRowsDraft,
-  seedRowsDraft,
-} from "./ProviderSettingsForm";
+import { deriveProviderSettingsFields, ProviderSettingsForm } from "./ProviderSettingsForm";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
@@ -91,8 +87,6 @@ import {
   providerAuthLabel,
 } from "./providerStatus";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-
-const ENVIRONMENT_VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 function StandaloneCliInstallRow({
   driver,
@@ -134,90 +128,6 @@ function ProviderStatusDiagnostic({
   return <SharedTooltipTrigger render={children} label={detail} />;
 }
 
-const ENVIRONMENT_VARIABLE_NAME_PLACEHOLDER = "VARIABLE_NAME";
-
-let environmentVariableDraftId = 0;
-const DRAFT_ROW_ID_PREFIX = "provider-env-";
-const nextEnvironmentVariableDraftId = () =>
-  `${DRAFT_ROW_ID_PREFIX}${environmentVariableDraftId++}`;
-
-type EnvironmentDraftRow = {
-  readonly id: string;
-  readonly name: string;
-  readonly value: ProviderInstanceEnvironmentVariable["value"];
-  readonly sensitive: boolean;
-  readonly valueRedacted?: boolean;
-};
-
-let savedEnvironmentVariableRowId = 0;
-
-function makeEnvironmentDraftRow(
-  variable: ProviderInstanceEnvironmentVariable,
-  id: string,
-): EnvironmentDraftRow {
-  return {
-    id,
-    name: variable.name,
-    value: variable.value,
-    sensitive: variable.sensitive,
-    ...(variable.valueRedacted !== undefined ? { valueRedacted: variable.valueRedacted } : {}),
-  };
-}
-
-// A blank row is skipped; any other row with a bad name, or a saved secret with no name, holds back every edit.
-function environmentRowBlocksPublish(row: EnvironmentDraftRow): boolean {
-  const name = row.name.trim();
-  if (ENVIRONMENT_VARIABLE_NAME_PATTERN.test(name)) return false;
-  return (
-    name.length > 0 || row.value !== "" || row.sensitive !== true || row.valueRedacted === true
-  );
-}
-
-// A reseed gives each variable the id of the next unclaimed row with its current name, so another
-// tab's edit neither remounts a row mid-typing nor hands its typed value to another variable.
-function toEnvironmentDraftRows(
-  environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-  previousRows: ReadonlyArray<EnvironmentDraftRow> = [],
-) {
-  const unclaimed = [...previousRows];
-  return environment.map((variable) => {
-    const match = unclaimed.findIndex((row) => row.name === variable.name);
-    const [previous] = match < 0 ? [] : unclaimed.splice(match, 1);
-    return makeEnvironmentDraftRow(
-      variable,
-      previous?.id ?? `saved-env-${savedEnvironmentVariableRowId++}`,
-    );
-  });
-}
-
-function environmentValuesEqual(
-  left: ProviderInstanceEnvironmentVariable["value"],
-  right: ProviderInstanceEnvironmentVariable["value"],
-): boolean {
-  if (typeof left === "string" || typeof right === "string") return left === right;
-  return left.provider === right.provider && left.reference === right.reference;
-}
-
-function providerEnvironmentsEqual(
-  left: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-  right: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((variable, index) => {
-      const other = right[index];
-      return (
-        other !== undefined &&
-        variable.name === other.name &&
-        environmentValuesEqual(variable.value, other.value) &&
-        variable.sensitive === other.sensitive &&
-        variable.valueRedacted === other.valueRedacted
-      );
-    })
-  );
-}
-
-/** Preserve explicit empty arrays/objects; clearing a custom list differs from selecting driver defaults. */
 function nextConfigBlobWithValue(
   config: unknown,
   key: string,
@@ -321,13 +231,6 @@ function ProviderVersionUpdateAction(props: {
       ) : null}
     </>
   );
-}
-
-function readProviderEnvironmentVariable(
-  environment: ReadonlyArray<ProviderInstanceEnvironmentVariable> | undefined,
-  name: string,
-): ProviderInstanceEnvironmentVariable | undefined {
-  return environment?.find((variable) => variable.name === name);
 }
 
 function providerEnvironmentWithoutNames(
@@ -458,249 +361,6 @@ function ProviderEnvironmentFieldRow(props: {
         </div>
       }
     />
-  );
-}
-
-export function ProviderEnvironmentSection(props: {
-  readonly environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>;
-  readonly onChange: (environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>) => void;
-  /** Variables an administrator's policy pins: listed by name, never editable or removable. */
-  readonly managed?: { readonly names: ReadonlySet<string>; readonly reason: string } | undefined;
-  readonly secretSources?: ReadonlyArray<SecretSource>;
-  readonly environmentId?: EnvironmentId | undefined;
-}) {
-  const gt = useGT();
-  const [storedDraft, setDraft] = useState(() =>
-    seedRowsDraft(props.environment, toEnvironmentDraftRows),
-  );
-  let draft = reconcileRowsDraft(
-    storedDraft,
-    props.environment,
-    providerEnvironmentsEqual,
-    (environment) => toEnvironmentDraftRows(environment, storedDraft.rows),
-  );
-  if (draft.rows !== storedDraft.rows) {
-    // Keep rows the server never acknowledged, even across an external reseed.
-    const acknowledged = new Set(storedDraft.seen.map((variable) => variable.name));
-    const unpublished = storedDraft.rows.filter(
-      (row) =>
-        row.id.startsWith(DRAFT_ROW_ID_PREFIX) &&
-        !acknowledged.has(row.name) &&
-        !draft.rows.some((incoming) => incoming.name === row.name),
-    );
-    if (unpublished.length > 0) draft = { ...draft, rows: [...draft.rows, ...unpublished] };
-  }
-  if (draft !== storedDraft) setDraft(draft);
-  const rows = draft.rows;
-  const setRows = (nextRows: ReadonlyArray<EnvironmentDraftRow>) =>
-    setDraft({ ...draft, rows: nextRows });
-
-  const publishRows = (nextRows: ReadonlyArray<EnvironmentDraftRow>) => {
-    const published: ProviderInstanceEnvironmentVariable[] = [];
-    for (const row of nextRows) {
-      if (environmentRowBlocksPublish(row)) return;
-      const name = row.name.trim();
-      if (!ENVIRONMENT_VARIABLE_NAME_PATTERN.test(name)) continue;
-      const { id: _id, ...rest } = row;
-      published.push({ ...rest, name });
-    }
-    setDraft({ rows: nextRows, seen: draft.seen, lastPublished: published });
-    props.onChange(published);
-  };
-
-  const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) => {
-    // A row named like a pinned variable renders as the policy's, with no way to edit or remove it.
-    if (patch.name !== undefined && props.managed?.names.has(patch.name)) return;
-    const nextRows = rows.map((row) =>
-      row.id === id
-        ? {
-            ...row,
-            ...patch,
-            ...(patch.value !== undefined ? { valueRedacted: false } : {}),
-          }
-        : row,
-    );
-    setRows(nextRows);
-    publishRows(nextRows);
-  };
-
-  const setVariableSecret = (id: string, secret: SecretReference | undefined) => {
-    const nextRows = rows.map((row) => {
-      if (row.id !== id) return row;
-      const { valueRedacted: _valueRedacted, ...rest } = row;
-      return { ...rest, value: secret ?? "" };
-    });
-    setRows(nextRows);
-    publishRows(nextRows);
-  };
-
-  const removeVariable = (id: string) => {
-    const nextRows = rows.filter((row) => row.id !== id);
-    setRows(nextRows);
-    publishRows(nextRows);
-  };
-
-  const addVariable = () =>
-    setRows([
-      ...rows,
-      {
-        id: nextEnvironmentVariableDraftId(),
-        name: "",
-        value: "",
-        sensitive: true,
-      },
-    ]);
-
-  return (
-    <SettingsRow
-      title={gt`Variables`}
-      description={gt`API keys, base URLs, and other per-instance CLI settings.`}
-      control={
-        <Button type="button" size="sm" variant="outline" onClick={addVariable}>
-          <PlusIcon className="size-3" />
-          <T>Add variable</T>
-        </Button>
-      }
-    >
-      {rows.length > 0 ? (
-        <div className="mt-3 min-w-0 space-y-2 pb-2">
-          {rows.map((variable, index) => {
-            if (props.managed?.names.has(variable.name)) {
-              return (
-                <div key={variable.id} className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <code className="min-w-0 truncate text-xs sm:w-44 sm:shrink-0">
-                    {variable.name}
-                  </code>
-                  <span className="text-xs text-muted-foreground">{props.managed.reason}</span>
-                </div>
-              );
-            }
-            const nameInput = (
-              <DraftInput
-                size="sm"
-                font="mono"
-                className="min-w-0 flex-1"
-                value={variable.name}
-                onCommit={(name) => updateVariable(variable.id, { name: name.trim() })}
-                disabled={variable.valueRedacted === true}
-                placeholder={ENVIRONMENT_VARIABLE_NAME_PLACEHOLDER}
-                spellCheck={false}
-                aria-label={gt`Environment variable name ${{ number: index + 1 }}`}
-                aria-invalid={
-                  (variable.valueRedacted !== true && environmentRowBlocksPublish(variable)) ||
-                  undefined
-                }
-              />
-            );
-            const removeButton = (
-              <Button
-                type="button"
-                size="icon-micro"
-                variant="ghost-destructive"
-                onClick={() => removeVariable(variable.id)}
-                aria-label={gt`Remove environment variable ${{ name: variable.name || index + 1 }}`}
-              >
-                <XIcon className="size-3" />
-              </Button>
-            );
-            const sensitiveToggle =
-              typeof variable.value === "string" ? (
-                <SharedTooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      size="icon-micro"
-                      variant="ghost-muted"
-                      disabled={variable.valueRedacted === true}
-                      onClick={() => {
-                        const sensitive = !variable.sensitive;
-                        updateVariable(variable.id, {
-                          sensitive,
-                          ...(sensitive && variable.valueRedacted === undefined
-                            ? {}
-                            : { valueRedacted: sensitive ? variable.valueRedacted : false }),
-                        });
-                      }}
-                      aria-pressed={variable.sensitive}
-                      aria-label={gt`Mark environment variable ${{ name: variable.name || index + 1 }} as sensitive`}
-                    >
-                      {variable.sensitive ? (
-                        <LockIcon className="size-3" />
-                      ) : (
-                        <LockOpenIcon className="size-3" />
-                      )}
-                    </Button>
-                  }
-                  label={variable.sensitive ? gt`Sensitive, stored separately` : gt`Plain text`}
-                />
-              ) : null;
-            const layout = (source: ReactNode, value: ReactNode) => (
-              <div className="flex min-w-0 flex-col gap-1.5 rounded-lg border p-2">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  {nameInput}
-                  {source}
-                  {removeButton}
-                </div>
-                <div className="flex min-w-0 items-start gap-1.5">
-                  {value}
-                  {sensitiveToggle}
-                </div>
-              </div>
-            );
-            return (
-              <Fragment key={variable.id}>
-                {variable.sensitive ? (
-                  <SecretSourceInput
-                    size="sm"
-                    font="mono"
-                    className="min-w-0 flex-1"
-                    value={variable.valueRedacted ? "" : variable.value}
-                    onCommit={(value) => updateVariable(variable.id, { value })}
-                    placeholder={gt({
-                      context: "placeholder for an environment variable value",
-                    })`value`}
-                    configured={variable.valueRedacted === true}
-                    spellCheck={false}
-                    aria-label={gt`Environment variable value ${{ number: index + 1 }}`}
-                    sources={props.secretSources ?? []}
-                    environmentId={props.environmentId}
-                    onSecretChange={(secret) => setVariableSecret(variable.id, secret)}
-                  >
-                    {(parts) => layout(parts.source, parts.value)}
-                  </SecretSourceInput>
-                ) : (
-                  layout(
-                    null,
-                    <DraftInput
-                      size="sm"
-                      font="mono"
-                      className="min-w-0 flex-1"
-                      value={
-                        variable.valueRedacted || typeof variable.value !== "string"
-                          ? ""
-                          : variable.value
-                      }
-                      onCommit={(value) => updateVariable(variable.id, { value })}
-                      autoComplete="off"
-                      placeholder={gt({
-                        context: "placeholder for an environment variable value",
-                      })`value`}
-                      spellCheck={false}
-                      aria-label={gt`Environment variable value ${{ number: index + 1 }}`}
-                    />,
-                  )
-                )}
-              </Fragment>
-            );
-          })}
-          <p className="text-xs text-muted-foreground">
-            {rows.some((row) => row.valueRedacted === true)
-              ? gt`Sensitive values are stored separately and never returned to the app. Enter a new value to rename a saved one or make it plain text.`
-              : gt`Sensitive values are stored separately and never returned to the app.`}
-          </p>
-        </div>
-      ) : null}
-    </SettingsRow>
   );
 }
 

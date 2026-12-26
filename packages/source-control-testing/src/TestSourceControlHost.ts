@@ -1,12 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { GitCommandError } from "@liverary/contracts/git";
 import {
   DEFAULT_SERVER_SETTINGS,
-  GitCommandError,
   type ServerSettings,
   type ServerSettingsPatch,
-  VcsProcessExitError,
-  VcsProcessSpawnError,
-} from "@liverary/contracts";
+} from "@liverary/contracts/settings";
+import { VcsProcessExitError, VcsProcessSpawnError } from "@liverary/contracts/vcs";
 import { applyServerSettingsPatch } from "@liverary/shared/serverSettings";
 import * as SourceControlHost from "@liverary/source-control-core/server/SourceControlHost";
 import * as Context from "effect/Context";
@@ -56,11 +55,13 @@ export const layer = (
     Effect.gen(function* () {
       const settings = yield* Ref.make(options.settings ?? DEFAULT_SERVER_SETTINGS);
       const update = (
-        input: Parameters<SourceControlHost.SourceControlHost["Service"]["settings"]["update"]>[0],
+        patch: Parameters<SourceControlHost.SourceControlHost["Service"]["settings"]["update"]>[0],
+        guard?: (current: ServerSettings) => boolean,
       ) =>
         Ref.updateAndGet(settings, (current) => {
-          const patch = typeof input === "function" ? input(current) : input;
-          return patch === undefined ? current : applyServerSettingsPatch(current, patch);
+          if (guard && !guard(current)) return current;
+          const next = typeof patch === "function" ? patch(current) : patch;
+          return next === undefined ? current : applyServerSettingsPatch(current, next);
         });
       const host = SourceControlHost.SourceControlHost.of({
         settings: { get: Ref.get(settings), getWithSecrets: () => Ref.get(settings), update },

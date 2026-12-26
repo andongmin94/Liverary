@@ -198,7 +198,7 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
             ? options.task.id === forkedFrom.nodeId
               ? options.resultRun
               : undefined
-            : delegatedTaskResultRun(taskRuns);
+            : delegatedTaskResultRun(taskRuns, childControls.messages);
         if (childRun === undefined) return;
         let outcome = runOutcome(childRun);
         let terminalStatus = delegatedTaskTerminalStatus(outcome);

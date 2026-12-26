@@ -347,11 +347,7 @@ export const makeChildThreadCommands = Effect.fn("Orchestrator.makeChildThreadCo
         .getRunProviderRecords(command.parentThreadId, command.parentRunId, command.parentNodeId)
         .pipe(
           Effect.mapError(
-            (cause) =>
-              new OrchestratorProjectionError({
-                threadId: command.parentThreadId,
-                cause,
-              }),
+            (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
           ),
         );
       const targetProjection = yield* projectionStore

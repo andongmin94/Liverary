@@ -8,13 +8,13 @@ import {
   getBrowseParentPath,
   suggestedTrackedFolders,
 } from "@liverary/client-runtime/state/projects";
+import { AuthOrchestrationOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
-  AuthOrchestrationOperateScope,
   PROJECT_TRACKED_FOLDERS_MAX,
-  type EnvironmentId,
   type ProjectTrackedFolder,
-  type WorkspaceFolderState,
-} from "@liverary/contracts";
+} from "@liverary/contracts/project";
+import type { WorkspaceFolderState } from "@liverary/contracts/workspaceFolders";
 import { FolderIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { useId, useState } from "react";

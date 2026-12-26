@@ -1,4 +1,5 @@
-import type { EnvironmentId, EnvironmentMachineKind } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@liverary/contracts/environment";
 import { useGT } from "gt-react";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";

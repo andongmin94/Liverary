@@ -1,4 +1,4 @@
-import type { KeybindingCommand } from "@liverary/contracts";
+import type { KeybindingCommand } from "@liverary/contracts/keybindings";
 
 import { isContextMenuOpen } from "../contextMenuFallback";
 

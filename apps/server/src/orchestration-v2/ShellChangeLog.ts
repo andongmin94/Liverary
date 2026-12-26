@@ -1,4 +1,5 @@
-import type { ApplicationStoredEvent, ThreadId } from "@liverary/contracts";
+import type { ApplicationStoredEvent } from "@liverary/contracts/applicationEvent";
+import type { ThreadId } from "@liverary/contracts/baseSchemas";
 
 import {
   isSubagentTranscriptEvent,

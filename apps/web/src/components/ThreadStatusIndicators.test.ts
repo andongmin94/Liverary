@@ -1,23 +1,19 @@
-import { terminalAgentStateLabel } from "~/components/sidebar/sidebarCopy";
-import {
-  EnvironmentId,
-  SourceControlProviderKind,
-  ThreadId,
-  type TerminalAgentStatus,
-} from "@liverary/contracts";
-import {
-  combineTerminalSessionState,
-  EMPTY_TERMINAL_BUFFER_STATE,
-  type KnownTerminalSession,
-} from "@liverary/client-runtime/state/terminal";
-import { ProjectId, type VcsStatusResult } from "@liverary/contracts";
+import { ProjectId } from "@liverary/contracts/baseSchemas";
+import type { VcsStatusResult } from "@liverary/contracts/git";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   resolveDisplayedThreadPr,
   resolveDisplayedThreadPrProvider,
   terminalStatusFromSessions,
 } from "./ThreadStatusIndicators";
+import { terminalAgentStateLabel } from "~/components/sidebar/sidebarCopy";
+import { EnvironmentId, ThreadId, type TerminalAgentStatus } from "@liverary/contracts";
+import {
+  combineTerminalSessionState,
+  EMPTY_TERMINAL_BUFFER_STATE,
+  type KnownTerminalSession,
+} from "@liverary/client-runtime/state/terminal";
 
 it("targets the running terminal needing attention and keeps unknown distinct", () => {
   const session = (

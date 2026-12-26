@@ -1,12 +1,13 @@
-import { EnvironmentAuthInvalidError, EnvironmentScopeRequiredError } from "@liverary/contracts";
+import { EnvironmentScopeRequiredError } from "@liverary/contracts/environmentHttp";
+import { EnvironmentAuthInvalidError } from "@liverary/contracts/environmentHttp";
 import { describe, expect, it } from "@effect/vitest";
 import { presentConnectionDiagnosis } from "./diagnosis.ts";
 import { mapRemoteEnvironmentError } from "./errors.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
-  ConnectionBlockedError,
   type ConnectionAttemptError,
   type SupervisorConnectionState,
+  ConnectionBlockedError,
 } from "./model.ts";
 import { RemoteEnvironmentAuthFetchError } from "../rpc/http.ts";
 

@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@liverary/contracts";
 import {
@@ -86,6 +86,15 @@ describe("composer attachment files", () => {
     }
   });
 
+  it("sends images with any generic MIME type as images typed by their extension", () => {
+    for (const type of ["binary/octet-stream", "application/unknown"]) {
+      expect(classifyComposerAttachmentFile({ name: "photo.HEIC", type })).toBe("image");
+      const file = new File(["png"], "screenshot.png", { type });
+      expect(classifyComposerAttachmentFile(file)).toBe("image");
+      expect(normalizeComposerImageFileMimeType(file).type).toBe("image/png");
+    }
+  });
+
   it("sends a JPEG labelled image/jpg as image/jpeg", () => {
     const file = new File(["jpeg"], "photo.jpg", { type: "image/jpg" });
     expect(classifyComposerAttachmentFile(file)).toBe("image");
@@ -147,6 +156,7 @@ describe("composer attachment files", () => {
         supportsQuestionAttachments: true,
         supportsAttachmentUploads: true,
         maxFileAttachmentBytes: 50,
+        indirectRoute: null,
       });
 
     expect(reason(stored)).toBeNull();

@@ -3,7 +3,7 @@ import * as NodeEvents from "node:events";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Playwright uses native paths outside the Effect runtime.
 import * as NodePath from "node:path";
 
-import { INCOGNITO_BROWSER_PROFILE_ID } from "@liverary/contracts";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@liverary/contracts/browserProfile";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -24,6 +24,7 @@ const makeContext = () => {
   return {
     on: vi.fn((event: string, listener: () => void) => events.on(event, listener)),
     pages: vi.fn(() => []),
+    addInitScript: vi.fn(async () => {}),
     newPage: vi.fn(async () => ({ once: vi.fn() })),
     isClosed: () => closed,
     close: vi.fn(async () => {

@@ -1,5 +1,5 @@
 import { BearerConnectionTarget, SshConnectionTarget } from "@liverary/client-runtime/connection";
-import { EnvironmentId } from "@liverary/contracts";
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { canFallbackLocalFileToPath, folderDropTarget } from "./folderDrop";

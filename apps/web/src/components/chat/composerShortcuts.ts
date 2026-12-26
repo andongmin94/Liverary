@@ -1,4 +1,4 @@
-import type { KeybindingCommand } from "@liverary/contracts";
+import type { KeybindingCommand } from "@liverary/contracts/keybindings";
 import type { ChatComposerHandle, ComposerHandleRef } from "../../composerHandleContext";
 import type { BranchToolbarHandle } from "../BranchToolbar";
 import { closeOpenPopups } from "../ui/open-popups";

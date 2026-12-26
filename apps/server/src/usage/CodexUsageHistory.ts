@@ -1,4 +1,4 @@
-import { ModelSelection } from "@liverary/contracts";
+import { ModelSelection } from "@liverary/contracts/modelSelection";
 import type { UsageSpeed } from "@liverary/provider-core/server/usage";
 import * as NodeSqliteClient from "@liverary/shared/nodeSqliteClient";
 import * as Context from "effect/Context";

@@ -1,8 +1,8 @@
+import type { RepositoryIdentity } from "@liverary/contracts/environment";
 import type {
-  RepositoryIdentity,
   SourceControlProviderAuth,
   SourceControlProviderKind,
-} from "@liverary/contracts";
+} from "@liverary/contracts/sourceControl";
 import {
   type HostCredentialSettings,
   hostAccountsFor,

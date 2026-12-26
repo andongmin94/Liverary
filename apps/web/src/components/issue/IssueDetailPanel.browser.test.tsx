@@ -1,9 +1,10 @@
-import type { IssueDetail } from "@liverary/contracts";
+import type { IssueDetail } from "@liverary/contracts/issue";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
 import { act, render } from "../../../test/render";
+import { IssueDetailPanel } from "./IssueDetailPanel";
+
 const detail = vi.hoisted(() => ({
   tracker: "github",
   host: "github.com",
@@ -82,7 +83,7 @@ vi.mock(import("~/state/issues"), async (original) => {
     AsyncResult.success({
       labels: [
         { name: "bug", color: "d73a4a", description: null },
-        { name: "docs", color: "0075ca", description: null },
+        { name: "docs", color: "0075ca", description: "API مفتاح الوصول إلى الخدمة" },
       ],
       assignees: [
         { id: "1", login: "alice", name: null, avatarUrl: null },
@@ -106,7 +107,6 @@ vi.mock(import("~/state/issues"), async (original) => {
     },
   };
 });
-import { IssueDetailPanel } from "./IssueDetailPanel";
 
 const reference = {
   projectId: "project-1" as never,
@@ -182,6 +182,17 @@ describe("IssueDetailPanel", () => {
     } finally {
       (detail as { title: string }).title = title;
     }
+  });
+
+  it("lays a mostly right-to-left label description out right to left", async () => {
+    setComments([]);
+    await using _screen = await render(
+      <IssueDetailPanel environmentId={"env-1" as never} reference={reference} />,
+    );
+    await page.getByRole("combobox", { name: "레이블 변경" }).click();
+    const description = page.getByText("API مفتاح الوصول إلى الخدمة", { exact: true });
+    await expect.element(description).toBeVisible();
+    expect(getComputedStyle(description.element()).direction).toBe("rtl");
   });
 
   it("offers the issue on GitHub when it fails to load", async () => {

@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProviderCapabilities } from "@liverary/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@liverary/contracts/orchestrationV2";
 import { AcpProviderCapabilities } from "@liverary/provider-acp/server/capabilities";
 import type { AcpSessionModeState } from "@liverary/provider-acp/server/sessionConfig";
 import type * as EffectAcpSchema from "effect-acp/compat";

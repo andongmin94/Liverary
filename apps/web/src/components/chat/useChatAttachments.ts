@@ -22,7 +22,8 @@ import { resolveFileAttachmentUrl } from "../ChatView.logic";
 import { toastManager } from "../ui/toast";
 import { openExpandedImagePreview } from "./ExpandedImageDialog";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
-import { invalidatePendingSubmit } from "./preparingComposerImages";
+import { invalidatePendingSubmit } from "./preparingImageStore";
+
 import { pendingDraftWork } from "./pendingDraftWork";
 import { makeWorkspaceFileDropHandlers } from "./workspaceFileDrop";
 

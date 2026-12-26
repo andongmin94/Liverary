@@ -1,4 +1,4 @@
-import { isLocalEditorFileUrl } from "@liverary/contracts";
+import { isLocalEditorFileUrl } from "@liverary/contracts/editor";
 import { fileBasename, isAbsolutePath, workspaceRelativeFilePath } from "@liverary/shared/path";
 import {
   inlineCodeFilePathCandidate,

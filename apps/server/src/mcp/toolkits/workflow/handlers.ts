@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@liverary/contracts";
+import { OrchestratorMcpFailure } from "@liverary/contracts/orchestratorMcp";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 

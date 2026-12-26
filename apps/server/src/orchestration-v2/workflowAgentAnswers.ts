@@ -1,4 +1,4 @@
-import type { OrchestrationV2WorkflowAgent } from "@liverary/contracts";
+import type { OrchestrationV2WorkflowAgent } from "@liverary/contracts/orchestrationV2";
 
 import { field, text } from "./unknownField.ts";
 

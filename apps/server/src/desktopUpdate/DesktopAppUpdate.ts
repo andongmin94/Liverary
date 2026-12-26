@@ -1,10 +1,10 @@
+import type { DesktopUpdateState } from "@liverary/contracts/ipc";
+import type { DesktopUpdateStatusReport } from "@liverary/contracts/resourceTelemetry";
 import {
   ServerSelfUpdateError,
-  type DesktopUpdateState,
-  type DesktopUpdateStatusReport,
   type ServerSelfUpdateProgressStage,
   type ServerSelfUpdateResult,
-} from "@liverary/contracts";
+} from "@liverary/contracts/server";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";

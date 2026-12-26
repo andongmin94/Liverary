@@ -1,5 +1,6 @@
 import { serviceTierSpeed } from "@liverary/client-runtime/model-traits";
-import type { ProviderDriverKind, ProviderOptionDescriptor } from "@liverary/contracts";
+import type { ProviderOptionDescriptor } from "@liverary/contracts/model";
+import type { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import { getProviderOptionCurrentValue } from "@liverary/shared/model";
 import { msg, T } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";

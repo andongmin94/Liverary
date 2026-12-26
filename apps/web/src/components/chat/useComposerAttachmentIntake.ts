@@ -1,3 +1,4 @@
+import { readVoiceRecording } from "../../lib/voiceRecordingStore";
 import { useMessages, msg } from "gt-react";
 
 import { getFormattingLocale } from "~/i18n/runtime";
@@ -12,7 +13,6 @@ import {
 } from "@liverary/contracts";
 import {
   type ComposerContextReference,
-  collectInlineContextIds,
   stripInlineContextReferences,
 } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import {
@@ -48,11 +48,16 @@ import {
   rememberComposerImageSource,
 } from "./composerAttachmentFiles";
 import {
+  type AttachmentAddition,
+  beginAttachmentAddition,
+  endAttachmentAddition,
   fileAttachmentTooLargeMessage,
   formatAttachmentSize,
+  uploadTooLargeMessage,
 } from "@liverary/client-runtime/state/attachments";
 import { fileContextReference, imageContextReference } from "~/lib/composerContextRecords";
 import { isMacPlatform, randomUUID } from "~/lib/utils";
+import type { IndirectUploadRoute } from "@liverary/client-runtime/connection";
 import {
   nextPastedTextFileName,
   pastedTextDisposition,
@@ -64,20 +69,20 @@ import {
   MAX_COMPRESSIBLE_SOURCE_BYTES,
   prepareImageForAttachment,
 } from "../../lib/imageCompression";
-import { requestConfirmDialog } from "~/confirmDialog";
 import { toastManager } from "../ui/toast";
 import { type RefObject, useEffect } from "react";
 import { releaseAttachmentUpload, startAttachmentUpload } from "../../lib/attachmentUploadQueue";
 import { serializeComposerImages } from "./composerImagePersistence";
 import { pendingDraftWork } from "./pendingDraftWork";
+import { getPreparingComposerImages, movedPreparingImageThread } from "./preparingImageStore";
 import {
   addPreparingComposerImages,
-  getPreparingComposerImages,
   isPreparingComposerImage,
   joinPreparedImagesToDraft,
-  movedPreparingImageThread,
   removePreparingComposerImages,
 } from "./preparingComposerImages";
+import { collectInlineContextIds } from "@liverary/client-runtime/composer-editor/inline-context-references";
+import { requestConfirmDialog } from "~/confirmDialog";
 
 /** Keep the active draft's uploads and send checks on the same server limits. */
 export function useComposerAttachmentUploads(input: {
@@ -96,6 +101,23 @@ export function useComposerAttachmentUploads(input: {
     composerImages,
     capabilities,
   } = input;
+  const restoreComposerDraftFileBytes = useComposerDraftStore((store) => store.restoreFileBytes);
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- restore recorded file bytes from IndexedDB when the active draft changes.
+  useEffect(() => {
+    let cancelled = false;
+    const cancel = () => {
+      cancelled = true;
+    };
+    // In-app recordings keep their bytes in IndexedDB, so a reload restores them instead of asking to reattach.
+    for (const file of composerFiles.filter(composerFileNeedsReattach)) {
+      void readVoiceRecording(file).then((recovered) => {
+        if (!cancelled && recovered) {
+          restoreComposerDraftFileBytes(attachmentDraftTarget, file.id, recovered);
+        }
+      });
+    }
+    return cancel;
+  }, [composerFiles, attachmentDraftTarget, restoreComposerDraftFileBytes]);
   const { attachmentUploadsCapabilityKnown, supportsAttachmentUploads, maxFileAttachmentBytes } =
     capabilities;
   const m = useMessages();
@@ -171,16 +193,18 @@ export function useComposerAttachmentIntake(input: {
   readonly questionAttachmentTarget: DraftId | null;
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly fileStagingLimit: number | null;
+  readonly indirectUploadRoute: IndirectUploadRoute | null;
   readonly promptRef: RefObject<string>;
   readonly existingAttachmentNames?: ReadonlyArray<string> | undefined;
   readonly composerEditorRef: RefObject<ComposerPromptEditorHandle | null>;
   readonly isRevertingCheckpointRef: RefObject<boolean>;
   readonly setThreadError: (threadId: ThreadId | null, error: string | null) => void;
   readonly countReservedAttachments: () => number;
+
   /** Added ids get inline chips; committed ids also count files that replaced reattach markers. */
   readonly addComposerFilesToDraft: (
     files: ComposerFileAttachment[],
-    options?: { readonly allowDuplicates?: boolean },
+    options?: { readonly allowDuplicates?: boolean; readonly addition?: AttachmentAddition },
   ) => {
     readonly addedIds: ReadonlyArray<string>;
     readonly committedIds: ReadonlyArray<string>;
@@ -217,6 +241,7 @@ export function useComposerAttachmentIntake(input: {
     questionAttachmentTarget,
     composerDraftTarget,
     fileStagingLimit,
+    indirectUploadRoute,
     existingAttachmentNames,
     promptRef,
     composerEditorRef,
@@ -231,14 +256,16 @@ export function useComposerAttachmentIntake(input: {
   const attachmentDraftTarget = questionAttachmentTarget ?? composerDraftTarget;
   const attachmentTargetKey = composerTargetKey(attachmentDraftTarget);
 
-  /** Resolves with whether inline references were inserted and how many attachments the draft took. */
-  const stageComposerAttachments = async (
+  const stageAddition = async (
+    addition: AttachmentAddition,
     files: File[],
     options?: {
       readonly source?: ChatFileAttachment["source"];
       readonly selection?: { start: number; end: number };
       readonly skipImageInlineChip?: boolean;
       readonly focus?: boolean;
+      /** Opened by a caller whose own preparation (a recording, a file read) came first. */
+      readonly addition?: AttachmentAddition;
     },
   ): Promise<{ readonly inserted: boolean; readonly staged: number }> => {
     const notStaged = { inserted: false, staged: 0 };
@@ -327,7 +354,12 @@ export function useComposerAttachmentIntake(input: {
         attachmentKind === "file" && fileStagingLimit === null
           ? fileError(file.name, m(msg("This server does not support file attachments.")))
           : attachmentKind === "file" && fileStagingLimit !== null && file.size > fileStagingLimit
-            ? fileAttachmentTooLargeMessage(file.name, fileStagingLimit, m)
+            ? uploadTooLargeMessage(
+                { name: file.name, sizeBytes: file.size },
+                fileStagingLimit,
+                indirectUploadRoute,
+                m,
+              )
             : attachmentKind === "unsupported-image"
               ? m(
                   msg`'${{ name: file.name }}' is not a supported image type. Attach GIF, HEIC, HEIF, JPEG, PNG, or WebP images.`,
@@ -401,7 +433,7 @@ export function useComposerAttachmentIntake(input: {
     const addFilesToDraft = (
       files: ComposerFileAttachment[],
       selection: { start: number; end: number } | undefined,
-      addOptions?: { readonly allowDuplicates?: boolean },
+      addOptions?: { readonly allowDuplicates?: boolean; readonly addition?: AttachmentAddition },
     ) => {
       const { addedIds, committedIds } = addComposerFilesToDraft(files, addOptions);
       const storedIds = new Set(addedIds);
@@ -419,7 +451,7 @@ export function useComposerAttachmentIntake(input: {
       return storedFiles;
     };
     if (acceptedFiles.length > 0) {
-      const storedFiles = addFilesToDraft(acceptedFiles, options?.selection);
+      const storedFiles = addFilesToDraft(acceptedFiles, options?.selection, { addition });
       if (options?.source?._tag === "pasted-text" && storedFiles.length > 0) {
         const attached = storedFiles[0]!;
         toastManager.add({
@@ -435,8 +467,12 @@ export function useComposerAttachmentIntake(input: {
     // The draft drops a file whose name, type and size match one it holds. Only those files are
     // read, so an edited copy is kept and a byte-for-byte repeat is still dropped. A question
     // answer keeps the drop: an option picked during the read sets its attachments aside.
-    const heldFileIds = new Set(readComposerDraft(attachmentDraftTarget).files.map((f) => f.id));
-    const repeatedFiles = acceptedFiles.filter((file) => !heldFileIds.has(file.id));
+    const heldFiles = readComposerDraft(attachmentDraftTarget).files;
+    const heldFileIds = new Set(heldFiles.map((file) => file.id));
+    const heldKeys = new Set(heldFiles.map(composerFileDedupKey));
+    const repeatedFiles = acceptedFiles.filter(
+      (file) => !heldFileIds.has(file.id) && heldKeys.has(composerFileDedupKey(file)),
+    );
     // Claimed while the fallbacks still run, so a waiting send cannot slip in between them.
     const keepDistinctFiles = async (fallbacks: Promise<void>) => {
       if (repeatedFiles.length === 0 || questionAttachmentTarget) return fallbacks;
@@ -452,16 +488,21 @@ export function useComposerAttachmentIntake(input: {
                 !compared.has(held.id) && composerFileDedupKey(held) === composerFileDedupKey(file),
             );
           let held = nextHeld();
-          let drop = held === undefined;
+          let drop = false;
           while (held && !drop) {
             compared.add(held.id);
+            // A file restored after a reload has no bytes to compare, so it never counts as a repeat.
             drop =
-              !held.file || !file.file || (await composerFilesHaveSameBytes(held.file, file.file));
+              held.file !== null &&
+              file.file !== null &&
+              (await composerFilesHaveSameBytes(held.file, file.file));
             held = nextHeld();
           }
           if (drop) continue;
           // Another paste may have taken the last slot during the read.
-          if (addFilesToDraft([file], undefined, { allowDuplicates: true }).length === 0) {
+          if (
+            addFilesToDraft([file], undefined, { allowDuplicates: true, addition }).length === 0
+          ) {
             errors.push(fileError(file.name, attachmentLimitError));
             showErrors();
             storedAll = false;
@@ -538,7 +579,13 @@ export function useComposerAttachmentIntake(input: {
       const sourceKey = composerImageSourceKey(file);
       const hidden = imageSourceKeys.has(sourceKey);
       imageSourceKeys.add(sourceKey);
-      return { id: randomUUID(), name: file.name.trim() ? file.name : "image", file, hidden };
+      return {
+        id: randomUUID(),
+        name: file.name.trim() ? file.name : "image",
+        file,
+        hidden,
+        addition,
+      };
     });
     addPreparingComposerImages(attachmentTargetKey, preparingImages);
     if (questionAttachmentTarget)
@@ -610,6 +657,7 @@ export function useComposerAttachmentIntake(input: {
           movedThread
             ? draftStore.addImages(movedThread, nextImages, {
                 onCapacityExceeded: (image) => unrestoredImageNames.push(image.name),
+                addition,
               })
             : draftStore.addImages(attachmentDraftTarget, nextImages),
         ),
@@ -663,6 +711,18 @@ export function useComposerAttachmentIntake(input: {
       await draftStore.appendPersistedAttachments(movedThread, storedImages, serialized);
     }
     return { inserted: insertedAny, staged: stagedCount };
+  };
+
+  /** Resolves with whether inline references were inserted and how many attachments the draft took. */
+  const stageComposerAttachments = (
+    files: File[],
+    options?: Parameters<typeof stageAddition>[2],
+  ): ReturnType<typeof stageAddition> => {
+    if (options?.addition) return stageAddition(options.addition, files, options);
+    // Opened in the tick the user added them, so whatever joins the draft while these compress
+    // or are read goes behind them. A .finally() call: the React Compiler cannot compile try/finally.
+    const addition = beginAttachmentAddition();
+    return stageAddition(addition, files, options).finally(() => endAttachmentAddition(addition));
   };
 
   const addComposerAttachments = async (

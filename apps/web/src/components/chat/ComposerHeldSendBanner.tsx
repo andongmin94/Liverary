@@ -6,7 +6,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
-import { usePreparingComposerImages } from "./preparingComposerImages";
+import { usePreparingComposerImages } from "./preparingImageStore";
 
 export const HELD_COMPOSER_SEND_BANNER_ID = "held-composer-send";
 

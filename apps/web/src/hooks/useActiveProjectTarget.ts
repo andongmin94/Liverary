@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
-import type { EnvironmentId, ScopedThreadRef } from "@liverary/contracts";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@liverary/contracts/environment";
 
 import { useProjects } from "~/state/entities";
 

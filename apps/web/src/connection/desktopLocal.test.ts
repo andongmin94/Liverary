@@ -1,9 +1,8 @@
 import {
   type DesktopEnvironmentBootstrap,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
-} from "@liverary/contracts";
+} from "@liverary/contracts/ipc";
 import { describe, expect, it } from "vite-plus/test";
-
 import { createDesktopBootstrapsReader } from "./desktopLocal";
 
 describe("desktop local topology reads", () => {

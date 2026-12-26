@@ -1,11 +1,11 @@
 import {
   type AuthSessionState,
-  clientRpcRequiredScopes,
   type EnvironmentAuthorizationError,
-  type EnvironmentId,
-  type ServerConfig,
   sessionGrantsScope,
-} from "@liverary/contracts";
+} from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
+import { clientRpcRequiredScopes } from "@liverary/contracts/clientRpcPermissions";
+import type { ServerConfig } from "@liverary/contracts/server";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import type { PreparedConnection, SupervisorConnectionState } from "../connection/model.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";

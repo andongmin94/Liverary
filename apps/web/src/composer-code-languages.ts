@@ -1,3 +1,4 @@
+import { foldSearchText } from "@liverary/shared/path";
 import { msg } from "gt-react";
 import { m as koreanMessages } from "~/i18n/messages";
 
@@ -101,11 +102,12 @@ export function filterCodeLanguages<T extends CodeBlockLanguage>(
   const needle = query.trim().toLowerCase();
   if (!needle) return items;
   const aliasId = codeLanguageEntry(needle)?.id;
+  const folded = foldSearchText(needle);
   const aliased = items.find((entry) => entry.id === aliasId);
   const matches = items.filter(
     (entry) =>
       entry !== aliased &&
-      (entry.label.toLowerCase().includes(needle) || entry.id.includes(needle)),
+      (foldSearchText(entry.label).includes(folded) || entry.id.includes(needle)),
   );
   return aliased ? [aliased, ...matches] : matches;
 }

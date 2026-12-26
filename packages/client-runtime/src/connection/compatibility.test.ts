@@ -1,8 +1,8 @@
+import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
-  EnvironmentId,
   ORCHESTRATION_PROTOCOL_VERSION,
   type ExecutionEnvironmentDescriptor,
-} from "@liverary/contracts";
+} from "@liverary/contracts/environment";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

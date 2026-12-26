@@ -22,7 +22,6 @@ import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-
 import {
   AuthAccessTokenResult,
   AuthBrowserSessionRequest,
@@ -131,6 +130,7 @@ export const EnvironmentRequestInvalidReason = Schema.Literals([
   "invalid_audio",
   "speech_unavailable",
   "speech_busy",
+  "speech_model_unmatched",
   "session_key_required",
 ]);
 export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
@@ -237,80 +237,6 @@ export class EnvironmentScopeRequiredError extends Schema.TaggedError<Environmen
   }
 }
 
-export class EnvironmentOperationForbiddenError extends Schema.TaggedError<EnvironmentOperationForbiddenError>()(
-  "EnvironmentOperationForbiddenError",
-  {
-    code: Schema.Literal("operation_forbidden"),
-    reason: EnvironmentOperationForbiddenReason,
-    traceId: TrimmedNonEmptyString,
-  },
-  { httpApiStatus: 403 },
-) {
-  [HttpServerRespondable.symbol]() {
-    return HttpServerResponse.schemaJson(EnvironmentOperationForbiddenError)(this, { status: 403 });
-  }
-
-  override get message(): string {
-    return `The environment refused this operation (${this.reason}).`;
-  }
-}
-
-export class EnvironmentInternalError extends Schema.TaggedError<EnvironmentInternalError>()(
-  "EnvironmentInternalError",
-  {
-    code: Schema.Literal("internal_error"),
-    reason: EnvironmentInternalErrorReason,
-    /** A reason safe to show the user, when the failure has one. */
-    detail: Schema.optionalKey(Schema.String),
-    traceId: TrimmedNonEmptyString,
-  },
-  { httpApiStatus: 500 },
-) {
-  [HttpServerRespondable.symbol]() {
-    return HttpServerResponse.schemaJson(EnvironmentInternalError)(this, { status: 500 });
-  }
-
-  override get message(): string {
-    return `The environment failed to answer this request (${this.reason}).`;
-  }
-}
-
-export const EnvironmentResourceNotFoundReason = Schema.Literals(["thread_not_found"]);
-export type EnvironmentResourceNotFoundReason = typeof EnvironmentResourceNotFoundReason.Type;
-
-export class EnvironmentResourceNotFoundError extends Schema.TaggedError<EnvironmentResourceNotFoundError>()(
-  "EnvironmentResourceNotFoundError",
-  {
-    code: Schema.Literal("not_found"),
-    reason: EnvironmentResourceNotFoundReason,
-    traceId: TrimmedNonEmptyString,
-  },
-  { httpApiStatus: 404 },
-) {
-  [HttpServerRespondable.symbol]() {
-    return HttpServerResponse.schemaJson(EnvironmentResourceNotFoundError)(this, { status: 404 });
-  }
-
-  override get message(): string {
-    return `The environment could not find what this request named (${this.reason}).`;
-  }
-}
-
-export const EnvironmentHttpCommonError = Schema.Union([
-  EnvironmentRequestInvalidError,
-  EnvironmentAuthInvalidError,
-  EnvironmentScopeRequiredError,
-  EnvironmentOperationForbiddenError,
-  EnvironmentResourceNotFoundError,
-  EnvironmentInternalError,
-]);
-export type EnvironmentHttpCommonError = typeof EnvironmentHttpCommonError.Type;
-
-const EnvironmentAuthenticationErrors = [
-  EnvironmentAuthInvalidError,
-  EnvironmentInternalError,
-] as const;
-
 export class EnvironmentHttpBadRequestError extends Schema.TaggedError<EnvironmentHttpBadRequestError>()(
   "EnvironmentHttpBadRequestError",
   {
@@ -370,6 +296,80 @@ export class EnvironmentHttpConflictError extends Schema.TaggedError<Environment
     return HttpServerResponse.schemaJson(EnvironmentHttpConflictError)(this, { status: 409 });
   }
 }
+
+export class EnvironmentOperationForbiddenError extends Schema.TaggedError<EnvironmentOperationForbiddenError>()(
+  "EnvironmentOperationForbiddenError",
+  {
+    code: Schema.Literal("operation_forbidden"),
+    reason: EnvironmentOperationForbiddenReason,
+    traceId: TrimmedNonEmptyString,
+  },
+  { httpApiStatus: 403 },
+) {
+  [HttpServerRespondable.symbol]() {
+    return HttpServerResponse.schemaJson(EnvironmentOperationForbiddenError)(this, { status: 403 });
+  }
+
+  override get message(): string {
+    return `The environment refused this operation (${this.reason}).`;
+  }
+}
+
+export class EnvironmentInternalError extends Schema.TaggedError<EnvironmentInternalError>()(
+  "EnvironmentInternalError",
+  {
+    code: Schema.Literal("internal_error"),
+    reason: EnvironmentInternalErrorReason,
+    /** A reason safe to show the user, when the failure has one. */
+    detail: Schema.optionalKey(Schema.String),
+    traceId: TrimmedNonEmptyString,
+  },
+  { httpApiStatus: 500 },
+) {
+  [HttpServerRespondable.symbol]() {
+    return HttpServerResponse.schemaJson(EnvironmentInternalError)(this, { status: 500 });
+  }
+
+  override get message(): string {
+    return this.detail?.trim() || `The environment failed to answer this request (${this.reason}).`;
+  }
+}
+
+export const EnvironmentResourceNotFoundReason = Schema.Literals(["thread_not_found"]);
+export type EnvironmentResourceNotFoundReason = typeof EnvironmentResourceNotFoundReason.Type;
+
+export class EnvironmentResourceNotFoundError extends Schema.TaggedError<EnvironmentResourceNotFoundError>()(
+  "EnvironmentResourceNotFoundError",
+  {
+    code: Schema.Literal("not_found"),
+    reason: EnvironmentResourceNotFoundReason,
+    traceId: TrimmedNonEmptyString,
+  },
+  { httpApiStatus: 404 },
+) {
+  [HttpServerRespondable.symbol]() {
+    return HttpServerResponse.schemaJson(EnvironmentResourceNotFoundError)(this, { status: 404 });
+  }
+
+  override get message(): string {
+    return `The environment could not find what this request named (${this.reason}).`;
+  }
+}
+
+export const EnvironmentHttpCommonError = Schema.Union([
+  EnvironmentRequestInvalidError,
+  EnvironmentAuthInvalidError,
+  EnvironmentScopeRequiredError,
+  EnvironmentOperationForbiddenError,
+  EnvironmentResourceNotFoundError,
+  EnvironmentInternalError,
+]);
+export type EnvironmentHttpCommonError = typeof EnvironmentHttpCommonError.Type;
+
+const EnvironmentAuthenticationErrors = [
+  EnvironmentAuthInvalidError,
+  EnvironmentInternalError,
+] as const;
 
 const EnvironmentSessionCreationErrors = [
   EnvironmentAuthInvalidError,
@@ -592,6 +592,8 @@ export const EnvironmentOrchestrationShellSnapshotQuery = Schema.Struct({
    * `resumable` instead of a snapshot when the socket can replay from it.
    */
   resumeFrom: Schema.optionalKey(Schema.String),
+  /** The `eventLogId` that came with the `resumeFrom` cursor. */
+  eventLogId: Schema.optionalKey(Schema.String),
   compactShell: Schema.optionalKey(Schema.String),
   compactIds: Schema.optionalKey(Schema.String),
 });

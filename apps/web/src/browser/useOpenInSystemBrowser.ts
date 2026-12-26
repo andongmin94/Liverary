@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthTerminalOperateScope, type EnvironmentId } from "@liverary/contracts";
+import { AuthTerminalOperateScope } from "@liverary/contracts/auth";
+import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { isWildcardHost } from "@liverary/shared/hostClassification";
 import { isLoopbackHost } from "@liverary/shared/preview";
 import { msg, useMessages } from "gt-react";

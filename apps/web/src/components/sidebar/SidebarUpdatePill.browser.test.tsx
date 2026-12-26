@@ -1,4 +1,4 @@
-import type { DesktopUpdateState } from "@liverary/contracts";
+import type { DesktopUpdateState } from "@liverary/contracts/ipc";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -43,12 +43,10 @@ vi.mock("../../env", async (importOriginal) => ({
     return mocks.isElectron;
   },
 }));
-vi.mock(import("../UpstreamUpdateDialog"), () => ({
-  UpstreamUpdateDialog: () => (
-    <div role="dialog" aria-label="T3 Code 기능 반영">
-      원본 정식 릴리스 확인
-    </div>
-  ),
+vi.mock("../../state/environments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../state/environments")>()),
+  usePullRequestsSupported: () => true,
+  useIssuesSupported: () => true,
 }));
 vi.mock("./useUpdateEverything", async () => {
   const { useSyncExternalStore } = await import("react");
