@@ -472,9 +472,14 @@ it.effect.each(
       const connected = Promise.withResolvers<void>();
       const connectedAgain = Promise.withResolvers<void>();
       const sockets = new Set<NodeNet.Socket>();
+      let stoppingFilter = false;
       const server = yield* Effect.acquireRelease(
         Effect.sync(() =>
           NodeNet.createServer((socket) => {
+            // Stopping the clean filter can reset its TCP connection on Windows.
+            socket.on("error", (error: NodeJS.ErrnoException) => {
+              if (!stoppingFilter || error.code !== "ECONNRESET") throw error;
+            });
             sockets.add(socket);
             connected.resolve();
             if (sockets.size > 1) connectedAgain.resolve();
@@ -530,6 +535,7 @@ it.effect.each(
         .statusDetailsLocal(cwd, { includeBranchChanges: during === "branch totals" })
         .pipe(Effect.exit, Effect.forkScoped);
       yield* Effect.promise(() => connected.promise);
+      stoppingFilter = true;
       if (stop === "interrupt") yield* Fiber.interrupt(fiber);
       else {
         yield* TestClock.adjust("30 seconds");
