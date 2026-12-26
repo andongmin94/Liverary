@@ -586,7 +586,11 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
       command,
       events,
       effects,
-      projection,
+      // A model change can require the entire conversation for a provider handoff.
+      projection:
+        target !== undefined && !modelSelectionsEqual(target.modelSelection, modelSelection)
+          ? yield* loadRecords()
+          : projection,
       modelSelection,
       targetRunId: command.targetRunId,
       message: userMessageContent(queuedMessage),
