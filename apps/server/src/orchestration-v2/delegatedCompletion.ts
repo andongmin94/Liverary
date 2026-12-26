@@ -396,6 +396,7 @@ export function disposeDelegatedDelivery(input: {
   readonly parentRunId: RunId;
   readonly disposition: "stopped" | "disposed";
   readonly interruptedWakeTaskIds?: ReadonlyArray<NodeId>;
+  readonly keepTransferredReply?: boolean;
   readonly now: DateTime.Utc;
 }) {
   const { projection, parentRunId, disposition, interruptedWakeTaskIds, now } = input;
@@ -411,6 +412,7 @@ export function disposeDelegatedDelivery(input: {
     disposition,
     now,
     interruptedWakeTaskIds,
+    input.keepTransferredReply,
   );
   const { run } = deliveryRecords(projection, parent.delegatedCompletion?.delivery);
   return { events, queuedRun: !keepSiblings && run?.status === "queued" ? run : undefined };
@@ -422,6 +424,7 @@ export function disposeCohort(
   disposition: "stopped" | "disposed",
   now: DateTime.Utc,
   interruptedWakeTaskIds?: ReadonlyArray<NodeId>,
+  keepTransferredReply = false,
 ) {
   const cohort = parent.delegatedCompletion;
   // Interrupting just a wake leaves other outstanding results for its terminal handler.
@@ -430,7 +433,7 @@ export function disposeCohort(
       ? new Set(interruptedWakeTaskIds)
       : undefined;
   const events: UnallocatedDomainEvent[] = [];
-  let keepSiblings = false;
+  let keepSiblings = keepTransferredReply;
   for (const task of tasks) {
     if (isResolved(task)) continue;
     if (interrupted && !interrupted.has(task.id)) {

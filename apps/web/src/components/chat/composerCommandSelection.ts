@@ -40,6 +40,7 @@ export function applyComposerCommand(input: {
   attachmentTarget: ComposerThreadTarget;
   sideChatDisabled: boolean;
   openModelPicker: () => void;
+  forkLatest?: (consume: () => boolean) => void;
   onFreshSession: (() => void) | undefined;
   onUsageLimitsCommand: (() => void) | undefined;
   replace: (
@@ -71,6 +72,11 @@ export function applyComposerCommand(input: {
         if (replace("", false)) input.openModelPicker();
       } else if (item.command === "clear") {
         if (replace("")) input.onFreshSession?.();
+      } else if (item.command === "fork") {
+        input.forkLatest?.(
+          () =>
+            !composerDraftHasNonPromptContent(readComposerDraft(input.draftTarget)) && replace(""),
+        );
       } else if (!input.sideChatDisabled) {
         replace(`/${item.command} `);
       }

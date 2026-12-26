@@ -24,6 +24,7 @@ import {
   useQuietThreadVisibleTurnItems,
   useQuietThreadVisibleTurnItemsValue,
   useThreadHistory,
+  useThreadNodes,
 } from "../../state/entities";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -104,7 +105,6 @@ function useTimelineHistory(routeThreadDetailRef: ScopedThreadRef | null) {
     label: gt`load earlier thread history`,
     reportFailure: false,
   });
-  const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverConversationRows = useQuietThreadVisibleTurnItemsValue(
     routeThreadDetailRef,
     selectConversationRows,
@@ -162,7 +162,6 @@ function useTimelineHistory(routeThreadDetailRef: ScopedThreadRef | null) {
     };
   })();
   return {
-    serverVisibleTurnItems,
     serverConversationRows,
     serverCompactionRows,
     threadHistoryControls,
@@ -191,7 +190,6 @@ export function useChatTimeline({
   const { environmentId, threadId } = routeThreadRef;
   const {
     loadOldestTimelineHistory,
-    serverVisibleTurnItems,
     serverConversationRows,
     serverCompactionRows,
     threadHistoryControls,
@@ -201,12 +199,12 @@ export function useChatTimeline({
   const hasMessages =
     isServerThread &&
     ((serverProjection?.messages.length ?? 0) > 0 ||
-      serverVisibleTurnItems.some(({ item }) => item.type === "user_message"));
+      serverConversationRows.some(({ item }) => item.type === "user_message"));
   const { optimisticUserMessages, updateOptimisticMessage, timelineAttachmentUrlById } =
     useOptimisticUserMessages({
       environmentId,
       threadId,
-      visibleItems: serverVisibleTurnItems,
+      visibleItems: serverConversationRows,
       serverMessages: serverProjection?.messages,
     });
   const [timelineAnchor, setTimelineAnchor] = useState<{
@@ -238,11 +236,15 @@ export function useChatTimeline({
     timelineAnchorMessageId !== null || anchoredTimelineMessages.length > 0;
   // ThreadTimeline derives the full work log. ChatView only needs work rows for scroll
   // anchoring and feedback placement; otherwise keep user messages and question cards (for answer folding).
+  const workRowsRef = needsChatViewWorkEntries ? routeThreadDetailRef : null;
+  const serverWorkRows = useQuietThreadVisibleTurnItems(workRowsRef);
+  const serverWorkNodes = useThreadNodes(workRowsRef);
   const serverTimelineRows = needsChatViewWorkEntries
-    ? serverVisibleTurnItems.filter(isCompleteTurnItemRow)
+    ? serverWorkRows.filter(isCompleteTurnItemRow)
     : serverConversationRows;
   const serverTimelineEntries = useIncrementalTimelineEntries(activeThreadKey, {
     ...timelineEntriesInput,
+    ...(serverProjection === null ? {} : { nodes: serverWorkNodes }),
     visibleTurnItems: serverTimelineRows,
   });
   const draftTimelineEntries = optimisticUserMessages.map(
@@ -266,9 +268,9 @@ export function useChatTimeline({
     entry.kind === "message" ? [entry.message] : [],
   );
   return {
-    serverVisibleTurnItems,
     serverConversationRows,
     serverCompactionRows,
+    serverWorkRows,
     hasMessages,
     loadOldestTimelineHistory,
     hasMoreHistory,

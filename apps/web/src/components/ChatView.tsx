@@ -803,7 +803,7 @@ export default function ChatView(props: ChatViewProps) {
       : visibleThreadError;
 
   const {
-    serverVisibleTurnItems,
+    serverWorkRows,
     serverConversationRows,
     serverCompactionRows,
     hasMessages,
@@ -1270,7 +1270,7 @@ export default function ChatView(props: ChatViewProps) {
     stopRequested:
       activeRuntime?.activeRunId != null && stopRequestedRunIds.includes(activeRuntime.activeRunId),
     projection: serverProjection,
-    visibleTurnItems: serverVisibleTurnItems,
+    visibleTurnItems: [...serverConversationRows, ...serverCompactionRows],
     activityRun: activeActivityRun,
     runtime: activeRuntime,
     optimisticMessage: optimisticUserMessages.at(-1),
@@ -1797,7 +1797,7 @@ export default function ChatView(props: ChatViewProps) {
     isServerThread,
     detailLoaded: serverProjection !== null,
     conversationRows: serverConversationRows,
-    workRows: serverVisibleTurnItems,
+    workRows: serverWorkRows,
     threadStatus,
     activeActivityRun,
     activeRunningTurnId,
@@ -2032,7 +2032,7 @@ export default function ChatView(props: ChatViewProps) {
           ...(originLink.open === undefined ? {} : { open: openOriginStable }),
         };
   const activeThreadHasCompactableConversation = hasCompactableConversation({
-    visibleTurnItems: serverVisibleTurnItems,
+    visibleTurnItems: serverConversationRows,
     hasMoreHistory,
     latestUserMessageAt: serverThread?.latestUserMessageAt ?? null,
   });

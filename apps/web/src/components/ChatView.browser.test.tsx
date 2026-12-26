@@ -1917,8 +1917,7 @@ it.each([
   }
   await insertText("Summarise the slowest steps");
   await userEvent.keyboard("{Enter}");
-  await expect.element(page.getByText("보내는 중…").first()).toBeVisible();
-
+  if (hasFile) await expect.element(page.getByText("보내는 중…").first()).toBeVisible();
   expect(dispatchedCommands().map((sent) => sent.type)).not.toContain("message.dispatch");
   // The composer is empty again; a reload must still bring back the unsent prompt.
   await vi.waitFor(() => expect(readComposerDraftPrompt(threadRef)).toBe(""));
@@ -2103,7 +2102,9 @@ it("/fork in an embedded side chat forks from its last completed response", asyn
     );
   });
   await expect
-    .element(page.getByRole("textbox", { name: `Message ${sideChat.title} fork`, exact: true }))
+    .element(
+      page.getByRole("textbox", { name: `${sideChat.title} 포크에 메시지 보내기`, exact: true }),
+    )
     .toBeVisible();
   expect(readComposerDraftPrompt(sideChatRef)).toBe("");
 });

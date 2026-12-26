@@ -342,6 +342,7 @@ export function useSingleModelSend(input: SingleModelSendInput) {
     turn: PreparedTurn,
     attachmentsPromise: ReturnType<typeof prepareTurnAttachments>,
     clearSubmittedComposer: () => boolean,
+    onSent: () => void,
   ) => {
     const { thread, project, context, snapshot, plan } = turn;
     const source = scopeThreadRef(environmentId, thread.id);
@@ -420,6 +421,8 @@ export function useSingleModelSend(input: SingleModelSendInput) {
         ...(turn.freshArm === undefined ? {} : { freshContext: true }),
         ...(bootstrap ? { bootstrap } : {}),
         createdAt: turn.createdAt,
+        waitForSession: true,
+        onSent,
       },
     });
     const opened = background && (await openBackgroundDraft(project, source));

@@ -7,10 +7,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import {
+  reviewSectionNamesFile,
+  splitReviewPatch,
   type ParsedReviewRawMeta,
   type ParsedReviewNumstat,
   REVIEW_METADATA_MAX_OUTPUT_BYTES,
 } from "./gitDiffStats.ts";
+import { gitBool } from "./checkpointCaptureIndex.ts";
 import { makeReviewFileHashes } from "./gitReviewFileHashes.ts";
 import type { GitVcsDriver } from "./GitVcsDriverService.ts";
 
@@ -20,7 +23,7 @@ const ZERO_GIT_OID_PATTERN = /^0+$/;
 type FingerprintedContent = {
   readonly meta: ParsedReviewRawMeta;
   readonly binary: boolean;
-  // A blob OID from `--raw`, or hashed worktree bytes (`path` null: a raw symlink target).
+  // A blob OID from `--raw`, or hashed worktree bytes (`path` null: no conversion).
   readonly newContent:
     | string
     | {
@@ -34,6 +37,7 @@ type ParsedPathAttributes = {
   readonly encoded: string;
   readonly filter: string | null;
   readonly autoEol: boolean | undefined;
+  readonly mayConvert: boolean;
 };
 type ConversionConfig = {
   readonly autoCrlf: boolean;
@@ -57,7 +61,7 @@ const parseCheckAttrOutput = (
   if (fields.length % 3 !== 0) return null;
   const byPath = new Map<
     string,
-    { entries: Array<string>; filter: string | null; autoEol?: boolean }
+    { entries: Array<string>; filter: string | null; autoEol?: boolean; mayConvert?: boolean }
   >();
   for (const expectedPath of expectedPaths) {
     byPath.set(expectedPath, { entries: [], filter: null });
@@ -69,6 +73,8 @@ const parseCheckAttrOutput = (
     const entry = byPath.get(filePath);
     if (entry === undefined) return null;
     entry.entries.push(`${attr.length}:${attr}=${value.length}:${value}`);
+    if (attr === "ident" || attr === "working-tree-encoding" || attr === "filter")
+      entry.mayConvert = true;
     if (attr === "filter") {
       entry.filter = value;
     } else if (attr === "text") {
@@ -84,6 +90,7 @@ const parseCheckAttrOutput = (
       encoded: entry.entries.join("\0"),
       filter: entry.filter,
       autoEol: entry.autoEol,
+      mayConvert: entry.mayConvert === true || entry.autoEol !== undefined,
     });
   }
   return parsed;
@@ -106,7 +113,7 @@ const parseConversions = (stdout: string) => {
     const key = newlineIndex === -1 ? record : record.slice(0, newlineIndex);
     const value = newlineIndex === -1 ? null : record.slice(newlineIndex + 1);
     if (key === "core.autocrlf") {
-      autoCrlf = value === null || /^(?:true|yes|on|1|input)$/i.test(value);
+      autoCrlf = value?.toLowerCase() === "input" || gitBool(value);
     }
     if (!key.startsWith("filter.")) continue;
     // Treat valueless keys (omitting `\n`) as active so malformed config fails closed;
@@ -199,10 +206,10 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
 
   return (
     cwd: string,
-    singleFile: boolean,
+    groupSize: number,
     readReviewConversionInputs: (cwd: string) => Effect.Effect<{ readonly stdout: string } | null>,
   ) => {
-    const hashes = makeReviewFileHashes(fileSystem, digest);
+    const hashes = makeReviewFileHashes(fileSystem, digest, groupSize);
     const fingerprintedContent = new WeakMap<ReviewDiffFileStat, FingerprintedContent>();
     const normalizedCwd = path.resolve(cwd);
     const combinedConversionHashCache = new Map<string, string>();
@@ -365,7 +372,7 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
       ): ReviewDiffFileStat => {
         const next = { ...file, fingerprint };
         const meta = parsed.rawByPath.get(file.path);
-        if (singleFile && meta !== undefined) {
+        if (groupSize > 0 && meta !== undefined) {
           fingerprintedContent.set(next, {
             meta,
             binary: parsed.binaryPaths.has(file.path),
@@ -442,7 +449,7 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
       }
       const conversions = new Map<
         ReviewDiffFileStat,
-        { payload: string; encoded: boolean; autoEol: boolean }
+        { payload: string; encoded: boolean; autoEol: boolean; mayConvert: boolean }
       >();
       if (uniqueAttrPaths.size > 0) {
         const [conversionConfig, pathAttrs] = yield* Effect.all(
@@ -483,6 +490,7 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
             payload,
             encoded: fileAttrs.encoded.includes(":working-tree-encoding="),
             autoEol: fileAttrs.autoEol ?? conversionConfig.autoCrlf,
+            mayConvert: fileAttrs.mayConvert || conversionConfig.autoCrlf,
           });
         }
       }
@@ -518,10 +526,10 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
         const conversion = conversions.get(entry.file);
         if (!content.bytes.includes(13) && !conversion?.encoded) continue;
         paths.add(entry.file.path);
-        probeEol =
-          singleFile &&
+        probeEol ||=
+          groupSize > 0 &&
           options.probeEol === true &&
-          planned.length === 1 &&
+          (groupSize > 1 || planned.length === 1) &&
           !parsed.binaryPaths.has(entry.file.path) &&
           conversion?.autoEol === true &&
           Buffer.from(
@@ -545,7 +553,7 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
               ? indexByPath?.get(entry.file.path)
               : { entry: "", lfIndex: false };
           if (index == null) return entry.file;
-          const config = conversions.get(entry.file)!.payload;
+          const { payload: config, mayConvert } = conversions.get(entry.file)!;
           const payload = index.entry === "" ? config : config + "\0idx:" + index.entry;
           let hash = combinedConversionHashCache.get(payload);
           if (hash === undefined) {
@@ -572,7 +580,11 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
           return withFingerprint(
             entry.file,
             formatFingerprint(entry.oldTag, `wt-${content!.hash}`, hash, entry.status),
-            { bytes: content!.bytes, path: entry.file.path, lfIndex: index.lfIndex },
+            {
+              bytes: content!.bytes,
+              path: mayConvert ? entry.file.path : null,
+              lfIndex: index.lfIndex,
+            },
           );
         }),
       );
@@ -615,31 +627,31 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
       if (oldOid !== meta.oldOid) return false;
       if (typeof content.newContent === "string") return newOid === content.newContent;
       const { bytes, path: filterPath, lfIndex } = content.newContent;
-      // Git's CRLF handling also reads the index entry, which `hash-object` never does. Bytes that
-      // hash the same with and without the path's filters leave no conversion to guess.
-      const objectIds = yield* Effect.forEach(
-        filterPath === null ? [[]] : [[`--path=${filterPath}`], []],
-        (flags) =>
-          execute({
-            operation: "GitVcsDriver.getReviewDiffPreview.hashObject",
-            cwd,
-            args: ["hash-object", ...flags, "--stdin"],
-            stdin: bytes,
-            ...(env === undefined ? {} : { env }),
-            allowNonZeroExit: true,
-            maxOutputBytes: 1024,
-          }).pipe(
-            Effect.map((result) => (result.exitCode === 0 ? result.stdout.trim() : "")),
-            Effect.orElseSucceed(() => ""),
-          ),
-        { concurrency: "unbounded" },
+      const algorithm = newOid.length === 64 ? Digest.sha256 : Digest.sha1;
+      const blob = Buffer.concat([Buffer.from(`blob ${bytes.byteLength}\0`), bytes]);
+      const raw = yield* digest.digest(algorithm, blob).pipe(Effect.orElseSucceed(() => null));
+      if (raw === null) return false;
+      const matchesRaw = Hex.encode(raw) === newOid;
+      if (filterPath === null) return matchesRaw;
+      if (!matchesRaw && (!lfIndex || content.binary)) return false;
+      const filtered = yield* execute({
+        operation: "GitVcsDriver.getReviewDiffPreview.hashObject",
+        cwd,
+        args: ["hash-object", `--path=${filterPath}`, "--stdin"],
+        stdin: bytes,
+        ...(env === undefined ? {} : { env }),
+        allowNonZeroExit: true,
+        maxOutputBytes: 1024,
+      }).pipe(
+        Effect.map((result) => (result.exitCode === 0 ? result.stdout.trim() : "")),
+        Effect.orElseSucceed(() => ""),
       );
-      if (objectIds.every((hash) => hash === newOid)) return true;
+      if (filtered !== newOid) return false;
+      if (matchesRaw) return true;
       // Automatic conversion preserves CRLF when the index already contains it. Require a
       // matching stage-0 entry and prove the only transformation was newline normalization.
-      if (!lfIndex || content.binary || objectIds[0] !== newOid) return false;
       const converted = yield* digest
-        .digest(newOid.length === 64 ? Digest.sha256 : Digest.sha1, crlfToLfBlobObject(bytes))
+        .digest(algorithm, crlfToLfBlobObject(bytes))
         .pipe(Effect.orElseSucceed(() => null));
       return converted !== null && Hex.encode(converted) === newOid;
     });
@@ -652,26 +664,24 @@ export const makeGitReviewFingerprints = Effect.fn("GitReviewFingerprints.make")
       restat: Effect.Effect<ReadonlyArray<ReviewDiffFileStat>, E, R>,
       env?: NodeJS.ProcessEnv,
     ) {
-      if (files.every((file) => file.fingerprint === undefined)) return [...files];
+      const sections = splitReviewPatch(patch);
+      const shown = files.map((file) =>
+        file.fingerprint === undefined
+          ? undefined
+          : sections.find((section) => reviewSectionNamesFile(section, file)),
+      );
+      const unconfirmed = ({ fingerprint: _stale, ...file }: ReviewDiffFileStat) => file;
+      if (shown.every((section) => section === undefined)) return files.map(unconfirmed);
       hashes.clear();
       pathAttributes.clear();
       indexEntries.clear();
       conversionConfigDeferred = undefined;
-      // `--patch` prints one `diff --git` section per numstat record, in the same order.
-      const sections = patch
-        .split(/^(?=diff --git )/m)
-        .filter((section) => section.startsWith("diff --git "));
       const [after, shownByPatch] = yield* Effect.all(
         [
           restat,
           Effect.forEach(
             files,
-            (file, index) =>
-              patchShowsContent(
-                fingerprintedContent.get(file),
-                sections.length === files.length ? sections[index] : undefined,
-                env,
-              ),
+            (file, index) => patchShowsContent(fingerprintedContent.get(file), shown[index], env),
             { concurrency: "unbounded" },
           ),
         ],

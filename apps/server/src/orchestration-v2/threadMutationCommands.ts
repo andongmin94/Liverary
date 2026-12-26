@@ -1,8 +1,11 @@
+import * as DateTime from "effect/DateTime";
 import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 import { isDelegatedAppThread, isProviderNativeSubagentThread } from "@liverary/contracts";
 import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2AppThread,
 } from "@liverary/contracts";
 import { type DispatchMessage } from "./messageDispatchRecords.ts";
 import { pendingThreadTitleGenerationEffect } from "./messageThreadUpdates.ts";
@@ -59,6 +62,39 @@ export const makeThreadMutationCommands = Effect.fn("Orchestrator.makeThreadMuta
     const projectionStore = yield* ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManagerV2;
     const backgroundCompactions = yield* BackgroundCompactions;
+    // A delegate can deliver its result while a silent command still runs in the provider.
+    // Allow one idle interval after the provider drops the wait. A command blocked on
+    // stdin may never exit, so settlement sweeps must not renew the deadline.
+    const delegateCommandHoldsSettlement = Effect.fnUntraced(function* (
+      thread: OrchestrationV2AppThread,
+      projection: Pick<OrchestrationV2ThreadProjection, "providerThreads" | "turnItems">,
+    ) {
+      if (!isDelegatedAppThread(thread) || isProviderNativeSubagentThread(thread)) return false;
+      const owner = projection.providerThreads.find((t) => t.id === thread.activeProviderThreadId);
+      if (owner?.providerSessionId == null) return false;
+      const running = projection.turnItems.some(
+        (item) =>
+          item.type === "command_execution" &&
+          item.status === "running" &&
+          item.providerThreadId === owner.id,
+      );
+      if (!running) return false;
+      const runtime = Option.getOrUndefined(
+        yield* providerSessions.get(owner.providerSessionId, { touchActivity: false }),
+      );
+      if (
+        runtime?.backgroundTasksEndWithProcess !== true ||
+        runtime.providerSession.capabilities.sessions.supportsMultipleProviderThreadsPerSession ||
+        runtime.idleTimeoutMs === undefined ||
+        runtime.hasRunningDetachedCommand === undefined
+      )
+        return false;
+      const deadline = DateTime.toEpochMillis(owner.updatedAt) + runtime.idleTimeoutMs;
+      if (DateTime.toEpochMillis(yield* DateTime.now) >= deadline) return false;
+      return yield* runtime.hasRunningDetachedCommand.pipe(
+        Effect.catchCause(() => Effect.succeed(true)),
+      );
+    });
 
     // Recheck under the lock after reading the host. Record the watch first so wake events carry it.
     const dispatchPullRequestWatchSync = Effect.fn("orchestrationV2.dispatch.pullRequestWatchSync")(
@@ -102,6 +138,26 @@ export const makeThreadMutationCommands = Effect.fn("Orchestrator.makeThreadMuta
       const prepared = yield* prepareThreadMutation(command, origin);
       if (!prepared) return;
       const { thread, archiveRecords, mutation, sessionPlan, settlement, now } = prepared;
+      if (
+        origin === "auto-settle" &&
+        isDelegatedAppThread(thread) &&
+        !isProviderNativeSubagentThread(thread)
+      ) {
+        const projection = yield* projectionStore
+          .getThreadRecords(thread.id, ["providerThreads", "turnItems"], {
+            turnItemTypes: ["command_execution"],
+            turnItemStatuses: ["running"],
+          })
+          .pipe(mapDispatchError(command));
+        if (
+          yield* delegateCommandHoldsSettlement(thread, projection).pipe(mapDispatchError(command))
+        )
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "The delegate still has a running background command.",
+          });
+      }
       if (settlement !== null) {
         const { pendingRequests, automaticQueuedRuns } = settlement;
 

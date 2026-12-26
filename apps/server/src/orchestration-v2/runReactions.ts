@@ -1,3 +1,4 @@
+import { isUnreadSteer, isLaunchCompletion } from "./NotificationMailbox.ts";
 import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
@@ -7,7 +8,7 @@ import { pendingThreadTitleGenerationEffect } from "./messageThreadUpdates.ts";
 import type { makeRunStopCommands } from "./runStopCommands.ts";
 import type { makeDelegatedTaskLifecycle } from "./delegatedTaskLifecycle.ts";
 import type { OrchestrationV2ProviderTurn } from "@liverary/contracts";
-import { type OrchestrationV2TurnItem } from "@liverary/contracts";
+
 import {
   CommandId,
   isOrchestrationV2RunActive as isActiveRun,
@@ -119,11 +120,6 @@ export const makeRunCapture = Effect.gen(function* () {
   );
   return { awaitsCheckpointCapture, holdRunAwaitingCapture, awaitLatestRunCapture };
 });
-
-export const isUnreadSteer = (item: OrchestrationV2TurnItem) =>
-  item.type === "user_message" &&
-  item.status === "pending" &&
-  (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer");
 
 export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(function* <
   QueueError,
@@ -390,24 +386,33 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
     runIds?: ReadonlyArray<RunId>,
   ) {
     const { turnItems } = yield* projectionStore.getThreadRecords(threadId, ["turnItems"], {
-      turnItemTypes: ["user_message"],
+      turnItemTypes: ["user_message", "notification"],
       turnItemStatuses: ["pending"],
       ...(runIds === undefined ? {} : { turnItemRunIds: runIds }),
     });
-    const unread = turnItems.filter(
-      (item): item is Extract<typeof item, { type: "user_message" }> => isUnreadSteer(item),
-    );
+    const unread = turnItems.filter(isUnreadSteer);
     if (unread.length === 0) return;
-    const messageIds = new Set(unread.map((item) => item.messageId));
-    const { runs, messages } = yield* projectionStore.getThreadRecords(
+    // Notification items keep the message's derived item id but omit the message id.
+    const projection = yield* projectionStore.getThreadRecords(
       threadId,
       ["runs", "messages"],
-      {
-        messageIds: [...messageIds],
-      },
+      unread.some((item) => item.type === "notification")
+        ? { messageRunIds: unread.flatMap((item) => item.runId ?? []), messageRoles: ["user"] }
+        : {
+            messageIds: unread.flatMap((item) =>
+              item.type === "user_message" ? [item.messageId] : [],
+            ),
+          },
     );
+    const byItem = new Map(
+      projection.messages.map((message) => [
+        idAllocator.derive.userTurnItem({ messageId: message.id }),
+        message,
+      ]),
+    );
+    const { runs } = projection;
+    const messageIds = new Set(unread.flatMap((item) => byItem.get(item.id)?.id ?? []));
     const firstSteers = yield* effectOutbox.firstSteers(threadId, [...messageIds]);
-    const messagesById = new Map(messages.map((message) => [message.id, message]));
     const ownerIds = new Set(unread.map((item) => item.runId));
     const owners = new Map<RunId, OrchestrationV2Run>();
     const firstOrdinal = new Map<MessageId, number>();
@@ -426,7 +431,7 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
     for (const item of unread) {
       if (item.runId === null) continue;
       const run = owners.get(item.runId);
-      const message = messagesById.get(item.messageId);
+      const message = byItem.get(item.id);
       if (
         run === undefined ||
         message === undefined ||
@@ -437,7 +442,10 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
         continue;
       }
       // Stop drops a steer it reached; say so, as the adapter does for steers it still held.
-      if (yield* projectionStore.hasRunInterruptRequest(threadId, run.id)) {
+      if (
+        item.type === "user_message" &&
+        (yield* projectionStore.hasRunInterruptRequest(threadId, run.id))
+      ) {
         const now = yield* DateTime.now;
         yield* writeSystemEvents([
           {
@@ -507,7 +515,7 @@ export const makeRunReactions = Effect.fn("Orchestrator.makeRunReactions")(funct
         messageId: message.id,
         steerFollowUpOfRunId: run.id,
         steerFollowUpAfterRunOrdinal: afterRunOrdinal,
-        ...(message.followsThreadSelection === true
+        ...(message.followsThreadSelection === true || isLaunchCompletion(message)
           ? {}
           : { modelSelection: steer?.modelSelection ?? run.modelSelection }),
         text: message.text,

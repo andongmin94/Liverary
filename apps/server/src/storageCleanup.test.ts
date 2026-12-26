@@ -1321,9 +1321,7 @@ it.live("removes a task folder's clean worktrees and keeps the one with uncommit
         },
         { path: webPath, outcome: "removed", reason: expect.any(String) },
       ]);
-      expect(
-        report.entries.find((entry) => entry.path === `${root}/dist/web`)?.bytes,
-      ).toBeGreaterThan(0);
+      expect(report.entries.find((entry) => entry.path === webPath)?.bytes).toBeGreaterThan(0);
       expect(yield* fs.readFileString(`${root}/dist/api/tracked.txt`)).toBe("uncommitted\n");
       expect(yield* fs.exists(`${root}/dist/api/node_modules`)).toBe(false);
       expect(yield* fs.exists(`${root}/dist/web`)).toBe(false);
@@ -2766,8 +2764,9 @@ describe("orphan worktree reports", () => {
       Effect.gen(function* () {
         const fixture = yield* cleanupFixture();
         fixture.setThreads([]);
-        const replay = `${fixture.config.worktreesDir}/repository/replay`;
-        const nested = `${replay}/1376`;
+        const path = yield* Path.Path;
+        const replay = path.join(fixture.config.worktreesDir, "repository", "replay");
+        const nested = path.join(replay, "1376");
         yield* fixture.command(fixture.repo, ["worktree", "add", "-b", "nested", nested]);
         for (const folder of [nested, replay]) yield* fixture.fs.utimes(folder, 1, 1);
         const { entries } = yield* fixture.service.runNow;
@@ -4205,6 +4204,11 @@ describe("worktrees kept for local changes", () => {
         const fixture = yield* installedFixture(() => onWalk);
         const { service, fs, repo, worktree, command } = fixture;
         const readOnly = `${worktree}/packages/a/node_modules`;
+        using lock =
+          protection === "one install folder cannot be emptied" &&
+          (yield* HostProcess.Platform) === "win32"
+            ? new NodeSqlite.DatabaseSync(readOnly + "/writer.sqlite")
+            : null;
         if (protection === "a terminal opens during the walk")
           onWalk = fixture.openTerminal({ cwd: worktree, worktreePath: null });
         else if (protection === "every ignored file counts as local")
@@ -4215,7 +4219,7 @@ describe("worktrees kept for local changes", () => {
           onWalk = fs
             .writeFileString(`${worktree}/node_modules/.git`, "gitdir: elsewhere\n")
             .pipe(Effect.ignore);
-        else yield* fs.chmod(readOnly, 0o555);
+        else if (!lock) yield* fs.chmod(readOnly, 0o555);
 
         const report = yield* service.runNow.pipe(
           Effect.ensuring(fs.chmod(readOnly, 0o755).pipe(Effect.ignore)),

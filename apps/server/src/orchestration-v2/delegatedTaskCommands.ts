@@ -30,7 +30,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { followUpOwnerRun, isActiveRun } from "./CommandPolicy.ts";
 import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
-import { ProjectionStoreV2 } from "./ProjectionStore.ts";
+import { applyToProjection, emptyProjection, ProjectionStoreV2 } from "./ProjectionStore.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";
 import { subagentThreadTitle } from "@liverary/provider-core/server/subagentProjection";
 import {
@@ -757,6 +757,48 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
             Pick<OrchestrationV2ThreadProjection, "messages" | "nodes" | "attempts">;
         };
 
+    const emitRemoteTaskCompletion = Effect.fn("Orchestrator.emitRemoteTaskCompletion")(function* (
+      command: OrchestrationV2ServerCommand,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+      task: OrchestrationV2Subagent,
+      now: DateTime.Utc,
+      interruptedParentRunId?: RunId,
+    ) {
+      const emitEvent = emit(events, command);
+      let completed = task;
+      let deliveryEvents: ReturnType<typeof delegatedCompletionPlanEvents> = [];
+      // The interrupted wake's terminal event reserves pending results in its own run.
+      // A sibling from another run needs its own delivery in this same transaction.
+      if (task.completionDelivery?.state !== "disposed" && task.runId !== interruptedParentRunId) {
+        const { parentRun, ...records } = yield* readDelegatedCompletionPlanRecords(
+          task.threadId,
+          task,
+        ).pipe(mapDispatchError(command));
+        // Several cancelled answers can move to the same run. Extend its latest plan.
+        const pending = yield* Ref.get(events);
+        const projection =
+          pending.length === 0
+            ? undefined
+            : pending.reduce<OrchestrationV2ThreadProjection>(applyToProjection, {
+                ...emptyProjection({ payload: records.thread, occurredAt: now }),
+                ...records,
+                runs: parentRun === undefined ? records.runs : [parentRun, ...records.runs],
+              });
+        const plan = yield* planDelegatedCompletionDelivery({
+          parentProjection: projection ?? records,
+          parentRun: projection?.runs.find((run) => run.id === task.runId) ?? parentRun,
+          task,
+
+          now,
+        }).pipe(mapDispatchError(command));
+        completed = plan.task;
+        deliveryEvents = delegatedCompletionPlanEvents(plan, now);
+      }
+      yield* emitEvent(completionTaskEvent(completed, now));
+      for (const event of deliveryEvents) yield* emitEvent(event);
+      return completed.completionDelivery?.state !== "disposed";
+    });
+
     const disposeDelegatedCompletionCohort = Effect.fn(
       "Orchestrator.disposeDelegatedCompletionCohort",
     )(function* (
@@ -769,8 +811,64 @@ export const makeDelegatedTaskCommands = Effect.fn("Orchestrator.makeDelegatedTa
         readonly interruptedWakeTaskIds?: ReadonlyArray<NodeId>;
       },
     ) {
+      const cohort = input.projection.runs.find(
+        (run) => run.id === input.parentRunId,
+      )?.delegatedCompletion;
+      const tasks = input.projection.subagents.filter(
+        (task) => task.origin === "app_owned" && task.runId === input.parentRunId,
+      );
+      const wakeTaskIds = input.interruptedWakeTaskIds;
+      // A turn interrupt leaves other runs waiting for their answers. Stop ends every wait.
+      const interruptedRunId =
+        input.command.type === "run.interrupt" && !input.command.holdQueue
+          ? input.command.runId
+          : undefined;
+      let keepTransferredReply = false;
+      if (
+        cohort?.disposition === "open" &&
+        (wakeTaskIds !== undefined || interruptedRunId === input.parentRunId)
+      ) {
+        const interrupted = wakeTaskIds && new Set(wakeTaskIds);
+        for (const task of tasks) {
+          const state = task.completionDelivery?.state;
+          if (interrupted && !interrupted.has(task.id)) continue;
+          if (
+            state !== "claimed" ||
+            task.remoteChild === undefined ||
+            task.remoteResultRunId === undefined
+          )
+            continue;
+          const { subagents } = yield* loadProjectionForCommand(input.command, ["subagents"], {
+            subagentRemoteResult: {
+              environmentId: task.remoteChild.environmentId,
+              threadId: task.remoteChild.threadId,
+              runId: task.remoteResultRunId,
+              shared: true,
+            },
+          });
+          for (const sibling of subagents) {
+            if (interrupted?.has(sibling.id) || sibling.runId === interruptedRunId) continue;
+            const transferred = yield* emitRemoteTaskCompletion(
+              input.command,
+              input.events,
+              {
+                ...sibling,
+                completionDelivery: { state: "pending", observedByRunId: null },
+                updatedAt: input.now,
+              },
+              input.now,
+              input.parentRunId,
+            );
+            if (!transferred) continue;
+            if (sibling.runId === input.parentRunId) keepTransferredReply = true;
+            break;
+          }
+        }
+      }
+
       const plan = disposeDelegatedDelivery({
         ...input,
+        keepTransferredReply,
         projection:
           input.cancelQueuedDelivery === false
             ? { ...input.projection, messages: [] }

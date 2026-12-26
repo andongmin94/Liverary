@@ -142,7 +142,12 @@ export const makeDelegatedTaskLifecycle = Effect.fn("Orchestrator.makeDelegatedT
                 continue;
               // A native subagent that Claude resumed for its own finished background task is in
               // no roster; closing now kills it mid-turn. The idle timer releases the process later.
-              if (yield* sessionHasBackgroundWork(session, child.providerThreads)) continue;
+              if (
+                yield* sessionHasBackgroundWork(session, child.providerThreads, {
+                  includeDetachedCommands: true,
+                })
+              )
+                continue;
               // A follow-up needs this process for its fork or installed summary. Idle expiry still applies.
               if (
                 yield* backgroundCompactions.forFollowUp(

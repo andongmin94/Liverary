@@ -1,5 +1,4 @@
 // oxlint-disable effecttsgo/node-builtin-import -- FileSystem cannot create a FIFO, and reads spy on native realpath.
-import * as NodeModule from "node:module";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it, describe, expect } from "@effect/vitest";
@@ -29,7 +28,6 @@ import {
   ProjectWriteFileInput,
   ProjectWriteFileResult,
 } from "@liverary/contracts";
-import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
 const decodeListEntriesInput = Schema.decodeUnknownSync(ProjectListEntriesInput);
@@ -273,7 +271,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
           expect(yield* fileSystem.readFile(path.join(cwd, relativePath))).toEqual(originalBytes);
           expect(result).toEqual({
             relativePath,
-            contents,
+            contents: contents.slice(prefix.length),
             byteLength: originalBytes.length,
             truncated: false,
           });
@@ -704,38 +702,13 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         }
 
         const contents = "replacement\n";
-        const openFile = fileSystem.open;
-        // The staged copy fails partway, as a full disk would, after writing a prefix.
-        using _open = vi.spyOn(fileSystem, "open").mockImplementation((filePath, options) =>
-          openFile(filePath, options).pipe(
-            Effect.map((file) =>
-              filePath.endsWith("contents.tmp")
-                ? new Proxy(file, {
-                    get: (target, property, receiver) =>
-                      property === "writeAll"
-                        ? (bytes: Uint8Array) =>
-                            target.writeAll(bytes.subarray(0, 4)).pipe(
-                              Effect.andThen(
-                                Effect.fail(
-                                  PlatformError.systemError({
-                                    _tag: "Unknown",
-                                    module: "FileSystem",
-                                    method: "writeAll",
-                                    pathOrDescriptor: filePath,
-                                    cause: Object.assign(new Error("No space left on device"), {
-                                      code: "ENOSPC",
-                                    }),
-                                  }),
-                                ),
-                              ),
-                            )
-                        : Reflect.get(target, property, receiver),
-                  })
-                : file,
-            ),
-          ),
+        const native = yield* Effect.promise(() =>
+          vi.importActual<typeof NodeFSP>("node:fs/promises"),
         );
-
+        vi.mocked(NodeFSP.writeFile).mockImplementationOnce(async (target) => {
+          await native.writeFile(target, contents.slice(0, 4));
+          throw Object.assign(new Error("No space left on device"), { code: "ENOSPC" });
+        });
         const failure = yield* workspaceFileSystem
           .writeFile({ cwd, relativePath: " leading.md", contents })
           .pipe(Effect.flip);
@@ -875,34 +848,28 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
             ifRevisions: [fileContentRevision("one\n")],
           });
 
-        // The service writes through node:fs/promises, whose ESM exports follow this object.
-        const fsPromises: {
-          writeFile: (target: string, contents: string, ...rest: Array<never>) => Promise<void>;
-        } = NodeModule.createRequire(import.meta.url)("node:fs/promises");
-        const { writeFile } = fsPromises;
+        const native = yield* Effect.promise(() =>
+          vi.importActual<typeof NodeFSP>("node:fs/promises"),
+        );
         const writes: string[] = [];
         const started = Promise.withResolvers<void>();
         const disk = Promise.withResolvers<void>();
-        yield* Effect.acquireRelease(
+        const write = vi
+          .mocked(NodeFSP.writeFile)
+          .mockImplementation(async (target, contents, options) => {
+            writes.push(String(contents));
+            if (contents === "first\n") {
+              started.resolve();
+              await disk.promise;
+            }
+            await native.writeFile(target, contents, options);
+          });
+        yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            fsPromises.writeFile = async (target, contents, ...rest) => {
-              writes.push(contents);
-              if (contents === "first\n") {
-                started.resolve();
-                await disk.promise;
-              }
-              await writeFile(target, contents, ...rest);
-            };
-            NodeModule.syncBuiltinESMExports();
+            disk.resolve();
+            write.mockImplementation(native.writeFile);
           }),
-          () =>
-            Effect.sync(() => {
-              disk.resolve();
-              fsPromises.writeFile = writeFile;
-              NodeModule.syncBuiltinESMExports();
-            }),
         );
-
         const first = yield* Effect.forkChild(save("notes.md", "first\n"));
         yield* Effect.promise(() => started.promise);
         yield* Fiber.interrupt(first);

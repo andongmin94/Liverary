@@ -495,9 +495,6 @@ export function useComposerPaste({
     const paste = routed.paste;
     if (composerEditorRef.current?.pasteAtCodeBlockEnd(readPastedPlainText(clipboardData)))
       return true;
-    if (paste.context?.records.length) {
-      return insertTextAtEnd(paste.text, { clipboardPaste: paste });
-    }
     const promptLength = promptRef.current.length;
     if (
       !paste.hasCopiedContext &&
@@ -508,6 +505,9 @@ export function useComposerPaste({
     ) {
       focusComposer();
       return true;
+    }
+    if (paste.context?.records.length) {
+      return insertTextAtEnd(paste.text, { clipboardPaste: paste });
     }
     return insertTextAtEnd(paste.text);
   };

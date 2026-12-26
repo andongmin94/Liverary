@@ -42,7 +42,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { CommandPolicyV2, isActiveRun } from "./CommandPolicy.ts";
 import { notificationTurnItem } from "@liverary/provider-core/server/notification";
-import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
+import { isLaunchCompletion, isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import { applyToProjection, ProjectionStoreV2 } from "./ProjectionStore.ts";
@@ -684,6 +684,7 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
       delegatedCompletion,
       notification,
       dispatchText,
+      continuedTaskId,
       outputSchema,
       sourcePlan,
     } = yield* resolveMessageDelivery(command, projection, modelSelection);
@@ -806,16 +807,6 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
         });
       }
     }
-    // Ordinary steers follow their target. A delegated wake belongs to the task that
-    // spawned the work, which delegatedTaskRuns traces through its delivery message.
-    const taskSourceRunId =
-      command.restartContinuationOfRunId ??
-      (command.delegatedCompletion === undefined ? command.steerFollowUpOfRunId : undefined);
-    const continuedTaskId = projection.runs.find((run) =>
-      taskSourceRunId === undefined
-        ? command.senderThreadId === command.threadId && isActiveRun(run)
-        : run.id === taskSourceRunId,
-    )?.delegatedTaskId;
     const dispatch = {
       askingProviderThreadId,
       command,
@@ -847,6 +838,9 @@ export const makeMessageDispatch = Effect.fn("Orchestrator.makeMessageDispatch")
     const held =
       worktreeMissingRun !== undefined ||
       steerFollowUpSource?.status === "cancelled" ||
+      (steerFollowUpSource !== undefined &&
+        isLaunchCompletion(command) &&
+        (yield* stopReachedRun(command, command.threadId, steerFollowUpSource.id))) ||
       (heldRunsToRelease.length === 0 &&
         queueIsHeld &&
         !skipsInheritedHold &&

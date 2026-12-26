@@ -1,3 +1,5 @@
+import type { ProjectionRecordFilter } from "./ProjectionStore.ts";
+import { isLaunchCompletion } from "./NotificationMailbox.ts";
 import { parseGoalCommand } from "@liverary/contracts";
 import { unattendedSteerAllowed } from "./CommandPolicy.ts";
 import {
@@ -115,8 +117,16 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
       readonly effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>;
     },
   ) {
-    const { targetRun, rootNodeId, providerThread, providerSessionId, providerTurn, now, restart } =
-      yield* planSteering(input);
+    const {
+      targetRun,
+      rootNodeId,
+      providerThread,
+      providerSessionId,
+      providerTurn,
+      session,
+      now,
+      restart,
+    } = yield* planSteering(input);
     const emitEvent = emit(input.events, input.command);
     const appendSteeringMessage = Effect.fn("Orchestrator.appendSteeringMessage")(
       function* (messageInput: {
@@ -135,6 +145,11 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
           createdAt: now,
           updatedAt: now,
         };
+        const awaitingReceipt =
+          messageInput.providerTurnId !== null &&
+          session.reportsSteerAcceptance &&
+          message.delegatedCompletion === undefined &&
+          (message.notification === undefined || isLaunchCompletion(message));
         const turnItem: OrchestrationV2TurnItem = {
           ...userTurnItemFields(
             message,
@@ -145,9 +160,9 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
           ),
           providerThreadId: messageInput.providerThreadId,
           providerTurnId: messageInput.providerTurnId,
-          status: "completed",
+          status: awaitingReceipt ? "pending" : "completed",
           startedAt: now,
-          completedAt: now,
+          completedAt: awaitingReceipt ? null : now,
           updatedAt: now,
           inputIntent:
             input.command.type === "queued-message.promote-to-steer"
@@ -345,28 +360,35 @@ export const makeMessageSteering = Effect.fn("Orchestrator.makeMessageSteering")
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
   ) {
-    const projection = yield* loadProjectionForCommand(
-      command,
-      [
-        "runs",
-        "nodes",
-        "attempts",
-        "messages",
-        "providerThreads",
-        "providerTurns",
-        "providerSessions",
-        "turnItems",
-        "runtimeRequests",
-        "subagents",
-      ],
-      // User messages measure a restart's model switch. Steering reads root and live nodes only.
-      {
-        turnItemTypes: ["user_message"],
-        messageRoles: ["user"],
-        runtimeRequestStatuses: ["pending"],
-        omitSettledLeafNodes: true,
-      },
-    );
+    const loadRecords = (recentCommandRuns?: ProjectionRecordFilter["recentCommandRuns"]) =>
+      loadProjectionForCommand(
+        command,
+        [
+          "runs",
+          "nodes",
+          "attempts",
+          "messages",
+          "providerThreads",
+          "providerTurns",
+          "providerSessions",
+          "turnItems",
+          "runtimeRequests",
+          "subagents",
+        ],
+        {
+          // User messages measure a restart's model switch. Steering reads root and live nodes only.
+          turnItemTypes: ["user_message"],
+          messageRoles: ["user"],
+          omitSettledLeafNodes: true,
+          runtimeRequestStatuses: ["pending"],
+          omitSettledSubagents: true,
+          ...(recentCommandRuns === undefined ? {} : { recentCommandRuns }),
+        },
+      );
+    const projection = yield* loadRecords({
+      keepRunIds: [command.queuedRunId, command.targetRunId],
+      omitOlderCompletedRuns: "dispatch",
+    });
     if (projection.thread.archivedAt !== null || projection.thread.deletedAt !== null) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,

@@ -57,7 +57,8 @@ import { CheckpointServiceV2 } from "./CheckpointService.ts";
 import { CommandPolicyV2, isActiveRun } from "./CommandPolicy.ts";
 import { CommandReceiptStoreV2, type CommandReceiptV2 } from "./CommandReceiptStore.ts";
 import { ContextHandoffServiceV2 } from "./ContextHandoffService.ts";
-import { isUnreadSteer, makeRunReactions, makeRunCapture } from "./runReactions.ts";
+import { isUnreadSteer } from "./NotificationMailbox.ts";
+import { makeRunReactions, makeRunCapture } from "./runReactions.ts";
 import { EventSinkV2, type ReactorEventStream } from "./EventSink.ts";
 import { withoutGuestAttribution } from "./guestMessages.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -547,7 +548,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* makeThreadHandoffCommands(commandRecords);
   const recordSubagentFollowup = yield* makeSubagentFollowupRecorder(commandRecords);
 
-  const messageDelivery = yield* makeMessageDelivery(runtimeModeCeiling);
+  const messageDelivery = yield* makeMessageDelivery(runtimeModeCeiling, lostWorkOwner);
   const { stopReachedRun } = messageDelivery;
 
   const delegatedDelivery = yield* makeDelegatedCompletionDelivery(commandRecords);

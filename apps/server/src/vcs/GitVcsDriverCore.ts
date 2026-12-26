@@ -7986,11 +7986,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
 
     const cwd = repository.worktreeRoot;
     const fingerprints = input.includeFileFingerprints
-      ? beginReviewFingerprints(cwd, input.file !== undefined, readReviewConversionInputs)
+      ? beginReviewFingerprints(cwd, group.length, readReviewConversionInputs)
       : undefined;
     const comparesWorktree = input.commitSha === undefined;
     const diffArgs = [
       ...REVIEW_DIFF_ARGS,
+      ...(comparesWorktree ? [] : ["--ignore-submodules=none"]),
       ...(input.ignoreWhitespace ? ["--ignore-all-space"] : []),
     ];
     // Confirm single-file patches against full object IDs, never abbreviated prefixes.
@@ -8028,18 +8029,30 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           env,
         },
       );
+    // The output limit can cut the last file. A group leaves that file out, unless it is the first
+    // one, which a read of it alone cuts at the same place.
+    const finishPatch = (result: GitVcsDriver.ExecuteGitResult) => {
+      const stdout = collapseBinaryFormatPatches(result.stdout);
+      if (!result.stdoutTruncated || group.length < 2) return { ...result, stdout };
+      const sections = splitReviewPatch(stdout);
+      const cutLine = result.stdout.slice(result.stdout.lastIndexOf("\n") + 1);
+      if (sections.length < 2 && !"diff --git ".startsWith(cutLine)) return { ...result, stdout };
+      // A cut header line can be the second one of the file above, as in a type change.
+      const whole = sections.slice(0, cutLine.startsWith("diff --git ") ? -2 : -1);
+      return { ...result, stdout: whole.join(""), stdoutTruncated: false };
+    };
     const readVerifiedPatch = Effect.fnUntraced(function* (
       revisions: readonly string[],
       stats: ReadonlyArray<ReviewDiffFileStat>,
       restat: Effect.Effect<ReadonlyArray<ReviewDiffFileStat>, GitCommandError>,
       env?: NodeJS.ProcessEnv,
     ) {
-      const patch = yield* readPatch(revisions, env);
+      const patch = finishPatch(yield* readPatch(revisions, env));
       const files =
         input.file && fingerprints
           ? yield* fingerprints.confirm(stats, patch.stdout, restat, env)
           : stats;
-      return { ...patch, stdout: collapseBinaryFormatPatches(patch.stdout), files };
+      return { ...patch, files };
     });
 
     if (input.commitSha !== undefined || input.file?.sourceKind === "commit") {
@@ -8166,7 +8179,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             exitCode: patch.exitCode,
           });
         }
-        return { ...patch, stdout: collapseBinaryFormatPatches(patch.stdout), files: [] };
+        return { ...finishPatch(patch), files: [] };
       }
       const stat =
         env === undefined && ref === indexedRef && indexedStat !== undefined

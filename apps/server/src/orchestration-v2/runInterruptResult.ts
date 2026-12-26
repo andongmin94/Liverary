@@ -180,7 +180,12 @@ export function backgroundTurnsToInterrupt(
 }
 
 export function providerInterruptEffect(
-  command: { readonly commandId: CommandId; readonly threadId: ThreadId },
+  command: {
+    readonly commandId: CommandId;
+    readonly threadId: ThreadId;
+    readonly holdQueue?: boolean | undefined;
+    readonly allowAlreadySettled?: boolean | undefined;
+  },
   providerSessionId: ProviderSessionId,
   providerThreadId: OrchestrationV2ProviderThread["id"],
   providerTurnId: OrchestrationV2ProviderTurn["id"],
@@ -191,6 +196,9 @@ export function providerInterruptEffect(
     threadId: command.threadId,
     request: {
       type: "provider-turn.interrupt",
+      ...(command.holdQueue !== true && command.allowAlreadySettled !== true
+        ? { keepDelegatedTasks: true as const }
+        : {}),
       providerSessionId,
       providerThreadId,
       providerTurnId,

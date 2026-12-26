@@ -37,13 +37,13 @@ import {
   narrowToCeiling,
   type RuntimeModeCeiling,
 } from "./DispatchModeLimit.ts";
-import { isUndeliveredMailboxSteer } from "./NotificationMailbox.ts";
+import { isLaunchCompletion, isUndeliveredMailboxSteer } from "./NotificationMailbox.ts";
 import {
   mapDispatchError,
   OrchestratorCommandRejectedError,
   OrchestratorDispatchError,
 } from "./OrchestratorErrors.ts";
-import { ProjectionStoreV2 } from "./ProjectionStore.ts";
+import { type ProjectionStoreV2Error, ProjectionStoreV2 } from "./ProjectionStore.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { delegatedCompletionWakeDetail } from "./delegatedCompletion.ts";
@@ -186,6 +186,10 @@ function hasFinishedTarget(
 
 export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")(function* (
   runtimeModeCeiling: RuntimeModeCeiling | undefined,
+  lostWorkOwner: (
+    source: OrchestrationV2Run,
+    providerTurns: OrchestrationV2ThreadProjection["providerTurns"],
+  ) => Effect.Effect<OrchestrationV2Run, ProjectionStoreV2Error>,
 ) {
   const projectionStore = yield* ProjectionStoreV2;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
@@ -395,7 +399,13 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
     command: MessageCommand,
     projection: Pick<
       OrchestrationV2ThreadProjection,
-      "runs" | "messages" | "providerThreads" | "providerTurns" | "subagents"
+      | "runs"
+      | "messages"
+      | "providerThreads"
+      | "providerTurns"
+      | "subagents"
+      | "providerSessions"
+      | "runtimeRequests"
     >,
     delegatedCompletion: DelegatedCompletion,
   ) {
@@ -403,6 +413,7 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
     if (command.steerFollowUpOfRunId !== undefined || isSlashCommand(command)) return undefined;
     // Deliver background results to a running goal under the thread lock so it
     // can act on them before it ends. Never interrupt or restart a turn for one.
+    const launchNotice = isLaunchCompletion(command);
     const noticeKind = command.notification?.source.kind;
     const goalNotice =
       command.creationSource === "server" &&
@@ -411,14 +422,24 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
           command.notification.source.pullRequest !== undefined));
     const shouldWake =
       delegatedCompletion === undefined
-        ? noticeKind === "delegated_task" || goalNotice
+        ? noticeKind === "delegated_task" || launchNotice || goalNotice
         : delegatedCompletion.taskIds.every(
             (id) =>
               projection.subagents.find((task) => task.id === id)?.completionWake === "always",
           );
     if (!shouldWake) return undefined;
     const active = projection.runs.find((run) => run.status === "running");
-    if (!active) return undefined;
+    if (
+      !active ||
+      (launchNotice &&
+        !unattendedSteerAllowed(
+          projection,
+          active.id,
+          active.modelSelection,
+          command.attachments.length > 0,
+        ))
+    )
+      return undefined;
     const thread = projection.providerThreads.find((row) => row.id === active.providerThreadId);
     if (!thread?.providerSessionId || (goalNotice && thread.goal?.status !== "active"))
       return undefined;
@@ -435,6 +456,7 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
       .pipe(Effect.orElseSucceed(() => Option.none()));
     if (Option.isNone(session)) return undefined;
     const turns = session.value.providerSession.capabilities.turns;
+    if (launchNotice && !session.value.reportsSteerAcceptance) return undefined;
     if (!turns.supportsActiveSteering || turns.activeSteeringInterruptsTools === true)
       return undefined;
     return (yield* stopReachedRun(command, command.threadId, active.id)) ? undefined : active.id;
@@ -518,15 +540,30 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
     }
     // A result is asked of one whole turn, so a send that declares one never joins a running turn.
     // A run that continues one cut short still owes that run's result.
-    const continuedRunId =
+    const taskSourceRunId =
       command.restartContinuationOfRunId ??
-      command.usageLimitContinuationOfRunId ??
-      command.manualContinuationOfRunId;
-    const outputSchema =
-      command.outputSchema ??
-      (continuedRunId === undefined
-        ? undefined
-        : projection.runs.find((run) => run.id === continuedRunId)?.outputSchema);
+      (command.delegatedCompletion === undefined ? command.steerFollowUpOfRunId : undefined);
+    const taskSourceRun = projection.runs.find((run) =>
+      taskSourceRunId === undefined
+        ? command.senderThreadId === command.threadId && isActiveRun(run)
+        : run.id === taskSourceRunId,
+    );
+    const taskOwnerRun =
+      command.restartContinuationOfRunId === undefined || taskSourceRun === undefined
+        ? taskSourceRun
+        : yield* lostWorkOwner(taskSourceRun, projection.providerTurns).pipe(
+            mapDispatchError(command),
+          );
+    const continuedTaskId = taskOwnerRun?.delegatedTaskId;
+    const continuedRunId =
+      command.usageLimitContinuationOfRunId ?? command.manualContinuationOfRunId;
+    const continuedRun =
+      command.restartContinuationOfRunId !== undefined
+        ? taskOwnerRun
+        : continuedRunId === undefined
+          ? undefined
+          : projection.runs.find((run) => run.id === continuedRunId);
+    const outputSchema = command.outputSchema ?? continuedRun?.outputSchema;
     const schemaProblem =
       command.outputSchema === undefined
         ? null
@@ -615,6 +652,7 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
       delegatedCompletion,
       notification,
       dispatchText,
+      continuedTaskId,
       outputSchema,
       sourcePlan,
     };

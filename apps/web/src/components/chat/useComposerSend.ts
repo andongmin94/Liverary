@@ -30,6 +30,7 @@ import { scopedThreadKey, scopeThreadRef } from "@liverary/client-runtime/enviro
 import { type SetStateAction, useRef, type Dispatch } from "react";
 import { settlePromise, squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { type ComposerSubmissionIntent } from "../../composer-logic";
+import { useNavigate } from "@tanstack/react-router";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import {
@@ -299,6 +300,7 @@ export function useComposerSend(input: ComposerSendInput) {
   });
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const clearComposerDraftContent = useComposerDraftStore((store) => store.clearComposerContent);
+  const navigate = useNavigate();
   const sendToSingleModel = useSingleModelSend(input);
   const sendToMultipleModels = useMultipleModelSend(input);
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
@@ -453,8 +455,31 @@ export function useComposerSend(input: ComposerSendInput) {
     }
   };
 
+  const notSentToastId = `chat-send-draft-not-sent:${draftId}`;
+  // Auto balance can move a draft to another machine, and so to another key, while it stays open.
+  const isStillOpen = () => currentRouteThreadKeyRef.current !== null;
   const reportDraftChangedBeforeSend = () => {
-    if (currentRouteThreadKeyRef.current !== routeThreadKey || !activeThread) return;
+    const draft = draftId && useComposerDraftStore.getState().getDraftSession(draftId);
+    // A second send can start the thread while the first one still waits.
+    if (!draft || draft.promotedTo) return;
+    if (!isStillOpen() || !activeThread) {
+      toastManager.add({
+        id: notSentToastId,
+        ...stackedThreadToast({
+          type: "warning",
+          title: m(msg("Message not sent")),
+          description: m(msg("Your new draft was kept.")),
+          timeout: 0,
+          actionProps: {
+            children: m(msg("Open draft")),
+            onClick: () => {
+              void navigate({ to: "/draft/$draftId", params: { draftId } });
+            },
+          },
+        }),
+      });
+      return;
+    }
     setThreadError(
       activeThread.id,
       m(msg("Draft changed while preparing this message. Review it and send again.")),
@@ -880,9 +905,13 @@ export function useComposerSend(input: ComposerSendInput) {
           draftChangedDuringPreparation,
         });
       }
-      sent = await sendToSingleModel(turn, attachmentsPromise, () =>
-        clearSubmittedComposer(attachmentsPromise),
-      );
+      const messageSent = Promise.withResolvers<void>();
+      sent = await sendToSingleModel(
+        turn,
+        attachmentsPromise,
+        () => clearSubmittedComposer(messageSent.promise),
+        messageSent.resolve,
+      ).finally(messageSent.resolve);
     };
     let finishProjectCheck: (() => void) | undefined;
     return send().finally(() => {
@@ -1248,10 +1277,6 @@ export function useComposerSend(input: ComposerSendInput) {
   };
 
   const onSendLatest = useStableCallback(onSend);
-  const notSentToastId = `chat-send-draft-not-sent:${draftId}`;
-  // Auto balance can move a draft to another machine, and so to another key, while it stays open.
-  const isStillOpen = () => currentRouteThreadKeyRef.current !== null;
-
   const sendWithEnvironmentRefresh = async (...args: Parameters<typeof onSend>) => {
     const refresh =
       args[3] || sendInFlightRef.current || readPendingEnvironmentChange() !== null

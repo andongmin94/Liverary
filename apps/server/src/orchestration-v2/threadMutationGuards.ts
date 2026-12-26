@@ -244,12 +244,19 @@ export const validateLimitRecovery = Effect.fn("Orchestrator.validateLimitRecove
   }
   const { runs, turnItems, runtimeRequests } = yield* store
     .getThreadRecords(threadId, ["runs", "runtimeRequests", "turnItems"], {
+      ...latestExecution,
       turnItemTypes: ["error"],
       runtimeRequestStatuses: ["pending"],
     })
     .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
   const run = usageLimitBlockedRun(runs, turnItems, null);
-  const resetAt = usageLimitRecoveryResetAt(run, runs, turnItems);
+  const failureRuns =
+    run?.usageLimitContinuationOfRunId === undefined
+      ? runs
+      : (yield* store
+          .getThreadRecords(threadId, ["runs"], { runStatuses: ["failed"] })
+          .pipe(mapDispatchError(command))).runs;
+  const resetAt = usageLimitRecoveryResetAt(run, failureRuns, turnItems);
   if (
     !Number.isFinite(resetMs) ||
     thread.archivedAt !== null ||

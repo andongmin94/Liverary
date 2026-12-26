@@ -71,7 +71,11 @@ import { isFilesystemRoot, managedWorktreesDirectories } from "./worktreesDirect
 import * as CheckpointCaptureIndex from "./vcs/checkpointCaptureIndex.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import { isNonRepositoryGitStderr } from "./vcs/GitVcsDriverCore.ts";
-import { RECORDED_CHECKPOINT_REFS_ROOT } from "./vcs/VcsDriver.ts";
+import {
+  CHECKPOINT_REFS_PREFIX,
+  RECORDED_CHECKPOINT_REFS_ROOT,
+  RECORDED_CHECKPOINT_REFS_PREFIX,
+} from "./vcs/VcsDriver.ts";
 import {
   isLinkedWorktree,
   linkedAdminDir,
@@ -3142,7 +3146,11 @@ const make = Effect.gen(function* () {
       const patterns =
         prefixes.size <= 64
           ? [...prefixes].map((prefix) => prefix.slice(0, -1))
-          : ["refs/liverary/checkpoints/", "refs/liverary/orchestration-v2/checkpoints/"];
+          : [
+              CHECKPOINT_REFS_PREFIX,
+              RECORDED_CHECKPOINT_REFS_PREFIX,
+              RECORDED_CHECKPOINT_REFS_ROOT + "/checkpoints",
+            ];
       // Live threads' refs can outgrow any output cap, so keep only owned refs as lines arrive.
       const ownedRefs: string[] = [];
       const result = yield* git

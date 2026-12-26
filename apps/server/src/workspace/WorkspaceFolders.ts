@@ -533,7 +533,7 @@ export const mergeProjectFolders = (
 ): ReadonlyArray<ProjectTrackedFolder> => {
   // Both lists already use resolved paths. Trimming would merge distinct folder names.
   const key = ({ path }: ProjectTrackedFolder) =>
-    isWindowsAbsolutePath(path) ? path.toLowerCase() : path;
+    isWindowsAbsolutePath(path) ? path.replaceAll("\\", "/").toLowerCase() : path;
   const added = new Map<string, ProjectTrackedFolder>();
   for (const folder of trackedFolders) {
     if (added.size === PROJECT_TRACKED_FOLDERS_MAX) break;

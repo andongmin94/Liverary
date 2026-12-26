@@ -1,6 +1,6 @@
 import {
   isCompactionCommandMessage,
-  type NodeId,
+  type RunId,
   ORCHESTRATION_V2_ACTIVE_RUN_STATUSES as ACTIVE_RUN_STATUSES,
   OrchestrationV2Command,
   type OrchestrationV2DomainEvent,
@@ -50,6 +50,7 @@ export const makeSubagentFollowupRecorder = Effect.fn("Orchestrator.makeSubagent
     const recordSubagentFollowup = Effect.fn("Orchestrator.recordSubagentFollowup")(function* (
       command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
       events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+      answeredRunId?: RunId,
     ) {
       if (!mayStartSubagentFollowup(command)) return;
       const pending = yield* Ref.get(events);
@@ -89,15 +90,53 @@ export const makeSubagentFollowupRecorder = Effect.fn("Orchestrator.makeSubagent
               ? [event.payload]
               : [],
           )
-          .at(-1) ??
-        (yield* projectionStore.getThreadRecords(command.threadId, ["runs"])).runs.find(
-          (row) => row.id === message.runId,
-        );
+          .at(-1) ?? (yield* projectionStore.getRun(command.threadId, message.runId));
       if (run === undefined || run.delegatedTaskId !== undefined) return;
+      // An answer to a recovered question continues the task of the run that asked it.
+      const answeredTaskId =
+        answeredRunId === undefined
+          ? undefined
+          : (yield* projectionStore.getRun(command.threadId, answeredRunId))?.delegatedTaskId;
+      const parent = yield* projectionStore
+        .getThreadRecords(parentThreadId, ["runs", "subagents"], {
+          // Every run followUpOwnerRun can pick, so a long parent's history stays unread.
+          runStatuses: ACTIVE_RUN_STATUSES,
+          includeLatestExecutedRun: true,
+          subagentIds: [
+            ...(child.forkedFrom?.type === "node" ? [child.forkedFrom.nodeId] : []),
+            ...(answeredTaskId === undefined ? [] : [answeredTaskId]),
+          ],
+        })
+        .pipe(mapDispatchError(command));
+      const original = parent.subagents.find(
+        (task) =>
+          task.origin === "app_owned" &&
+          task.childThreadId === child.id &&
+          task.id === (child.forkedFrom?.type === "node" ? child.forkedFrom.nodeId : undefined),
+      );
+      if (original === undefined || original.result === null) return;
+      // A follow-up that a child run names always ends with a result, so one still missing its
+      // result has an open status and this filter skips nothing a wake can join.
+      const { subagents: followupTasks } =
+        command.notification === undefined || answeredRunId !== undefined
+          ? parent
+          : yield* projectionStore
+              .getThreadRecords(parentThreadId, ["subagents"], {
+                subagentChildThreadIds: [child.id],
+                subagentStatuses: ["idle", "pending", "running", "waiting"],
+              })
+              .pipe(mapDispatchError(command));
+      const openFollowups = followupTasks.filter(
+        (task) =>
+          task.origin === "app_owned" &&
+          task.childThreadId === child.id &&
+          task.cancelledRunId === undefined &&
+          task.result === null,
+      );
       // A wake continues the follow-up whose run started the held work, else the latest, while it
       // is open, as it continues the original task.
-      let latestFollowupId: NodeId | undefined;
-      if (command.notification !== undefined) {
+      let latestFollowupId = answeredTaskId;
+      if (answeredRunId === undefined && openFollowups.length > 0) {
         const records = yield* projectionStore
           .getThreadRecords(command.threadId, ["runs", "providerThreads"])
           .pipe(mapDispatchError(command));
@@ -114,32 +153,7 @@ export const makeSubagentFollowupRecorder = Effect.fn("Orchestrator.makeSubagent
         latestFollowupId = (followups.find((row) => workRunIds.has(row.id)) ?? followups[0])
           ?.delegatedTaskId;
       }
-      const parent = yield* projectionStore
-        .getThreadRecords(parentThreadId, ["runs", "subagents"], {
-          // Every run followUpOwnerRun can pick, so a long parent's history stays unread.
-          runStatuses: ACTIVE_RUN_STATUSES,
-          includeLatestExecutedRun: true,
-          subagentIds: [
-            ...(child.forkedFrom?.type === "node" ? [child.forkedFrom.nodeId] : []),
-            ...(latestFollowupId === undefined ? [] : [latestFollowupId]),
-          ],
-        })
-        .pipe(mapDispatchError(command));
-      const original = parent.subagents.find(
-        (task) =>
-          task.origin === "app_owned" &&
-          task.childThreadId === child.id &&
-          task.id === (child.forkedFrom?.type === "node" ? child.forkedFrom.nodeId : undefined),
-      );
-      if (original === undefined || original.result === null) return;
-      const openFollowup = parent.subagents.find(
-        (task) =>
-          task.id === latestFollowupId &&
-          task.origin === "app_owned" &&
-          task.childThreadId === child.id &&
-          task.cancelledRunId === undefined &&
-          task.result === null,
-      );
+      const openFollowup = openFollowups.find((task) => task.id === latestFollowupId);
       if (openFollowup !== undefined) {
         yield* emit(
           events,

@@ -615,7 +615,7 @@ export const make = Effect.gen(function* () {
           const base64 = input.encoding === "base64";
           if (!base64 && fileBytes.includes(0)) return yield* binaryFileError();
           // Fatal decoding rejects invalid UTF-8, since U+FFFD contents would corrupt the file on save.
-          // A kept BOM is saved back as read; streaming decode drops a character the byte limit split.
+          // Streaming decode drops an incomplete character at the read limit.
           const contents = yield* Effect.try({
             try: () =>
               base64

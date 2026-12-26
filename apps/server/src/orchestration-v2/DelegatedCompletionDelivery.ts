@@ -216,7 +216,7 @@ export const makeDelegatedCompletionDelivery = Effect.fn(
       retryPlan,
     });
     if (!plan) return;
-    yield* writeSystemEvents(plan.events);
+    yield* writeSystemEvents(plan.events, [], { updateDelegatedCompletionOnly: true });
     if (plan.offer)
       yield* offerDelegatedCompletionDelivery(threadId, plan.parentRunId, plan.retryDelayMs);
   });
@@ -282,7 +282,9 @@ export const makeDelegatedCompletionDelivery = Effect.fn(
           payload: { ...item, status: "interrupted" as const, completedAt: now, updatedAt: now },
         }));
         const plan = yield* settleTasks(projection, parentRun, cohort, taskIds, "reopened", now);
-        yield* writeSystemEvents([...markers, ...(plan?.events ?? [])]);
+        yield* writeSystemEvents([...markers, ...(plan?.events ?? [])], [], {
+          updateDelegatedCompletionOnly: true,
+        });
         if (plan?.offer) yield* offerDelegatedCompletionDelivery(threadId, parentRun.id);
       }
     },

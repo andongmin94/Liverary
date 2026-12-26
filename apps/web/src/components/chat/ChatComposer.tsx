@@ -1676,6 +1676,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       attachmentTarget: attachmentDraftTarget,
       sideChatDisabled: Boolean(props.sideChatDisabledReason),
       openModelPicker: () => setIsComposerModelPickerOpen(true),
+      forkLatest: (consume) => {
+        void props.onForkLatest?.(
+          () =>
+            composerMountedRef.current &&
+            composerDraftTargetKeyRef.current === composerDraftTargetKey &&
+            promptRef.current === snapshot.value &&
+            countPreparingComposerImages(composerDraftTargetKey) === 0 &&
+            consume(),
+        );
+      },
       onFreshSession: props.onFreshSession,
       onUsageLimitsCommand: props.onUsageLimitsCommand,
       replace: (start, end, text, options) => {

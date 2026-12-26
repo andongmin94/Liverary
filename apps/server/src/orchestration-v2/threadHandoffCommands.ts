@@ -5,7 +5,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
-import { isActiveRun } from "./CommandPolicy.ts";
+import { ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES } from "@liverary/contracts";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import type { makeCommandRecords } from "./commandRecords.ts";
 import { OrchestratorDispatchError, OrchestratorProjectionError } from "./OrchestratorErrors.ts";
@@ -62,7 +62,9 @@ export const makeThreadHandoffCommands = Effect.fn("Orchestrator.makeThreadHando
         events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
       ) {
         const projection = yield* projectionStore
-          .getThreadRecords(command.threadId, ["runs"])
+          .getThreadRecords(command.threadId, ["runs"], {
+            runStatuses: ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES,
+          })
           .pipe(
             Effect.mapError(
               (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
@@ -85,10 +87,7 @@ export const makeThreadHandoffCommands = Effect.fn("Orchestrator.makeThreadHando
           );
         }
         const next = command.handoff?.state ?? null;
-        if (
-          next === "departing" &&
-          projection.runs.some((run) => isActiveRun(run) || run.status === "queued")
-        ) {
+        if (next === "departing" && projection.runs.length > 0) {
           return yield* reject("A thread moves only while no turn runs or waits on it.");
         }
         const now = yield* DateTime.now;
@@ -107,7 +106,17 @@ export const makeThreadHandoffCommands = Effect.fn("Orchestrator.makeThreadHando
           if (request?.type !== "handoff_request" || request.handoffStatus !== "pending") {
             return yield* reject("This request to move the thread was already answered.");
           }
-          const run = projection.runs.find((candidate) => candidate.id === request.runId);
+          const run =
+            request.runId === null
+              ? undefined
+              : yield* projectionStore
+                  .getRun(command.threadId, request.runId)
+                  .pipe(
+                    Effect.mapError(
+                      (cause) =>
+                        new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+                    ),
+                  );
           if (run === undefined) return yield* reject("The move request's run no longer exists.");
           yield* emit(
             events,
@@ -153,7 +162,17 @@ export const makeThreadHandoffCommands = Effect.fn("Orchestrator.makeThreadHando
             ) {
               continue;
             }
-            const run = projection.runs.find((candidate) => candidate.id === request.runId);
+            const run =
+              request.runId === null
+                ? undefined
+                : yield* projectionStore
+                    .getRun(command.threadId, request.runId)
+                    .pipe(
+                      Effect.mapError(
+                        (cause) =>
+                          new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+                      ),
+                    );
             if (run === undefined) continue;
             yield* emit(
               events,

@@ -2699,6 +2699,8 @@ it.effect("prepared targeted restore updates only changed paths and cleans empty
     const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "liverary-targeted-restore-" });
     const git = (args: ReadonlyArray<string>) => driver.execute({ operation: "test", cwd, args });
     yield* git(["init"]);
+    yield* git(["config", "core.autocrlf", "false"]);
+    yield* git(["config", "core.eol", "lf"]);
     yield* git(["config", "user.email", "test@test.com"]);
     yield* git(["config", "user.name", "Test"]);
     yield* fileSystem.writeFileString(path.join(cwd, "keep.txt"), "original\n");

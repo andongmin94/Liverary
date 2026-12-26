@@ -1,3 +1,4 @@
+import { isLaunchCompletion } from "./NotificationMailbox.ts";
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import {
   latestExecutedRun,
@@ -202,13 +203,7 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
         ? {
             keepRunIds,
             keepMessageId: command.messageId,
-            ...(command.createdBy === "user" &&
-            command.dispatchMode.type === "start_immediately" &&
-            (command.deliveryIntent === undefined || command.deliveryIntent === "auto") &&
-            command.notification === undefined &&
-            keepRunIds.length === 0
-              ? { omitOlderCompletedRuns: true }
-              : {}),
+            omitOlderCompletedRuns: "dispatch",
           }
         : undefined,
     );
@@ -238,7 +233,8 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
         ) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
-        (yield* stopReachedRun(command, command.threadId, source.id))
+        (!isLaunchCompletion(command) &&
+          (yield* stopReachedRun(command, command.threadId, source.id)))
       ) {
         return yield* acknowledgeStaleDelivery();
       }

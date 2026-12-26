@@ -84,13 +84,18 @@ export function makeForkHandoff({
     const projectionError = (cause: unknown) =>
       new OrchestratorProjectionError({ threadId: sourceThreadId, cause });
     const source = yield* projectionStore
-      .getThreadRecords(sourceThreadId, [
-        "runs",
-        "attempts",
-        "providerThreads",
-        "providerTurns",
-        "providerSessions",
-      ])
+      .getThreadRecords(
+        transfer.sourceThreadId,
+        ["runs", "attempts", "providerThreads", "providerTurns", "providerSessions"],
+        transfer.sourcePoint.runId === undefined
+          ? { supersededAttemptsOnly: true, providerThreadIds: [], providerTurnIds: [] }
+          : {
+              forkSource: {
+                point: { type: "run", runId: transfer.sourcePoint.runId },
+                withLaterWork: true,
+              },
+            },
+      )
       .pipe(Effect.mapError(projectionError));
     const sourceRun = source.runs.find((run) => run.id === transfer.sourcePoint.runId);
     const sourceProvider = sourceRun && providerThreadForRun(source, sourceRun);

@@ -19,7 +19,8 @@ import {
 } from "@liverary/shared/rtf";
 import { rtfDropDownChoices } from "@liverary/shared/rtfFormField";
 import { notebookOutputGroups } from "@liverary/shared/notebookOutput";
-import { normalizeTerminalOutput, terminalOutputPlainText } from "@liverary/shared/terminalOutput";
+import { renderTerminalScreen } from "@liverary/shared/terminalScreen";
+import { terminalOutputPlainText } from "@liverary/shared/terminalOutput";
 import { decodeHTMLAttribute } from "entities";
 import type JSZip from "jszip";
 
@@ -796,7 +797,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 const NOTEBOOK_TEXT_LIMIT = 256_000;
 function notebookPlainText(text: string): string {
-  return terminalOutputPlainText(normalizeTerminalOutput(text, Number.MAX_SAFE_INTEGER).text);
+  return terminalOutputPlainText(renderTerminalScreen(text));
 }
 
 function notebookText(value: unknown, limit = NOTEBOOK_TEXT_LIMIT): string {

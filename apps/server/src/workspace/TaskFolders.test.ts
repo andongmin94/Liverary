@@ -1045,13 +1045,14 @@ it.live.each([{ baseBranch: "main" }, { baseBranch: "HEAD" }])(
         yield* run(api, "commit", "--allow-empty", "-m", "dev work");
         const shop = path.join(tmp, "shop");
         yield* fileSystem.writeFileString(
+          path.join(shop, "layout.cjs"),
+          `const { execFileSync } = require("node:child_process");
+const { LIVERARY_PROJECT_ROOT: root, LIVERARY_WORKTREE_BRANCH: branch, LIVERARY_WORKTREE_PROJECT_PATH: folder, LIVERARY_WORKTREE_BASE: base } = process.env;
+execFileSync("git", ["-C", root + "/api", "worktree", "add", "-q", "-b", branch, folder + "/api", base || "main"]);`,
+        );
+        yield* fileSystem.writeFileString(
           path.join(shop, "liverary.json"),
-          JSON.stringify({
-            worktreeLayout: {
-              create:
-                'git -C "$LIVERARY_PROJECT_ROOT/api" worktree add -q -b "$LIVERARY_WORKTREE_BRANCH" "$LIVERARY_WORKTREE_PROJECT_PATH/api" "${LIVERARY_WORKTREE_BASE:-main}"',
-            },
-          }),
+          JSON.stringify({ worktreeLayout: { create: "node layout.cjs" } }),
         );
         state.workspaceRoot = shop;
         state.trackedFolders = tracked(api);

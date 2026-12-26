@@ -19,10 +19,14 @@ type HashRead = {
 export function makeReviewFileHashes(
   fileSystem: FileSystem.FileSystem,
   digest: Digest.Digest["Service"],
+  groupSize: number,
 ) {
-  let unreservedHashBytes = REVIEW_FILE_FINGERPRINT_TOTAL_BYTES;
+  let unreservedHashBytes = Math.max(
+    REVIEW_FILE_FINGERPRINT_TOTAL_BYTES,
+    groupSize * 2 * REVIEW_FILE_FINGERPRINT_MAX_BYTES,
+  );
   // Serialize reads that grow beyond their stat reservation so concurrent growing files
-  // cannot starve each other or overshoot the shared 1 MiB budget.
+  // cannot starve each other or overshoot the shared budget.
   const growthSemaphore = Semaphore.makeUnsafe(1);
   const workingTreeHashCache = new Map<string, Deferred.Deferred<HashedContent | null>>();
   const symlinkTargetHashCache = new Map<string, Deferred.Deferred<HashedContent | null>>();

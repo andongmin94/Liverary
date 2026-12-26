@@ -1024,3 +1024,12 @@ export function appendTerminalOutputScreen(
     },
   };
 }
+
+export function renderTerminalScreen(text: string): string {
+  const { screen } = appendTerminalOutputScreen(
+    EMPTY_TERMINAL_OUTPUT_SCREEN,
+    text,
+    Number.MAX_SAFE_INTEGER,
+  );
+  return screen.settled.join("") + screen.lines.map(serializeLine).join("\n");
+}

@@ -1,5 +1,5 @@
 import type { DelegatedChildControls } from "./delegatedTaskRecords.ts";
-import { isUnreadSteer } from "./runReactions.ts";
+import { isUnreadSteer } from "./NotificationMailbox.ts";
 import { continuationStartRetryDelayMs, carriesAwaitedWorkOf } from "./RestartBackgroundNote.ts";
 import { QUEUED_TURN_START_GRACE_MS } from "./threadMutationGuards.ts";
 import {
@@ -686,7 +686,8 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
             now,
           })
         : Effect.gen(function* () {
-            for (const parentRunId of new Set([completionCohortRunId, run.id])) {
+            // Transfer shared replies before determining which waits remain on the parent.
+            for (const parentRunId of new Set([run.id, completionCohortRunId])) {
               yield* disposeStoppedCompletionCohort({
                 command,
                 events,
@@ -897,6 +898,7 @@ export const makeRunStopCommands = Effect.fn("Orchestrator.makeRunStopCommands")
         projection: { ...projection, nodes },
         stoppedProviderThreadId: providerThread.id,
         throughRunOrdinal: run.ordinal,
+        keepDelegatedTasks: command.holdQueue !== true && command.allowAlreadySettled !== true,
         now,
       });
       yield* Ref.update(effects, (existing) => [...existing, ...otherProviderInterrupts]);

@@ -279,7 +279,11 @@ export const makeRuntimeRequestCommands = Effect.fn("Orchestrator.makeRuntimeReq
             preserveQueueHold: true,
             askingProviderThreadId: context.item?.providerThreadId ?? undefined,
           });
-          return yield* recordSubagentFollowup(answer, events).pipe(mapDispatchError(answer));
+          return yield* recordSubagentFollowup(
+            answer,
+            events,
+            context.node?.runId ?? undefined,
+          ).pipe(mapDispatchError(answer));
         }
         if (providerSessionId === null) return;
         if (runtimeRequest.kind === "user_input" && resolvedNodeStatus === "completed") {
