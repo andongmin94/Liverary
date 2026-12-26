@@ -26,7 +26,6 @@ import type {
   PullRequestDetail,
   PullRequestMergeMethod,
   PullRequestListEntry,
-  PullRequestUpdateMethod,
   PullRequestRef,
   PullRequestSummary,
 } from "@liverary/contracts/pullRequest";
@@ -68,6 +67,7 @@ import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import {
   prepareDraftCheckout,
+  usePullRequestActionRunner,
   usePullRequestDefaultMergeMethodResolver,
   writeHandoffToComposer,
 } from "./usePullRequestActions";
@@ -162,9 +162,7 @@ import {
   pullRequestHandoffLabels,
   PULL_REQUEST_MERGE_METHOD_LABELS,
   checkoutFailureDescription,
-  mergeHeadPin,
   seenPullRequestHead,
-  readableFailure,
   resolvePullRequestReferenceHost,
   resolvePullRequestPrimaryControl,
   resolvePullRequestViewerReview,
@@ -202,112 +200,7 @@ import { PullRequestGuideTab } from "./PullRequestGuideTab";
 import { guideRunKey, useGuideRunStore } from "./guide/guideRunStore";
 import { useReviewGuideWriter } from "./guide/useReviewGuideWriter";
 
-import { changeRequestTermKind, type ChangeRequestTermKind } from "./changeRequestTerm";
-
-const actionFailureLabels = (
-  term: ChangeRequestTermKind,
-  m: MessageResolver,
-): Record<PullRequestAction, string> => ({
-  merge: m(
-    msg`Could not merge this ${select(
-      { term },
-      {
-        mr: "merge request",
-        cr: "change request",
-        other: "pull request",
-      },
-    )}`,
-  ),
-  ready: m(msg("Could not mark this ready for review")),
-  draft: m(msg("Could not convert this to a draft")),
-  close: m(
-    msg`Could not close this ${select(
-      { term },
-      {
-        mr: "merge request",
-        cr: "change request",
-        other: "pull request",
-      },
-    )}`,
-  ),
-  reopen: m(
-    msg`Could not reopen this ${select(
-      { term },
-      {
-        mr: "merge request",
-        cr: "change request",
-        other: "pull request",
-      },
-    )}`,
-  ),
-  "update-branch": m(msg("Could not update this branch")),
-  "enable-auto-merge": m(msg("Could not turn on auto-merge")),
-  "disable-auto-merge": m(msg("Could not turn off auto-merge")),
-  revert: m(
-    msg`Could not open a revert ${select(
-      { term },
-      {
-        mr: "merge request",
-        cr: "change request",
-        other: "pull request",
-      },
-    )}`,
-  ),
-  "delete-branch": m(msg("Could not delete this branch")),
-  "approve-workflows": m(msg("Could not approve workflows")),
-});
-
-const actionFailureHints = (
-  term: ChangeRequestTermKind,
-  m: MessageResolver,
-): Record<PullRequestAction, string> => ({
-  merge: m(
-    msg(
-      "The host refused the merge. Check that you have write access, that the checks it requires have passed, and that the branch is not conflicting.",
-    ),
-  ),
-  ready: m(msg("The host refused it. Check that you have write access to this repository.")),
-  draft: m(msg("The host refused it. Check that you have write access to this repository.")),
-  close: m(msg("The host refused it. Check that you have write access, or that you opened it.")),
-  reopen: m(
-    msg("The host refused it. Check that you have write access, and that the branch still exists."),
-  ),
-  "update-branch": m(
-    msg(
-      "The host refused it. Check that you have write access to the branch (a fork branch also needs its author to allow edits from maintainers), and that it does not conflict with the base.",
-    ),
-  ),
-  "enable-auto-merge": m(
-    msg(
-      "The host refused it. Check that this repository allows auto-merge, that you have write access, and that there is something left for it to wait on.",
-    ),
-  ),
-  "disable-auto-merge": m(
-    msg(
-      "The host refused it. Check that you have write access, and that the merge has not already happened.",
-    ),
-  ),
-  revert: m(
-    msg`The host refused it. Check that you have write access and that this ${select(
-      { term },
-      {
-        mr: "merge request",
-        cr: "change request",
-        other: "pull request",
-      },
-    )} was merged on the host.`,
-  ),
-  "delete-branch": m(
-    msg(
-      "The host refused it. Check that you have write access to the source repository and that the branch has not moved since this page loaded.",
-    ),
-  ),
-  "approve-workflows": m(
-    msg(
-      "The host refused it. Check that you have Actions write access and that these workflow runs are still awaiting approval.",
-    ),
-  ),
-});
+import { changeRequestTermKind } from "./changeRequestTerm";
 
 const AUTO_MERGE_LABELS: Record<PullRequestMergeMethod, string> = {
   merge: msg("Auto-merge (merge)"),
@@ -315,10 +208,6 @@ const AUTO_MERGE_LABELS: Record<PullRequestMergeMethod, string> = {
   rebase: msg("Auto-merge (rebase and merge)"),
   "fast-forward": msg("Auto-merge (fast-forward merge)"),
 };
-
-const UPDATE_BRANCH_REBASE_FAILURE_HINT = msg(
-  "The host refused it. A rebase stops at the first commit that does not apply cleanly; updating with a merge commit may still work.",
-);
 
 const TABS: ReadonlyArray<{ value: PullRequestDetailTab; label: string | Msg }> = [
   { value: "summary", label: msg({ context: "pull request tab" })`Summary` },
@@ -974,14 +863,9 @@ export function PullRequestDetailPanel({
     appliedForcedToken.current = forcedRefreshToken;
     refreshFromHostOnRequest();
   }, [forcedRefreshToken]);
-  const runAction = useAtomCommand(pullRequestEnvironment.runAction, {
-    reportFailure: false,
-  });
   const postComment = useAtomCommand(pullRequestEnvironment.comment, {
     reportFailure: false,
   });
-  const [pendingAction, setPendingAction] = useState<PullRequestAction | null>(null);
-  const actionPending = pendingAction !== null;
   const newThread = useNewThreadHandler();
   const { environments } = useEnvironments();
   const pickableEnvironments =
@@ -1013,94 +897,41 @@ export function PullRequestDetailPanel({
     cwd: checkoutRoot,
   });
 
-  const finishAction = async (
-    action: PullRequestAction,
-    method?: PullRequestMergeMethod,
-    updateMethod?: PullRequestUpdateMethod,
-  ) => {
-    onActed?.(action, "sent");
-    const result = await runAction({
-      environmentId,
-      input: {
-        ...reference,
-        action,
-        ...mergeHeadPin(action, shownHeadSha),
-        ...(method ? { mergeMethod: method } : {}),
-        ...(updateMethod ? { updateMethod } : {}),
-      },
-    });
-    setPendingAction(null);
-    if (result._tag === "Failure") {
-      const failure = squashAtomCommandFailure(result);
-      const hint =
-        updateMethod === "rebase"
-          ? resolve(UPDATE_BRANCH_REBASE_FAILURE_HINT)
-          : actionFailureHints(changeRequestTermKind(terminology), resolve)[action];
-      toastManager.add({
-        type: "error",
-        title: actionFailureLabels(changeRequestTermKind(terminology), resolve)[action],
-        description: readableFailure(failure, hint),
-      });
-      // A refused merge usually means new commits, so show what the host has now.
+  const { actionPending, pendingAction, perform } = usePullRequestActionRunner({
+    environmentId,
+    reference: canWriteSourceControl ? reference : null,
+    headSha: shownHeadSha,
+    terminology,
+    onSent: (action) => onActed?.(action, "sent"),
+    showSuccess: (action) => action === "revert" || action === "delete-branch",
+    onFailure: (action) => {
       if (action === "merge" || action === "enable-auto-merge") refreshDetail();
       onActed?.(action, "failed");
-      return false;
-    }
-    if (action === "revert") {
-      toastManager.add({
-        type: "success",
-        title: resolve(
-          msg`Revert ${select(
-            { term: changeRequestTermKind(terminology) },
-            {
-              mr: "merge request",
-              cr: "change request",
-              other: "pull request",
-            },
-          )} opened`,
-        ),
-      });
-    }
-    if (action === "delete-branch") {
-      toastManager.add({ type: "success", title: resolve(msg("Branch deleted")) });
-    }
-    if (pullRequestActionNeedsHostRefresh(action)) {
-      void refetchFromHost();
-    } else {
-      // The action command already showed the reply in the detail or re-read it.
-      activityQuery.refresh();
-      nativeStackQuery.refresh();
-    }
-    onActed?.(action, "done", result.value);
-    return true;
-  };
-
-  const perform = async (
-    action: PullRequestAction,
-    method?: PullRequestMergeMethod,
-    updateMethod?: PullRequestUpdateMethod,
-  ) => {
-    if (!canWriteSourceControl || pendingAction !== null) return false;
-    setPendingAction(action);
-    return finishAction(action, method, updateMethod);
-  };
+    },
+    onSuccess: (action, reply) => {
+      if (pullRequestActionNeedsHostRefresh(action)) {
+        void refetchFromHost();
+      } else {
+        activityQuery.refresh();
+        nativeStackQuery.refresh();
+      }
+      onActed?.(action, "done", reply);
+    },
+  });
 
   const performCommentAction = async (body: string, action: "close" | "reopen") => {
-    if (!canWriteSourceControl || pendingAction !== null) return { commentPosted: false };
-    setPendingAction(action);
-    const commentResult = await postComment({
-      environmentId,
-      input: { ...reference, body },
+    let commentPosted = false;
+    const actionSucceeded = await perform(action, undefined, undefined, async () => {
+      const result = await postComment({ environmentId, input: { ...reference, body } });
+      if (result._tag === "Failure") {
+        toastManager.add({ type: "error", title: resolve(msg("Could not post the comment")) });
+        return false;
+      }
+      commentPosted = true;
+      return true;
     });
-    if (commentResult._tag === "Failure") {
-      setPendingAction(null);
-      toastManager.add({ type: "error", title: resolve(msg("Could not post the comment")) });
-      return { commentPosted: false };
-    }
-    const actionSucceeded = await finishAction(action);
-    // Refresh the posted comment even if the subsequent state change fails.
-    if (!actionSucceeded) refreshDetail();
-    return { commentPosted: true };
+    if (commentPosted && !actionSucceeded) refreshDetail();
+    return { commentPosted };
   };
 
   type ThreadTask = {

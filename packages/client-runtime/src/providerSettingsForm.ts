@@ -92,6 +92,26 @@ function fieldAcceptsString(
 // Field text authored in contracts and the provider and source-control packages, which the server
 // also imports. Keyed by that English; text not listed here shows as authored.
 const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
+  ["Binary path", msg("Binary path")],
+  [
+    "Use the latest installed CLI automatically, select a detected path, or enter a path manually.",
+    msg(
+      "Use the latest installed CLI automatically, select a detected path, or enter a path manually.",
+    ),
+  ],
+  ["CODEX_HOME path", msg("CODEX_HOME path")],
+  [
+    "The default account uses the Codex CLI home. New additional accounts get a folder in Liverary's server data directory.",
+    msg(
+      "The default account uses the Codex CLI home. New additional accounts get a folder in Liverary's server data directory.",
+    ),
+  ],
+  [
+    "The default account uses the Claude Code config directory. New additional accounts get a folder in Liverary's server data directory.",
+    msg(
+      "The default account uses the Claude Code config directory. New additional accounts get a folder in Liverary's server data directory.",
+    ),
+  ],
   ["Command", msg({ context: "settings field, the program a provider runs" })`Command`],
   ["Config folder", msg("Config folder")],
   ["Account folder", msg("Account folder")],
@@ -147,7 +167,7 @@ export function packageFieldText(text: string, resolve: M): string {
 }
 
 /** An unset select shows, and acts as, its first option. */
-function readSelectValue(
+export function readSelectValue(
   config: unknown,
   key: string,
   options: ReadonlyArray<ProviderSettingsFormOption> | undefined,
@@ -189,7 +209,7 @@ export function deriveProviderSettingsFields(
       if (
         definition.driverKind === "codex" &&
         key === "shadowHomePath" &&
-        !hasConfiguredValue(value, key)
+        !readProviderConfigString(value, key).trim()
       )
         return [];
       const visibleWhen = formAnnotation.visibleWhen;

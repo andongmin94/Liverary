@@ -20,6 +20,7 @@ describe("ProviderSettingsForm helpers", () => {
     expect(keys()).toContain("homePath");
     expect(keys()).not.toContain("shadowHomePath");
     expect(keys({ homePath: "~/.codex", shadowHomePath: "" })).not.toContain("shadowHomePath");
+    expect(keys({ shadowHomePath: "   " })).not.toContain("shadowHomePath");
     expect(keys({ shadowHomePath: "~/saved-codex-home" })).toContain("shadowHomePath");
   });
 

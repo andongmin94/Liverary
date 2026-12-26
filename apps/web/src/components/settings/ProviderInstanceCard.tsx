@@ -62,7 +62,8 @@ import type {
   ProviderClientDefinition,
   ProviderEnvironmentField,
 } from "@liverary/provider-core/client";
-import { deriveProviderSettingsFields, ProviderSettingsForm } from "./ProviderSettingsForm";
+import { deriveProviderSettingsFields } from "@liverary/client-runtime/provider-settings-form";
+import { ProviderSettingsForm } from "./ProviderSettingsForm";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";

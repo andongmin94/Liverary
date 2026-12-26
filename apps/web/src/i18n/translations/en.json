@@ -13643,10 +13643,6 @@
   "b700ff2af8ed3e44": "Auto-merge enabled",
   "b92f8d767141ea49": "Auto-merge disabled",
   "93259773fdc92700": "Workflows approved",
-  "2d388b5fe6a02fcc": "Could not enable auto-merge",
-  "739c6af9b23c2762": "Could not disable auto-merge",
-  "4567f447ab644255": "The host refused it. Check that you have write access, and that the base branch has not diverged in a way the host cannot merge.",
-  "5aeab156de5a401f": "The host refused it. Check that auto-merge is enabled for this repository and that you have write access.",
   "7d63b633f9abbc41": [
     [
       "total",
@@ -15911,16 +15907,11 @@
   "5c23fb5b38762b09": "GCP project",
   "fddda8ab066bb6b8": "GCP location",
   "68ef4fc97532f710": "Access token",
-  "c70da95957fbc4d7": "API token",
-  "1d089571ab447acf": "Token",
-  "54d4c057eb766ef7": "Custom Codex home and config directory.",
   "2e4a6392eaf22792": "Account-specific Codex home. Keeps auth.json separate while sharing state from CODEX_HOME.",
   "3942eafaea191250": "Additional CLI arguments passed to codex app-server on session start.",
-  "64c54bc5fecc68d1": "Custom Claude home and config directory. Keeps .claude.json and .claude separate.",
   "a3b693fb7ca3174e": "Additional CLI arguments passed on session start.",
   "551d98dc74df638a": "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
   "82b13c46005c2eab": "When to compact an idle thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Overrides the default in Providers > Advanced.",
-  "64565bcf0b25ff9e": "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.",
   "d7577da004121503": "Gemini or Vertex AI express key. Stored separately on the host.",
   "2dffea5b1668724a": "Required for Gemini Enterprise. Agent Platform uses it when no API key is set.",
   "ffa97dd5c4bd21b8": "Region for Gemini Enterprise or Agent Platform.",
@@ -22282,5 +22273,6 @@
   "923bdaf621ef007b": "devices browsers sessions access revoke last connected everywhere",
   "bac62ec12d456c64": "Start with every session",
   "18865b1ff5d8d40d": "Agents otherwise start it when they first use one of its tools. Turn this on for a server that watches files or opens a port.",
-  "b73946f6b3e65d89": "Liverary already has a server with this name."
+  "b73946f6b3e65d89": "Liverary already has a server with this name.",
+  "a2bf70cefa433fe2": ["Could not read some scheduled tasks on ", ["label"], " (", ["count"], ")"]
 }

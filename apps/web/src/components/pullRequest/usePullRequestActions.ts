@@ -13,6 +13,7 @@ import type {
   PullRequestMergeMethod,
   PullRequestRef,
   PullRequestSummary,
+  PullRequestUpdateMethod,
 } from "@liverary/contracts/pullRequest";
 import { useMessages, msg, select, plural, part } from "gt-react";
 import { useRef, useState } from "react";
@@ -164,8 +165,8 @@ const actionFailureLabels = (
     )}`,
   ),
   "update-branch": m(msg("Could not update this branch")),
-  "enable-auto-merge": m(msg("Could not enable auto-merge")),
-  "disable-auto-merge": m(msg("Could not disable auto-merge")),
+  "enable-auto-merge": m(msg("Could not turn on auto-merge")),
+  "disable-auto-merge": m(msg("Could not turn off auto-merge")),
   revert: m(
     msg`Could not open a revert ${select(
       { term },
@@ -197,16 +198,18 @@ const actionFailureHints = (
   ),
   "update-branch": m(
     msg(
-      "The host refused it. Check that you have write access, and that the base branch has not diverged in a way the host cannot merge.",
+      "The host refused it. Check that you have write access to the branch (a fork branch also needs its author to allow edits from maintainers), and that it does not conflict with the base.",
     ),
   ),
   "enable-auto-merge": m(
     msg(
-      "The host refused it. Check that auto-merge is enabled for this repository and that you have write access.",
+      "The host refused it. Check that this repository allows auto-merge, that you have write access, and that there is something left for it to wait on.",
     ),
   ),
   "disable-auto-merge": m(
-    msg("The host refused it. Check that you have write access to this repository."),
+    msg(
+      "The host refused it. Check that you have write access, and that the merge has not already happened.",
+    ),
   ),
   revert: m(
     msg`The host refused it. Check that you have write access and that this ${select(
@@ -230,11 +233,17 @@ const actionFailureHints = (
   ),
 });
 
+const UPDATE_BRANCH_REBASE_FAILURE_HINT = msg(
+  "The host refused it. A rebase stops at the first commit that does not apply cleanly; updating with a merge commit may still work.",
+);
+
 export function usePullRequestActionRunner({
   environmentId,
   reference,
   headSha,
   terminology,
+  onSent,
+  showSuccess,
   onSuccess,
   onFailure,
   resolveMergeMethod,
@@ -243,6 +252,8 @@ export function usePullRequestActionRunner({
   reference: PullRequestRef | null;
   /** The head on screen, which a merge is pinned to. */
   headSha?: string | undefined;
+  onSent?: (action: PullRequestAction) => void;
+  showSuccess?: (action: PullRequestAction) => boolean;
   onFailure?: (action: PullRequestAction) => void;
   terminology: ChangeRequestTerminology;
   onSuccess?: (action: PullRequestAction, reply: PullRequestSummary | undefined) => void;
@@ -270,38 +281,52 @@ export function usePullRequestActionRunner({
   const pendingAction = actionKey === null ? null : (pendingActions.get(actionKey) ?? null);
   const actionPending = pendingAction !== null;
 
-  const perform = async (action: PullRequestAction, method?: PullRequestMergeMethod) => {
-    if (actionKey === null || reference === null || pendingRef.current.has(actionKey)) return;
+  const perform = async (
+    action: PullRequestAction,
+    method?: PullRequestMergeMethod,
+    updateMethod?: PullRequestUpdateMethod,
+    beforeSend?: () => Promise<boolean>,
+  ) => {
+    if (actionKey === null || reference === null || pendingRef.current.has(actionKey)) return false;
     pendingRef.current.set(actionKey, action);
     setPendingActions(new Map(pendingRef.current));
-    const result = await runAction({
-      environmentId,
-      input: {
-        ...reference,
-        action,
-        ...mergeHeadPin(action, headSha),
-        ...(method ? { mergeMethod: method } : resolveMergeMethod ? { resolveMergeMethod } : {}),
-      },
-    });
-    pendingRef.current.delete(actionKey);
-    setPendingActions(new Map(pendingRef.current));
-    if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: actionFailureLabels(changeRequestTermKind(terminology), m)[action],
-        description: readableFailure(
-          squashAtomCommandFailure(result),
-          actionFailureHints(changeRequestTermKind(terminology), m)[action],
-        ),
+    const send = async () => {
+      if (beforeSend && !(await beforeSend())) return false;
+      onSent?.(action);
+      const result = await runAction({
+        environmentId,
+        input: {
+          ...reference,
+          action,
+          ...mergeHeadPin(action, headSha),
+          ...(method ? { mergeMethod: method } : resolveMergeMethod ? { resolveMergeMethod } : {}),
+          ...(updateMethod ? { updateMethod } : {}),
+        },
       });
-      onFailure?.(action);
-      return;
-    }
-    toastManager.add({
-      type: "success",
-      title: actionSuccessLabels(changeRequestTermKind(terminology), m)[action],
+      const term = changeRequestTermKind(terminology);
+      if (result._tag === "Failure") {
+        const hint =
+          updateMethod === "rebase"
+            ? m(UPDATE_BRANCH_REBASE_FAILURE_HINT)
+            : actionFailureHints(term, m)[action];
+        toastManager.add({
+          type: "error",
+          title: actionFailureLabels(term, m)[action],
+          description: readableFailure(squashAtomCommandFailure(result), hint),
+        });
+        onFailure?.(action);
+        return false;
+      }
+      if (showSuccess?.(action) ?? true) {
+        toastManager.add({ type: "success", title: actionSuccessLabels(term, m)[action] });
+      }
+      onSuccess?.(action, result.value);
+      return true;
+    };
+    return send().finally(() => {
+      pendingRef.current.delete(actionKey);
+      setPendingActions(new Map(pendingRef.current));
     });
-    onSuccess?.(action, result.value);
   };
 
   return { actionPending, pendingAction, perform };

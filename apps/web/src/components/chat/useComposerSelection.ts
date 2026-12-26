@@ -9,9 +9,9 @@ import { useMessages } from "gt-react";
 import {
   type ComposerThreadTarget,
   composerTargetKey,
-  isSameModel,
   useComposerDraftStore,
 } from "../../composerDraftStore";
+import { isSameModel } from "../../composerDraftModel";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import type { deriveThreadStructureRuntime } from "@liverary/client-runtime/state/thread-execution";

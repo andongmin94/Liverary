@@ -50,7 +50,6 @@ import { createMemoryStorage, createDeferredStorage } from "./lib/storage";
 import {
   COMPOSER_DRAFT_STORAGE_KEY,
   subscribeComposerDraftModelReconciliation,
-  deriveEffectiveComposerModelState,
   checkoutPullRequestUrlToLink,
   clearComposerDraftsEnvironment,
   composerTargetKey,
@@ -71,6 +70,7 @@ import {
   DraftId,
   finalizePromotedDraftThreadByRef,
 } from "./composerDraftStore";
+import { deriveEffectiveComposerModelState } from "./composerDraftModel";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
 import { getPreparingComposerImages } from "./components/chat/preparingImageStore";
 import { addPreparingComposerImages } from "./components/chat/preparingComposerImages";

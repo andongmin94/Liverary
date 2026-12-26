@@ -1,3 +1,4 @@
+import { unconfirmedQueuedMessages } from "./useChatQueue";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -131,8 +132,6 @@ export function QueuedRunsControl({
   const queueListId = useId();
   const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
   const steerInFlightRef = useRef(false);
-  // Run-only acknowledgements can resurrect pending rows after cancellation or startup.
-  const acknowledgedMessageIds = new Set((projection?.messages ?? []).map((message) => message.id));
   const queuedImageAttachmentResources = queuedImageResources(projection);
   const queuedImageAttachmentUrls = useAssetUrls(
     props.environmentId,
@@ -153,8 +152,9 @@ export function QueuedRunsControl({
       return url && resource ? [[resource.attachmentId, url] as const] : [];
     }),
   );
-  const optimisticQueued = props.optimisticMessages.filter(
-    (message) => message.inputIntent === "queued_turn" && !acknowledgedMessageIds.has(message.id),
+  const optimisticQueued = unconfirmedQueuedMessages(
+    props.optimisticMessages,
+    projection?.messages,
   );
   const items = [
     ...queued.map(({ run, text, attachments, context, message }, serverIndex) => ({

@@ -115,6 +115,7 @@ import * as ProviderInstallationGate from "../../provider/ProviderInstallationGa
 import { withInlineContext } from "../ContextHandoffDelivery.ts";
 import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.ts";
 import * as ClaudeAdapter from "./ClaudeAdapter.ts";
+import * as ClaudeRequestPolicy from "./claudeRequestPolicy.ts";
 import {
   ClaudeSdkFrames,
   claudeRunnerError,
@@ -1753,7 +1754,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
 
 describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mode", () => {
   it("marks asks that full access could not auto-allow and strips ANSI from the CLI's reason", () => {
-    const presentation = ClaudeAdapter.claudeApprovalPresentation({
+    const presentation = ClaudeRequestPolicy.claudeApprovalPresentation({
       permissionMode: "bypassPermissions",
       prompt: 'Claude wants to run rm -r -- "$rr/$h"',
       callbackOptions: {
@@ -1773,7 +1774,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
 
   // regression: #15892 #27854 explicit refusals stay user_reject and preserve user feedback
   it("keeps explicit user refusals as user_reject and scopes session permission updates", () => {
-    const plain = ClaudeAdapter.permissionResultFromDecision({
+    const plain = ClaudeRequestPolicy.permissionResultFromDecision({
       toolName: "Bash",
       decision: "decline",
       toolInput: { command: "make" },
@@ -1786,7 +1787,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       assert.equal(plain.interrupt, undefined);
     }
 
-    const withFeedback = ClaudeAdapter.permissionResultFromDecision({
+    const withFeedback = ClaudeRequestPolicy.permissionResultFromDecision({
       toolName: "Bash",
       decision: "decline",
       toolInput: { command: "make" },
@@ -1802,7 +1803,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       );
     }
 
-    const scoped = ClaudeAdapter.permissionResultFromDecision({
+    const scoped = ClaudeRequestPolicy.permissionResultFromDecision({
       toolName: "Bash",
       decision: "acceptForSession",
       toolInput: { command: "git status" },
@@ -1825,7 +1826,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       },
     ]);
 
-    const managed = ClaudeAdapter.permissionResultFromDecision({
+    const managed = ClaudeRequestPolicy.permissionResultFromDecision({
       toolName: "Edit",
       decision: "acceptForSession",
       toolInput: {},
@@ -1850,7 +1851,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       },
     ]);
 
-    const wholeTool = ClaudeAdapter.permissionResultFromDecision({
+    const wholeTool = ClaudeRequestPolicy.permissionResultFromDecision({
       toolName: "mcp__liverary__custom_tool",
       decision: "acceptForSession",
       toolInput: {},
@@ -5306,7 +5307,7 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
       "allow_once_only",
     ]) {
       assert.deepEqual(
-        ClaudeAdapter.claudeMcpElicitationAcceptance({
+        ClaudeRequestPolicy.claudeMcpElicitationAcceptance({
           serverName: "deploys",
           message: "Deploy web?",
           mode: "form",

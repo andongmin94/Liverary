@@ -507,6 +507,17 @@ const decodeRow = Effect.fnUntraced(
     ),
 );
 
+// Both list paths skip only invalid records. Database and policy failures remain visible.
+const decodeListedRow = (row: ScheduledTaskRow) =>
+  decodeRow(row).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning("Skipping undecodable schedule task row", {
+        taskId: row.task_id,
+        cause,
+      }).pipe(Effect.as(null)),
+    ),
+  );
+
 export const listDueTasks = Effect.fn("ScheduledTaskService.listDueTasks")(function* (
   now: DateTime.DateTime,
 ) {
@@ -519,24 +530,16 @@ export const listDueTasks = Effect.fn("ScheduledTaskService.listDueTasks")(funct
   `.pipe(NodeSqliteClient.readOnly);
   const tasks: ScheduledTask[] = [];
   for (const row of rows) {
-    const decoded = yield* Effect.result(decodeRow(row));
-    if (Result.isSuccess(decoded)) {
-      const task = decoded.success;
-      if (task.nextRunAt === null) continue;
-      const dueAt = DateTime.make(task.nextRunAt);
-      if (Option.isNone(dueAt)) {
-        yield* Effect.logWarning("Skipping schedule task row with invalid next_run_at", {
-          taskId: row.task_id,
-        });
-      } else if (DateTime.isLessThanOrEqualTo(dueAt.value, now)) {
-        // Expanded years such as +010000 sort before ordinary ISO dates in SQLite.
-        tasks.push(task);
-      }
-    } else {
-      yield* Effect.logWarning("Skipping undecodable schedule task row", {
+    const task = yield* decodeListedRow(row);
+    if (task === null || task.nextRunAt === null) continue;
+    const dueAt = DateTime.make(task.nextRunAt);
+    if (Option.isNone(dueAt)) {
+      yield* Effect.logWarning("Skipping schedule task row with invalid next_run_at", {
         taskId: row.task_id,
-        cause: decoded.failure,
       });
+    } else if (DateTime.isLessThanOrEqualTo(dueAt.value, now)) {
+      // Expanded years such as +010000 sort before ordinary ISO dates in SQLite.
+      tasks.push(task);
     }
   }
   return tasks;
@@ -650,9 +653,13 @@ export const layer = Layer.effect(
 
     const listRows = Effect.fn("ScheduledTaskService.listRows")(function* () {
       const rows = yield* selectAllRows();
-      return yield* Effect.forEach(rows, (row) => decodeRow(row).pipe(Effect.map(withPolicy)), {
-        concurrency: 1,
-      });
+      const tasks: ScheduledTask[] = [];
+      for (const row of rows) {
+        const task = yield* decodeListedRow(row);
+        if (task !== null) tasks.push(withPolicy(task));
+      }
+      const skippedCount = rows.length - tasks.length;
+      return skippedCount === 0 ? { tasks } : { tasks, skippedCount };
     });
 
     const getRows = (id: ScheduledTaskId) =>
@@ -2217,8 +2224,8 @@ export const layer = Layer.effect(
 
     const list: ScheduledTaskService["Service"]["list"] = () =>
       listRows().pipe(
-        Effect.map((tasks) => ({
-          tasks,
+        Effect.map((result) => ({
+          ...result,
           timeZone: DateTime.zoneToString(DateTime.zoneMakeLocal()),
         })),
         Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),

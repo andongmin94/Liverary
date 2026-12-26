@@ -64,6 +64,7 @@ const state = vi.hoisted(() => ({
   connected: true,
   pendingPhase: null as "connecting" | "connected" | null,
   tasksLoaded: true,
+  skippedCount: undefined as number | undefined,
   remove: vi.fn(),
   tasks: [] as ScheduledTask[],
   secondary: false,
@@ -88,6 +89,7 @@ function setup() {
   state.connected = true;
   state.pendingPhase = null;
   state.tasksLoaded = true;
+  state.skippedCount = undefined;
   state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
   state.tasks = [task];
   state.secondary = false;
@@ -179,7 +181,7 @@ vi.mock(import("../../state/query"), async (original) => ({
     data:
       request === null || request === threadFamilyRead
         ? request
-        : { tasks: state.tasksLoaded ? state.tasks : [] },
+        : { tasks: state.tasksLoaded ? state.tasks : [], skippedCount: state.skippedCount },
     error: null,
     isPending: false,
     refresh: vi.fn(),
@@ -361,6 +363,18 @@ describe("ScheduledTasksSettings", () => {
     await expect
       .element(page.getByRole("button", { name, exact: true }), { timeout: 3_000 })
       .toBeVisible();
+  });
+
+  it("keeps healthy tasks usable while reporting unreadable rows until the list recovers", async () => {
+    setup();
+    state.skippedCount = 2;
+    await using screen = await render(<ScheduledTasksSettings />);
+    const warning = screen.getByText("Laptop에서 예약 작업 2개를 읽지 못했습니다.");
+    await expect.element(warning).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Review issues 작업" })).toBeEnabled();
+    state.skippedCount = undefined;
+    await screen.rerender(<ScheduledTasksSettings />);
+    await expect.element(warning).not.toBeInTheDocument();
   });
 
   it("shows loading instead of disconnected while a machine's config is pending", async () => {

@@ -22,11 +22,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
-import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
-import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -52,8 +50,6 @@ import { isOriginRefShadowedByLocal, refSearchMatcher } from "@liverary/shared/g
 import { RAISE_OOM_SCORE_LINE } from "@liverary/shared/AgentScope";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as KeyedLock from "@liverary/shared/KeyedLock";
-import { compactTraceAttributes } from "@liverary/shared/observability";
-import { decodeJsonResult } from "@liverary/shared/schemaJson";
 import { resolveSpawnCommand, runsGitWithoutConsole } from "@liverary/shared/shell";
 import { parseLiveraryProjectFile } from "@liverary/shared/liveraryProjectFile";
 import { resolveProjectFileBackedSetting } from "@liverary/shared/projectSettings";
@@ -100,6 +96,7 @@ import {
   REVIEW_METADATA_MAX_OUTPUT_BYTES,
 } from "./gitDiffStats.ts";
 import { makeGitReviewFingerprints } from "./gitReviewFingerprints.ts";
+import { decodeTrace2Record, createTrace2Monitor } from "./GitTrace2.ts";
 
 const CHECKPOINT_REFS_PREFIX_SLASH = `${CHECKPOINT_REFS_PREFIX}/`;
 
@@ -280,11 +277,6 @@ const NON_REPOSITORY_REMOTE_STATUS_DETAILS = Object.freeze<GitVcsDriver.GitRemot
   behindCount: 0,
   aheadOfDefaultCount: 0,
 });
-
-type TraceTailState = {
-  processedChars: number;
-  remainder: string;
-};
 
 class StatusRemoteRefreshCacheKey extends Data.Class<{
   gitCommonDir: string;
@@ -948,233 +940,6 @@ function isHttpTransferFailure(stderr: string): boolean {
       ),
     );
 }
-
-interface Trace2Monitor {
-  readonly env: NodeJS.ProcessEnv;
-  readonly flush: Effect.Effect<void, never>;
-}
-
-const nowUnixNano = DateTime.now.pipe(
-  Effect.map((now) => BigInt(DateTime.toEpochMillis(now)) * 1_000_000n),
-);
-
-const addCurrentSpanEvent =
-  /* This helper annotates the existing operation span. */
-  Effect.fnUntraced(
-    function* (name: string, attributes: Record<string, unknown>) {
-      const span = yield* Effect.currentSpan;
-      const timestamp = yield* nowUnixNano;
-      yield* Effect.sync(() => {
-        span.event(name, timestamp, compactTraceAttributes(attributes));
-      });
-    },
-    Effect.catchTags({
-      NoSuchElementError: () => Effect.void,
-    }),
-  );
-
-// Nested Git processes share the trace file but reuse child IDs in their own sessions.
-function trace2ChildKey(record: Record<string, unknown>): string | null {
-  const childId = record.child_id;
-  if (typeof childId === "number" || typeof childId === "string") {
-    return typeof record.sid === "string" ? `${record.sid}\n${childId}` : String(childId);
-  }
-  const hookName = record.hook_name;
-  return typeof hookName === "string" && hookName.trim().length > 0 ? hookName.trim() : null;
-}
-
-const Trace2Record = Schema.Record(Schema.String, Schema.Unknown);
-const decodeTrace2Record = decodeJsonResult(Trace2Record);
-
-const createTrace2Monitor = Effect.fnUntraced(function* (
-  input: Pick<GitVcsDriver.ExecuteGitInput, "operation" | "cwd" | "args">,
-  progress: GitVcsDriver.ExecuteGitProgress | undefined,
-): Effect.fn.Return<
-  Trace2Monitor,
-  PlatformError.PlatformError,
-  Scope.Scope | FileSystem.FileSystem | Path.Path
-> {
-  if (!progress?.onHookStarted && !progress?.onHookFinished) {
-    return {
-      env: {},
-      flush: Effect.void,
-    };
-  }
-
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  // Git's detached auto-maintenance inherits GIT_TRACE2_EVENT and can append after the command
-  // exits, so removing the directory can fail with ENOTEMPTY. A leftover temp file is harmless.
-  const traceFilePath = yield* Effect.acquireRelease(
-    fs.makeTempFile({ prefix: `liverary-git-trace2-${process.pid}-`, suffix: ".json" }),
-    (file) => Effect.ignore(fs.remove(path.dirname(file), { recursive: true })),
-  );
-  const hookStartByChildKey = new Map<
-    string,
-    { hookName: string; startedAtMs: number; sid: string | undefined; nested: boolean }
-  >();
-  // A hook is nested when its Git's session descends from one already seen (`<parent>/<child>`), or
-  // when another session's hook is still running (a hook's Git that dropped the parent SID). The
-  // first session is not assumed to be the command: a `git` wrapper may run Git before the push.
-  const seenSids = new Set<string>();
-  const isNestedHook = (sid: string | undefined): boolean => {
-    if (typeof sid === "string") {
-      for (const seenSid of seenSids) {
-        if (sid.startsWith(`${seenSid}/`)) {
-          return true;
-        }
-      }
-    }
-    for (const activeHook of hookStartByChildKey.values()) {
-      if (activeHook.sid !== sid) {
-        return true;
-      }
-    }
-    return false;
-  };
-  const traceTailState = yield* Ref.make<TraceTailState>({
-    processedChars: 0,
-    remainder: "",
-  });
-
-  const handleTraceLine = Effect.fn("handleTraceLine")(function* (line: string) {
-    const trimmedLine = line.trim();
-    if (trimmedLine.length === 0) {
-      return;
-    }
-
-    const traceRecord = decodeTrace2Record(trimmedLine);
-    if (Result.isFailure(traceRecord)) {
-      yield* Effect.logDebug(
-        `GitVcsDriver.trace2: failed to parse trace line for ${input.operation} in ${input.cwd} (${input.args.length} arguments)`,
-        traceRecord.failure,
-      );
-      return;
-    }
-
-    const event = traceRecord.success.event;
-    const sid = typeof traceRecord.success.sid === "string" ? traceRecord.success.sid : undefined;
-    if (sid !== undefined) {
-      seenSids.add(sid);
-    }
-    const childKey = trace2ChildKey(traceRecord.success);
-    if (childKey === null) {
-      return;
-    }
-    const started = hookStartByChildKey.get(childKey);
-    const hookNameFromEvent =
-      typeof traceRecord.success.hook_name === "string" ? traceRecord.success.hook_name.trim() : "";
-    const hookName = hookNameFromEvent.length > 0 ? hookNameFromEvent : (started?.hookName ?? "");
-    if (hookName.length === 0) {
-      return;
-    }
-
-    if (event === "child_start") {
-      if (traceRecord.success.child_class !== "hook") {
-        return;
-      }
-      const now = yield* DateTime.now;
-      hookStartByChildKey.set(childKey, {
-        hookName,
-        startedAtMs: DateTime.toEpochMillis(now),
-        sid,
-        nested: isNestedHook(sid),
-      });
-      yield* addCurrentSpanEvent("git.hook.started", {
-        hookName,
-      });
-      if (progress.onHookStarted) {
-        yield* progress.onHookStarted(hookName);
-      }
-      return;
-    }
-
-    if (event === "child_exit" && started) {
-      hookStartByChildKey.delete(childKey);
-      const code = traceRecord.success.code;
-      const exitCode = typeof code === "number" && Number.isInteger(code) ? code : null;
-      const now = yield* DateTime.now;
-      const durationMs = Math.max(0, DateTime.toEpochMillis(now) - started.startedAtMs);
-      yield* addCurrentSpanEvent("git.hook.finished", {
-        hookName: started.hookName,
-        exitCode,
-        durationMs,
-      });
-      if (progress.onHookFinished) {
-        yield* progress.onHookFinished({
-          hookName: started.hookName,
-          exitCode,
-          durationMs,
-          nested: started.nested,
-        });
-      }
-    }
-  });
-
-  const deltaMutex = yield* Semaphore.make(1);
-  const readTraceDelta = deltaMutex.withPermit(
-    fs.readFileString(traceFilePath).pipe(
-      Effect.flatMap((contents) =>
-        Effect.uninterruptible(
-          Ref.modify(traceTailState, ({ processedChars, remainder }) => {
-            if (contents.length <= processedChars) {
-              return [[], { processedChars, remainder }];
-            }
-
-            const appended = contents.slice(processedChars);
-            const combined = remainder + appended;
-            const lines = combined.split("\n");
-            const nextRemainder = lines.pop() ?? "";
-
-            return [
-              lines.map((line) => line.replace(/\r$/, "")),
-              {
-                processedChars: contents.length,
-                remainder: nextRemainder,
-              },
-            ];
-          }).pipe(
-            Effect.flatMap((lines) => Effect.forEach(lines, handleTraceLine, { discard: true })),
-          ),
-        ),
-      ),
-      Effect.ignore({ log: true }),
-    ),
-  );
-  const traceFileName = path.basename(traceFilePath);
-  yield* Stream.runForEach(fs.watch(traceFilePath), (event) => {
-    const eventPath = event.path;
-    const isTargetTraceEvent =
-      eventPath === traceFilePath ||
-      eventPath === traceFileName ||
-      path.basename(eventPath) === traceFileName;
-    if (!isTargetTraceEvent) return Effect.void;
-    return readTraceDelta;
-  }).pipe(Effect.ignoreCause({ log: true }), Effect.forkScoped);
-
-  const finalizeTrace2Monitor = Effect.fn("finalizeTrace2Monitor")(function* () {
-    yield* readTraceDelta;
-    const finalLine = yield* Ref.modify(traceTailState, ({ processedChars, remainder }) => [
-      remainder.trim(),
-      {
-        processedChars,
-        remainder: "",
-      },
-    ]);
-    if (finalLine.length > 0) {
-      yield* handleTraceLine(finalLine);
-    }
-  });
-
-  yield* Effect.addFinalizer(finalizeTrace2Monitor);
-
-  return {
-    env: {
-      GIT_TRACE2_EVENT: traceFilePath,
-    },
-    flush: readTraceDelta,
-  };
-});
 
 const GIT_CHECKOUT_PROGRESS_LINE = /Updating files:\s+(\d+)%\s+\((\d+)\/(\d+)\)/;
 

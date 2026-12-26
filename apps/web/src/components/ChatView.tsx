@@ -7,7 +7,7 @@ import {
   threadRuntimeIsActive,
   type ThreadStructure,
 } from "@liverary/client-runtime/state/shell";
-import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
@@ -86,7 +86,6 @@ import type {
 } from "@liverary/contracts/composerContext";
 import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import type { PreviewAnnotationPayload } from "@liverary/contracts/ipc";
-import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import {
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
@@ -127,12 +126,12 @@ import {
   threadLimitNoticeResetAt,
 } from "@liverary/client-runtime/state/thread-execution";
 import {
-  getUserQueuedThreadRuns,
   hasPendingMergeBack,
   threadSupportsProviderHandoff,
 } from "@liverary/client-runtime/state/thread-workflows";
-import { resolvePendingHandoff } from "@liverary/client-runtime/handoff";
-import { HandoffRow, PendingMergeBackRow } from "./chat/V2LifecycleRow";
+import { usePendingHandoffRow } from "./chat/usePendingHandoffRow";
+import { useChatQueue } from "./chat/useChatQueue";
+import { PendingMergeBackRow } from "./chat/V2LifecycleRow";
 import {
   parseScopedThreadKey,
   scopedThreadKey,
@@ -212,7 +211,7 @@ import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { isEditableFocused } from "../lib/editableFocus";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@liverary/shared/keybindings";
-import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybindings";
+import { shortcutLabelForCommand } from "../keybindings";
 import { cn, newMessageId } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
@@ -2040,21 +2039,14 @@ export default function ChatView(props: ChatViewProps) {
     hasMessages && serverConfig?.environment.capabilities.freshContext === true;
   const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
   const freshSessionPending = freshSessionAvailable && freshSessionArmed;
-  const pendingHandoffSelection =
-    (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
-    composerThreadModelSelection;
-  const pendingHandoffSelectionUsable = providerInstanceEntries.some(
-    (entry) =>
-      entry.instanceId === pendingHandoffSelection?.instanceId &&
-      entry.enabled &&
-      entry.isAvailable,
-  );
   const pendingHandoff = usePendingHandoffRow(
     environmentId,
     providerEnvironmentId,
     gitCwd,
     useThreadStructureValue(routeThreadDetailRef, selectPendingHandoffSource),
-    pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
+    (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
+      composerThreadModelSelection,
+    providerInstanceEntries,
     freshSessionPending,
   );
   // A send in flight is already taking the merged context along.
@@ -2572,27 +2564,12 @@ export default function ChatView(props: ChatViewProps) {
   const onComposerResumeStable = useStableCallback(onResume);
   // Rebuilt on every item update but only read from key handlers, so the composer can skip those.
   const readPromptHistoryStable = useStableCallback(readPromptHistory);
-  const steerShortcuts = effectiveShortcutsForCommand(keybindings, "thread.steerQueuedMessage", {
-    context: { terminalFocus: false },
-  });
-  const steerShortcut =
-    (steerShortcuts[0]?.key === "enter" &&
-    steerShortcuts[0].modKey &&
-    steerShortcuts[0].shiftKey &&
-    !steerShortcuts[0].altKey &&
-    !steerShortcuts[0].ctrlKey &&
-    !steerShortcuts[0].metaKey
-      ? steerShortcuts.find(
-          (shortcut) =>
-            shortcut.key === "enter" &&
-            shortcut.ctrlKey &&
-            !shortcut.metaKey &&
-            !shortcut.shiftKey &&
-            !shortcut.altKey,
-        )
-      : undefined) ??
-    steerShortcuts[0] ??
-    null;
+  const { hasQueuedTurns, steerShortcut, scrollToEndSummary } = useChatQueue(
+    serverProjection,
+    optimisticUserMessages,
+    keybindings,
+    childInputNow?.waitingLabel,
+  );
   const queuedRunsControl =
     isServerThread && activeThread ? (
       <>
@@ -2657,34 +2634,9 @@ export default function ChatView(props: ChatViewProps) {
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
-  const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
-  // The queue control is mounted for every server thread but joins the footer only while it shows
-  // something, by its own rule: an optimistic message stops counting once the server has it.
-  const hasQueuedTurns =
-    queuedRunCount > 0 ||
-    optimisticUserMessages.some(
-      (message) =>
-        message.inputIntent === "queued_turn" &&
-        !serverProjection?.messages.some((committed) => committed.id === message.id),
-    );
   const threadOwesWorkStable = useStableCallback(
     () => hasQueuedTurns || backgroundWorkHoldsCompletion(pendingBackgroundTasks),
   );
-  const scrollToEndSummary =
-    [
-      childInputNow?.waitingLabel ?? null,
-      queuedRunCount === 0
-        ? null
-        : gt`${plural(
-            { count: queuedRunCount },
-            {
-              one: gtPart`${{ count: queuedRunCount }} queued`,
-              other: gtPart`${{ count: queuedRunCount }} queued`,
-            },
-          )}`,
-    ]
-      .filter((part) => part !== null)
-      .join(" · ") || null;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, then your queued messages.
   const timelineFooter =
@@ -3624,33 +3576,6 @@ export default function ChatView(props: ChatViewProps) {
     >
       {content}
     </FileMetadataThreadProvider>
-  );
-}
-
-// Keep a standalone handoff footer stable when provider checks only change timestamps.
-function usePendingHandoffRow(
-  environmentId: EnvironmentId,
-  providerEnvironmentId: EnvironmentId | undefined,
-  cwd: string | null,
-  projection: ReturnType<typeof selectPendingHandoffSource>,
-  selection: ModelSelection | null | undefined,
-  freshSession: boolean,
-) {
-  const providers = useAtomValue(
-    providersIgnoringCheckedAtAtom(providerEnvironmentId ?? environmentId),
-  );
-  const available = providerEnvironmentId === undefined ? EMPTY_PROVIDERS : providers;
-  const endpoints = resolvePendingHandoff(projection, selection, available, freshSession);
-  if (endpoints === null) return null;
-  return (
-    <div className="chat-content-lane">
-      <HandoffRow
-        environmentId={environmentId}
-        endpoints={endpoints}
-        providers={resolveProvidersForCwd(available, cwd)}
-        pending
-      />
-    </div>
   );
 }
 

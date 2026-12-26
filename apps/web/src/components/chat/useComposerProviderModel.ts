@@ -1,8 +1,5 @@
-import {
-  deriveEffectiveComposerModelState,
-  useComposerDraftModelState,
-  type ComposerThreadTarget,
-} from "../../composerDraftStore";
+import { useComposerDraftModelState, type ComposerThreadTarget } from "../../composerDraftStore";
+import { deriveEffectiveComposerModelState } from "../../composerDraftModel";
 import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import { ProviderDriverKind } from "@liverary/contracts/providerInstance";
 import type { ServerProvider } from "@liverary/contracts/server";

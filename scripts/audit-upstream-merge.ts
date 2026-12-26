@@ -674,15 +674,19 @@ const releaseRequestPath = ".github/liverary-release.json";
 
 export function auditUpstreamSource(
   upstreamSha: string,
+  upstreamTags: readonly string[],
   source: { tag: string; sha: string },
   request?: { upstream_tag: string; upstream_sha: string },
 ) {
   const required: string[] = [];
   if (
     !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(source.tag) ||
-    source.sha !== upstreamSha
+    source.sha !== upstreamSha ||
+    !upstreamTags.includes(source.tag)
   ) {
-    required.push("Record the merged stable tag and commit in .github/liverary-upstream.json");
+    required.push(
+      "Match .github/liverary-upstream.json to a fetched upstream/<stable tag> pointing at the merged commit",
+    );
   }
   if (request && (request.upstream_tag !== source.tag || request.upstream_sha !== source.sha)) {
     required.push("Align the release request with the upstream tag and commit embedded in the app");
@@ -783,8 +787,14 @@ export function audit(options: { base: string; upstream: string; head: string })
 
   const changed = changedFiles(base, head);
   // The last published request can predate several source-only merges.
+  const upstreamSha = git(["rev-parse", "--verify", `${upstream}^{commit}`]).trim();
+  const upstreamTags = git(["tag", "--list", "upstream/v*", "--points-at", upstreamSha])
+    .trim()
+    .split("\n")
+    .map((tag) => tag.slice("upstream/".length));
   const upstreamSource = auditUpstreamSource(
-    git(["rev-parse", "--verify", `${upstream}^{commit}`]).trim(),
+    upstreamSha,
+    upstreamTags,
     JSON.parse(showFile(head, ".github/liverary-upstream.json") || "{}"),
     changed.some(({ path }) => path === releaseRequestPath)
       ? JSON.parse(showFile(head, releaseRequestPath) || "{}")

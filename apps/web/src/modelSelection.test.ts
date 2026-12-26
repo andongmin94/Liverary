@@ -5,7 +5,7 @@ import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@liverary/contra
 import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "@liverary/shared/model";
 import { resolveProjectSettings } from "@liverary/shared/projectSettings";
-import { deriveEffectiveComposerModelState } from "./composerDraftStore";
+import { deriveEffectiveComposerModelState } from "./composerDraftModel";
 import { getComposerProviderState } from "./components/chat/composerProviderState";
 import { resolveComposerProviderSelection } from "./components/ChatView.logic";
 import { NO_PROVIDER_MODEL_SELECTION, providerInstanceEntriesFor } from "./providerInstances";

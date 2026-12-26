@@ -229,6 +229,39 @@ it.effect("loads only due tasks and skips corrupt due rows without decoding sett
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
+it.effect("keeps healthy schedules visible and subscribed when a stored row cannot be read", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const now = "2026-09-09T12:00:00.000Z";
+    const row = { enabled: 1, next: now, status: "never" };
+    yield* insertRow(sql, { ...row, id: "bad", scheduleJson: "broken" }, now);
+    yield* insertRow(sql, { ...row, id: "good" }, now);
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const list = yield* service.list();
+      assert.deepEqual(
+        list.tasks.map((task) => task.id),
+        ["good"],
+      );
+      assert.equal(list.skippedCount, 1);
+      const updates = yield* service.subscribeList().pipe(
+        Stream.take(2),
+        Stream.tap(({ tasks }) =>
+          tasks[0]?.enabled ? service.setEnabled({ id: tasks[0].id, enabled: false }) : Effect.void,
+        ),
+        Stream.runCollect,
+      );
+      assert.deepEqual(
+        updates.map(({ tasks, skippedCount }) => [tasks[0]?.enabled, skippedCount]),
+        [
+          [true, 1],
+          [false, 1],
+        ],
+      );
+    }).pipe(Effect.provide(makeScheduledTaskServiceLayer({ sql })));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 it.effect(
   "releases interrupted runs on startup and still executes due tasks, skipping corrupt rows",
   () =>

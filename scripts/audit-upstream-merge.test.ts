@@ -26,13 +26,20 @@ it("checks the source revision on every merge and the release metadata when publ
   const sha = "a".repeat(40);
   const previous = "b".repeat(40);
   const source = { tag: "v0.1.8", sha };
+  const tags = [source.tag];
   const request = { upstream_tag: source.tag, upstream_sha: sha };
-  expect(auditUpstreamSource(sha, source)).toEqual([]);
-  expect(auditUpstreamSource(sha, source, request)).toEqual([]);
-  expect(auditUpstreamSource(previous, source)).toHaveLength(1);
-  expect(auditUpstreamSource(sha, { tag: "v0.1.8-preview.1", sha })).toHaveLength(1);
-  expect(auditUpstreamSource(sha, source, { ...request, upstream_tag: "v0.1.7" })).toHaveLength(1);
-  expect(auditUpstreamSource(sha, source, { ...request, upstream_sha: previous })).toHaveLength(1);
+  expect(auditUpstreamSource(sha, tags, source)).toEqual([]);
+  expect(auditUpstreamSource(sha, tags, source, request)).toEqual([]);
+  expect(auditUpstreamSource(sha, tags, { tag: "v0.1.7", sha })).toHaveLength(1);
+  expect(auditUpstreamSource(sha, [], source)).toHaveLength(1);
+  expect(auditUpstreamSource(previous, tags, source)).toHaveLength(1);
+  expect(auditUpstreamSource(sha, tags, { tag: "v0.1.8-preview.1", sha })).toHaveLength(1);
+  expect(
+    auditUpstreamSource(sha, tags, source, { ...request, upstream_tag: "v0.1.7" }),
+  ).toHaveLength(1);
+  expect(
+    auditUpstreamSource(sha, tags, source, { ...request, upstream_sha: previous }),
+  ).toHaveLength(1);
 });
 
 it.each([

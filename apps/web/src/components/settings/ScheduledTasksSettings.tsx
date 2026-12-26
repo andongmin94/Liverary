@@ -603,6 +603,16 @@ const scheduledTasksListAtom = environmentAtomList("web-scheduled-tasks-list", (
   serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
 );
 
+function SkippedScheduledTasks({ label, count }: { label: string; count: number }) {
+  const gt = useGT();
+  return (
+    <SettingsRow
+      role="status"
+      title={gt`Could not read some scheduled tasks on ${{ label }} (${{ count }})`}
+    />
+  );
+}
+
 function ScheduledTaskEnvironmentList({
   environmentId,
   taskId,
@@ -632,6 +642,7 @@ function ScheduledTaskEnvironmentList({
       connected: index >= 0,
       pending: isServerConfigPending(environment),
       timeZone: data?.timeZone,
+      skippedCount: data?.skippedCount,
       hasAnyTask: (data?.tasks.length ?? 0) > 0,
       tasks: data?.tasks.filter((task) =>
         matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
@@ -670,11 +681,19 @@ function ScheduledTaskEnvironmentList({
     }
   }
 
-  const empty = populated.length === 0 && loaded.length > 0 && !loading;
+  const incomplete = loaded.filter((state) => state.skippedCount);
+  const empty = populated.length === 0 && loaded.length > 0 && !loading && incomplete.length === 0;
   const hiddenBySelection = loaded.some((state) => state.hasAnyTask);
   return (
     <>
       <SettingsGroup>
+        {incomplete.map(({ environment, skippedCount }) => (
+          <SkippedScheduledTasks
+            key={environment.environmentId}
+            label={settingsScopeEnvironmentLabel(environment, environments)}
+            count={skippedCount!}
+          />
+        ))}
         {populated.map(({ environment, tasks, timeZone }) => {
           const { primary, secondary } = settingsScopeEnvironmentLabels(environment, environments);
           return (
@@ -798,6 +817,7 @@ function ScheduledTaskEnvironmentSection({
     matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
   );
   const hasAnyTask = (tasksQuery.data?.tasks.length ?? 0) > 0;
+  const skippedCount = tasksQuery.data?.skippedCount;
   const linkedTask = tasks?.find((task) => task.id === taskId);
   return (
     <>
@@ -824,6 +844,9 @@ function ScheduledTaskEnvironmentSection({
           <ScheduledTaskRowsSkeleton />
         ) : (
           <>
+            {skippedCount ? (
+              <SkippedScheduledTasks label={environment.label} count={skippedCount} />
+            ) : null}
             {taskId && !linkedTask ? (
               <SettingsRow
                 title={gt`Task unavailable`}
@@ -831,7 +854,7 @@ function ScheduledTaskEnvironmentSection({
                 role="status"
               />
             ) : null}
-            {tasks.length === 0 && hasAnyTask ? (
+            {tasks.length === 0 && skippedCount ? null : tasks.length === 0 && hasAnyTask ? (
               <SettingsRow
                 title={gt`No scheduled tasks`}
                 description={gt`No tasks match this environment and project selection.`}
@@ -857,10 +880,15 @@ function ScheduledTaskEnvironmentSection({
           </>
         )}
       </SettingsSection>
-      {connected && !tasksQuery.error && tasks?.length === 0 && !hasAnyTask && onUseTemplate ? (
+      {connected &&
+      !tasksQuery.error &&
+      tasks?.length === 0 &&
+      !hasAnyTask &&
+      !skippedCount &&
+      onUseTemplate ? (
         <ScheduledTaskTemplates onUseTemplate={onUseTemplate} />
       ) : null}
-      {connected && !tasksQuery.error && tasks?.length === 0 && !hasAnyTask ? (
+      {connected && !tasksQuery.error && tasks?.length === 0 && !hasAnyTask && !skippedCount ? (
         <ScheduledTaskRunTiles />
       ) : null}
     </>

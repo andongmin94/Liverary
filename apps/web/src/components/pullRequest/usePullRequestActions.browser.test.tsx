@@ -106,6 +106,46 @@ it("blocks immediate actions when the window missed Shift being released", async
   await expect.element(close).not.toBeVisible();
 });
 
+it("holds the same request through posting a comment and releases it when posting fails", async () => {
+  setup();
+  const post = deferred<boolean>();
+  const beforeSend = vi.fn(() => post.promise);
+  state.runAction.mockResolvedValue({ _tag: "Success", value: undefined });
+  function Actions() {
+    const { perform, actionPending } = usePullRequestActionRunner({
+      environmentId: EnvironmentId.make("environment"),
+      reference: { projectId: ProjectId.make("project"), repository: "owner/repo", number: 3 },
+      terminology: sourceControlClients.get(undefined).changeRequest,
+    });
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          void perform("close", undefined, undefined, beforeSend);
+          void perform("merge");
+        }}
+      >
+        {actionPending ? "pending" : "ready"}
+      </button>
+    );
+  }
+  await using screen = await render(<Actions />);
+  const button = screen.getByRole("button");
+  await userEvent.click(button);
+  await expect.element(button).toHaveTextContent("pending");
+  expect(state.runAction).not.toHaveBeenCalled();
+  await act(async () => {
+    post.resolve(false);
+    await post.promise;
+  });
+  await expect.element(button).toHaveTextContent("ready");
+  expect(state.runAction).not.toHaveBeenCalled();
+  beforeSend.mockResolvedValueOnce(true);
+  await userEvent.click(button);
+  await vi.waitFor(() => expect(state.runAction).toHaveBeenCalledTimes(1));
+  expect(state.runAction.mock.calls[0]![0].input.action).toBe("close");
+});
+
 it("keeps pending merges with their pull request when navigating between threads", async () => {
   setup();
   const first: PullRequestRef = {
