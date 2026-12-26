@@ -119,7 +119,7 @@ const make = Effect.gen(function* () {
     const scope = yield* requireProjectScope(input.projectId);
     return {
       ...scope,
-      key: input.key,
+      key: input.key.trim().replace(/^#(?=\d+$)/, ""),
       url: null,
       writable: true,
     } satisfies ResolvedTarget;

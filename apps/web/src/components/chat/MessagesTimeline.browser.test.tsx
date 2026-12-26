@@ -2534,7 +2534,7 @@ it("shows the app's own push hooks approval as its own question and another serv
     ".husky/pre-push",
     "pnpm run checks",
   ]);
-  await own.getByRole("button", { name: "승인", exact: true }).click();
+  await own.getByRole("button", { name: "Approve", exact: true }).click();
   expect(onRespondToApproval).toHaveBeenLastCalledWith(ownRequest, "accept");
 
   // Any other server keeps the whole message in code style and its name beneath.
@@ -2544,7 +2544,7 @@ it("shows the app's own push hooks approval as its own question and another serv
     .toHaveTextContent("Deploy web to production?");
   await expect.element(other.getByText("liverary", { exact: true })).toBeVisible();
   expect(other.element().querySelector('[data-approval-detail="push-hooks"]')).toBeNull();
-  await other.getByRole("button", { name: "거부", exact: true }).click();
+  await other.getByRole("button", { name: "Decline", exact: true }).click();
   expect(onRespondToApproval).toHaveBeenLastCalledWith(otherRequest, "decline");
 });
 
@@ -2649,7 +2649,7 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
     .toBeVisible();
   await expect
     .element(page.getByRole("menuitem", { name: "Always allow Safari" }))
-    .toHaveAttribute("aria-description", "취소");
+    .toHaveAttribute("aria-description", "Cancel");
   await page.getByRole("menuitem", { name: "Always allow Safari" }).click();
   expect(onRespondToApproval).toHaveBeenLastCalledWith(appRequest, "acceptAlways");
   await click(screen.buttons("추가 승인 옵션")[0]!);

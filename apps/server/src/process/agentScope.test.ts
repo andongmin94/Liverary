@@ -135,11 +135,10 @@ const withFakeSystemd = <A, E>(
             if (path === "/proc/meminfo") {
               return `MemTotal:       16384 kB\nSwapTotal:      ${memory.swapKb} kB\n`;
             }
-            const target = path.replace("/sys/fs/cgroup", cgroupRoot);
+            const target = fakeCgroupPath(path);
             return NodeFS.existsSync(target) ? NodeFS.readFileSync(target, "utf8") : "";
           }),
-        readDirectory: (path, options) =>
-          fileSystem.readDirectory(path.replace("/sys/fs/cgroup", cgroupRoot), options),
+        readDirectory: (path, options) => fileSystem.readDirectory(fakeCgroupPath(path), options),
         writeFileString: (path, data, options) =>
           fileSystem.writeFileString(fakeCgroupPath(path), data, options),
       }),
@@ -531,10 +530,14 @@ describe("AgentScope service", () => {
 
   it.effect("startup waits only for the cleanup of leftover agents", () =>
     withFakeSystemd(
-      ({ completed }) =>
+      ({ completed, stateDir }) =>
         Effect.sync(() =>
-          // The state check and the stop. The scope probe and slice limits can finish later.
-          expect(completed.length, "systemd calls awaited before startup").toBe(2),
+          expect(completed.map(([, verb, slice]) => [verb, slice])).toEqual(
+            [ownedAgentSlice(stateDir), legacyOwnedAgentSlice(stateDir)].flatMap((slice) => [
+              ["show", slice],
+              ["stop", slice],
+            ]),
+          ),
         ),
       { leftovers: true, slow: true },
     ),

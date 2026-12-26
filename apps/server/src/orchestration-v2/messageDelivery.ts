@@ -666,5 +666,6 @@ export const makeMessageDelivery = Effect.fn("Orchestrator.makeMessageDelivery")
     resolveMessageDelivery,
     shouldStopForGoal,
     stopReachedRun,
+    lostWorkOwner,
   };
 });

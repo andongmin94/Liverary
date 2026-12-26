@@ -556,9 +556,9 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
               AND aggregate_kind = 'thread'
               AND stream_id = thread.thread_id
               AND event_type IN ('thread.created', 'thread.deleted')
-              AND json_extract(payload_json, '$.title') IS NOT ${DELETED_THREAD_TITLE}
+              AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.title') IS NOT ${DELETED_THREAD_TITLE} END
           )`,
-                sql`json_type(thread.payload_json, '$.guestShare') IS NOT NULL`,
+                sql`(CASE WHEN json_valid(thread.payload_json) THEN json_type(thread.payload_json, '$.guestShare') END) IS NOT NULL`,
                 // An interrupted pass leaves events the purge does not keep.
                 sql`EXISTS (
                   SELECT 1 FROM orchestration_events

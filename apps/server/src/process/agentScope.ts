@@ -360,7 +360,10 @@ export const make = Effect.gen(function* () {
   const found = yield* findSystemd();
   // Layer acquisition is the startup barrier: recovery must not terminalize or
   // continue old runs while a previous server's providers can still execute.
-  if (found !== undefined) yield* stopLeftoverAgents(found.systemctl, AGENT_SLICE);
+  if (found !== undefined) {
+    yield* stopLeftoverAgents(found.systemctl, ownedSlice);
+    yield* stopLeftoverAgents(found.systemctl, legacyOwnedAgentSlice(stateDir));
+  }
   // Only launches and readings need the rest, so they wait for it instead of startup.
   // The layer owns the fiber: an interrupted waiter leaves it running for the others.
   const systemd =

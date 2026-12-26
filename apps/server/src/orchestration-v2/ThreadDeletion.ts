@@ -158,6 +158,20 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
   for (const event of cancellation.workEvents) yield* emitEvent(event);
   for (const event of cancellation.deliveryEvents) yield* emitEvent(event);
 
+  for (const providerThread of projection.providerThreads) {
+    // The records include delegated tasks' provider threads, which belong to their child threads.
+    if (providerThread.appThreadId !== command.threadId || providerThread.status !== "active") {
+      continue;
+    }
+    yield* emitEvent({
+      type: "provider-thread.updated",
+      threadId: command.threadId,
+      driver: providerThread.driver,
+      providerInstanceId: providerThread.providerInstanceId,
+      occurredAt: now,
+      payload: { ...providerThread, status: "idle", updatedAt: now },
+    });
+  }
   for (const session of projection.providerSessions) {
     // An errored session can still own a reusable live runtime.
     if (session.status !== "stopped") yield* detachSession(session, "Thread deleted.");
@@ -273,7 +287,6 @@ export function makeThreadDeletion(
           {
             forThreadClosure: true,
             runtimeRequestStatuses: ["pending"],
-            ...(deletion.type === "thread.delete" ? { providerThreadIds: [] } : {}),
           },
         )
         .pipe(

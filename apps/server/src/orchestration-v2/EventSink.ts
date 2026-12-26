@@ -1417,6 +1417,19 @@ const layerBase: Layer.Layer<
             };
           }
 
+          const runId = input.updateDelegatedCompletionOnlyRunId;
+          const events =
+            input.commandType === "thread.background-work.settle"
+              ? yield* Effect.forEach(input.events, keepStoredGoal)
+              : input.events;
+          const normalized = yield* normalizeEvents(
+            runId === undefined
+              ? events
+              : yield* updateDelegatedCompletionOnly(events, (id) => id === runId),
+          ).pipe(Effect.catchIf(isThreadProjectDeletedError, Effect.succeed));
+          if (isThreadProjectDeletedError(normalized)) {
+            return yield* rejectedCommandResult(input, normalized.message);
+          }
           // Maintenance can purge a deleted source. Only a fork can reuse a run
           // still shown by another live fork. A merge-back needs a live source.
           if (input.commandType === "thread.fork" || input.commandType === "thread.merge_back") {
@@ -1445,42 +1458,16 @@ const layerBase: Layer.Layer<
                 (forkRunId === undefined ||
                   !(yield* projectionStore.isRunShownByLiveFork(sourceId, forkRunId)))
               ) {
-                const receipt: CommandReceiptStore.CommandReceiptV2 = {
-                  commandId: input.commandId,
-                  threadId: input.threadId,
-                  commandType: input.commandType,
-                  acceptedAt: input.acceptedAt,
-                  resultSequence: yield* eventStore.latestSequence({ threadId: input.threadId }),
-                  status: "rejected",
-                  error:
-                    input.commandType === "thread.fork"
-                      ? "Cannot fork a missing or deleted thread."
-                      : "Cannot merge back from a missing or deleted thread.",
-                };
-                yield* commandReceipts.upsert(receipt);
-                return {
-                  receipt,
-                  storedEvents: [],
-                  committed: false as const,
-                  cancelledEffectIds: [],
-                };
+                return yield* rejectedCommandResult(
+                  input,
+                  input.commandType === "thread.fork"
+                    ? "Cannot fork a missing or deleted thread."
+                    : "Cannot merge back from a missing or deleted thread.",
+                );
               }
             }
           }
 
-          const runId = input.updateDelegatedCompletionOnlyRunId;
-          const events =
-            input.commandType === "thread.background-work.settle"
-              ? yield* Effect.forEach(input.events, keepStoredGoal)
-              : input.events;
-          const normalized = yield* normalizeEvents(
-            runId === undefined
-              ? events
-              : yield* updateDelegatedCompletionOnly(events, (id) => id === runId),
-          ).pipe(Effect.catchIf(isThreadProjectDeletedError, Effect.succeed));
-          if (isThreadProjectDeletedError(normalized)) {
-            return yield* rejectedCommandResult(input, normalized.message);
-          }
           const storedEvents = yield* eventStore.append({
             commandId: input.commandId,
             events: normalized,

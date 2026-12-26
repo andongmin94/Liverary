@@ -35,16 +35,20 @@ import {
 const PREFLIGHT_TIMEOUT = Duration.minutes(3);
 // Protocol-3 launchers from before this release roll back a trial that is not prepared
 // within 2 minutes; later ones allow 30.
-const FIRST_LAUNCHER_WITH_LONG_TRIAL_DEADLINE = "0.0.46-nightly.20261014.3105";
-// The first nightly whose rollback both snapshots the WAL and restores under a lock.
-const FIRST_LAUNCHER_WITH_SAFE_ROLLBACK = "0.1.17-nightly.20261217.6373";
-// Previews share the nightlies' date and run number, but sort after every nightly.
-const rollsBackSafely = (version: string) =>
-  isExactServiceVersion(version) &&
-  compareExactServiceVersions(
-    version.replace("-preview.", "-nightly."),
-    FIRST_LAUNCHER_WITH_SAFE_ROLLBACK,
-  ) >= 0;
+
+// Preserve only the launcher's historical safety cutoffs. Update targets are always stable.
+function launcherAtLeast(version: string, release: string, date: string, run: number) {
+  if (isExactServiceVersion(version)) return compareExactServiceVersions(version, release) >= 0;
+  const [, base, built, number] =
+    /^(\d+\.\d+\.\d+)-(?:nightly|preview)\.(\d{8})\.(\d+)$/.exec(version) ?? [];
+  if (!base || !built || !number || !isExactServiceVersion(base)) return false;
+  const order = compareExactServiceVersions(base, release);
+  return order > 0 || (order === 0 && (built > date || (built === date && Number(number) >= run)));
+}
+
+// This launcher snapshots the WAL and restores under a lock.
+const rollsBackSafely = (version: string) => launcherAtLeast(version, "0.1.17", "20261217", 6373);
+
 const decodePreflightJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
 export type ServicePreflightResult =
@@ -166,8 +170,7 @@ export function runServicePreflight(input: {
   if (
     launcherProtocol === 3 &&
     launcherVersion !== undefined &&
-    isExactServiceVersion(launcherVersion) &&
-    compareExactServiceVersions(launcherVersion, FIRST_LAUNCHER_WITH_LONG_TRIAL_DEADLINE) < 0
+    !launcherAtLeast(launcherVersion, "0.0.46", "20261014", 3105)
   ) {
     return {
       status: "blocked",

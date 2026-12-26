@@ -5,6 +5,7 @@ const os = require("node:os");
 const net = require("node:net");
 const { spawn, spawnSync } = require("node:child_process");
 const root = path.join(os.homedir(), ".liverary", "device");
+if (!/^[a-zA-Z0-9_-]+$/.test(owner)) throw Error("Invalid device owner");
 const state = path.join(root, "hosts", owner);
 const run = (command, args, options = {}) =>
   spawnSync(command, args, { encoding: "utf8", timeout: 30000, ...options });
@@ -258,11 +259,11 @@ async function install(name, version, entry) {
     const hubFile = path.join(state, "hub.json");
     const daemonFile = path.join(state, "daemon.json");
     const agentFile = path.join(state, "agent.json");
-    const stopAgent = () => {
+    const stopAgent = (stateDir = state, toolsRoot = root) => {
       const entry =
-        read(agentFile)?.entryPath ||
+        read(path.join(stateDir, "agent.json"))?.entryPath ||
         path.join(
-          root,
+          toolsRoot,
           "tools",
           "agent-device@" + agentVersion,
           "node_modules",
@@ -271,11 +272,25 @@ async function install(name, version, entry) {
           "agent-device.mjs",
         );
       if (fs.existsSync(entry))
-        return run(process.execPath, [entry, "daemon", "stop", "--state-dir", state]).status === 0;
+        return (
+          run(process.execPath, [entry, "daemon", "stop", "--state-dir", stateDir]).status === 0
+        );
       // A running daemon outlives its deleted CLI, so without one only a recorded pid that is gone counts as stopped.
-      const pid = read(daemonFile)?.pid;
+      const pid = read(path.join(stateDir, "daemon.json"))?.pid;
       return Number.isSafeInteger(pid) && pid > 0 && !maintenanceAlive(pid);
     };
+    // Through 2.3.1 this owner used a separate directory alongside other device hosts.
+    const legacyRoot = path.join(os.homedir(), ".t3", "device");
+    const legacyState = path.join(legacyRoot, "hosts", owner);
+    if (fs.lstatSync(legacyState, { throwIfNoEntry: false })?.isDirectory()) {
+      const legacyHub = path.join(legacyState, "hub.json");
+      await stopHub(read(legacyHub));
+      fs.rmSync(legacyHub, { force: true });
+      if (!read(path.join(legacyState, "daemon.json")) || stopAgent(legacyState, legacyRoot)) {
+        fs.rmSync(legacyState, { recursive: true, force: true });
+      } else if (mode !== "stop" && mode !== "stop-agent")
+        throw Error("Could not stop the agent-device daemon in " + legacyState);
+    }
     if (mode === "stop" || mode === "stop-agent") {
       const hub = read(hubFile);
       try {

@@ -107,6 +107,9 @@ describe.skipIf(!installsFromScript)("installer release lookup", () => {
       try {
         // An existing completed install isolates release resolution from archive downloads.
         await NodeFSP.mkdir(target, { recursive: true });
+        await NodeFSP.writeFile(NodePath.join(target, "liverary"), "#!/bin/sh\nexit 0\n", {
+          mode: 0o755,
+        });
         await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), `${version}\n`);
         await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
         const address = server.address();
@@ -403,7 +406,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")(
           {
             stdio: ["ignore", "pipe", "pipe"],
             env: {
-              ...process.env,
+              // Let Windows PowerShell resolve its own modules when the test runs under pwsh.
+              ...Object.fromEntries(
+                Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "PSMODULEPATH"),
+              ),
               LIVERARY_VERSION: "1.2.3",
               LIVERARY_HOME: home,
               LIVERARY_INSTALL_BIN_DIR: binDir,

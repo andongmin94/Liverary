@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import { resolveRootCliCommand } from "./invocation.ts";
+import { hostShellWord, resolveRootCliCommand } from "./invocation.ts";
 import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
 
 it.layer(NodeServices.layer)("root CLI commands", (it) => {
@@ -135,7 +135,12 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       yield* fs.writeFileString(otherRuntime, "", { mode: 0o755 });
       yield* fs.symlink(path.join(home, "data"), path.join(home, ".liverary"));
       const installLauncher = path.join(installBin, "liverary");
-      const installed = { node: runtime, entry: runtime, executable: true, path: installBin };
+      const installed = {
+        node: runtime,
+        entry: runtime,
+        executable: true,
+        path: searchDirectory(path, installBin),
+      };
       yield* fs.writeFileString(installLauncher, posixLauncherScript(runtimeAlias), {
         mode: 0o755,
       });
@@ -143,17 +148,21 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       const launcherAlias = path.join(home, "launcher-alias");
       yield* fs.makeDirectory(launcherAlias, { recursive: true });
       yield* fs.symlink(installLauncher, path.join(launcherAlias, "liverary"));
-      expect(yield* rootCommand({ ...installed, path: launcherAlias })).toBe(
+      expect(yield* rootCommand({ ...installed, path: searchDirectory(path, launcherAlias) })).toBe(
         'sudo env "PATH=$PATH" liverary browser setup',
       );
       yield* fs.writeFileString(installLauncher, posixLauncherScript(otherRuntime), {
         mode: 0o755,
       });
-      expect(yield* rootCommand(installed)).toBe(`sudo ${runtime} browser setup`);
+      expect(yield* rootCommand(installed)).toBe(
+        `sudo ${hostShellWord("linux", runtime)} browser setup`,
+      );
       yield* fs.writeFileString(installLauncher, posixLauncherScript("./liverary"), {
         mode: 0o755,
       });
-      expect(yield* rootCommand(installed)).toBe(`sudo ${runtime} browser setup`);
+      expect(yield* rootCommand(installed)).toBe(
+        `sudo ${hostShellWord("linux", runtime)} browser setup`,
+      );
 
       expect(
         yield* rootCommand({ ...desktop, env: { LIVERARY_CLI_PATH: path.join(home, "gone") } }),

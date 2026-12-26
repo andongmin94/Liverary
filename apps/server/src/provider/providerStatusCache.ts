@@ -62,6 +62,7 @@ export const hydrateCachedProvider = (input: {
   }
 
   if (
+    input.cachedProvider.resolvedBinaryPath !== input.fallbackProvider.resolvedBinaryPath ||
     !input.fallbackProvider.enabled ||
     input.cachedProvider.enabled !== input.fallbackProvider.enabled ||
     input.cachedProvider.auth.subscriptionSharing !==

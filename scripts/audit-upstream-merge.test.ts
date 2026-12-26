@@ -336,6 +336,14 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ["apps/server/src/process/agentScope.ts", 'const SLICE = "app-t3code-agents.slice";'],
     ["apps/server/src/cloud/serviceProtection.ts", 'const DROP_IN = "90-t3code-protect.conf";'],
     ["apps/server/src/device/script.ts", "path.join(os.homedir(), '.t3', 'device')"],
+    [
+      "apps/server/src/device/sshDevice.raw.cjs",
+      'const root = path.join(os.homedir(), ".t3", "device");',
+    ],
+    [
+      "apps/server/src/device/sshDevice.raw.cjs",
+      'const root = path.join(os.homedir(), ".t3/device");',
+    ],
     ["apps/desktop/scripts/dev-electron.mjs", "log(`T3 Code (Dev) exited`);"],
     ["apps/server/src/peer/handoff/HandoffGit.ts", 'const MOVED_BRANCH_PREFIX = "t3code/moved/";'],
     ["apps/server/src/mcp/tools.ts", '.annotate(Tool.Title, "Force stop a T3 thread")'],
@@ -563,6 +571,10 @@ it("blocks newly added fork-owned names and leaves upstream or compatibility ref
     ],
   ] as const;
   const allowed = [
+    [
+      "apps/server/src/device/sshDevice.raw.cjs",
+      'const legacyRoot = path.join(os.homedir(), ".t3", "device");',
+    ],
     ["apps/server/src/notes.ts", "// Legacy T3 home."],
     ["packages/shared/src/liveraryMcpToolPresentation.ts", '  "t3-code",'],
     ["packages/shared/src/threadLinks.ts", 'const RECORDED_THREAD_LINK_PROTOCOL = "t3-thread";'],

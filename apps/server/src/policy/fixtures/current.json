@@ -108,6 +108,7 @@
       "value": "worktree",
       "locked": true
     },
+    "deleteOldToolCalls": { "value": false, "locked": true },
     "deviceHosts": {
       "value": [
         {
@@ -135,6 +136,7 @@
       "value": [],
       "locked": true
     },
+    "eagerMcpServers": { "value": [], "locked": true },
     "easDeviceHosts": {
       "value": [],
       "locked": true

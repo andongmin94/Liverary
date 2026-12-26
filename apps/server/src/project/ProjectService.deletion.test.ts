@@ -7,6 +7,7 @@ import {
   RunId,
   NodeId,
   ProjectId,
+  ProviderThreadId,
   RuntimeRequestId,
   ThreadId,
 } from "@liverary/contracts/baseSchemas";
@@ -29,7 +30,13 @@ import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
-import { makeThread, threadCreatedEvent } from "../../testkit/PersistenceFixtures.ts";
+import {
+  makeProviderThread,
+  makeThread,
+  providerThreadUpdatedEvent,
+  TEST_PROVIDER_DRIVER,
+  threadCreatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
@@ -385,12 +392,26 @@ it.effect.each(["create", "fork", "move"] as const)(
             if (attempts.length === 0) {
               yield* eventSink.commitCommand(admission);
               if (arrival === "create") {
-                yield* sql`
-                  INSERT INTO orchestration_v2_projection_provider_threads
-                    (provider_thread_id, thread_id, provider, status, updated_at, payload_json)
-                  VALUES ('provider-thread:catalog-excluded', ${lateThreadId}, 'codex', 'active',
-                    ${DateTime.formatIso(now)}, '{"nativeThreadRef":{"nativeId":"excluded-session"}}')
-                `.pipe(Effect.orDie);
+                yield* eventSink.write({
+                  events: [
+                    providerThreadUpdatedEvent(
+                      "event:catalog-excluded",
+                      makeProviderThread(
+                        lateThreadId,
+                        ProviderThreadId.make("provider-thread:catalog-excluded"),
+                        now,
+                        {
+                          status: "active",
+                          nativeThreadRef: {
+                            driver: TEST_PROVIDER_DRIVER,
+                            nativeId: "excluded-session",
+                            strength: "strong",
+                          },
+                        },
+                      ),
+                    ),
+                  ],
+                });
                 yield* sql`
                   UPDATE orchestration_v2_projection_threads
                   SET active_provider_thread_id = 'provider-thread:catalog-excluded'

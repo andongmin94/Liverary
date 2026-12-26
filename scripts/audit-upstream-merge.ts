@@ -288,7 +288,7 @@ const PRODUCT_OUTPUTS = [
   /["'`]com\.t3tools\.t3code(?:\.dev)?["'`]/i,
   // Names registered with the operating system, which an installed T3 Code also uses.
   /\bapp-t3code\b|\b90-t3code-protect\b|\bt3tools[./](?:T3Code[./])?KdeCapture\b|\bX-T3Code-Capture-Helper\b/,
-  /\bhomedir\(\),\s*["']\.t3["'],\s*["']device["']|\$HOME\/\.t3\/device\b/,
+  /\bhomedir\(\),\s*["']\.t3["'],\s*["']device["']|(?:\$HOME\/|["'])\.t3\/device\b/,
   /\b(?:TERM_PROGRAM|user-agent|userAgent|DISPLAY)["']?\s*[:=]\s*["'`]t3(?: ?code)?(?:["'`/]|$)/i,
   /\b[Tt]3[Cc]ode(?:CommitHash|WebAuthn)\b/,
   INTERNAL_PRODUCT_MARKER,
@@ -340,6 +340,12 @@ function requiresBrandingFix({ path, text }: AddedLine): boolean {
     /\$\{home\}\/\.t3(?=\/|\x60)|\b(?:join|resolve)\(\s*home\s*,\s*["']\.t3["']/.test(text)
   )
     return true;
+  // Through 2.3.1 this helper left an owner-specific host directory. Keep its lookup in the review report.
+  if (
+    path === "apps/server/src/device/sshDevice.raw.cjs" &&
+    /^const legacyRoot = path\.join\(os\.homedir\(\), "\.t3", "device"\);$/.test(text.trim())
+  )
+    return false;
   if (PRODUCT_OUTPUTS.some((pattern) => pattern.test(text))) return true;
   if (/(?:\/vite[./]|^scripts\/lib\/)/.test(path) && /\bname:\s*["'`]t3(?:code)?:/i.test(text))
     return true;

@@ -949,7 +949,7 @@ describe("workspace image previews", () => {
     await screen.rerender(filePreview("diagram.png", "mutation-2"));
     expect(image(), "an unchanged image was remounted").toBe(loaded);
 
-    await userEvent.click(screen.getByRole("button", { name: "작업 영역 파일 새로 고침" }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
     await vi.waitFor(() => expect(image()).not.toBe(loaded));
   });
 });
@@ -1018,7 +1018,7 @@ describe("workspace browser preview refresh", () => {
       screen.container.querySelector('iframe:not([aria-hidden="true"])')?.getAttribute("src");
     await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v1Url)).toBe(true));
 
-    await userEvent.click(screen.getByRole("button", { name: "작업 영역 파일 새로 고침" }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
 
     await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v2Url)).toBe(true));
     expect(seenRevisions.at(-1)).not.toBe(workspaceMutationId);
@@ -1311,7 +1311,7 @@ describe("rendered Markdown fragment links", () => {
     await userEvent.click(link);
     await expect.element(screen.getByRole("heading", { name: "Bottom Section" })).toBeInViewport();
     // The later explicit id="setup" takes the slug, so the earlier heading is setup-1.
-    await userEvent.click(screen.getByRole("link", { name: "뒤로" }));
+    await userEvent.click(screen.getByRole("link", { name: "Back" }));
     await expect.element(screen.getByRole("heading", { name: "Setup" })).toBeInViewport();
   });
 });

@@ -560,6 +560,9 @@ liverary_acquire_lock() {
         printf 'Cannot safely recover %s.break. If no %s is running, remove %s.break and retry.\\n' "$1" "$4" "$1" >&2
         exit 1
       fi
+      if [ "$LIVERARY_BREAK_HELD" = 0 ] && [ "$4" = launch ]; then
+        printf 'A Liverary server launch stopped while recovering %s. Continuing under the guard and leaving %s.break in place.\\n' "$1" "$1" >&2
+      fi
       LIVERARY_UNSAFE=0
       if [ -d "$1" ] && [ ! -L "$1" ] && [ "$4" = installation ]; then
         # Older installers rename pid.tmp to pid and never take the guard.
@@ -684,6 +687,8 @@ if [ -z "$LIVERARY_ARCHIVE_VERSION" ]; then
   printf 'No Liverary release version was provided for the remote runtime.\\n' >&2
   exit 1
 fi
+LIVERARY_SERVER_HOME="\${LIVERARY_HOME:-$HOME/.liverary}"
+if [ "\${1:-}" = __liverary-runtime-home ]; then printf '%s\\n' "$LIVERARY_SERVER_HOME"; exit 0; fi
 LIVERARY_SYSTEM_EXECUTABLE="$(command -v liverary 2>/dev/null || true)"
 if [ -n "$LIVERARY_SYSTEM_EXECUTABLE" ] && LIVERARY_SYSTEM_VERSION="$("$LIVERARY_SYSTEM_EXECUTABLE" --version 2>/dev/null)" && [ "$LIVERARY_SYSTEM_VERSION" = "liverary v$LIVERARY_ARCHIVE_VERSION" ]; then
   # A matching host-provided runtime supports platforms such as musl Linux,
@@ -694,14 +699,13 @@ fi
 # Unpacked into the pinned-runtime layout so \`liverary service install\` reuses it.
 LIVERARY_ARCHIVE_BASE_URL=@@LIVERARY_ARCHIVE_BASE_URL@@
 LIVERARY_ARCHIVE_BASE_URL_SHOWN=@@LIVERARY_ARCHIVE_BASE_URL_SHOWN@@
-LIVERARY_SERVER_HOME="\${LIVERARY_HOME:-$HOME/.liverary}"
 LIVERARY_RUNTIME_DIR="$LIVERARY_SERVER_HOME/runtime/versions/$LIVERARY_ARCHIVE_VERSION"
 liverary_runtime_ready() {
   [ -x "$LIVERARY_RUNTIME_DIR/liverary" ] && [ "$(cat "$LIVERARY_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$LIVERARY_ARCHIVE_VERSION" ]
 }
 if liverary_runtime_ready; then exec "$LIVERARY_RUNTIME_DIR/liverary" "$@"; fi
-mkdir -p "$HOME/.liverary/runtime/versions"
-LIVERARY_LOCK="$HOME/.liverary/runtime/versions/.$LIVERARY_ARCHIVE_VERSION.install.lock"
+mkdir -p "$LIVERARY_SERVER_HOME/runtime/versions"
+LIVERARY_LOCK="$LIVERARY_SERVER_HOME/runtime/versions/.$LIVERARY_ARCHIVE_VERSION.install.lock"
 LIVERARY_STAGING=
 ${REMOTE_LOCK_SCRIPT}
 liverary_cleanup_install() {
@@ -711,37 +715,6 @@ liverary_cleanup_install() {
 trap liverary_cleanup_install EXIT
 trap 'exit 1' HUP INT PIPE TERM
 liverary_acquire_lock "$LIVERARY_LOCK" @@LIVERARY_ARCHIVE_LOCK_WAIT_SECONDS@@ "liverary $LIVERARY_ARCHIVE_VERSION" installation
-if ! liverary_runtime_ready; then
-  mkdir -p "$HOME/.cache/liverary/runtime-locks"
-  LIVERARY_LOCK="$HOME/.cache/liverary/runtime-locks/.$LIVERARY_ARCHIVE_VERSION.install.lock"
-  # uutils mkdir can report success on EEXIST, so use shell noclobber.
-  # An empty lock gets a short grace period for its owner to publish a PID.
-  LIVERARY_LOCK_WAITED=0
-  LIVERARY_LOCK_UNOWNED=0
-  while ! (set -C; printf '%s\\n' "$$" > "$LIVERARY_LOCK") 2>/dev/null; do
-    LIVERARY_LOCK_OWNER="$(cat "$LIVERARY_LOCK" 2>/dev/null || true)"
-    if [ -n "$LIVERARY_LOCK_OWNER" ]; then
-      LIVERARY_LOCK_UNOWNED=0
-      if ! kill -0 "$LIVERARY_LOCK_OWNER" 2>/dev/null; then
-        rm -rf "$LIVERARY_LOCK"
-        continue
-      fi
-    else
-      LIVERARY_LOCK_UNOWNED=$((LIVERARY_LOCK_UNOWNED + 1))
-      if [ "$LIVERARY_LOCK_UNOWNED" -ge 5 ]; then
-        rm -rf "$LIVERARY_LOCK"
-        continue
-      fi
-    fi
-    if [ "$LIVERARY_LOCK_WAITED" -ge @@LIVERARY_ARCHIVE_LOCK_WAIT_SECONDS@@ ]; then
-      printf 'Another Liverary %s installation has held %s for too long.\\n' "$LIVERARY_ARCHIVE_VERSION" "$LIVERARY_LOCK" >&2
-      exit 1
-    fi
-    sleep 1
-    LIVERARY_LOCK_WAITED=$((LIVERARY_LOCK_WAITED + 1))
-  done
-  trap 'rm -rf "$LIVERARY_LOCK"' EXIT
-fi
 if ! liverary_runtime_ready; then
   # Keep aligned with CLI_ARCHIVE_PLATFORM_KEYS in packages/shared/src/cliRelease.ts.
   case "$(uname -s) $(uname -m)" in
@@ -800,7 +773,6 @@ if ! liverary_runtime_ready; then
 fi
 liverary_release_lock "$LIVERARY_LOCK"
 trap - EXIT HUP INT PIPE TERM
-if [ "\${1:-}" = __liverary-runtime-home ]; then printf '%s\\n' "$LIVERARY_SERVER_HOME"; exit 0; fi
 exec "$LIVERARY_RUNTIME_DIR/liverary" "$@"
 `;
 

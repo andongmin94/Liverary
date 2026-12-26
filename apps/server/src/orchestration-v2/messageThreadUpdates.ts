@@ -119,7 +119,7 @@ export const messageThreadUpdates = Effect.fn("Orchestrator.messageThreadUpdates
       lastVisitedAt: DateTime.subtract(now, { milliseconds: 1 }),
     });
   }
-  if (thread.settledOverride !== null) {
+  if (thread.settledOverride !== null && command.idleCompaction !== "beforeCacheExpires") {
     update("thread.unsettled", {
       settledOverride: null,
       settledAt: null,

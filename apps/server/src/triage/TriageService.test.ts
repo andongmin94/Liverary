@@ -5,6 +5,7 @@ import { assert, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -219,24 +220,37 @@ it.effect("keeps a clone a later session reused while the prune was checking it"
     const [first, second] = ["1111111", "2222222"];
     yield* fs.makeDirectory(`${source}/${first}/.git`, { recursive: true });
     yield* fs.makeDirectory(`${source}/${second}/.git`, { recursive: true });
-    const mains = [first, second];
+    const firstLookup = yield* Deferred.make<void>();
+    const secondLookup = yield* Deferred.make<void>();
+    const releaseRef = "\trefs/tags/v" + packageJson.version + "\n";
+    let lookups = 0;
     const checking = yield* Deferred.make<void>();
     const reused = yield* Deferred.make<void>();
     const { triage } = yield* makeTriage((command, input) =>
       command === "ls-remote"
-        ? Effect.succeed(`${mains.shift()}\trefs/heads/main\n`)
+        ? ++lookups === 1
+          ? Deferred.succeed(firstLookup, undefined).pipe(
+              Effect.andThen(Deferred.await(secondLookup)),
+              Effect.as(first + releaseRef),
+            )
+          : Deferred.succeed(secondLookup, undefined).pipe(
+              Effect.andThen(Deferred.await(checking)),
+              Effect.as(second + releaseRef),
+            )
         : command === "status"
           ? Deferred.succeed(checking, undefined).pipe(
               Effect.andThen(Deferred.await(reused)),
               Effect.as(""),
             )
-          : Effect.succeed(command === "rev-parse" ? `${input.cwd.split("/").at(-1)}\n` : ""),
+          : Effect.succeed(command === "rev-parse" ? `${input.cwd.split(/[\\/]/).at(-1)}\n` : ""),
     );
 
-    yield* triage.prepare({ client: {} });
-    yield* Deferred.await(checking);
+    // Both lookups start before the immutable release tag is cached.
+    const earlier = yield* Effect.forkChild(triage.prepare({ client: {} }));
+    yield* Deferred.await(firstLookup);
     yield* triage.prepare({ client: {} });
     yield* Deferred.succeed(reused, undefined);
+    yield* Fiber.join(earlier);
     yield* triage.drain;
 
     assert.isTrue(yield* fs.exists(`${source}/${second}`));

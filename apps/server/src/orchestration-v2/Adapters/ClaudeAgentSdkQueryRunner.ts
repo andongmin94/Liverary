@@ -774,10 +774,10 @@ export const makeClaudeQueryRunner = (
       const spawnProcess =
         options.spawnClaudeCodeProcess ??
         ((spawnOptions: ClaudeSpawnOptions) => {
+          // Node can report "exit" before it has read the stderr the CLI wrote.
+          let stderrDone = () => {};
+          stderrClosed = new Promise((resolve) => (stderrDone = resolve));
           if (platform !== "win32") {
-            // Node can report "exit" before it has read the stderr the CLI wrote.
-            let stderrDone = () => {};
-            stderrClosed = new Promise((resolve) => (stderrDone = resolve));
             const child = spawnClaudeProcessGroup(
               unit === undefined
                 ? {
@@ -824,7 +824,11 @@ export const makeClaudeQueryRunner = (
             else child.once("spawn", () => child.pid !== undefined && hold(child.pid));
             child.once("exit", () => stopScope(false));
           }
-          child.stderr.setEncoding("utf8").on("data", (chunk: string) => options.stderr?.(chunk));
+          child.stderr.once("close", stderrDone);
+          child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+            appendStderr(chunk);
+            options.stderr?.(chunk);
+          });
           return child;
         });
       let spawnedProcess: ClaudeSpawnedProcess | undefined;
@@ -1098,7 +1102,8 @@ export const makeClaudeQueryRunner = (
                             status: startupExit.status,
                             guidance: providerProcessExitGuidance(
                               `${stderrTail}\n${startupFailure ?? ""}`,
-                              startupFailure,
+                              startupFailure ??
+                                "Check that Claude Code starts in the project folder, then retry the turn.",
                             ),
                             cause,
                           })

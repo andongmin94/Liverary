@@ -58,7 +58,7 @@ function MergeButton({ reference }: { reference: PullRequestRef }) {
   });
   return (
     <button type="button" disabled={actionPending} onClick={() => void perform("merge")}>
-      {pendingAction === "merge" ? "Merging..." : "Merge"}
+      {pendingAction === "merge" ? "병합하는 중..." : "병합"}
     </button>
   );
 }
@@ -175,7 +175,7 @@ function FixChecksButton({ mode = "worktree" }: { mode?: "worktree" | "local" })
       disabled={handoff !== null}
       onClick={() => void startHandoff("fix", { prompt: "Fix the checks" }, mode)}
     >
-      Fix
+      수정
     </button>
   );
 }

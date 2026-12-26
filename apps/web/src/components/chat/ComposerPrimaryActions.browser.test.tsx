@@ -183,7 +183,7 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
       onInterrupt={onInterrupt}
     >
       <button type="button" onClick={onSend}>
-        Send message
+        메시지 보내기
       </button>
     </CollapsedComposerStopAction>
   );

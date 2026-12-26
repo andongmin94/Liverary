@@ -152,7 +152,7 @@ describe("liverary theme", () => {
         String(failure),
         'Theme "remote-css" has CSS that loads files. Remove @import, image-set(), and url() that is not data: or #id.',
       );
-      assert.equal(NodeFS.existsSync(NodePath.join(baseDir, "userdata", "themes")), false);
+      assert.equal(NodeFS.existsSync(NodePath.join(baseDir, "data", "themes")), false);
       assert.equal(NodeFS.existsSync(settingsPathFor(baseDir)), false);
     }),
   );
@@ -194,7 +194,7 @@ describe("liverary theme", () => {
       const baseDir = makeBaseDir();
       writeSettings(baseDir, { existing: true });
       const settingsPath = settingsPathFor(baseDir);
-      const lockfilePath = NodePath.join(baseDir, "userdata", ".settings.json.lock");
+      const lockfilePath = NodePath.join(NodePath.dirname(settingsPath), ".settings.json.lock");
       const linkedDir = NodePath.join(baseDir, "linked");
       NodeFS.symlinkSync(
         NodePath.dirname(settingsPath),

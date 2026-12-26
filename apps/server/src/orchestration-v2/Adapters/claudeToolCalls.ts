@@ -419,7 +419,9 @@ export function makeClaudeToolCalls(
       case "dynamic_tool": {
         const viewedImagePath = viewedImagePreviewPath(readPath);
         const value = claudeNativeToolOutputValue(output);
-        const { toolIcon, toolSource } = call.presentation ?? {};
+        const { toolIcon, toolSource } =
+          call.presentation ??
+          mcpToolPresentation({ toolName: claudeMcpPresentationName(call.toolName) });
         turnItem = {
           ...itemBase,
           type: "dynamic_tool",

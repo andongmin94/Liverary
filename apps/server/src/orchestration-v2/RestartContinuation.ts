@@ -1,3 +1,4 @@
+import { restartContinuationBlocked } from "./restartContinuationPolicy.ts";
 import { runRanAfter } from "@liverary/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 import { CommandId, MessageId, type RunId, type ThreadId } from "@liverary/contracts/baseSchemas";
@@ -37,10 +38,6 @@ const CONTINUE_PROMPT =
 
 const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60 * 1_000;
-
-function restartContinuationBlocked(...args: Parameters<typeof restartContinuationBlockReason>) {
-  return restartContinuationBlockReason(...args) !== undefined;
-}
 
 /** A Stop from the user, or from the parent that delegated the task, that a restart cut short. */
 export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRequested")(

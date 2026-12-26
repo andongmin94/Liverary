@@ -174,7 +174,9 @@ export function updatePullRequestLink(
     if (!existing && links.some((link) => link.source !== "stack-dismissed" && link.url === url))
       return thread;
     const link: ThreadPullRequestLink = {
-      ...(existing ?? { ...key, linkedAt: DateTime.formatIso(now), snapshot: null, stack: null }),
+      ...(existing ?? { ...key, snapshot: null, stack: null }),
+      // A final notice queued before unlinking belongs to the previous watch.
+      endedWatch: undefined,
       source: command.source,
       // Restoring a dismissed link links it anew; settlement and sync read linkedAt.
       linkedAt: DateTime.formatIso(now),

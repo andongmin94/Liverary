@@ -3331,7 +3331,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       );
 
     const { searchThread, searchThreadStream } = yield* makeThreadFind((threadId) =>
-      timeline.readTimelineIndex(threadId, new Set()).pipe(Effect.map((index) => index.visible)),
+      timeline
+        .readSnapshotTimelineIndex(threadId, false)
+        .pipe(Effect.map((index) => index.visible)),
     );
 
     const { getThreadHistoryPage, getTimelinePage } = makeProjectionHistoryReads(

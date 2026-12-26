@@ -387,6 +387,7 @@ export const runtimeResponseEvents = Effect.fn("Orchestrator.runtimeResponseEven
                   approvalTurnItem.questions.map((question) => [question.id, question.question]),
                 ),
               },
+              ...(command.answeredBy === undefined ? {} : { answeredBy: command.answeredBy }),
             }
           : {}),
         status: resolvedNodeStatus,

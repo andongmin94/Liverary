@@ -1,3 +1,5 @@
+import { WORKSPACE_MISSING_ERROR_CODE } from "@liverary/contracts/orchestrationV2";
+import { conversationProviderThread } from "./messageContext.ts";
 import { isLaunchCompletion } from "./NotificationMailbox.ts";
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import {
@@ -36,7 +38,11 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
   { emit }: Pick<Effect.Success<typeof makeCommandRecords>, "emit">,
   {
     stopReachedRun,
-  }: Pick<Effect.Success<ReturnType<typeof makeMessageDelivery>>, "stopReachedRun">,
+    lostWorkOwner,
+  }: Pick<
+    Effect.Success<ReturnType<typeof makeMessageDelivery>>,
+    "stopReachedRun" | "lostWorkOwner"
+  >,
   { holdRunAwaitingCapture }: Pick<Effect.Success<typeof makeRunCapture>, "holdRunAwaitingCapture">,
 ) {
   const projectionStore = yield* ProjectionStoreV2;
@@ -256,12 +262,13 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
     }
     if (command.manualContinuationOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.manualContinuationOfRunId);
-      const limited = latestRootProviderFailure(source ?? null, projection.turnItems);
+      const failure = latestRootProviderFailure(source ?? null, projection.turnItems);
       if (
         command.dispatchMode.type !== "start_immediately" ||
         source === undefined ||
         (source.status !== "interrupted" &&
-          !(source.status === "failed" && limited?.class === "usage_limit")) ||
+          failure?.class !== "usage_limit" &&
+          failure?.code !== WORKSPACE_MISSING_ERROR_CODE) ||
         latestExecutedRun(projection.runs)?.id !== source.id ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
@@ -321,12 +328,30 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
     }
 
     if (command.restartContinuationOfRunId !== undefined) {
+      const { turnItems } = yield* projectionStore
+        .getThreadRecords(command.threadId, ["turnItems"], {
+          turnItemTypes: ["secret_request"],
+          turnItemRunId: command.restartContinuationOfRunId,
+        })
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
       const source = restartContinuationSource(
-        projection,
+        { ...projection, turnItems },
         command.restartContinuationOfRunId,
         yield* DateTime.now,
       );
       if (!source || (yield* stopReachedRun(command, command.threadId, source.id))) {
+        return yield* acknowledgeStaleDelivery();
+      }
+      const owner = yield* lostWorkOwner(source, projection.providerTurns).pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+        ),
+      );
+      if (owner.id !== source.id && (yield* stopReachedRun(command, command.threadId, owner.id))) {
         return yield* acknowledgeStaleDelivery();
       }
     }
@@ -337,6 +362,7 @@ export const makeMessageProjection = Effect.fn("Orchestrator.makeMessageProjecti
     if (
       command.idleCompaction === "beforeCacheExpires" &&
       (idleCompactionWindow(projection, DateTime.toEpochMillis(yield* DateTime.now)) === null ||
+        conversationProviderThread(projection)?.id !== projection.thread.activeProviderThreadId ||
         projection.runs.some(
           (run) =>
             run.status === "queued" ||

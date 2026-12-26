@@ -330,7 +330,12 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       const payloadExtracts = olderSettled.filter(
         (row) => row.opcode.includes("Function") && row.p4?.startsWith("json_extract("),
       );
-      assert.isAtMost(payloadExtracts.length, 3);
+      // The correlated native-session exclusion reads a separate provider payload.
+      const providerReads = olderSettled.filter(
+        (row) => row.opcode === "String8" && row.p4 === "$.nativeThreadRef.nativeId",
+      );
+      assert.lengthOf(providerReads, 1);
+      assert.isAtMost(payloadExtracts.length - providerReads.length, 3);
     }),
   );
 

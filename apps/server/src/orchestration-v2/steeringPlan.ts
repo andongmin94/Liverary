@@ -363,6 +363,8 @@ export const makeSteeringPlan = Effect.fn("Orchestrator.makeSteeringPlan")(funct
         transition: {
           type: "replace",
           replacementProviderSessionId: nextProviderSessionId,
+          // The replacement owns the projection before the previous session detaches.
+          ...(canResumeAcrossInstances ? { handoffProviderThread: providerThread } : {}),
         } as const,
         handoff: null,
         transfer: null,

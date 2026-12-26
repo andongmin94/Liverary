@@ -1259,7 +1259,11 @@ export function makeProjectionEventWriter(
           }
         }
 
-        if (!threadEvent && isThreadActivity(event)) {
+        if (
+          !threadEvent &&
+          (encoded === undefined || event.type !== "node.updated") &&
+          isThreadActivity(event)
+        ) {
           const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
           if (batch !== undefined) batch.threadTouches.set(event.threadId, updatedAt);
           else writes.push(threadTouch(sql, event.threadId, updatedAt));

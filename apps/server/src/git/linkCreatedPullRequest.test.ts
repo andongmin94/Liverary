@@ -170,15 +170,15 @@ describe("linkCreatedPullRequest", () => {
         prResult({
           status: "created",
           number: 7,
-          url: "http://forge.example:3000/acme/web/pulls/7",
+          url: "http://github.example:3000/acme/web/pull/7",
         }),
         null,
       ),
     ).toEqual({
-      host: "forge.example:3000",
+      host: "github.example:3000",
       repository: "acme/web",
       number: 7,
-      url: "http://forge.example:3000/acme/web/pulls/7",
+      url: "http://github.example:3000/acme/web/pull/7",
     });
   });
 

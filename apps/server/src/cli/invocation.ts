@@ -1,3 +1,4 @@
+import { readPosixLauncherTarget } from "../cloud/pinnedRuntime.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -60,8 +61,17 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
       ? ((yield* real(entry)) ?? entry)
       : null;
   const [onPath] = yield* resolveCommandPaths("liverary", { until: () => true });
-  if (onPath !== undefined && (own === null || own === (yield* real(onPath)))) {
-    const path = yield* Path.Path;
+  const path = yield* Path.Path;
+  const realOnPath = own === null || onPath === undefined ? null : yield* real(onPath);
+  const launcherTarget =
+    own === null || realOnPath === null || realOnPath === own || platform === "win32"
+      ? undefined
+      : yield* readPosixLauncherTarget(realOnPath);
+  const matchesLauncher =
+    launcherTarget !== undefined &&
+    path.isAbsolute(launcherTarget) &&
+    (yield* real(launcherTarget)) === own;
+  if (onPath !== undefined && (own === null || realOnPath === own || matchesLauncher)) {
     const searchPath = (yield* HostProcess.Environment).PATH ?? "";
     // With an empty or relative PATH entry, a plain command name depends on the directory it runs from.
     const cwdDependent =
