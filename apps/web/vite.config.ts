@@ -150,6 +150,7 @@ const browserTestProject = {
       "dompurify",
       "jszip",
       "pdfjs-dist",
+      "@liverary/shared > get-east-asian-width",
       "sql.js",
       "tiff",
     ],
