@@ -193,8 +193,9 @@ export const make = Effect.gen(function* () {
       session.refreshToken === null ||
       (session.refreshTokenExpiresAt !== null && session.refreshTokenExpiresAt <= now)
     ) {
-      yield* writeSession(host, null, session).pipe(Effect.ignore);
-      return Option.none<string>();
+      return yield* writeSession(host, null, session).pipe(
+        Effect.orElseSucceed(() => Option.none<string>()),
+      );
     }
     const response = yield* postForm(
       host,
@@ -215,8 +216,9 @@ export const make = Effect.gen(function* () {
         host,
         error: response.error,
       });
-      yield* writeSession(host, null, session).pipe(Effect.ignore);
-      return Option.none<string>();
+      return yield* writeSession(host, null, session).pipe(
+        Effect.orElseSucceed(() => Option.none<string>()),
+      );
     }
     if (response.access_token === undefined) {
       return yield* new GitHubAppSessionError({

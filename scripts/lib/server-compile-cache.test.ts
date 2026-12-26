@@ -72,7 +72,7 @@ it.each([
     }
     NodeFS.writeFileSync(NodePath.join(dist, "large.mjs"), chunkSource(4000));
     NodeFS.writeFileSync(
-      NodePath.join(dist, "server-fixture.mjs"),
+      NodePath.join(dist, "server.mjs"),
       [...chunks, "large.mjs"].map((name) => `import "./${name}";`).join("\n"),
     );
     NodeFS.writeFileSync(
@@ -118,7 +118,7 @@ it.each([
     expect(manifest.entries.map((entry) => entry.module)).toEqual(
       expect.arrayContaining([
         "app.asar/apps/server/dist/binCli-fixture.mjs",
-        "app.asar/apps/server/dist/server-fixture.mjs",
+        "app.asar/apps/server/dist/server.mjs",
         "app.asar/apps/server/dist/large.mjs",
       ]),
     );

@@ -1,9 +1,9 @@
 import type { TerminalAgentStatus } from "@liverary/contracts";
 import {
   appendTerminalOutputScreen,
-  EMPTY_TERMINAL_OUTPUT,
+  EMPTY_TERMINAL_OUTPUT_SCREEN,
   type TerminalOutputScreenState,
-} from "@liverary/shared/terminalOutput";
+} from "@liverary/shared/terminalScreen";
 
 export interface TerminalAgentScreen {
   readonly output: TerminalOutputScreenState;
@@ -11,7 +11,7 @@ export interface TerminalAgentScreen {
 }
 
 export const EMPTY_TERMINAL_AGENT_SCREEN: TerminalAgentScreen = {
-  output: EMPTY_TERMINAL_OUTPUT,
+  output: EMPTY_TERMINAL_OUTPUT_SCREEN,
   alternateScreen: false,
 };
 
@@ -32,7 +32,7 @@ export function appendTerminalAgentOutput(
     // The shared fold cannot restore alternate buffers or reset state; restart at the transition.
     return {
       output: appendTerminalOutputScreen(
-        EMPTY_TERMINAL_OUTPUT,
+        EMPTY_TERMINAL_OUTPUT_SCREEN,
         input.slice(lastSwitch.index + lastSwitch[0].length),
       ),
       alternateScreen: lastSwitch[2] === "h",
