@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   auditBranding,
   auditMigrationRegistrations,
+  auditUpstreamSource,
   brandingMatches,
   excludedTreeOf,
   isExcludedSharedField,
@@ -20,6 +21,19 @@ import {
 } from "./audit-upstream-merge.ts";
 import { partialResolutions } from "./lib/upstream-merge-hunks.ts";
 import { rewriteLiveraryNames } from "./liverary-names.ts";
+
+it("checks the source revision on every merge and the release metadata when publishing", () => {
+  const sha = "a".repeat(40);
+  const previous = "b".repeat(40);
+  const source = { tag: "v0.1.8", sha };
+  const request = { upstream_tag: source.tag, upstream_sha: sha };
+  expect(auditUpstreamSource(sha, source)).toEqual([]);
+  expect(auditUpstreamSource(sha, source, request)).toEqual([]);
+  expect(auditUpstreamSource(previous, source)).toHaveLength(1);
+  expect(auditUpstreamSource(sha, { tag: "v0.1.8-preview.1", sha })).toHaveLength(1);
+  expect(auditUpstreamSource(sha, source, { ...request, upstream_tag: "v0.1.7" })).toHaveLength(1);
+  expect(auditUpstreamSource(sha, source, { ...request, upstream_sha: previous })).toHaveLength(1);
+});
 
 it.each([
   ["apps/server/package.json", '"@t3tools/contracts"', '"@liverary/contracts"'],

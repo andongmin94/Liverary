@@ -225,6 +225,7 @@ describe("check:changed", () => {
 
   it.each([
     [".github/liverary-release.json", ["@liverary/scripts", "@liverary/web"]],
+    [".github/liverary-upstream.json", ["@liverary/scripts", "@liverary/web"]],
     [".github/upstream-maintenance.md", []],
     [".github/ISSUE_TEMPLATE/config.yml", []],
     ["knip.jsonc", []],
@@ -280,6 +281,7 @@ describe("check:changed", () => {
       "packages/contracts/src/index.ts",
       "pnpm-lock.yaml",
       ".github/liverary-release.json",
+      ".github/liverary-upstream.json",
       ".github/workflows/ci.yml",
       ".github/actions/setup-ci-deps/action.yml",
       "scripts/build-desktop-artifact.ts",

@@ -49,8 +49,8 @@ const RUNS_EVERYTHING = [
 
 // Includes cross-package reads absent from package.json dependencies.
 const EXTRA_OWNERS = [
-  // The web build embeds the running app's upstream release tag.
-  [/^\.github\/liverary-release\.json$/, ["@liverary/web"]],
+  // Source builds embed the upstream tag, and release builds must match it.
+  [/^\.github\/liverary-(?:release|upstream)\.json$/, ["@liverary/web"]],
   [/^\.github\/(workflows|actions|scripts)\//, ["@liverary/scripts"]],
   [/^\.github\/triage\/PLAYBOOK\.md$/, ["liverary-server"]],
   // Vite configs and tsconfigs of these apps import scripts/lib directly.

@@ -670,6 +670,26 @@ const listTree = (rev: string) =>
 
 const showFile = (rev: string, path: string) => git(["show", `${rev}:${path}`], true);
 
+const releaseRequestPath = ".github/liverary-release.json";
+
+export function auditUpstreamSource(
+  upstreamSha: string,
+  source: { tag: string; sha: string },
+  request?: { upstream_tag: string; upstream_sha: string },
+) {
+  const required: string[] = [];
+  if (
+    !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(source.tag) ||
+    source.sha !== upstreamSha
+  ) {
+    required.push("Record the merged stable tag and commit in .github/liverary-upstream.json");
+  }
+  if (request && (request.upstream_tag !== source.tag || request.upstream_sha !== source.sha)) {
+    required.push("Align the release request with the upstream tag and commit embedded in the app");
+  }
+  return required;
+}
+
 function changedFiles(from: string, to: string) {
   const fields = git(["diff", "--name-status", "--no-renames", "-z", from, to]).split("\0");
   const changed = [];
@@ -762,6 +782,14 @@ export function audit(options: { base: string; upstream: string; head: string })
   const at = ({ path, line }: AddedLine) => `${path}:${line}`;
 
   const changed = changedFiles(base, head);
+  // The last published request can predate several source-only merges.
+  const upstreamSource = auditUpstreamSource(
+    git(["rev-parse", "--verify", `${upstream}^{commit}`]).trim(),
+    JSON.parse(showFile(head, ".github/liverary-upstream.json") || "{}"),
+    changed.some(({ path }) => path === releaseRequestPath)
+      ? JSON.parse(showFile(head, releaseRequestPath) || "{}")
+      : undefined,
+  );
   const present = changed.filter(({ status }) => status !== "D");
   const branding = auditBranding(
     added,
@@ -884,6 +912,7 @@ export function audit(options: { base: string; upstream: string; head: string })
 
   return {
     revisions: { base, upstream, head, mergeBase },
+    upstreamSource,
     branding,
     excluded: { paths: excludedPaths, sharedFields, dependencies, nightly, mobileTooling },
     migrations: {
@@ -945,6 +974,7 @@ function formatReport(report: Report): string {
   out.push(
     `base ${revisions.base}  upstream ${revisions.upstream}  head ${revisions.head}  merge-base ${revisions.mergeBase}`,
   );
+  section("Required upstream version fixes", report.upstreamSource);
   const brandingRow = ({ at, patterns, comment, text }: BrandingFinding) =>
     `${at}  [${patterns.join(", ")}]${comment ? " (comment)" : ""}  ${text}`;
   section(
@@ -1099,7 +1129,8 @@ if (import.meta.main) {
       process.exitCode = 1;
     if (
       values["check-integration"] &&
-      (report.excluded.paths.length ||
+      (report.upstreamSource.length ||
+        report.excluded.paths.length ||
         report.excluded.sharedFields.length ||
         report.excluded.dependencies.length ||
         report.migrations.required.length ||

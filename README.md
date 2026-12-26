@@ -454,7 +454,9 @@ git merge --no-commit --no-ff "$UPSTREAM_SHA"
 
 앱 아이콘과 로고의 원본은 `assets/custom/liverary-app-icon.svg`입니다. 변경 후 `vp run icons:export --brand production`으로 필요한 크기와 웹 자산을 생성하고, `vp run icons:check --brand production`으로 원본과 생성물이 일치하는지 확인합니다. 개발 모드와 배포본 모두 이 Liverary 자산을 사용합니다. 자세한 자산 생성 절차는 [assets/README.md](assets/README.md)를 참고하세요.
 
-유지보수 지침에 따라 README의 원본 버전과 릴리스 요청을 갱신하고, `node scripts/update-release-package-versions.ts <새 버전>`으로 패키지 버전을 맞춥니다. 충돌을 해결한 뒤 이번 릴리스에 포함할 파일을 스테이징하고 검사합니다.
+병합한 정식 태그와 커밋을 [기반 버전 파일](.github/liverary-upstream.json)의 `tag`와 `sha`, 이 README에 함께 기록합니다. **설정 → 정보**에는 빌드 시점의 기반 버전이 표시됩니다. 소스만 푸시할 때는 앱 버전과 릴리스 요청을 유지합니다.
+
+배포할 때는 릴리스 요청의 `upstream_tag`와 `upstream_sha`를 기반 버전 파일과 맞추고 `node scripts/update-release-package-versions.ts <새 버전>`으로 패키지 버전을 갱신합니다. 검사할 변경 사항을 스테이징한 뒤 다음 명령을 실행합니다.
 
 ```bash
 vp install --frozen-lockfile

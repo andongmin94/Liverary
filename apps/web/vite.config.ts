@@ -12,7 +12,7 @@ import { defineProject, type TestProjectInlineConfiguration } from "vite-plus/te
 import "vite-plus/test/config";
 import { defineConfig, type Connect, type Plugin } from "vite-plus";
 import pkg from "./package.json" with { type: "json" };
-import releaseManifest from "../../.github/liverary-release.json" with { type: "json" };
+import upstream from "../../.github/liverary-upstream.json" with { type: "json" };
 import pdfjsPkg from "pdfjs-dist/package.json" with { type: "json" };
 
 import { DEV_PROXIED_PATH_PREFIXES } from "@liverary/shared/devProxy";
@@ -479,7 +479,7 @@ export default defineConfig(({ command, mode }) => {
       ),
       "import.meta.env.VITE_RELEASE_CHANNEL": JSON.stringify(configuredReleaseChannel),
       "import.meta.env.APP_VERSION": JSON.stringify(configuredAppVersion),
-      "import.meta.env.UPSTREAM_TAG": JSON.stringify(releaseManifest.upstream_tag),
+      "import.meta.env.UPSTREAM_TAG": JSON.stringify(upstream.tag),
     },
     resolve: {
       tsconfigPaths: true,
@@ -534,7 +534,8 @@ export default defineConfig(({ command, mode }) => {
           }
         : {}),
     },
-    // Tailwind needs CSS source maps to avoid Rolldown SOURCEMAP_BROKEN on sourcemapped builds.
+    // Plain ?inline styles bypass PostCSS processing and lose their maps before CSS is inlined.
+    css: { transformer: "lightningcss" },
     dev: {
       sourcemap: { css: buildSourcemap !== false },
     },

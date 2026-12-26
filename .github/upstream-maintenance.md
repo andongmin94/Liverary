@@ -89,6 +89,8 @@ AI 제공자는 Claude Code·Codex·Antigravity(`agy`), Git 호스트와 이슈 
 
 ## 검증과 릴리스 요청
 
+원본 병합 때마다 실제 통합한 정식 태그와 커밋을 `.github/liverary-upstream.json`의 `tag`와 `sha`, README에 함께 기록한다. 앱 정보 화면은 빌드할 때 이 파일의 태그를 사용한다. 소스만 푸시할 때는 기존 릴리스 요청을 유지한다. 배포를 요청할 때는 `upstream_tag`와 `upstream_sha`를 이 파일과 일치시킨다.
+
 의존성·lockfile 충돌을 해결하고 기존 도구로 설치한다. 변경 영향을 받는 포크 요구사항과 수용한 원본 개선을 기존 동작 테스트로 확인하고 필요한 경우 그 테스트를 확장한다. 구현 교체·중복 정리 후에도 같은 요구사항을 검증한다. 필요한 기존 표시 assertion을 갱신하되 검사를 약화하거나 실패를 skip하지 않는다. copy-only 테스트와 진행 문서는 추가하지 않는다. README의 기반 태그·커밋과 아래 릴리스 요청을 준비하고 `node scripts/update-release-package-versions.ts <version>`으로 웹·데스크톱·서버의 버전을 함께 갱신한 뒤 `vp run check:changed "$BASE_SHA" --concurrency 2`를 실행한다. 이 검사는 release CI와 같은 Linux 환경에서 실행한다. Windows에서는 `vp run check:linux --base "$BASE_SHA"`가 WSL의 별도 clone에서 같은 검사와 포크가 추가한 테스트 전체를 실행하고 실패를 모아 보여 준다. Windows에서 직접 실행한 결과는 Linux 전용 테스트가 건너뛰어지거나 OS 차이로 다르게 실패하므로 통과 근거로 삼지 않는다. GitHub 실패 주석은 일부만 표시되므로 전체 로그에서 모든 실패를 확인한다. 검사 수단이 없거나 실패 원인을 해결하지 못하면 발행을 요청하지 않고 미완료 사유를 보고한다. 최종 데스크톱 번들 빌드와 플랫폼 검증은 기존 release 워크플로가 수행한다.
 
 배포할 변경 묶음을 확정한 뒤 README의 버전 기준을 적용한다. 호환성을 유지하는 오류 수정은 patch, 기능 추가는 minor, 호환성을 깨는 변경은 major를 올린다. 현재 배포 체계의 최신 공개 정식 버전과 실패한 요청 버전보다 높은 번호를 사용한다. 일반 수정·검증·소스 push만으로는 번호를 올리거나 릴리스를 요청하지 않는다. 같은 소스의 실행 재개에는 기존 버전을 사용하며 이를 위해 빈 커밋이나 새 요청을 만들지 않는다.
@@ -98,7 +100,7 @@ AI 제공자는 Claude Code·Codex·Antigravity(`agy`), Git 호스트와 이슈 
 - `version`: 새 커스텀 `X.Y.Z` 버전.
 - `changes`: 이번 원본 변경·한국어화·수정 내용을 담은 한국어 요약. 실행하지 않은 검사나 빌드를 성공했다고 쓰지 않는다.
 - `base_sha`: 최종 반영 직전 원격 `main`과 같은 전체 커밋 SHA인 `BASE_SHA`. GitHub push 이벤트의 `event.before`와 정확히 일치해야 한다.
-- `upstream_tag`: 실제 통합한 T3 Code 정식 릴리스 태그인 `UPSTREAM_TAG`. 앱 정보의 현재 기반 버전으로 빌드에 고정된다.
+- `upstream_tag`: 실제 통합한 T3 Code 정식 릴리스 태그인 `UPSTREAM_TAG`.
 - `upstream_sha`: 통합 대상으로 확인한 `UPSTREAM_SHA`.
 
 `upstream_tag`와 `upstream_sha`는 같은 원본 릴리스를 가리켜야 한다. 최신 원본을 조회했다는 이유만으로 기반 버전을 올리지 않고, 실제 통합한 뒤 함께 갱신한다.
