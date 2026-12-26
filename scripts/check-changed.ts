@@ -368,6 +368,44 @@ const commandStories: Readonly<Record<string, readonly string[]>> = {
   "delegatedTaskRecovery.ts": ["specs/runtime-recovery", "regressions/delegated-and-restart"],
 };
 
+// These helpers are exercised through a feature's public entry point.
+const adapters = orchestrationRoot + "Adapters/";
+const claudeSuite = [adapters + "ClaudeAdapter.test.ts"];
+const codexSuite = [adapters + "CodexAdapter.test.ts"];
+const gitSuite = ["apps/server/src/vcs/GitVcsDriverCore.test.ts"];
+const acpSuites = [adapters + "AcpAdapter.test.ts", adapters + "AntigravityAdapter.test.ts"];
+const components = "apps/web/src/components/";
+const chatViewSuite = components + "ChatView.browser.test.tsx";
+const filePanelSuites = [chatViewSuite, components + "ChatView.fileSaves.browser.test.tsx"];
+const featureSuites: Readonly<Record<string, readonly string[]>> = {
+  [orchestrationRoot + "Orchestrator.ts"]: [orchestrationRoot + "guestMessages.test.ts"],
+  [adapters + "claudeRequestPolicy.ts"]: claudeSuite,
+  [adapters + "claudeSessionHistory.ts"]: claudeSuite,
+  [adapters + "claudeBackgroundTasks.ts"]: claudeSuite,
+  [adapters + "claudeUsageLimits.ts"]: claudeSuite,
+  [adapters + "codexToolProjection.ts"]: codexSuite,
+  [adapters + "codexTurnFailures.ts"]: codexSuite,
+  "apps/server/src/vcs/GitTrace2.ts": gitSuite,
+  "apps/server/src/vcs/GitRefViews.ts": gitSuite,
+  "apps/server/src/vcs/GitRemoteRefs.ts": gitSuite,
+  "packages/provider-acp/src/server/adapter.ts": acpSuites,
+  "packages/provider-acp/src/server/toolProjection.ts": acpSuites,
+  "packages/provider-acp/src/server/subagentTranscript.ts": acpSuites,
+  [components + "chat/useChatFileSurfaces.ts"]: filePanelSuites,
+  "apps/web/test/fakeEnvironment.ts": [
+    ...filePanelSuites,
+    components + "ChatView.previewAttach.browser.test.tsx",
+    components + "chat/DraftHeroHeadline.browser.test.tsx",
+    components + "Sidebar.search.browser.test.tsx",
+    components + "Sidebar.shortcuts.browser.test.tsx",
+  ],
+  "apps/web/src/composerDraftModel.ts": [
+    "apps/web/src/modelSelection.test.ts",
+    "apps/web/src/composerDraftStore.test.ts",
+  ],
+  "apps/web/scripts/verify-eager-chunks.ts": ["scripts/verify-eager-chunks.test.ts"],
+};
+
 // Changed suites and tests beside changed sources. Vitest's import graph once
 // selected 252 of 406 server test files for a single leaf change.
 export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
@@ -378,20 +416,18 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
   const path = yield* Path.Path;
   const tests = new Set(code.filter((file) => TEST.test(file)));
   for (const file of code) {
-    // Both entry points for client messages must strip attribution before persisting them.
-    if (file === "apps/server/src/orchestration-v2/Orchestrator.ts")
-      tests.add("apps/server/src/orchestration-v2/guestMessages.test.ts");
+    for (const suite of featureSuites[file] ?? []) tests.add(suite);
     if (file.startsWith(orchestrationRoot)) {
       for (const story of commandStories[file.slice(orchestrationRoot.length)] ?? []) {
         tests.add(orchestrationRoot + "story/" + story + ".story.ts");
       }
     }
     if (
-      /^apps\/web\/src\/components\/chat\/use(?:Chat(?:ThreadErrors|GitStatus|TerminalActions)|Composer(?:PromptEdits|VoiceDrafts|ContextCopy|MentionDrop))\.ts$/.test(
+      /^apps\/web\/src\/components\/chat\/use(?:Chat(?:ThreadErrors|GitStatus|TerminalActions)|Composer(?:PromptEdits|VoiceDrafts|ContextCopy|MentionDrop)|PendingHandoffRow|WorktreeLocalSend)\.tsx?$/.test(
         file,
       )
     ) {
-      tests.add("apps/web/src/components/ChatView.browser.test.tsx");
+      tests.add(chatViewSuite);
     }
     const dir = path.dirname(file);
     const prefix = `${path.basename(file).replace(CODE, "")}.`;

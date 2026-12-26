@@ -21,6 +21,8 @@ import type { ModelSelection } from "@liverary/contracts/modelSelection";
 import type { OrchestrationProjectShell } from "@liverary/contracts/orchestrationProject";
 import {
   OrchestrationV2DispatchCommandError,
+  OrchestrationV2ShellHttpSnapshot,
+  type OrchestrationV2ProviderCapabilities,
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2Command,
   type OrchestrationV2DomainEvent,
@@ -85,6 +87,103 @@ const auth = {
   sessionMethods: ["browser-session-cookie"],
   sessionCookieName: "liverary_session",
 };
+
+export const CODEX_CAPABILITIES = {
+  sessions: {
+    supportsMultipleProviderThreadsPerSession: true,
+    supportsModelSwitchInSession: true,
+    supportsProviderSwitchingViaHandoff: true,
+    supportsRuntimeModeSwitchInSession: true,
+    pendingRequestsSurviveRestart: false,
+  },
+  threads: {
+    canCreateEmptyThread: true,
+    canReadThreadSnapshot: true,
+    canRollbackThread: true,
+    canForkThread: true,
+    canForkFromTurn: true,
+    canForkWhileSourceRunning: true,
+    canForkFromSubagentThread: true,
+    exposesNativeThreadId: true,
+  },
+  turns: {
+    exposesNativeTurnId: true,
+    emitsTurnStarted: true,
+    emitsTurnCompleted: true,
+    supportsInterrupt: true,
+    supportsNativeResume: true,
+    supportsActiveSteering: true,
+    activeSteeringDuringCompaction: true,
+    supportsSteeringByInterruptRestart: true,
+    supportsQueuedMessages: true,
+    terminalStatusQuality: "strong",
+  },
+  streaming: {
+    streamsAssistantText: true,
+    streamsReasoning: true,
+    streamsToolOutput: true,
+    streamsPlanText: true,
+    emitsMessageCompleted: true,
+  },
+  tools: {
+    exposesToolItemIds: true,
+    emitsToolStarted: true,
+    emitsToolCompleted: true,
+    emitsToolOutput: true,
+    supportsMcpTools: true,
+    supportsDynamicToolCallbacks: true,
+  },
+  approvals: {
+    supportsCommandApproval: true,
+    supportsFileReadApproval: true,
+    supportsFileChangeApproval: true,
+    supportsApplyPatchApproval: true,
+    approvalsHaveNativeRequestIds: true,
+    approvalCallbacksAreLiveOnly: true,
+    approvalsCanOriginateFromSubagents: true,
+  },
+  planning: {
+    emitsPlanUpdated: true,
+    emitsTodoList: true,
+    emitsProposedPlan: true,
+    supportsStructuredQuestions: true,
+    planDeltasHaveItemIds: true,
+  },
+  subagents: {
+    supportsSubagents: true,
+    exposesSubagentThreadIds: true,
+    emitsSubagentLifecycle: true,
+    canWaitForSubagents: true,
+    canCloseSubagents: true,
+    canForkSubagentThread: true,
+  },
+  context: {
+    acceptsSystemContext: true,
+    acceptsDeveloperContext: true,
+    acceptsSyntheticUserContext: true,
+    canGenerateSummaries: true,
+    canConsumeHandoffSummaries: true,
+    supportsDeltaHandoff: true,
+    supportsFullThreadHandoff: true,
+    maxRecommendedHandoffChars: null,
+  },
+  checkpointing: {
+    appCanCheckpointFilesystem: true,
+    supportsNestedCheckpointScopes: true,
+    providerCanRollbackConversation: true,
+    providerRollbackReturnsSnapshot: true,
+    providerCanReadConversationSnapshot: true,
+  },
+  identity: {
+    nativeThreadIds: "strong",
+    nativeTurnIds: "strong",
+    nativeItemIds: "strong",
+    nativeRequestIds: "strong",
+  },
+  runtimePolicy: {
+    enforcement: "native",
+  },
+} satisfies OrchestrationV2ProviderCapabilities;
 
 const readyProvider = (
   instanceId: string,
@@ -426,7 +525,7 @@ const configSnapshot = () => ({
   type: "snapshot" as const,
   config: serverConfig(),
 });
-const shellSnapshot = (): OrchestrationV2ShellStreamItem => ({
+const shellSnapshot = (): Extract<OrchestrationV2ShellStreamItem, { kind: "snapshot" }> => ({
   kind: "snapshot",
   snapshot: {
     schemaVersion: 1,
@@ -624,6 +723,7 @@ globalThis.fetch = (input, init) =>
   "/.well-known/liverary/environment"
     ? firstInstall.then(() => globalThis.fetch(input, init))
     : realFetch(input, init);
+const encodeShell = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ShellHttpSnapshot));
 const encodedDescriptor = Schema.encodeSync(ExecutionEnvironmentDescriptor)(
   Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor)(descriptor),
 );
@@ -681,7 +781,21 @@ export function installFakeEnvironment(
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
     }
-    // Snapshot endpoints fall back to the socket, which serves the same fixtures.
+    if (url.pathname === "/api/orchestration/shell") {
+      return json(
+        encodeShell({
+          ...shellSnapshot().snapshot,
+          ...(url.searchParams.has("compactShell") ? { compactShell: true } : {}),
+          ...(url.searchParams.has("compactIds") ? { idTable: true } : {}),
+        }),
+      );
+    }
+    if (
+      url.pathname === "/api/observability/v1/traces" &&
+      (init?.method ?? (input instanceof Request ? input.method : "GET")) === "POST"
+    )
+      return new Response(null, { status: 204 });
+    // Thread snapshots fall back to the socket, which serves the same fixtures.
     if (/^\/(api|oauth|\.well-known)\//.test(url.pathname)) return json({}, 404);
     return realFetch(input, init);
   };

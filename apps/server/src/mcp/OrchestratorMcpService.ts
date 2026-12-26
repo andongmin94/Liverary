@@ -2900,6 +2900,13 @@ const make = Effect.gen(function* () {
     }
   });
 
+  const findScheduledTask = Effect.fn("OrchestratorMcpService.findScheduledTask")(
+    (id: ScheduledTask["id"]) => scheduledTasks.find(id),
+    Effect.mapError((error) =>
+      failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
+    ),
+  );
+
   /**
    * A scheduled task the caller may change: one whose runs execute at modes no
    * broader than the caller's own, so editing its prompt cannot run work above
@@ -2912,15 +2919,8 @@ const make = Effect.gen(function* () {
       readonly interactionMode: ProviderInteractionMode;
     },
   ): Effect.fn.Return<ScheduledTask, OrchestratorMcpFailure> {
-    const { tasks } = yield* scheduledTasks
-      .list()
-      .pipe(
-        Effect.mapError((error) =>
-          failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
-        ),
-      );
-    const task = tasks.find((candidate) => candidate.id === scheduledTaskId);
-    if (task === undefined) {
+    const task = yield* findScheduledTask(scheduledTaskId);
+    if (task === null) {
       return yield* failure("task_not_found", `Scheduled task ${scheduledTaskId} was not found.`);
     }
     yield* requireScheduledTaskWithinLimits(task, limits);
@@ -2986,15 +2986,8 @@ const make = Effect.gen(function* () {
       // rebound: that is an edit of the task as it now stands.
       if (commandId !== undefined) {
         const replayedId = ScheduledTaskService.scheduledTaskIdForCommand(commandId);
-        const { tasks } = yield* scheduledTasks
-          .list()
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
-            ),
-          );
-        const replayed = tasks.find((candidate) => candidate.id === replayedId);
-        if (replayed !== undefined) yield* requireScheduledTaskWithinLimits(replayed, limits);
+        const replayed = yield* findScheduledTask(replayedId);
+        if (replayed !== null) yield* requireScheduledTaskWithinLimits(replayed, limits);
       }
       const { task } = yield* scheduledTasks
         .upsert(upsertInput)
@@ -3009,6 +3002,15 @@ const make = Effect.gen(function* () {
       function* (scope, input) {
         const { parent } = yield* loadCaller(scope, []);
         const projectId = input.projectId ?? parent?.thread.projectId;
+        if (input.scheduledTaskId !== undefined) {
+          const task = yield* findScheduledTask(input.scheduledTaskId);
+          return {
+            tasks:
+              task !== null && (projectId === undefined || task.projectId === projectId)
+                ? [scheduledTaskSummary(task, false)]
+                : [],
+          };
+        }
         const { tasks } = yield* scheduledTasks
           .list()
           .pipe(
@@ -3018,15 +3020,9 @@ const make = Effect.gen(function* () {
           );
         return {
           tasks: tasks
-            .filter(
-              (task) =>
-                (projectId === undefined || task.projectId === projectId) &&
-                (input.scheduledTaskId === undefined || task.id === input.scheduledTaskId),
-            )
+            .filter((task) => projectId === undefined || task.projectId === projectId)
             .map((task) => {
-              const summary = scheduledTaskSummary(task, false);
-              if (input.scheduledTaskId !== undefined) return summary;
-              const { prompt: _prompt, ...row } = summary;
+              const { prompt: _prompt, ...row } = scheduledTaskSummary(task, false);
               return row;
             }),
         };

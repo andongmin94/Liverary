@@ -1,6 +1,7 @@
 import { scopedProjectKey } from "@liverary/client-runtime/environment";
 import { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
 import type { PullRequestRef } from "@liverary/contracts/pullRequest";
+import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { sourceControlClients } from "@liverary/client-runtime/source-control-clients";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -12,13 +13,20 @@ import { readPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
 import { ToastProvider } from "../ui/toast";
 import { SharedTooltipProvider } from "../ui/shared-tooltip";
 import { PullRequestSpeedActions, PullRequestSpeedModeProvider } from "./PullRequestSpeedActions";
-import { usePullRequestActionRunner, usePullRequestHandoffs } from "./usePullRequestActions";
+import {
+  usePullRequestActionRunner,
+  usePullRequestHandoffs,
+  usePullRequestCloseBatch,
+} from "./usePullRequestActions";
 
 const state = vi.hoisted(() => ({
   runAction: vi.fn(),
   newThread: vi.fn(),
   prepareThread: vi.fn(),
 }));
+// The component's session is supplied below. There is no local server to discover.
+vi.mock(import("~/localEnvironment"), () => ({ isLocalEnvironmentDisabled: () => true }));
+
 vi.mock(import("~/state/pullRequests"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
@@ -169,7 +177,7 @@ it("keeps pending merges with their pull request when navigating between threads
   );
   await expect.element(button).toHaveTextContent("병합");
   await expect.element(button).toBeEnabled();
-  await screen.rerender(<MergeButton reference={first} />);
+  await screen.rerender(<MergeButton reference={first} key="reopened" />);
   await expect.element(button).toHaveTextContent("병합하는 중...");
   await expect.element(button).toBeDisabled();
   await screen.rerender(<MergeButton reference={second} />);
@@ -200,6 +208,67 @@ it("keeps pending merges with their pull request when navigating between threads
   await expect.element(button).toHaveTextContent("병합");
 });
 
+it("coordinates detail actions with batch close and releases the request after completion", async () => {
+  setup();
+  const entry = {
+    environmentId: EnvironmentId.make("environment"),
+    projectId: ProjectId.make("project"),
+    provider: SourceControlProviderKind.make("github"),
+    projectTitle: "Project",
+    host: "github.com",
+    repository: "owner/repo",
+    number: 1,
+    state: "open",
+    title: "Change",
+    url: "https://github.com/owner/repo/pull/1",
+    author: null,
+    headBranch: "feature",
+    baseBranch: "main",
+    isDraft: false,
+    mergeability: "mergeable",
+    additions: 0,
+    deletions: 0,
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt: "2026-12-01T00:00:00Z",
+    viewerReviewRequested: false,
+    labels: [],
+  } as const;
+  const result = deferred<{ _tag: "Success"; value: void }>();
+  const closed = vi.fn();
+  state.runAction
+    .mockReturnValueOnce(result.promise)
+    .mockResolvedValue({ _tag: "Success", value: undefined });
+  function Actions() {
+    const { close } = usePullRequestCloseBatch(closed);
+    const { perform, pendingAction } = usePullRequestActionRunner({
+      environmentId: entry.environmentId,
+      reference: entry,
+      terminology: sourceControlClients.get(entry.provider).changeRequest,
+      showSuccess: () => false,
+    });
+    return (
+      <>
+        <button type="button" onClick={() => void close([entry, entry])}>
+          일괄 닫기
+        </button>
+        <button type="button" onClick={() => void perform("merge")}>
+          {pendingAction === "close" ? "닫는 중" : "병합"}
+        </button>
+      </>
+    );
+  }
+  await using screen = await render(<Actions />);
+  await userEvent.click(screen.getByRole("button", { name: "일괄 닫기" }));
+  await userEvent.click(screen.getByRole("button", { name: "닫는 중" }));
+  expect(state.runAction).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    result.resolve({ _tag: "Success", value: undefined });
+    await result.promise;
+  });
+  expect(closed).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole("button", { name: "병합" }));
+  expect(state.runAction.mock.calls.map(([call]) => call.input.action)).toEqual(["close", "merge"]);
+});
 function FixChecksButton({ mode = "worktree" }: { mode?: "worktree" | "local" }) {
   const { handoff, startHandoff } = usePullRequestHandoffs({
     environmentId: EnvironmentId.make("environment"),

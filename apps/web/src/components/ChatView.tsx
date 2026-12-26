@@ -32,7 +32,6 @@ import {
   hasCompactableConversation,
   resolveChatProviderSelections,
   deriveChatCompaction,
-  makeFilePendingChangeHandler,
 } from "./ChatView.logic";
 import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
 import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
@@ -98,6 +97,8 @@ import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./cha
 import { countPreparingComposerImages } from "./chat/preparingImageStore";
 import { cancelHeldComposerSend, useComposerSendHeld } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
+import { useWorktreeLocalSend } from "./chat/useWorktreeLocalSend";
+import { useChatFileSurfaces } from "./chat/useChatFileSurfaces";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import {
   runStateSelector,
@@ -293,7 +294,7 @@ import {
   useQuietThreadShellSelector,
   useThreadCheckpointSummaries,
 } from "../state/entities";
-import { useEnvironmentShellHasSnapshot } from "../state/shell";
+
 import { ChatComposer } from "./chat/ChatComposer";
 import { type ChatComposerHandle, useComposerHandleContext } from "../composerHandleContext";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
@@ -401,8 +402,6 @@ const EMPTY_AUTO_UPDATE_ENVIRONMENTS: ReadonlyArray<EnvironmentPresentation> = [
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
 const EMPTY_THREAD_CONTEXTS: ReadonlyArray<ThreadContextRecord> = [];
 const EMPTY_DEADLINES: ReadonlyArray<number> = [];
-
-const EMPTY_PENDING_FILE_SURFACE_IDS: ReadonlySet<string> = new Set();
 
 type ChatViewProps =
   | {
@@ -590,7 +589,7 @@ export default function ChatView(props: ChatViewProps) {
       ? (draft.modelSelectionByProvider[draft.activeProvider] ?? null)
       : null;
   });
-  const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
+
   const branchToolbarRef = useRef<BranchToolbarHandle>(null);
   const citeAssistantText = (
     citation: AssistantCitation,
@@ -619,7 +618,7 @@ export default function ChatView(props: ChatViewProps) {
     return accepted;
   });
   // Draft ids survive promotion and expire on navigation, keeping the pending resend scoped correctly.
-  const [workLocallyResendDraftId, setWorkLocallyResendDraftId] = useState<DraftId | null>(null);
+
   const composerFeedback = useComposerFeedback(routeThreadKey, serverThread, messages);
   const { feedbackUploading, feedbackBannerItems, anchoredTimelineMessages, isFeedbackInFlight } =
     composerFeedback;
@@ -960,28 +959,14 @@ export default function ChatView(props: ChatViewProps) {
     });
   };
   const handleOpenDraftProjectSettingsStable = useStableCallback(handleOpenDraftProjectSettings);
-  const activeEnvironmentBootstrapComplete = useEnvironmentShellHasSnapshot(
-    activeThread?.environmentId ?? null,
-  );
+
   const activeProjectKey = activeProject
     ? `${activeProject.environmentId}:${activeProject.workspaceRoot}`
     : null;
-  const [pendingFileSurfaceIdsByProject, setPendingFileSurfaceIdsByProject] = useState<
-    ReadonlyMap<string, ReadonlySet<string>>
-  >(() => new Map());
-  const pendingFileSurfaceIds = activeProjectKey
-    ? (pendingFileSurfaceIdsByProject.get(activeProjectKey) ?? EMPTY_PENDING_FILE_SURFACE_IDS)
-    : EMPTY_PENDING_FILE_SURFACE_IDS;
-  const handleFilePendingChange = makeFilePendingChangeHandler(
+  const { pendingFileSurfaceIds, handleFilePendingChange } = useChatFileSurfaces(
+    activeThreadRef,
     activeProjectKey,
-    setPendingFileSurfaceIdsByProject,
   );
-
-  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- drops file surfaces from the right panel store once bootstrap shows the thread has no workspace
-  useEffect(() => {
-    if (!activeThreadRef || !activeEnvironmentBootstrapComplete) return;
-    useRightPanelStore.getState().reconcileFileSurfaces(activeThreadRef, activeProject !== null);
-  }, [activeEnvironmentBootstrapComplete, activeProject, activeThreadRef]);
 
   const activeEnvironment =
     activeThread == null ? null : (environmentById.get(activeThread.environmentId) ?? null);
@@ -2544,15 +2529,6 @@ export default function ChatView(props: ChatViewProps) {
     linkCheckoutPullRequest,
   });
 
-  const onWorktreeSetupWorkLocally = () => {
-    if (!worktreeSetup || worktreeSetup.phase !== "running" || !draftId) {
-      return;
-    }
-    void cancelWorktreeSetup().then((cancelled) => {
-      if (cancelled) setWorkLocallyResendDraftId(draftId);
-    });
-  };
-  const onWorktreeSetupWorkLocallyStable = useStableCallback(onWorktreeSetupWorkLocally);
   const onComposerSendStable = useStableCallback(onSend);
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
@@ -2598,39 +2574,23 @@ export default function ChatView(props: ChatViewProps) {
         />
       </>
     ) : null;
-  const resendAfterWorkLocally = () => {
-    setWorkLocallyResendDraftId(null);
-    void onComposerSendStable();
-  };
-  const resendAfterWorkLocallyStable = useStableCallback(resendAfterWorkLocally);
-  const workLocallyResendReady =
-    workLocallyResendDraftId !== null &&
-    workLocallyResendDraftId === draftId &&
-    isLocalDraftThread &&
-    !composerSendBusy &&
-    composerSendDisabledReason === null &&
-    !needsLoadBalancing &&
-    !activeEnvironmentUnavailable &&
-    !activePendingUserInput;
-  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- switches the draft to local mode, then resends the waiting message once sending is idle
-  useEffect(() => {
-    if (!workLocallyResendReady || sendInFlightRef.current || isFeedbackInFlight()) {
-      return;
-    }
-    if (sendEnvMode !== "local") {
-      setDraftThreadContext(composerDraftTarget, { envMode: "local", startFromOrigin: false });
-      return;
-    }
-    resendAfterWorkLocallyStable();
-  }, [
-    composerDraftTarget,
-    isFeedbackInFlight,
-    resendAfterWorkLocallyStable,
-    sendInFlightRef,
+  const onWorktreeSetupWorkLocallyStable = useWorktreeLocalSend({
+    draftId,
+    running: worktreeSetup?.phase === "running",
+    cancel: cancelWorktreeSetup,
+    target: composerDraftTarget,
     sendEnvMode,
-    setDraftThreadContext,
-    workLocallyResendReady,
-  ]);
+    canResend:
+      isLocalDraftThread &&
+      !composerSendBusy &&
+      composerSendDisabledReason === null &&
+      !needsLoadBalancing &&
+      !activeEnvironmentUnavailable &&
+      !activePendingUserInput,
+    sendInFlightRef,
+    isFeedbackInFlight,
+    onSend: onComposerSendStable,
+  });
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;

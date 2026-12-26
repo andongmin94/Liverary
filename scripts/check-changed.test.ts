@@ -179,6 +179,70 @@ describe("check:changed", () => {
     expect(await select(["apps/web/src/components/chat/useComposerPromptEdits.ts"])).toContain(
       "apps/web/src/components/ChatView.browser.test.tsx",
     );
+    for (const [sources, suite] of [
+      [
+        [
+          "claudeRequestPolicy",
+          "claudeUsageLimits",
+          "claudeSessionHistory",
+          "claudeBackgroundTasks",
+        ].map((name) => server + "Adapters/" + name + ".ts"),
+        server + "Adapters/ClaudeAdapter.test.ts",
+      ],
+      [
+        ["codexToolProjection", "codexTurnFailures"].map(
+          (name) => server + "Adapters/" + name + ".ts",
+        ),
+        server + "Adapters/CodexAdapter.test.ts",
+      ],
+      [
+        ["GitTrace2", "GitRemoteRefs", "GitRefViews"].map(
+          (name) => "apps/server/src/vcs/" + name + ".ts",
+        ),
+        "apps/server/src/vcs/GitVcsDriverCore.test.ts",
+      ],
+
+      [
+        ["usePendingHandoffRow.tsx", "useWorktreeLocalSend.ts"].map(
+          (name) => "apps/web/src/components/chat/" + name,
+        ),
+        "apps/web/src/components/ChatView.browser.test.tsx",
+      ],
+      [["apps/web/scripts/verify-eager-chunks.ts"], "scripts/verify-eager-chunks.test.ts"],
+    ] as const) {
+      for (const source of sources)
+        expect(await select([source]), source).toEqual(new Set([suite]));
+    }
+    const acp = "packages/provider-acp/src/server/";
+    const acpSuites = [
+      server + "Adapters/AcpAdapter.test.ts",
+      server + "Adapters/AntigravityAdapter.test.ts",
+    ];
+    for (const file of ["toolProjection.ts", "subagentTranscript.ts"]) {
+      expect(await select([acp + file])).toEqual(new Set(acpSuites));
+    }
+    expect(await select([acp + "adapter.ts"])).toEqual(
+      new Set([...acpSuites, acp + "adapter.test.ts"]),
+    );
+    const components = "apps/web/src/components/";
+    const panels = [
+      components + "ChatView.browser.test.tsx",
+      components + "ChatView.fileSaves.browser.test.tsx",
+    ];
+    expect(await select([components + "chat/useChatFileSurfaces.ts"])).toEqual(new Set(panels));
+    expect(await select(["apps/web/test/fakeEnvironment.ts"])).toEqual(
+      new Set([
+        ...panels,
+        components + "ChatView.previewAttach.browser.test.tsx",
+        components + "chat/DraftHeroHeadline.browser.test.tsx",
+        components + "Sidebar.search.browser.test.tsx",
+        components + "Sidebar.shortcuts.browser.test.tsx",
+      ]),
+    );
+    expect(await select(["apps/web/src/composerDraftModel.ts"])).toEqual(
+      new Set(["apps/web/src/modelSelection.test.ts", "apps/web/src/composerDraftStore.test.ts"]),
+    );
+
     expect(await select(["apps/web/package.json"])).toEqual(new Set());
   });
 

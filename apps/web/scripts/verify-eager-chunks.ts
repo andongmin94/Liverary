@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fails when the app's startup chunk graph grows past a budget. Every page downloads these chunks
 // before it renders, and Rolldown can silently scatter the main bundle into many of them.
+import * as NodeZlib from "node:zlib";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Console from "effect/Console";
@@ -12,12 +13,15 @@ import * as Command from "effect/cli/Command";
 
 // 20 on 2026-12-13; a stray import() once made it 30. Raise it only for a split you meant.
 const maxEagerChunks = 24;
+// Allow about 6% over the measured 4.12 MB raw / 1.22 MB gzip JS and CSS graph.
+const startupBudget = { raw: 4_350_000, gzip: 1_300_000 };
 
 const Manifest = Schema.Record(
   Schema.String,
   Schema.Struct({
     file: Schema.String,
     name: Schema.optionalKey(Schema.String),
+    css: Schema.optional(Schema.Array(Schema.String)),
     imports: Schema.optional(Schema.Array(Schema.String)),
   }),
 );
@@ -62,6 +66,8 @@ export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(fu
   manifest: Manifest,
 ) {
   const eager = new Set<string>();
+  const files = new Set<string>();
+  const styles = new Set<string>();
   const pending = ["src/main.tsx"];
   for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
     if (eager.has(key)) continue;
@@ -70,22 +76,45 @@ export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(fu
       return yield* new MissingManifestEntryError({ entryKey: key });
     }
     eager.add(key);
+    files.add(chunk.file);
+    for (const css of chunk.css ?? []) styles.add(css);
     pending.push(...(chunk.imports ?? []));
   }
-  return [...eager].map((key) => manifest[key]!.file).toSorted();
+  return { files: [...files].toSorted(), styles: [...styles].toSorted() };
+});
+
+export const checkStartupBytes = Effect.fn("verifyEagerChunks.checkStartupBytes")(function* (
+  dist: string,
+  files: readonly string[],
+  budget = startupBudget,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  let raw = 0,
+    gzip = 0;
+  for (const file of files) {
+    const bytes = yield* fs.readFile(path.join(dist, file));
+    raw += bytes.byteLength;
+    gzip += NodeZlib.gzipSync(bytes).byteLength;
+  }
+  if (raw > budget.raw || gzip > budget.gzip) {
+    return yield* Effect.fail(
+      `Startup JS and CSS exceed the byte budget (raw ${raw}/${budget.raw}, gzip ${gzip}/${budget.gzip}).`,
+    );
+  }
+  return { raw, gzip };
 });
 
 export const verifyEagerChunks = Effect.fn("verifyEagerChunks")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const manifestPath = yield* path.fromFileUrl(
-    new URL("../dist/.vite/manifest.json", import.meta.url),
-  );
+  const dist = yield* path.fromFileUrl(new URL("../dist/", import.meta.url));
+  const manifestPath = path.join(dist, ".vite", "manifest.json");
   const raw = yield* fs
     .readFileString(manifestPath)
     .pipe(Effect.mapError((cause) => new ManifestReadError({ manifestPath, cause })));
   const manifest = yield* decodeManifest(raw);
-  const files = yield* eagerChunkFiles(manifest);
+  const { files, styles } = yield* eagerChunkFiles(manifest);
   const picker = Object.values(manifest).find((chunk) => chunk.name === "picker-icons");
   if (!picker || files.includes(picker.file)) {
     return yield* Effect.fail(
@@ -96,6 +125,10 @@ export const verifyEagerChunks = Effect.fn("verifyEagerChunks")(function* () {
   if (files.length > maxEagerChunks) {
     return yield* new EagerChunkBudgetError({ files, budget: maxEagerChunks });
   }
+  const { raw: rawBytes, gzip } = yield* checkStartupBytes(dist, [...files, ...styles]);
+  yield* Console.log(
+    `Startup JS and CSS in bytes (raw ${rawBytes}/${startupBudget.raw}, gzip ${gzip}/${startupBudget.gzip}).`,
+  );
 });
 
 const command = Command.make("verify-eager-chunks", {}, () => verifyEagerChunks());

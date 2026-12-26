@@ -27,6 +27,9 @@ const harness = vi.hoisted(() => ({
   command: vi.fn(),
 }));
 
+// The component's session is supplied below. There is no local server to discover.
+vi.mock(import("~/localEnvironment"), () => ({ isLocalEnvironmentDisabled: () => true }));
+
 vi.mock(import("~/hooks/useHandleNewThread"), () => ({
   useNewThreadHandler: (() => vi.fn()) as never,
 }));

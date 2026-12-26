@@ -46,7 +46,6 @@ import type {
 } from "@liverary/contracts/review";
 import { LIVERARY_PROJECT_FILE_NAME } from "@liverary/contracts/liveraryProjectFile";
 import { createLegacyTextEncodingDetector } from "@liverary/shared/filePreview";
-import { isOriginRefShadowedByLocal, refSearchMatcher } from "@liverary/shared/git";
 import { RAISE_OOM_SCORE_LINE } from "@liverary/shared/AgentScope";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import * as KeyedLock from "@liverary/shared/KeyedLock";
@@ -97,6 +96,24 @@ import {
 } from "./gitDiffStats.ts";
 import { makeGitReviewFingerprints } from "./gitReviewFingerprints.ts";
 import { decodeTrace2Record, createTrace2Monitor } from "./GitTrace2.ts";
+import {
+  type GitRefsSnapshot,
+  type RemoteRefsView,
+  type RemoteRefsByPriority,
+  snapshotRefViews,
+  partitionRemoteRefs,
+  pageRefSegments,
+  parseWorktreeBranchPaths,
+} from "./GitRefViews.ts";
+import {
+  sanitizeRemoteName,
+  parseRemoteFetchUrls,
+  parseUpstreamRefWithRemoteNames,
+  parseUpstreamRefByFirstSeparator,
+  parseTrackingBranchByUpstreamRef,
+  deriveLocalBranchNameFromRemoteRef,
+  parseDefaultBranchFromRemoteHeadRef,
+} from "./GitRemoteRefs.ts";
 
 const CHECKPOINT_REFS_PREFIX_SLASH = `${CHECKPOINT_REFS_PREFIX}/`;
 
@@ -251,7 +268,6 @@ const upstreamRefreshEnvironment = Effect.map(HostProcess.Environment, (environm
     : STATUS_UPSTREAM_REFRESH_ENV,
 );
 const DEFAULT_BASE_BRANCH_CANDIDATES = ["main", "master"] as const;
-const GIT_LIST_BRANCHES_DEFAULT_LIMIT = 100;
 const NON_REPOSITORY_STATUS_DETAILS = Object.freeze<GitVcsDriver.GitStatusDetails>({
   isRepo: false,
   hasOriginRemote: false,
@@ -324,14 +340,6 @@ interface GitRepositoryPaths {
   readonly isAtRepositoryRoot: boolean | undefined;
 }
 
-interface GitRefsSnapshot {
-  readonly defaultBranch: string | null;
-  readonly localBranches: ReadonlyArray<VcsRef>;
-  readonly remoteBranches: ReadonlyArray<VcsRef>;
-  readonly hasPrimaryRemote: boolean;
-  readonly worktreeStamp: string | null;
-}
-
 interface ExecuteGitOptions {
   stdin?: string | Uint8Array | undefined;
   timeoutMs?: number | null | undefined;
@@ -386,127 +394,6 @@ function parsePorcelainPath(record: string): string | null {
   if (fieldsBeforePath === undefined) return null;
   const filePath = record.split(" ").slice(fieldsBeforePath).join(" ");
   return filePath.length > 0 ? filePath : null;
-}
-
-type RemoteRefsView = "all" | "mixed" | "remote";
-
-interface RemoteRefsByPriority {
-  readonly defaults: ReadonlyArray<VcsRef>;
-  readonly rest: ReadonlyArray<VcsRef>;
-}
-
-interface SnapshotRefViews {
-  readonly localNames: ReadonlySet<string>;
-  readonly remotes: Map<RemoteRefsView, RemoteRefsByPriority>;
-}
-
-// Derived from a snapshot's own names only, so each entry is collected with its snapshot.
-const refViewsBySnapshot = new WeakMap<GitRefsSnapshot, SnapshotRefViews>();
-
-function snapshotRefViews(snapshot: GitRefsSnapshot): SnapshotRefViews {
-  let views = refViewsBySnapshot.get(snapshot);
-  if (views === undefined) {
-    views = {
-      localNames: new Set(snapshot.localBranches.map((ref) => ref.name)),
-      remotes: new Map(),
-    };
-    refViewsBySnapshot.set(snapshot, views);
-  }
-  return views;
-}
-
-// A mixed list follows checkout's precedence for ambiguous short names and hides exact local
-// name collisions; a remote-only list hides just the origin short-name matches.
-function partitionRemoteRefs(
-  remoteBranches: ReadonlyArray<VcsRef>,
-  view: RemoteRefsView,
-  localNames: ReadonlySet<string>,
-): RemoteRefsByPriority {
-  const defaults: Array<VcsRef> = [];
-  const rest: Array<VcsRef> = [];
-  for (const ref of remoteBranches) {
-    if (
-      view !== "all" &&
-      ((view === "mixed" && localNames.has(ref.name)) ||
-        isOriginRefShadowedByLocal(ref, localNames))
-    ) {
-      continue;
-    }
-    (ref.isDefault ? defaults : rest).push(ref);
-  }
-  return { defaults, rest };
-}
-
-// Pages the concatenated segments after the optional query filter, counting every match but
-// collecting only the requested window.
-function pageRefSegments(input: {
-  segments: ReadonlyArray<ReadonlyArray<VcsRef>>;
-  query?: string | undefined;
-  cursor?: number | undefined;
-  limit?: number | undefined;
-}): {
-  refs: ReadonlyArray<VcsRef>;
-  nextCursor: number | null;
-  totalCount: number;
-} {
-  const cursor = input.cursor ?? 0;
-  const end = cursor + (input.limit ?? GIT_LIST_BRANCHES_DEFAULT_LIMIT);
-  const matches = input.query ? refSearchMatcher(input.query) : null;
-  const refs: Array<VcsRef> = [];
-  let totalCount = 0;
-  for (const segment of input.segments) {
-    if (matches === null) {
-      if (totalCount + segment.length > cursor && totalCount < end) {
-        refs.push(...segment.slice(Math.max(cursor - totalCount, 0), end - totalCount));
-      }
-      totalCount += segment.length;
-      continue;
-    }
-    for (const ref of segment) {
-      if (!matches(ref.name)) continue;
-      if (totalCount >= cursor && totalCount < end) refs.push(ref);
-      totalCount += 1;
-    }
-  }
-  const nextCursor = cursor + refs.length < totalCount ? cursor + refs.length : null;
-  return { refs, nextCursor, totalCount };
-}
-
-function parseWorktreeBranchPaths(stdout: string) {
-  const worktreePaths = new Map<string, string>();
-  const detachedPaths: string[] = [];
-  let currentPath: string | null = null;
-  let currentBranch: string | null = null;
-  let currentDetached = false;
-  let currentPrunable = false;
-
-  const flush = () => {
-    if (currentPath !== null && !currentPrunable) {
-      if (currentBranch !== null) worktreePaths.set(currentBranch, currentPath);
-      else if (currentDetached) detachedPaths.push(currentPath);
-    }
-    currentPath = null;
-    currentBranch = null;
-    currentDetached = false;
-    currentPrunable = false;
-  };
-
-  for (const field of stdout.split("\0")) {
-    if (field === "") {
-      flush();
-    } else if (field.startsWith("worktree ")) {
-      currentPath = field.slice("worktree ".length);
-    } else if (field.startsWith("branch refs/heads/")) {
-      currentBranch = field.slice("branch refs/heads/".length);
-    } else if (field === "detached") {
-      currentDetached = true;
-    } else if (field === "prunable" || field.startsWith("prunable ")) {
-      currentPrunable = true;
-    }
-  }
-  flush();
-
-  return { worktreePaths, detachedPaths };
 }
 
 function splitNullSeparatedPaths(input: string, truncated: boolean): string[] {
@@ -578,96 +465,6 @@ const refuseRevisionAsNewBranchName = (operation: string, cwd: string, branch: s
         }),
       )
     : Effect.void;
-
-function sanitizeRemoteName(value: string): string {
-  const sanitized = value
-    .trim()
-    .replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return sanitized.length > 0 ? sanitized : "fork";
-}
-
-function parseRemoteFetchUrls(stdout: string): Map<string, string> {
-  const remotes = new Map<string, string>();
-  for (const line of stdout.split(/\r?\n/)) {
-    // Git uses a tab before the URL and one space before the direction; both can occur in URLs.
-    // Partial clones append the promisor filter, e.g. `(fetch) [blob:none]`.
-    const match = /^([^\t]+)\t(.+) \((fetch|push)\)(?:\s+\[[^\]]+\])?$/.exec(line);
-    if (!match) continue;
-    const [, remoteName = "", remoteUrl = "", direction = ""] = match;
-    if (direction !== "fetch" || remoteName.length === 0 || remoteUrl.length === 0) {
-      continue;
-    }
-    remotes.set(remoteName, remoteUrl);
-  }
-  return remotes;
-}
-
-function parseUpstreamRefWithRemoteNames(
-  upstreamRef: string,
-  remoteNames: ReadonlyArray<string>,
-): { upstreamRef: string; remoteName: string; branchName: string } | null {
-  const parsed = parseRemoteRefWithRemoteNames(upstreamRef, remoteNames);
-  if (!parsed) {
-    return null;
-  }
-
-  return {
-    upstreamRef,
-    remoteName: parsed.remoteName,
-    branchName: parsed.branchName,
-  };
-}
-
-function parseUpstreamRefByFirstSeparator(
-  upstreamRef: string,
-): { upstreamRef: string; remoteName: string; branchName: string } | null {
-  const separatorIndex = upstreamRef.indexOf("/");
-  if (separatorIndex <= 0 || separatorIndex === upstreamRef.length - 1) {
-    return null;
-  }
-
-  const remoteName = upstreamRef.slice(0, separatorIndex);
-  const branchName = upstreamRef.slice(separatorIndex + 1);
-  if (remoteName.length === 0 || branchName.length === 0) {
-    return null;
-  }
-
-  return {
-    upstreamRef,
-    remoteName,
-    branchName,
-  };
-}
-
-function parseTrackingBranchByUpstreamRef(stdout: string, upstreamRef: string): string | null {
-  for (const line of stdout.split("\n")) {
-    const trimmedLine = trimAsciiWhitespace(line);
-    if (trimmedLine.length === 0) {
-      continue;
-    }
-    const [branchNameRaw, upstreamBranchRaw = ""] = trimmedLine.split("\t");
-    const branchName = branchNameRaw ?? "";
-    const candidateUpstreamRef = upstreamBranchRaw;
-    if (branchName.length === 0 || candidateUpstreamRef.length === 0) {
-      continue;
-    }
-    if (candidateUpstreamRef === upstreamRef) {
-      return branchName;
-    }
-  }
-
-  return null;
-}
-
-function deriveLocalBranchNameFromRemoteRef(branchName: string): string | null {
-  const separatorIndex = branchName.indexOf("/");
-  if (separatorIndex <= 0 || separatorIndex === branchName.length - 1) {
-    return null;
-  }
-  const localBranch = branchName.slice(separatorIndex + 1);
-  return localBranch.length > 0 ? localBranch : null;
-}
 
 function gitCommandContext(
   input: Pick<GitVcsDriver.ExecuteGitInput, "operation" | "cwd" | "args">,
@@ -783,16 +580,6 @@ function classifyGitFailure(stderr: string): GitCommandFailureReason | null {
     return reason;
   }
   return null;
-}
-
-function parseDefaultBranchFromRemoteHeadRef(value: string, remoteName: string): string | null {
-  const trimmed = trimAsciiWhitespace(value);
-  const prefix = `refs/remotes/${remoteName}/`;
-  if (!trimmed.startsWith(prefix)) {
-    return null;
-  }
-  const refName = trimmed.slice(prefix.length);
-  return refName.length > 0 && refName !== "HEAD" ? refName : null;
 }
 
 function isMissingGitCwdError(error: GitCommandError): boolean {

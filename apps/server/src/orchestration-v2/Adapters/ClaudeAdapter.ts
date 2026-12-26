@@ -62,7 +62,6 @@ import {
   type Settings as ClaudeSdkSettings,
   type SDKAssistantMessage,
   type SDKMessage,
-  type SDKRateLimitInfo,
   type SDKResultMessage,
   type SDKUserMessage,
   type SessionCronSummary,
@@ -215,7 +214,6 @@ import {
   subagentThreadTitle,
 } from "@liverary/provider-core/server/subagentProjection";
 import {
-  CLAUDE_DEFAULT_INSTANCE_ID,
   CLAUDE_PROVIDER,
   CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
   ClaudeAgentSdkQueryRunner,
@@ -340,8 +338,39 @@ import {
   claudeUserInputQuestions,
   claudeSdkUserInputAnswers,
 } from "./claudeRequestPolicy.ts";
+import {
+  makeProviderThread,
+  isClaudeConversationLine,
+  getNativeThreadId,
+  getNativeConversationHeadId,
+  resolveClaudeForkUpToMessageId,
+  resolveClaudeRollbackResumeSessionAt,
+} from "./claudeSessionHistory.ts";
+import {
+  CLAUDE_GOAL_DEFERRING_TASK_TYPES,
+  defersClaudeGoalCheck,
+  claudePendingBackgroundTask,
+  claudeTaskTypeFromSdkMessage,
+  isClaudeNonSubagentTask,
+  claudeForkedSkillToolUseId,
+  isClaudeBackgroundTasksChangedMessage,
+  CLAUDE_SCHEDULED_WAKEUP_TASK,
+  claudeSessionCronTask,
+  CLAUDE_SCHEDULED_WAKEUP_EARLY_FIRE_MARGIN_MS,
+  claudePendingBackgroundTasksFromRoster,
+  parseClaudeBackgroundTaskEntry,
+  claudeSettledSubagentToolUseIds,
+  claudeWakeBufferDetail,
+} from "./claudeBackgroundTasks.ts";
+import {
+  isClaudeBlockedAssistantRateLimit,
+  claudeUsageLimitResetAt,
+  claudeOverageAllowed,
+  describeClaudeUsageLimit,
+} from "./claudeUsageLimits.ts";
 
-export { CLAUDE_PROVIDER, CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL, CLAUDE_DEFAULT_INSTANCE_ID };
+export { CLAUDE_PROVIDER, CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL };
+export { CLAUDE_DEFAULT_INSTANCE_ID } from "./ClaudeAdapterSupport.ts";
 
 const encodeClaudeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -892,242 +921,6 @@ function resultTextFromSdkMessage(
   };
 }
 
-function makeProviderThread(input: {
-  readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly appThreadId: OrchestrationV2ProviderThread["appThreadId"];
-  readonly ownerNodeId?: OrchestrationV2ProviderThread["ownerNodeId"];
-  readonly providerSessionId: OrchestrationV2ProviderThread["providerSessionId"];
-  readonly nativeThreadId: string;
-  readonly forkedFrom?: NonNullable<OrchestrationV2ProviderThread["forkedFrom"]>;
-  readonly nativeMetadata?: NonNullable<OrchestrationV2ProviderThread["nativeMetadata"]>;
-  readonly now: DateTime.Utc;
-}): OrchestrationV2ProviderThread {
-  return {
-    id: input.idAllocator.derive.providerThread({
-      driver: CLAUDE_PROVIDER,
-      nativeThreadId: input.nativeThreadId,
-    }),
-    driver: CLAUDE_PROVIDER,
-    providerInstanceId: input.providerInstanceId,
-    providerSessionId: input.providerSessionId,
-    appThreadId: input.appThreadId,
-    ownerNodeId: input.ownerNodeId ?? null,
-    nativeThreadRef: {
-      driver: CLAUDE_PROVIDER,
-      nativeId: input.nativeThreadId,
-      strength: "strong",
-    },
-    nativeConversationHeadRef: null,
-    status: "idle",
-    firstRunOrdinal: null,
-    lastRunOrdinal: null,
-    handoffIds: [],
-    forkedFrom: input.forkedFrom ?? null,
-    ...(input.nativeMetadata === undefined ? {} : { nativeMetadata: input.nativeMetadata }),
-    createdAt: input.now,
-    updatedAt: input.now,
-  };
-}
-
-const decodeClaudeTranscriptLine = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ type: Schema.String })),
-);
-
-const isClaudeConversationLine = (line: string): boolean =>
-  Option.match(decodeClaudeTranscriptLine(line), {
-    onNone: () => false,
-    onSome: (entry) => entry.type === "user" || entry.type === "assistant",
-  });
-
-const getNativeThreadId = Effect.fnUntraced(function* (
-  providerThread: OrchestrationV2ProviderThread,
-) {
-  const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
-  if (nativeThreadId === undefined || nativeThreadId === null) {
-    return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-      driver: CLAUDE_PROVIDER,
-      detail: `Provider thread ${providerThread.id} is missing a native Claude session id.`,
-    });
-  }
-  return nativeThreadId;
-});
-
-const isSyntheticClaudeTurnId = (nativeTurnId: string): boolean => nativeTurnId.startsWith("turn:");
-
-const claudeTurnCursor = (turn: OrchestrationV2ProviderTurn): string | null => {
-  const ref = turn.nativeTurnRef;
-  return ref !== null &&
-    ref.driver === CLAUDE_PROVIDER &&
-    ref.nativeId !== null &&
-    !isSyntheticClaudeTurnId(ref.nativeId)
-    ? ref.nativeId
-    : null;
-};
-
-const isTerminalProviderTurn = (turn: OrchestrationV2ProviderTurn): boolean =>
-  turn.status === "completed" ||
-  turn.status === "interrupted" ||
-  turn.status === "failed" ||
-  turn.status === "cancelled";
-
-const getNativeConversationHeadId = Effect.fnUntraced(function* (
-  providerThread: OrchestrationV2ProviderThread,
-) {
-  const nativeHeadRef = providerThread.nativeConversationHeadRef;
-  if (nativeHeadRef === null) {
-    return undefined;
-  }
-  if (nativeHeadRef.driver !== CLAUDE_PROVIDER) {
-    return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-      driver: CLAUDE_PROVIDER,
-      detail: `Provider thread ${providerThread.id} has a non-Claude native conversation head reference.`,
-    });
-  }
-  if (nativeHeadRef.nativeId === null) {
-    return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-      driver: CLAUDE_PROVIDER,
-      detail: `Provider thread ${providerThread.id} has a Claude native conversation head reference without a native id.`,
-    });
-  }
-  return nativeHeadRef.nativeId;
-});
-
-// A compaction command can be omitted without dropping a retained user prompt.
-const claudeCursorBeforeCompaction = (
-  turns: ReadonlyArray<OrchestrationV2ProviderTurn>,
-  compactionTurn: OrchestrationV2ProviderTurn,
-  message: ProviderAdapter.ProviderAdapterForkThreadInput["message"],
-): string | null => {
-  if (message === undefined || !isCompactionCommandMessage(message)) return null;
-  const earlierTurn = turns
-    .filter((turn) => turn.ordinal < compactionTurn.ordinal)
-    .toSorted((left, right) => left.ordinal - right.ordinal)
-    .at(-1);
-  return earlierTurn === undefined ? null : claudeTurnCursor(earlierTurn);
-};
-
-const resolveClaudeForkUpToMessageId = Effect.fn("ClaudeAdapter.resolveForkUpToMessageId")(
-  function* (input: ProviderAdapter.ProviderAdapterForkThreadInput) {
-    if (input.providerTurnId === undefined || input.sourceProviderTurns === undefined) {
-      return undefined;
-    }
-
-    const sourceTurns = input.sourceProviderTurns
-      .filter((turn) => turn.providerThreadId === input.sourceProviderThread.id)
-      .toSorted((left, right) => left.ordinal - right.ordinal);
-    const boundaryIndex = sourceTurns.findIndex((turn) => turn.id === input.providerTurnId);
-    if (boundaryIndex < 0) {
-      return yield* new ProviderAdapter.ProviderAdapterForkThreadError({
-        driver: CLAUDE_PROVIDER,
-        providerThreadId: input.sourceProviderThread.id,
-        cause: `Cannot fork Claude thread from provider turn ${input.providerTurnId}: source turn was not found in provider thread ${input.sourceProviderThread.id}.`,
-      });
-    }
-
-    const boundary = sourceTurns[boundaryIndex]!;
-    const boundaryNativeId = boundary.nativeTurnRef?.nativeId;
-    if (
-      boundaryNativeId !== undefined &&
-      boundaryNativeId !== null &&
-      !isSyntheticClaudeTurnId(boundaryNativeId)
-    ) {
-      return boundaryNativeId;
-    }
-
-    // The head only marks this boundary when no later turn, finished or still running, wrote after it.
-    if (sourceTurns.length === boundaryIndex + 1) {
-      // Rollback pins the head but leaves the rolled-back turns in Claude's transcript.
-      return yield* getNativeConversationHeadId(input.sourceProviderThread);
-    }
-
-    // Only buffered wakes use source "provider". Deliveries that send a prompt use "server".
-    // If a restart prompt absorbs the wake, it settles without its own result or token counts.
-    const usage = boundary.turnTokenUsage;
-    const previous = sourceTurns[boundaryIndex - 1];
-    if (
-      previous !== undefined &&
-      boundaryNativeId != null &&
-      boundary.status === "completed" &&
-      input.message?.createdBy === "agent" &&
-      input.message.creationSource === "provider" &&
-      usage !== undefined &&
-      !usage.hasSubagents &&
-      usage.models === undefined &&
-      !usage.localCommand &&
-      (usage.usageStatus === "unavailable" ||
-        (usage.usageStatus === "complete" && usage.inputTokens === 0 && usage.outputTokens === 0))
-    ) {
-      const cursor = claudeTurnCursor(previous);
-      // A result-only reply can have zero usage and no assistant snapshot.
-      if (
-        cursor !== null &&
-        input.sourceRunHasAssistantMessage !== undefined &&
-        !(yield* input.sourceRunHasAssistantMessage)
-      ) {
-        return cursor;
-      }
-    }
-
-    const compactionCursor = claudeCursorBeforeCompaction(sourceTurns, boundary, input.message);
-    if (compactionCursor !== null) {
-      return compactionCursor;
-    }
-
-    return yield* new ProviderAdapter.ProviderAdapterForkThreadError({
-      driver: CLAUDE_PROVIDER,
-      providerThreadId: input.sourceProviderThread.id,
-      cause: `Cannot fork Claude thread from prior provider turn ${input.providerTurnId}: no SDK assistant message cursor was recorded for that turn.`,
-    });
-  },
-);
-
-const resolveClaudeRollbackResumeSessionAt = Effect.fn(
-  "ClaudeAdapter.resolveRollbackResumeSessionAt",
-)(function* (input: ProviderAdapter.ProviderAdapterRollbackThreadInput) {
-  switch (input.target.type) {
-    case "thread_start":
-      return input.providerThread.nativeMetadata?.forkHeadMessageId ?? null;
-    case "provider_turn": {
-      const target = input.target;
-      if (target.providerTurn.providerThreadId !== input.providerThread.id) {
-        return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
-          driver: CLAUDE_PROVIDER,
-          providerThreadId: input.providerThread.id,
-          cause: `Cannot roll back Claude thread ${input.providerThread.id} to provider turn ${target.providerTurn.id}: target turn belongs to provider thread ${target.providerTurn.providerThreadId}.`,
-        });
-      }
-
-      const cursor = claudeTurnCursor(target.providerTurn);
-      if (cursor !== null) {
-        return cursor;
-      }
-
-      const providerTurnsAfterTarget = input.providerThreadTurns.filter(
-        (turn) => turn.ordinal > target.providerTurn.ordinal && isTerminalProviderTurn(turn),
-      );
-      if (providerTurnsAfterTarget.length === 0) {
-        return null;
-      }
-
-      const compactionCursor = claudeCursorBeforeCompaction(
-        input.providerThreadTurns,
-        target.providerTurn,
-        target.message,
-      );
-      if (compactionCursor !== null) {
-        return compactionCursor;
-      }
-
-      return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
-        driver: CLAUDE_PROVIDER,
-        providerThreadId: input.providerThread.id,
-        cause: `Cannot roll back Claude thread ${input.providerThread.id} to provider turn ${target.providerTurn.id}: no SDK assistant message cursor was recorded for that turn.`,
-      });
-    }
-  }
-});
-
 const joinFallbackText = (earlier: string, current: string) =>
   earlier.length === 0 ? current : current.length === 0 ? earlier : `${earlier}\n\n${current}`;
 
@@ -1158,91 +951,6 @@ function requiresClaudeApproval(context: ActiveClaudeTurnContext): boolean {
   return policy.installPermissionCallback || policy.permissionMode === "bypassPermissions";
 }
 
-// background_tasks_changed can include subagents already counted by their lifecycle.
-const CLAUDE_OPAQUE_BACKGROUND_TASK_KINDS: ReadonlyMap<
-  string,
-  Exclude<OrchestrationV2PendingBackgroundTask["kind"], "subagent">
-> = new Map([
-  ["local_bash", "command"],
-  ["mcp_task", "background_task"],
-]);
-
-// Claude Code 2.1.292 defers its goal Stop hook for these subagent types.
-// local_bash tasks defer it through the opaque-task roster.
-const CLAUDE_GOAL_DEFERRING_TASK_TYPES: ReadonlySet<string> = new Set([
-  "local_agent",
-  "remote_agent",
-  "in_process_teammate",
-  "local_workflow",
-]);
-
-// In the opaque-task roster only an mcp_task is a background_task, and Claude Code 2.1.355 runs its
-// goal check while one is still going.
-function defersClaudeGoalCheck(task: OrchestrationV2PendingBackgroundTask): boolean {
-  return task.kind !== "background_task";
-}
-
-function isClaudeOpaqueBackgroundTaskType(taskType: string | null | undefined): boolean {
-  return typeof taskType === "string" && CLAUDE_OPAQUE_BACKGROUND_TASK_KINDS.has(taskType);
-}
-
-function claudePendingBackgroundTask(input: {
-  readonly taskId: string;
-  readonly taskType: string | null;
-  // Only the launching Monitor tool distinguishes a local_bash Monitor from background Bash.
-  readonly startedByMonitor: boolean;
-  readonly description: string | undefined;
-  // Undeclared SDK field: the subagent whose own background work this is.
-  readonly parentTaskId: unknown;
-  readonly toolUseId: string | undefined;
-}): OrchestrationV2PendingBackgroundTask {
-  return {
-    taskId: input.taskId,
-    kind: input.startedByMonitor
-      ? "monitor"
-      : ((input.taskType === null
-          ? undefined
-          : CLAUDE_OPAQUE_BACKGROUND_TASK_KINDS.get(input.taskType)) ?? "background_task"),
-    ...(input.description !== undefined && input.description.trim().length > 0
-      ? { description: input.description }
-      : {}),
-    ...(typeof input.parentTaskId === "string" && input.parentTaskId.trim().length > 0
-      ? { parentTaskId: input.parentTaskId }
-      : {}),
-    ...(input.toolUseId === undefined ? {} : { nativeItemId: input.toolUseId }),
-  };
-}
-
-function claudeTaskTypeFromSdkMessage(message: SDKMessage): string | null {
-  if (typeof message !== "object" || message === null) {
-    return null;
-  }
-  const taskType = Reflect.get(message, "task_type");
-  return typeof taskType === "string" ? taskType : null;
-}
-
-function isClaudeNonSubagentTask(message: SDKMessage): boolean {
-  return isClaudeOpaqueBackgroundTaskType(claudeTaskTypeFromSdkMessage(message));
-}
-
-// A `context: fork` skill's task_started names no tool call; its frames use this parent id instead.
-function claudeForkedSkillToolUseId(
-  message: Extract<SDKMessage, { readonly type: "system"; readonly subtype: "task_started" }>,
-): string | undefined {
-  const skill = message.description.trim();
-  return message.tool_use_id === undefined &&
-    message.task_type === "local_agent" &&
-    (message.spawn_depth ?? 1) <= 1 &&
-    skill.length > 1 &&
-    skill.startsWith("/")
-    ? `forked-command-${skill.slice(1)}`
-    : undefined;
-}
-
-function isClaudeBackgroundTasksChangedMessage(message: SDKMessage): boolean {
-  return message.type === "system" && (message.subtype as string) === "background_tasks_changed";
-}
-
 function isClaudeTurnStartMessage(message: SDKMessage): boolean {
   return message.type === "system" && message.subtype === "init";
 }
@@ -1255,102 +963,12 @@ function isClaudeRootTurnFrame(message: SDKMessage): boolean {
   );
 }
 
-// One stable id per native thread: a new ScheduleWakeup replaces the pending one.
-const CLAUDE_SCHEDULED_WAKEUP_TASK: OrchestrationV2PendingBackgroundTask = {
-  taskId: "claude-scheduled-wakeup",
-  kind: "background_task",
-  description: "Scheduled wakeup",
-};
-
-// A command, not a background_task: the job is listed and stoppable without holding the thread
-// Working between runs.
-const claudeSessionCronTask = (cron: SessionCronSummary): OrchestrationV2PendingBackgroundTask => ({
-  taskId: `claude-session-cron:${cron.id}`,
-  kind: "command",
-  description: `Scheduled job (${cron.schedule})`,
-});
-
-// Claude Code jitters one-shot wakeups early but never before the requested time, which is at
-// most 60 s before the minute-rounded scheduledFor it reports; the rest is slack.
-const CLAUDE_SCHEDULED_WAKEUP_EARLY_FIRE_MARGIN_MS = 120_000;
-
 // The CLI answers a control request such as setModel with a replayed local-command user frame.
 // It belongs to no turn, so on an idle session it is not the start of a wake.
 function isClaudeLocalCommandEcho(message: SDKMessage): boolean {
   if (message.type !== "user" || !("isReplay" in message) || !message.isReplay) return false;
   const content = message.message.content;
   return typeof content === "string" && content.startsWith("<local-command-stdout>");
-}
-
-function claudePendingBackgroundTasksFromRoster(
-  roster: ReadonlyMap<string, OrchestrationV2PendingBackgroundTask>,
-  awaitedTaskIds: ReadonlySet<string>,
-  userActionTaskIds: ReadonlySet<string> = new Set(),
-): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
-  return Array.from(roster.values(), (task) =>
-    !awaitedTaskIds.has(task.taskId)
-      ? task
-      : {
-          ...task,
-          awaited: true as const,
-          ...(userActionTaskIds.has(task.taskId) ? { needsUserAction: true as const } : {}),
-        },
-  );
-}
-
-function parseClaudeBackgroundTaskEntry(
-  entry: unknown,
-  monitorTasks: ReadonlyMap<string, unknown>,
-  toolUseIds: ReadonlyMap<string, string>,
-): OrchestrationV2PendingBackgroundTask | null {
-  if (entry === null || typeof entry !== "object") {
-    return null;
-  }
-  const taskId = Reflect.get(entry, "task_id");
-  if (typeof taskId !== "string" || taskId.length === 0) {
-    return null;
-  }
-  const rawTaskType = Reflect.get(entry, "task_type");
-  const taskType = typeof rawTaskType === "string" ? rawTaskType : null;
-  if (!isClaudeOpaqueBackgroundTaskType(taskType)) {
-    return null;
-  }
-  const description = Reflect.get(entry, "description");
-  return claudePendingBackgroundTask({
-    taskId,
-    taskType,
-    startedByMonitor: monitorTasks.has(taskId),
-    description: typeof description === "string" ? description : undefined,
-    parentTaskId: Reflect.get(entry, "parent_task_id"),
-    toolUseId: toolUseIds.get(taskId),
-  });
-}
-
-function claudeSettledSubagentToolUseIds(messages: ReadonlyArray<SDKMessage>): ReadonlySet<string> {
-  return new Set(
-    messages.flatMap((entry) =>
-      entry.type === "user" && entry.parent_tool_use_id == null
-        ? claudeToolResultEntriesFromMessage(entry).flatMap(({ toolResult, output }) =>
-            claudeToolResultSettlesSubagent(toolResult, output) ? [toolResult.tool_use_id] : [],
-          )
-        : [],
-    ),
-  );
-}
-
-function claudeWakeBufferDetail(messages: ReadonlyArray<SDKMessage>): string | null {
-  return (
-    messages
-      .flatMap((entry) =>
-        entry.type === "system" &&
-        entry.subtype === "task_notification" &&
-        typeof entry.summary === "string" &&
-        entry.summary.length > 0
-          ? [entry.summary]
-          : [],
-      )
-      .at(-1) ?? null
-  );
 }
 
 function isClaudeToolUseContentBlock(
@@ -1509,43 +1127,6 @@ function isClaudeEmptyTaskNotificationSuccess(message: SDKMessage): boolean {
   );
 }
 
-// The CLI throttles unchanged rate_limit_event frames, but repeats this
-// undeclared payload on each blocked assistant response.
-const isClaudeBlockedAssistantRateLimit = Schema.is(
-  Schema.Struct({
-    api_error_params: Schema.Struct({
-      rate_limit_info: Schema.Struct({
-        status: Schema.Literal("rejected"),
-        rateLimitType: Schema.optionalKey(Schema.Unknown),
-        resetsAt: Schema.optionalKey(Schema.Unknown),
-        overageStatus: Schema.optionalKey(Schema.String),
-        isUsingOverage: Schema.optionalKey(Schema.Boolean),
-        overageInUse: Schema.optionalKey(Schema.Boolean),
-      }),
-    }),
-  }),
-);
-
-function claudeUsageLimitResetAt(resetsAt: unknown): string | null {
-  const resetMs = typeof resetsAt === "number" ? resetsAt * 1000 : NaN;
-  return Number.isFinite(resetMs) && resetMs > 0 && resetMs < 8.64e15
-    ? DateTime.formatIso(DateTime.makeUnsafe(resetMs))
-    : null;
-}
-
-function claudeOverageAllowed(info: {
-  readonly overageStatus?: string | undefined;
-  readonly isUsingOverage?: boolean | undefined;
-  readonly overageInUse?: boolean | undefined;
-}): boolean {
-  return (
-    info.overageStatus === "allowed" ||
-    info.overageStatus === "allowed_warning" ||
-    info.isUsingOverage === true ||
-    info.overageInUse === true
-  );
-}
-
 // Claude Code restores a resumed session's model ledger from this version on; earlier ones
 // restart it at zero per process (the claude_idle_resume recording, 2.1.111).
 const CLAUDE_RESUME_RESTORES_MODEL_LEDGER_VERSION = "2.1.280";
@@ -1653,48 +1234,6 @@ function buildAssistantArtifacts(input: {
       streaming,
     },
   };
-}
-
-const CLAUDE_USAGE_LIMIT_WINDOWS = {
-  five_hour: "5-hour",
-  seven_day: "7-day",
-  seven_day_opus: "7-day Opus",
-  seven_day_sonnet: "7-day Sonnet",
-  seven_day_overage_included: "7-day model",
-  overage: "overage",
-} satisfies Record<NonNullable<SDKRateLimitInfo["rateLimitType"]>, string>;
-
-const CLAUDE_USAGE_LIMIT_MAX_WAIT_MS = 30 * 24 * 60 * 60 * 1000;
-
-function describeClaudeUsageLimit(
-  info: SDKRateLimitInfo,
-  nowMs: number,
-  names: ClaudeScopedLimitNames,
-): string {
-  const label =
-    info.rateLimitType === "seven_day_overage_included" && names.overageIncluded
-      ? `7-day ${names.overageIncluded}`
-      : info.rateLimitType
-        ? CLAUDE_USAGE_LIMIT_WINDOWS[info.rateLimitType]
-        : undefined;
-  const resetsAtMs = info.resetsAt === undefined ? undefined : info.resetsAt * 1000;
-  const waitMs =
-    resetsAtMs === undefined || !Number.isFinite(nowMs) ? undefined : resetsAtMs - nowMs;
-  const wait =
-    waitMs !== undefined && waitMs > 0 && waitMs <= CLAUDE_USAGE_LIMIT_MAX_WAIT_MS
-      ? formatClaudeUsageLimitWait(waitMs)
-      : undefined;
-  return `Claude usage limit reached. This turn is paused until the ${
-    label ? `${label} ` : ""
-  }limit resets${wait ? ` in ${wait}` : ""}.`;
-}
-
-function formatClaudeUsageLimitWait(waitMs: number): string {
-  const totalMinutes = Math.ceil(waitMs / 60_000);
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${totalMinutes}m`;
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
 }
 
 interface ActiveClaudeTurnContext extends ClaudeTurnResultState {

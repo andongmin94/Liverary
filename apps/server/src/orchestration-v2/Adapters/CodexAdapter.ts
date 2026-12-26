@@ -20,10 +20,6 @@ import {
   PROMPT_SUGGESTION_INSTRUCTION,
 } from "@liverary/provider-core/server/promptSuggestion";
 import {
-  mcpToolPresentation,
-  type McpToolPresentation,
-} from "../../provider/CodexToolPresentation.ts";
-import {
   makeCodexTurnTokenUsageState,
   getCodexTurnAccumulator,
   accumulateCodexTurnTokenUsage,
@@ -42,7 +38,6 @@ import {
 import {
   codexRateLimitsToUpdate,
   mergeCodexRateLimits,
-  codexMessageResetAt,
   codexTimeZone,
   codexUsageLimitResetAt,
   activeCodexUsageLimit,
@@ -101,11 +96,6 @@ import { imageMimeTypeFromBytes } from "@liverary/shared/image";
 import { SKILL_MENTION_PATTERN } from "@liverary/shared/composerInlineTokens";
 import { trackAgentProcess, AgentScope } from "@liverary/shared/AgentScope";
 import * as HostProcess from "@liverary/shared/HostProcess";
-import {
-  COMPUTER_USE_TOOL_SOURCE,
-  dynamicToolSurface,
-  dynamicToolTitle,
-} from "@liverary/shared/toolActivity";
 import { getModelSelectionStringOptionValue, modelSelectionsEqual } from "@liverary/shared/model";
 import {
   appendGeneratedImageEmbeds,
@@ -114,7 +104,6 @@ import {
 import { parseSemver } from "@liverary/shared/semver";
 import { quoteGitPatchPath } from "@liverary/shared/gitPatchPath";
 import { resolveSpawnCommand } from "@liverary/shared/shell";
-import { mcpToolResultOutput } from "@liverary/shared/toolOutput";
 import { terminalOutputPlainText } from "@liverary/shared/terminalOutput";
 import { oauthCallbackUrl } from "@liverary/shared/oauthCallback";
 import * as CodexClient from "effect-codex-app-server/client";
@@ -157,7 +146,6 @@ import { expandHomePath } from "@liverary/provider-core/server/pathExpansion";
 import {
   codexSoundDeliveryFailure,
   codexSoundResult,
-  codexSoundText,
   isCodexSoundTool,
   saveCodexSound,
   type CodexSoundClip,
@@ -196,7 +184,6 @@ import {
   MCP_APP_EXTENSION_ID,
   MCP_APP_MIME_TYPE,
   MCP_APP_OUTPUT_KEY,
-  MCP_APP_RESOURCE_SCHEME,
 } from "@liverary/shared/mcpApp";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
@@ -235,6 +222,28 @@ import {
 } from "./CodexAdapterSupport.ts";
 
 import { makeCodexRuntimeRequests } from "./CodexRuntimeRequests.ts";
+import {
+  codexItemStatus,
+  codexBackgroundCommandDetail,
+  codexMcpAppResourceUri,
+  projectCodexDynamicToolItem,
+  trimText,
+  nonEmptyText,
+  type CodexDynamicToolItem,
+} from "./codexToolProjection.ts";
+import {
+  parseCodexRetryProgress,
+  decodeLateInterrupt,
+  codexErrorInfoCode,
+  type CodexErrorInfo,
+  codexErrorHttpStatus,
+  codexUsageLimitError,
+  codexTerminalFailureClass,
+  codexTerminalErrorNeedsEvidence,
+  withCodexManagedFailure,
+  failureResetAt,
+} from "./codexTurnFailures.ts";
+export type { CodexDynamicToolItem, CodexDynamicToolProjection } from "./codexToolProjection.ts";
 
 const CODEX_PROVIDER = CODEX_DRIVER_KIND;
 
@@ -519,31 +528,6 @@ function providerTurnStatusToTerminal(
   }
 }
 
-function codexItemStatus(status: "inProgress" | "completed" | "failed" | "declined"): {
-  readonly node: OrchestrationV2ExecutionNode["status"];
-  readonly turnItem: OrchestrationV2TurnItem["status"];
-  readonly completed: boolean;
-} {
-  switch (status) {
-    case "inProgress":
-      return { node: "running", turnItem: "running", completed: false };
-    case "completed":
-      return {
-        node: "completed",
-        turnItem: "completed",
-        completed: true,
-      };
-    case "failed":
-      return { node: "failed", turnItem: "failed", completed: true };
-    case "declined":
-      return {
-        node: "cancelled",
-        turnItem: "cancelled",
-        completed: true,
-      };
-  }
-}
-
 /**
  * The composers let a skill be typed with any currency sigil (`€review`), but
  * Codex only parses `$name` as a skill mention.
@@ -556,33 +540,6 @@ function mentionsCodexSkill(text: string, skillNames: ReadonlySet<string>): bool
   return text.matchAll(SKILL_MENTION_PATTERN).some((match) => skillNames.has(match[2] ?? ""));
 }
 
-const BACKGROUND_COMMAND_DETAIL_COMMAND_MAX_LENGTH = 200;
-const BACKGROUND_COMMAND_DETAIL_OUTPUT_TAIL_MAX_LENGTH = 1_000;
-
-function codexBackgroundCommandDetail(item: {
-  readonly command: string;
-  readonly exitCode?: number | null | undefined;
-  readonly aggregatedOutput?: string | null | undefined;
-}): string {
-  // Codex rejects a turn/start with a lone surrogate and never answers it, so cut on code points.
-  let commandEnd = BACKGROUND_COMMAND_DETAIL_COMMAND_MAX_LENGTH;
-  const finalCommandUnit = item.command.charCodeAt(commandEnd - 1);
-  if (finalCommandUnit >= 0xd800 && finalCommandUnit <= 0xdbff) commandEnd -= 1;
-  const command =
-    item.command.length > BACKGROUND_COMMAND_DETAIL_COMMAND_MAX_LENGTH
-      ? `${item.command.slice(0, commandEnd)}...`
-      : item.command;
-  const exit =
-    item.exitCode === null || item.exitCode === undefined ? "" : ` (exit ${item.exitCode})`;
-  const output = (item.aggregatedOutput ?? "").trimEnd();
-  let outputStart = output.length - BACKGROUND_COMMAND_DETAIL_OUTPUT_TAIL_MAX_LENGTH;
-  const firstOutputUnit = output.charCodeAt(outputStart);
-  if (firstOutputUnit >= 0xdc00 && firstOutputUnit <= 0xdfff) outputStart += 1;
-  const outputTail = outputStart > 0 ? `...${output.slice(outputStart)}` : output;
-  const header = `Background command completed${exit}: ${command}`;
-  return outputTail.length === 0 ? header : `${header}\n\nOutput tail:\n${outputTail}`;
-}
-
 // Codex spawns can omit the prompt, which registers as an empty string.
 function codexNativeSubagentLabel(task: OrchestrationV2Subagent): string | undefined {
   return task.title?.trim() || task.prompt.trim() || undefined;
@@ -593,32 +550,6 @@ function codexNativeSubagentDetail(task: OrchestrationV2Subagent): string {
   return task.result == null || task.result.length === 0
     ? header
     : `${header}\n\nResult:\n${task.result}`;
-}
-
-export interface CodexDynamicToolProjection extends McpToolPresentation {
-  readonly toolName: string;
-  readonly title?: string;
-  readonly input: unknown;
-  readonly output?: unknown;
-  readonly status: OrchestrationV2TurnItem["status"];
-}
-
-function codexMcpToolOutput(
-  item: Extract<CodexDynamicToolItem, { readonly type: "mcpToolCall" }>,
-): unknown | undefined {
-  const resultOutput =
-    item.result == null
-      ? undefined
-      : isCodexSoundTool(item)
-        ? codexSoundText(item.result)
-        : mcpToolResultOutput(item.result);
-
-  if (item.error === null || item.error === undefined) {
-    return resultOutput;
-  }
-  return resultOutput === undefined
-    ? { error: item.error.message }
-    : { error: item.error.message, result: resultOutput };
 }
 
 // A hung MCP resource read must not hold run ingestion open.
@@ -644,74 +575,12 @@ class CodexAppServerRetiredError extends Schema.TaggedError<
   }
 }
 
-function codexMcpAppResourceUri(item: CodexDynamicToolItem): string | undefined {
-  if (item.type !== "mcpToolCall") return undefined;
-  const uri = item.mcpAppUi?.resourceUri ?? item.mcpAppResourceUri ?? item.appContext?.resourceUri;
-  return typeof uri === "string" && uri.startsWith(MCP_APP_RESOURCE_SCHEME) ? uri : undefined;
-}
-
-const CODEX_IMAGE_DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i;
-
-function codexDynamicToolOutput(
-  item: Extract<CodexDynamicToolItem, { readonly type: "dynamicToolCall" }>,
-): unknown | undefined {
-  if (item.contentItems !== null && item.contentItems !== undefined) {
-    return item.contentItems.map((content) => {
-      if (content.type !== "inputImage") return content;
-      const match = CODEX_IMAGE_DATA_URL.exec(content.imageUrl);
-      return match?.[1] && match[2]
-        ? { type: "image", mimeType: match[1].toLowerCase(), data: match[2] }
-        : content;
-    });
-  }
-  return item.success === false ? { success: false } : undefined;
-}
-
-const projectCodexDynamicToolItem = Effect.fn("CodexAdapter.projectDynamicToolItem")(function* (
-  item: CodexDynamicToolItem,
-): Effect.fn.Return<CodexDynamicToolProjection, never, Digest.Digest> {
-  const output =
-    item.type === "mcpToolCall" ? codexMcpToolOutput(item) : codexDynamicToolOutput(item);
-  const toolName =
-    item.type === "mcpToolCall"
-      ? `${item.server}.${item.tool}`
-      : [trimText(item.namespace), item.tool].filter(Boolean).join(".");
-  const presentation: McpToolPresentation =
-    item.type === "mcpToolCall" ? yield* mcpToolPresentation(item) : {};
-  const title =
-    dynamicToolTitle(toolName, item.arguments, presentation.title) ?? presentation.title;
-  const toolSurface = presentation.toolSurface ?? dynamicToolSurface(toolName, item.arguments);
-  const toolSource =
-    toolSurface === "computer" && presentation.toolSource?.kind !== "computer"
-      ? COMPUTER_USE_TOOL_SOURCE
-      : presentation.toolSource;
-  const projection: CodexDynamicToolProjection = {
-    ...presentation,
-    ...(toolSurface ? { toolSurface } : {}),
-    ...(toolSource ? { toolSource } : {}),
-    toolName,
-    ...(title ? { title } : {}),
-    input: item.arguments,
-    status: codexItemStatus(item.status).turnItem,
-  };
-  return output === undefined ? projection : { ...projection, output };
-});
-
 function codexNativeItemRef(nativeItemId: string) {
   return {
     driver: CODEX_PROVIDER,
     nativeId: nativeItemId,
     strength: "strong" as const,
   };
-}
-
-function trimText(value: string | null | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : undefined;
-}
-
-function nonEmptyText(value: string | null | undefined, fallback: string): string {
-  return trimText(value) ?? fallback;
 }
 
 function codexPlanStepStatus(
@@ -1409,145 +1278,6 @@ export const resolveCodexRollbackTurnCount = Effect.fn("CodexAdapter.resolveRoll
     resolveCodexRollbackTurns(input).pipe(Effect.map((turns) => turns.length)),
 );
 
-function parseCodexRetryProgress(
-  message: string,
-): Pick<OrchestrationV2ProviderRetry, "attempt" | "maxAttempts"> | null {
-  const match = /\b(\d+)\s*\/\s*(\d+)\b/u.exec(message);
-  if (match?.[1] === undefined || match[2] === undefined) {
-    return null;
-  }
-  const attempt = Number.parseInt(match[1], 10);
-  const maxAttempts = Number.parseInt(match[2], 10);
-  if (attempt < 1 || maxAttempts < 1) {
-    return null;
-  }
-  return { attempt, maxAttempts };
-}
-
-// A proxy can reject an interrupt after its response ended. Codex reads that
-// error on the next request, after recording the steer in the thread.
-const decodeLateInterrupt = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      type: Schema.Literal("error"),
-      status: Schema.Literal(400),
-      error: Schema.Struct({
-        type: Schema.Literal("invalid_request_error"),
-        message: Schema.Literal("no active upstream websocket for response.interrupt"),
-      }),
-    }),
-  ),
-);
-
-function codexErrorInfoCode(value: unknown): string | null {
-  if (typeof value === "string") {
-    return value;
-  }
-  if (typeof value !== "object" || value === null) {
-    return null;
-  }
-  return Object.keys(value)[0] ?? null;
-}
-
-type CodexErrorInfo = CodexSchema.V2CodexErrorInfo;
-
-/**
- * Retry exhaustion only says why it failed through the last attempt's HTTP
- * status. Exhaustion on 429 is a usage or rate limit, so it keeps the Limited
- * state and resume controls; other statuses stay provider or transport errors.
- */
-function codexExhaustionHttpStatus(errorInfo: CodexErrorInfo | null | undefined): number | null {
-  return typeof errorInfo === "object" &&
-    errorInfo !== null &&
-    "responseTooManyFailedAttempts" in errorInfo
-    ? (errorInfo.responseTooManyFailedAttempts.httpStatusCode ?? null)
-    : null;
-}
-
-function codexErrorHttpStatus(errorInfo: CodexErrorInfo | null | undefined): number | null {
-  const detail =
-    typeof errorInfo === "object" && errorInfo !== null ? Object.values(errorInfo)[0] : undefined;
-  return typeof detail === "object" &&
-    detail !== null &&
-    "httpStatusCode" in detail &&
-    typeof detail.httpStatusCode === "number"
-    ? detail.httpStatusCode
-    : null;
-}
-
-function codexUsageLimitError(
-  code: string | null,
-  errorInfo: CodexErrorInfo | null | undefined,
-): boolean {
-  return (
-    code === "usageLimitExceeded" ||
-    code === "rateLimitExceeded" ||
-    codexExhaustionHttpStatus(errorInfo) === 429
-  );
-}
-
-function codexTerminalFailureClass(
-  errorInfo: CodexErrorInfo | null | undefined,
-  code: string | null,
-) {
-  if (codexUsageLimitError(code, errorInfo)) return "usage_limit";
-  if (typeof errorInfo === "object" && errorInfo !== null) {
-    const transport =
-      "responseStreamDisconnected" in errorInfo
-        ? errorInfo.responseStreamDisconnected
-        : "responseStreamConnectionFailed" in errorInfo
-          ? errorInfo.responseStreamConnectionFailed
-          : "httpConnectionFailed" in errorInfo
-            ? errorInfo.httpConnectionFailed
-            : undefined;
-    if (transport !== undefined && transport.httpStatusCode == null) return "transport_error";
-  }
-  return "provider_error";
-}
-
-function codexTerminalErrorNeedsEvidence(
-  errorInfo: CodexErrorInfo | null | undefined,
-  code: string | null,
-) {
-  return (
-    code === "other" ||
-    (code === "responseTooManyFailedAttempts" && codexExhaustionHttpStatus(errorInfo) === null)
-  );
-}
-
-/**
- * Codex wraps structured service failures in generic turn errors. Preserve the
- * inner code and safe message; sharing allowance limits also change the class.
- */
-function withCodexManagedFailure(
-  failure: OrchestrationV2ProviderFailure,
-  nativeError: unknown,
-): OrchestrationV2ProviderFailure {
-  const managed = classifyCodexManagedError(nativeError);
-  return managed === undefined
-    ? failure
-    : {
-        ...failure,
-        message: managed.message,
-        code: managed.code,
-        ...(managed.usageLimit ? { class: "usage_limit" } : {}),
-      };
-}
-
-function failureResetAt(
-  failure: OrchestrationV2ProviderFailure,
-  snapshot: CodexRateLimitSnapshot | undefined,
-  /** Read the failure text against when Codex reported it; omit to use the snapshot only. */
-  text?: { readonly failedAt: DateTime.Utc; readonly zone: DateTime.TimeZone },
-) {
-  // Sharing caps have no reset timestamp in the ordinary Codex allowance snapshot.
-  if (classifyCodexManagedError(failure.code)?.usageLimit) return null;
-  return (
-    activeCodexUsageLimit(snapshot, text?.failedAt)?.resetAt ??
-    (text === undefined ? null : codexMessageResetAt(failure.message, text.failedAt, text.zone))
-  );
-}
-
 interface ActiveCodexTurnContext extends CodexSteerState {
   promptPending?: boolean;
   modelOutputSinceLateInterrupt?: true;
@@ -1774,11 +1504,6 @@ type CodexWebSearchItem = {
   readonly query?: string | null;
   readonly action?: CodexSchema.V2WebSearchAction | null;
 };
-
-export type CodexDynamicToolItem = Extract<
-  CodexSchema.V2ThreadItem,
-  { readonly type: "mcpToolCall" | "dynamicToolCall" }
->;
 
 type CodexCollabAgentToolCallItem = Extract<
   CodexSchema.V2ThreadItem,

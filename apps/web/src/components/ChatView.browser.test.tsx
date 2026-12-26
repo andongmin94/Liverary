@@ -33,7 +33,6 @@ import {
   ProviderInstanceId,
   ProviderDriverKind,
   missingWorkspaceMessage,
-  type OrchestrationV2ProviderCapabilities,
 } from "@liverary/contracts";
 import { WS_METHODS } from "@liverary/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
@@ -79,6 +78,7 @@ import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestA
 import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
 import {
   CLAUDE_PROVIDER,
+  CODEX_CAPABILITIES,
   CODEX_PROVIDER,
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -569,7 +569,15 @@ it("a waiting send follows Auto balance to another machine, but not a project sw
       { explicit: true },
     );
     const listRefs = vi.fn((_input: never, _environmentId: EnvironmentId) =>
-      Effect.promise(() => loaded.promise).pipe(Effect.as({ refs: [] })),
+      Effect.promise(() => loaded.promise).pipe(
+        Effect.as({
+          refs: [],
+          isRepo: true,
+          hasPrimaryRemote: false,
+          nextCursor: null,
+          totalCount: 0,
+        }),
+      ),
     );
     using _refs = answerRpc(WS_METHODS.vcsListRefs, listRefs);
     if (wait === "pick") reading = loaded.promise;
@@ -1105,10 +1113,7 @@ it("saves a queued edit with the workspace missing even when the default follow-
         status: "running",
         cwd,
         model: active.modelSelection.model,
-        capabilities: {
-          turns: { supportsActiveSteering: true },
-          sessions: {},
-        } as OrchestrationV2ProviderCapabilities,
+        capabilities: CODEX_CAPABILITIES,
         createdAt: active.requestedAt,
         updatedAt: active.requestedAt,
         lastError: missingWorkspaceMessage(cwd),

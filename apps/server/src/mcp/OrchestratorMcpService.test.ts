@@ -4313,8 +4313,9 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       saved: ScheduledTask = tasks[0]!,
       /** Stores each keyed create under the id its key derives, as the real service does. */
       created?: Ref.Ref<ReadonlyArray<ScheduledTask>>,
-    ) =>
-      layerOrchestratorMcp({
+    ) => {
+      const readTasks = created === undefined ? Effect.succeed(tasks) : Ref.get(created);
+      return layerOrchestratorMcp({
         wrapGit: (real) =>
           GitVcsDriver.GitVcsDriver.of({
             ...real,
@@ -4343,10 +4344,9 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         wrapScheduledTasks: (real) =>
           ScheduledTaskService.ScheduledTaskService.of({
             ...real,
-            list: () =>
-              created === undefined
-                ? Effect.succeed({ tasks })
-                : Ref.get(created).pipe(Effect.map((stored) => ({ tasks: stored }))),
+            list: () => readTasks.pipe(Effect.map((tasks) => ({ tasks }))),
+            find: (id) =>
+              readTasks.pipe(Effect.map((tasks) => tasks.find((task) => task.id === id) ?? null)),
             upsert: (input) =>
               (upserted === undefined
                 ? Effect.void
@@ -4366,6 +4366,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
               ),
           }),
       });
+    };
 
     it.effect("lists a webhook task without its URL to a caller that may run it", () =>
       Effect.gen(function* () {
@@ -4560,7 +4561,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         wrapScheduledTasks: (real) =>
           ScheduledTaskService.ScheduledTaskService.of({
             ...real,
-            list: () => Effect.succeed({ tasks: [existing] }),
+            find: (id) => Effect.succeed(id === existing.id ? existing : null),
             upsert: (input) =>
               Ref.update(saved, (strategies) => [...strategies, input.workspaceStrategy]).pipe(
                 Effect.andThen(

@@ -1,3 +1,8 @@
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import {
+  beginPullRequestAction,
+  pullRequestActionAtom,
+} from "@liverary/client-runtime/state/pull-requests";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { type EnvironmentPullRequestEntry } from "@liverary/client-runtime/pull-request-list-merge";
 import { scopeProjectRef } from "@liverary/client-runtime/environment";
@@ -16,7 +21,7 @@ import type {
   PullRequestUpdateMethod,
 } from "@liverary/contracts/pullRequest";
 import { useMessages, msg, select, plural, part } from "gt-react";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   sourceControlClients,
@@ -264,21 +269,9 @@ export function usePullRequestActionRunner({
   const runAction = useAtomCommand(pullRequestEnvironment.runAction, {
     reportFailure: false,
   });
-  const pendingRef = useRef(new Map<string, PullRequestAction>());
-  const [pendingActions, setPendingActions] = useState<ReadonlyMap<string, PullRequestAction>>(
-    () => new Map(),
-  );
-  const actionKey =
-    reference === null
-      ? null
-      : JSON.stringify([
-          environmentId,
-          reference.projectId,
-          reference.host ?? null,
-          reference.repository,
-          reference.number,
-        ]);
-  const pendingAction = actionKey === null ? null : (pendingActions.get(actionKey) ?? null);
+  const registry = useContext(RegistryContext);
+  const actionAtom = pullRequestActionAtom(environmentId, reference);
+  const pendingAction = useAtomValue(actionAtom);
   const actionPending = pendingAction !== null;
 
   const perform = async (
@@ -287,9 +280,9 @@ export function usePullRequestActionRunner({
     updateMethod?: PullRequestUpdateMethod,
     beforeSend?: () => Promise<boolean>,
   ) => {
-    if (actionKey === null || reference === null || pendingRef.current.has(actionKey)) return false;
-    pendingRef.current.set(actionKey, action);
-    setPendingActions(new Map(pendingRef.current));
+    if (reference === null) return false;
+    const release = beginPullRequestAction(registry, actionAtom, action);
+    if (release === null) return false;
     const send = async () => {
       if (beforeSend && !(await beforeSend())) return false;
       onSent?.(action);
@@ -323,10 +316,7 @@ export function usePullRequestActionRunner({
       onSuccess?.(action, result.value);
       return true;
     };
-    return send().finally(() => {
-      pendingRef.current.delete(actionKey);
-      setPendingActions(new Map(pendingRef.current));
-    });
+    return send().finally(release);
   };
 
   return { actionPending, pendingAction, perform };
@@ -337,20 +327,26 @@ export function usePullRequestCloseBatch(
 ) {
   const m = useMessages();
   const runAction = useAtomCommand(pullRequestEnvironment.runAction, { reportFailure: false });
+  const registry = useContext(RegistryContext);
   const pending = useRef(new Set<string>());
   const [closingKeys, setClosingKeys] = useState<ReadonlySet<string>>(() => new Set());
   const close = async (entries: readonly EnvironmentPullRequestEntry[]) => {
-    const batch = entries.filter((entry) => {
-      const key = pullRequestEntryKey(entry);
-      if (entry.state !== "open" || pending.current.has(key)) return false;
-      pending.current.add(key);
-      return true;
+    const batch = entries.flatMap((entry) => {
+      if (entry.state !== "open") return [];
+      const release = beginPullRequestAction(
+        registry,
+        pullRequestActionAtom(entry.environmentId, entry),
+        "close",
+      );
+      if (release === null) return [];
+      pending.current.add(pullRequestEntryKey(entry));
+      return [{ entry, release }];
     });
     if (batch.length === 0) return;
     setClosingKeys(new Set(pending.current));
     const failures: string[] = [];
     const outcomes = await Promise.all(
-      batch.map(async (entry) => {
+      batch.map(async ({ entry, release }) => {
         const result = await runAction({
           environmentId: entry.environmentId,
           input: {
@@ -360,9 +356,11 @@ export function usePullRequestCloseBatch(
             number: entry.number,
             action: "close",
           },
+        }).finally(() => {
+          release();
+          pending.current.delete(pullRequestEntryKey(entry));
+          setClosingKeys(new Set(pending.current));
         });
-        pending.current.delete(pullRequestEntryKey(entry));
-        setClosingKeys(new Set(pending.current));
         if (result._tag === "Failure") {
           failures.push(
             `#${entry.number}: ${readableFailure(squashAtomCommandFailure(result), actionFailureHints(changeRequestTermKind(sourceControlClients.get(entry.provider).changeRequest), m).close)}`,

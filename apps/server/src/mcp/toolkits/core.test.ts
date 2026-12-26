@@ -815,6 +815,10 @@ function scheduledTask(id: string, runtimeMode: "auto" | "full-access"): Schedul
 }
 
 it.effect("a caller cannot rewrite a scheduled task that runs above its own modes", () => {
+  const tasks = [
+    scheduledTask("task-full-access", "full-access"),
+    scheduledTask("task-auto", "auto"),
+  ];
   const upserts: Array<unknown> = [];
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
@@ -855,13 +859,7 @@ it.effect("a caller cannot rewrite a scheduled task that runs above its own mode
     Effect.provide(
       layerOrchestratorServer({
         wrapScheduledTasks: () => ({
-          list: () =>
-            Effect.succeed({
-              tasks: [
-                scheduledTask("task-full-access", "full-access"),
-                scheduledTask("task-auto", "auto"),
-              ],
-            }),
+          find: (id) => Effect.succeed(tasks.find((task) => task.id === id) ?? null),
           upsert: (input) =>
             Effect.sync(() => {
               upserts.push(input);

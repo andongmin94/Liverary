@@ -1,0 +1,46 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import { eagerChunkFiles, checkStartupBytes } from "../apps/web/scripts/verify-eager-chunks.ts";
+
+it.effect("counts static imports and their CSS once, excluding lazy chunks", () =>
+  Effect.gen(function* () {
+    const manifest = {
+      "src/main.tsx": {
+        file: "main.js",
+        imports: ["shared", "view"],
+        dynamicImports: ["lazy"],
+        css: ["base.css"],
+      },
+      shared: { file: "shared.js", imports: ["src/main.tsx"], css: ["base.css"] },
+      view: { file: "view.js", imports: ["shared"], css: ["view.css"] },
+      lazy: { file: "lazy.js", css: ["lazy.css"] },
+    };
+    const result = yield* eagerChunkFiles(manifest);
+    assert.deepStrictEqual(result, {
+      files: ["main.js", "shared.js", "view.js"],
+      styles: ["base.css", "view.css"],
+    });
+    const missing = yield* eagerChunkFiles({ "src/main.tsx": manifest["src/main.tsx"] }).pipe(
+      Effect.flip,
+    );
+    assert.strictEqual(missing._tag, "MissingManifestEntryError");
+  }),
+);
+
+it.effect("checks both byte limits independently and sums individually gzipped responses", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const dist = yield* fs.makeTempDirectoryScoped();
+    yield* fs.writeFileString(path.join(dist, "main.js"), "abc");
+    yield* fs.writeFileString(path.join(dist, "base.css"), "{}");
+    const check = (raw: number, gzip: number) =>
+      checkStartupBytes(dist, ["main.js", "base.css"], { raw, gzip });
+    assert.deepStrictEqual(yield* check(5, 45), { raw: 5, gzip: 45 });
+    assert.match(String(yield* check(4, 45).pipe(Effect.flip)), /raw/);
+    assert.match(String(yield* check(5, 44).pipe(Effect.flip)), /gzip/);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

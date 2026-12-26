@@ -16,6 +16,7 @@ import {
   PullRequestOperationError,
   PullRequestSummary,
   type PullRequestActor,
+  type PullRequestAction,
   type PullRequestActionInput,
   type PullRequestListInput,
   type PullRequestListStatsInput,
@@ -208,6 +209,42 @@ interface EditableReader {
     edits: ReadonlyArray<PullRequestPendingEdit>,
     pending?: ReadonlyArray<PullRequestPendingEdit>,
   ) => unknown;
+}
+
+const actionByRequest = Atom.family((_key: string | null) =>
+  Atom.make<PullRequestAction | null>(null),
+);
+
+export function pullRequestActionAtom(
+  environmentId: EnvironmentId,
+  reference: PullRequestRef | null,
+) {
+  return actionByRequest(
+    reference === null
+      ? null
+      : JSON.stringify([
+          environmentId,
+          reference.projectId,
+          reference.host ?? null,
+          reference.repository,
+          reference.number,
+        ]),
+  );
+}
+
+/** Keep the action visible across list/detail remounts, including time spent posting a review. */
+export function beginPullRequestAction(
+  registry: AtomRegistry.AtomRegistry,
+  atom: Atom.Writable<PullRequestAction | null>,
+  action: PullRequestAction,
+) {
+  if (registry.get(atom) !== null) return null;
+  const unmount = registry.mount(atom);
+  registry.set(atom, action);
+  return () => {
+    registry.set(atom, null);
+    unmount();
+  };
 }
 
 // Module-wide like the reply patches, so separately built readers see the same writes.
