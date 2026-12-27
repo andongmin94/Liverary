@@ -219,17 +219,7 @@ export function pullRequestActionAtom(
   environmentId: EnvironmentId,
   reference: PullRequestRef | null,
 ) {
-  return actionByRequest(
-    reference === null
-      ? null
-      : JSON.stringify([
-          environmentId,
-          reference.projectId,
-          reference.host ?? null,
-          reference.repository,
-          reference.number,
-        ]),
-  );
+  return actionByRequest(reference === null ? null : refRefreshKey(environmentId, reference));
 }
 
 /** Keep the action visible across list/detail remounts, including time spent posting a review. */

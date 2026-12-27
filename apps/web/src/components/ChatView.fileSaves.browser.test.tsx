@@ -1,3 +1,4 @@
+import "~/index.css";
 import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 import { createMemoryHistory } from "@tanstack/react-router";

@@ -1,3 +1,4 @@
+import "~/index.css";
 import { scopeThreadRef } from "@liverary/client-runtime/environment";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";

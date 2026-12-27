@@ -84,6 +84,7 @@ describe("pull request review drafts", () => {
 
   // regression: #42078 line comments and the summary were lost when the window reloaded
   it("keeps unsubmitted line comments, the summary and a comment across a reload", async () => {
+    vi.stubGlobal("window", new EventTarget());
     vi.stubGlobal("localStorage", createMemoryStorage());
     vi.useFakeTimers();
     vi.resetModules();
@@ -265,6 +266,7 @@ describe("pull request review drafts", () => {
   ])("saving a draft $name", async ({ stored, edit = "review-b", room, restored, saved }) => {
     const values = new Map([[storageKey, stored]]);
     const quota = stored.length + room;
+    vi.stubGlobal("window", new EventTarget());
     vi.stubGlobal("localStorage", {
       getItem: (name: string) => values.get(name) ?? null,
       setItem: (name: string, value: string) => {

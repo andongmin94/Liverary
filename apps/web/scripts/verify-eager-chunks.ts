@@ -15,6 +15,8 @@ import * as Command from "effect/cli/Command";
 const maxEagerChunks = 24;
 // Allow about 6% over the measured 4.12 MB raw / 1.22 MB gzip JS and CSS graph.
 const startupBudget = { raw: 4_350_000, gzip: 1_300_000 };
+// The initial document and the Korean catalog are fetched outside the static import graph.
+const documentBudget = { raw: 850_000, gzip: 285_000 };
 
 const Manifest = Schema.Record(
   Schema.String,
@@ -80,13 +82,27 @@ export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(fu
     for (const css of chunk.css ?? []) styles.add(css);
     pending.push(...(chunk.imports ?? []));
   }
-  return { files: [...files].toSorted(), styles: [...styles].toSorted() };
+  const catalogs = [
+    ...new Set(
+      Object.values(manifest)
+        .map((chunk) => chunk.file)
+        .filter((file) => /(?:^|\/)messages-ko-[^/]+\.json$/.test(file)),
+    ),
+  ];
+  if (catalogs.length !== 1)
+    return yield* Effect.fail(`Expected one Korean startup catalog, found ${catalogs.length}.`);
+  return {
+    files: [...files].toSorted(),
+    styles: [...styles].toSorted(),
+    documents: ["index.html", ...catalogs],
+  };
 });
 
 export const checkStartupBytes = Effect.fn("verifyEagerChunks.checkStartupBytes")(function* (
   dist: string,
   files: readonly string[],
   budget = startupBudget,
+  label = "Startup JS and CSS",
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -99,7 +115,7 @@ export const checkStartupBytes = Effect.fn("verifyEagerChunks.checkStartupBytes"
   }
   if (raw > budget.raw || gzip > budget.gzip) {
     return yield* Effect.fail(
-      `Startup JS and CSS exceed the byte budget (raw ${raw}/${budget.raw}, gzip ${gzip}/${budget.gzip}).`,
+      `${label} exceed the byte budget (raw ${raw}/${budget.raw}, gzip ${gzip}/${budget.gzip}).`,
     );
   }
   return { raw, gzip };
@@ -114,7 +130,7 @@ export const verifyEagerChunks = Effect.fn("verifyEagerChunks")(function* () {
     .readFileString(manifestPath)
     .pipe(Effect.mapError((cause) => new ManifestReadError({ manifestPath, cause })));
   const manifest = yield* decodeManifest(raw);
-  const { files, styles } = yield* eagerChunkFiles(manifest);
+  const { files, styles, documents } = yield* eagerChunkFiles(manifest);
   const picker = Object.values(manifest).find((chunk) => chunk.name === "picker-icons");
   if (!picker || files.includes(picker.file)) {
     return yield* Effect.fail(
@@ -125,9 +141,18 @@ export const verifyEagerChunks = Effect.fn("verifyEagerChunks")(function* () {
   if (files.length > maxEagerChunks) {
     return yield* new EagerChunkBudgetError({ files, budget: maxEagerChunks });
   }
+  const shell = yield* checkStartupBytes(
+    dist,
+    documents,
+    documentBudget,
+    "Startup HTML and Korean catalog",
+  );
   const { raw: rawBytes, gzip } = yield* checkStartupBytes(dist, [...files, ...styles]);
   yield* Console.log(
     `Startup JS and CSS in bytes (raw ${rawBytes}/${startupBudget.raw}, gzip ${gzip}/${startupBudget.gzip}).`,
+  );
+  yield* Console.log(
+    `Startup HTML and Korean catalog in bytes (raw ${shell.raw}/${documentBudget.raw}, gzip ${shell.gzip}/${documentBudget.gzip}). Total startup bytes (raw ${rawBytes + shell.raw}, gzip ${gzip + shell.gzip}).`,
   );
 });
 

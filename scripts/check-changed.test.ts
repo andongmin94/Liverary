@@ -186,11 +186,14 @@ describe("check:changed", () => {
           "claudeUsageLimits",
           "claudeSessionHistory",
           "claudeBackgroundTasks",
+          "claudeToolResults",
+          "claudeTasks",
+          "ClaudeAdapterSupport",
         ].map((name) => server + "Adapters/" + name + ".ts"),
         server + "Adapters/ClaudeAdapter.test.ts",
       ],
       [
-        ["codexToolProjection", "codexTurnFailures"].map(
+        ["codexToolProjection", "codexTurnFailures", "CodexAdapterSupport"].map(
           (name) => server + "Adapters/" + name + ".ts",
         ),
         server + "Adapters/CodexAdapter.test.ts",
@@ -203,17 +206,40 @@ describe("check:changed", () => {
       ],
 
       [
-        ["usePendingHandoffRow.tsx", "useWorktreeLocalSend.ts"].map(
-          (name) => "apps/web/src/components/chat/" + name,
-        ),
+        [
+          "usePendingHandoffRow.tsx",
+          "useWorktreeSetup.ts",
+          "useComposerSend.ts",
+          "useSingleModelSend.ts",
+          "useMultipleModelSend.ts",
+          "chatViewSend.ts",
+          "composerSendFailure.ts",
+        ].map((name) => "apps/web/src/components/chat/" + name),
         "apps/web/src/components/ChatView.browser.test.tsx",
       ],
+      [
+        ["apps/server/src/scheduledTasks/webhookDedupe.ts"],
+        "apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts",
+      ],
+      [["apps/web/src/composerDraftStorage.ts"], "apps/web/src/composerDraftStore.test.ts"],
       [["apps/web/scripts/verify-eager-chunks.ts"], "scripts/verify-eager-chunks.test.ts"],
     ] as const) {
       for (const source of sources)
         expect(await select([source]), source).toEqual(new Set([suite]));
     }
+    expect(await select(["apps/server/src/scheduledTasks/webhookUrlToken.ts"])).toEqual(
+      new Set([
+        "apps/server/src/mcp/OrchestratorMcpService.activity.test.ts",
+        server + "ThreadSearch.test.ts",
+      ]),
+    );
     const acp = "packages/provider-acp/src/server/";
+    expect(await select(["apps/web/src/components/chat/useWorktreeLocalSend.ts"])).toContain(
+      "apps/web/src/components/ChatView.browser.test.tsx",
+    );
+    expect(await select(["apps/web/src/lib/observeResize.ts"])).toContain(
+      "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
+    );
     const acpSuites = [
       server + "Adapters/AcpAdapter.test.ts",
       server + "Adapters/AntigravityAdapter.test.ts",

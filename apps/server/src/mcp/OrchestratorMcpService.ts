@@ -2901,7 +2901,8 @@ const make = Effect.gen(function* () {
   });
 
   const findScheduledTask = Effect.fn("OrchestratorMcpService.findScheduledTask")(
-    (id: ScheduledTask["id"]) => scheduledTasks.find(id),
+    (id: ScheduledTask["id"], projectId?: ScheduledTask["projectId"]) =>
+      scheduledTasks.find(id, projectId),
     Effect.mapError((error) =>
       failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
     ),
@@ -3003,13 +3004,8 @@ const make = Effect.gen(function* () {
         const { parent } = yield* loadCaller(scope, []);
         const projectId = input.projectId ?? parent?.thread.projectId;
         if (input.scheduledTaskId !== undefined) {
-          const task = yield* findScheduledTask(input.scheduledTaskId);
-          return {
-            tasks:
-              task !== null && (projectId === undefined || task.projectId === projectId)
-                ? [scheduledTaskSummary(task, false)]
-                : [],
-          };
+          const task = yield* findScheduledTask(input.scheduledTaskId, projectId);
+          return { tasks: task === null ? [] : [scheduledTaskSummary(task, false)] };
         }
         const { tasks } = yield* scheduledTasks
           .list()

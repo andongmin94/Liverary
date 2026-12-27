@@ -379,6 +379,24 @@ const chatViewSuite = components + "ChatView.browser.test.tsx";
 const filePanelSuites = [chatViewSuite, components + "ChatView.fileSaves.browser.test.tsx"];
 const featureSuites: Readonly<Record<string, readonly string[]>> = {
   [orchestrationRoot + "Orchestrator.ts"]: [orchestrationRoot + "guestMessages.test.ts"],
+  [adapters + "ClaudeAdapterSupport.ts"]: claudeSuite,
+  [adapters + "claudeTasks.ts"]: claudeSuite,
+  [adapters + "claudeToolResults.ts"]: claudeSuite,
+  [adapters + "CodexAdapterSupport.ts"]: codexSuite,
+  "apps/server/src/scheduledTasks/webhookDedupe.ts": [
+    "apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts",
+  ],
+  "apps/server/src/scheduledTasks/webhookUrlToken.ts": [
+    "apps/server/src/mcp/OrchestratorMcpService.activity.test.ts",
+    orchestrationRoot + "ThreadSearch.test.ts",
+  ],
+  "apps/web/src/composerDraftStorage.ts": ["apps/web/src/composerDraftStore.test.ts"],
+  [components + "chat/chatViewSend.ts"]: [chatViewSuite],
+  [components + "chat/composerSendFailure.ts"]: [chatViewSuite],
+  "apps/web/src/lib/observeResize.ts": [
+    chatViewSuite,
+    components + "chat/MessagesTimeline.browser.test.tsx",
+  ],
   [adapters + "claudeRequestPolicy.ts"]: claudeSuite,
   [adapters + "claudeSessionHistory.ts"]: claudeSuite,
   [adapters + "claudeBackgroundTasks.ts"]: claudeSuite,
@@ -423,7 +441,7 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
       }
     }
     if (
-      /^apps\/web\/src\/components\/chat\/use(?:Chat(?:ThreadErrors|GitStatus|TerminalActions)|Composer(?:PromptEdits|VoiceDrafts|ContextCopy|MentionDrop)|PendingHandoffRow|WorktreeLocalSend)\.tsx?$/.test(
+      /^apps\/web\/src\/components\/chat\/use(?:Chat(?:ThreadErrors|GitStatus|TerminalActions)|Composer(?:PromptEdits|VoiceDrafts|ContextCopy|MentionDrop)|PendingHandoffRow|Worktree(?:Setup|LocalSend)|(?:SingleModel|MultipleModel|Composer)Send)\.tsx?$/.test(
         file,
       )
     ) {

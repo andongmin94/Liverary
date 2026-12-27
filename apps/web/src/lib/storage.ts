@@ -19,6 +19,17 @@ export interface DeferredStorage<TValue> {
   flush: () => DeferredStorageFlush;
 }
 
+// Reading browser storage can throw when persistence is blocked. Node also exposes a
+// process-wide localStorage that is unrelated to the user's browser.
+export function browserStorage(): Storage | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createMemoryStorage(): StateStorage {
   const store = new Map<string, string>();
   return {

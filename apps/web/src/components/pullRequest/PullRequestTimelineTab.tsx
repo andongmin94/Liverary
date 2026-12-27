@@ -1132,6 +1132,7 @@ export function PullRequestTimelineTab({
   // the page. The connector line is drawn by the content container, behind the rows.
   return (
     <LegendList<PullRequestTimelineRow>
+      recycleItems={false}
       ref={(list: LegendListRef | null) => {
         listRef.current = list;
         scrollerRef(list?.getScrollableNode() ?? null);

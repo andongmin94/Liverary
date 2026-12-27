@@ -1,3 +1,4 @@
+import "~/index.css";
 import { type OrchestrationV2ThreadLaunchInput } from "@liverary/contracts";
 import { msg, part, plural } from "gt-react";
 import { m } from "../i18n/messages";
@@ -199,6 +200,13 @@ vi.mock(import("./chat/draftHeroTransition"), async (original) => {
   return { ...actual, runMobileComposerTransition: vi.fn(actual.runMobileComposerTransition) };
 });
 
+// A phone starts with a collapsed composer. Restore the viewport after each size-specific case.
+async function useViewport(width = 1400, height = 900) {
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(width, height);
+  return { [Symbol.asyncDispose]: () => page.viewport(previous.width, previous.height) };
+}
+
 it("a new draft does not load its reserved thread before the server lists it", async () => {
   using _environment = installFakeEnvironment([]);
   using fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -221,6 +229,7 @@ it("a new draft does not load its reserved thread before the server lists it", a
 });
 
 it("sends the submitted snapshot while keeping edits made during an asynchronous send", async () => {
+  await using _viewport = await useViewport(390, 844);
   using _environment = installFakeEnvironment([]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -673,6 +682,7 @@ it.each(["image only", "text with an image"] as const)(
 it.each(["new", "existing"] as const)(
   "Enter while an image compresses shows a cancellable banner, cancels on edit or Esc, and still sends after leaving a %s thread",
   async (kind) => {
+    await using _viewport = await useViewport();
     const thread = threadWithHistory(`upload-wait-${kind}`, 1);
     const other = threadWithHistory(`upload-wait-other-${kind}`, 1);
     using _environment = installFakeEnvironment(kind === "existing" ? [thread, other] : [other], {
@@ -748,6 +758,7 @@ it.each(["new", "existing"] as const)(
 
 // regression: the editor sat outside the padded body, so its text touched the composer's border.
 it("the prompt editor sits inside the composer's padding", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("thread-composer-padding", 1);
   using _environment = installFakeEnvironment([thread]);
   __setClientSettingsForTests({
@@ -770,12 +781,12 @@ it("the prompt editor sits inside the composer's padding", async () => {
 it("a file picked after the phone composer collapses still attaches", async () => {
   const thread = threadWithHistory("thread-40993", 1);
   using _environment = installFakeEnvironment([thread]);
-  await page.viewport(390, 844);
+  await using _viewport = await useViewport(390, 844);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   using _uploads = acceptAttachmentUploads();
   const editor = page.getByTestId("composer-editor");
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
-  await userEvent.click(editor);
+  await page.getByRole("button", { name: "입력창 펼치기" }).click();
   await expect.element(page.getByRole("button", { name: m(msg("Attach files")) })).toBeVisible();
   const input = document.querySelector<HTMLInputElement>(
     'form[data-chat-composer-form] input[type="file"]',
@@ -792,6 +803,8 @@ it("a file picked after the phone composer collapses still attaches", async () =
   input!.files = files.files;
   input!.dispatchEvent(new Event("change", { bubbles: true }));
 
+  // Reopen the editor to verify the name of the attached file.
+  await page.getByRole("button", { name: "입력창 펼치기" }).click();
   await expect.element(page.getByRole("img", { name: "picked.png" })).toBeVisible();
 });
 
@@ -837,6 +850,7 @@ async function pasteUploadedScreenshot(threadId: ThreadId) {
 it.each(["ready", "failed"] as const)(
   "checks a %s upload before declining an approval to redirect the agent",
   async (status) => {
+    await using _viewport = await useViewport();
     const thread = threadWithHistory("approval-upload-" + status, 1);
     const requestId = RuntimeRequestId.make("pending-" + status);
     using _environment = installFakeEnvironment(
@@ -911,6 +925,7 @@ it.each(["ready", "failed"] as const)(
 );
 
 it("keeps the draft if an upload fails before thread settings are rejected", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("settings-during-upload", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _environment = installFakeEnvironment([thread], {
@@ -993,6 +1008,7 @@ it("a draft opened with a pull request chip starts with the caret after the chip
 });
 
 it("a rejected send leaves the timeline when a new draft was typed meanwhile", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("rejected-send", 1);
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
@@ -1023,6 +1039,7 @@ it.each([
 ] as const)(
   "a failed %s restores the draft without replacing a queued edit",
   async (method, prompt) => {
+    await using _viewport = await useViewport();
     const history = threadWithHistory(`switch-edit-${method}`, 2);
     const queued = {
       ...history.runs[1]!,
@@ -1077,6 +1094,7 @@ it.each([
 );
 
 it("saves a queued edit with the workspace missing even when the default follow-up is steer", async () => {
+  await using _viewport = await useViewport();
   const history = threadWithHistory("queued-missing-workspace", 2);
   const active = { ...history.runs[0]!, status: "running" as const, completedAt: null };
   const queued = {
@@ -1144,6 +1162,7 @@ it("saves a queued edit with the workspace missing even when the default follow-
 });
 
 it("a send leaves a queued message alone that was opened for an edit before it ended", async () => {
+  await using _viewport = await useViewport();
   const history = threadWithHistory("rejected-send-edit", 1);
   const queuedRun = {
     ...history.runs[0]!,
@@ -1187,6 +1206,7 @@ it("a send leaves a queued message alone that was opened for an edit before it e
 });
 
 it("Enter on an empty prompt resumes an interrupted thread", async () => {
+  await using _viewport = await useViewport();
   const history = threadWithHistory("interrupted", 1);
   const interruptedRun = { ...history.runs[0]!, status: "interrupted" as const };
   const thread = { ...history, runs: [interruptedRun] };
@@ -1261,6 +1281,7 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
 });
 
 it("sends /feedback once without consuming a pending reply or starting a turn", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("codex-feedback", 1);
   const at = thread.runs[0]!.requestedAt;
   using _environment = installFakeEnvironment(
@@ -1324,6 +1345,7 @@ it("sends /feedback once without consuming a pending reply or starting a turn", 
 });
 
 it("Escape in the empty composer shows Stop as Stopping, like a click", async () => {
+  await using _viewport = await useViewport();
   const history = threadWithHistory("stopping", 1);
   const runningRun = { ...history.runs[0]!, status: "running" as const, completedAt: null };
   const thread = { ...history, runs: [runningRun] };
@@ -1347,7 +1369,7 @@ it("Escape in the empty composer shows Stop as Stopping, like a click", async ()
 });
 
 it("/side sends the draft's attachments and context, and keeps them when it does not start", async () => {
-  await page.viewport(1400, 900);
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("side-attachments", 1);
   let holdFork = false;
   using _environment = installFakeEnvironment([thread], {
@@ -1432,7 +1454,7 @@ it("/side sends the draft's attachments and context, and keeps them when it does
 });
 
 it("/fork from the command menu leaves a draft with an image alone, as sending /fork does", async () => {
-  await page.viewport(1400, 900);
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("fork-attachments", 1);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
@@ -1462,6 +1484,7 @@ it("/fork from the command menu leaves a draft with an image alone, as sending /
 });
 
 it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("side-popout", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
@@ -1490,6 +1513,7 @@ it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
 });
 
 it("returns focus to the pop-out composer when one of its menus closes", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("menu-focus-popout", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _environment = installFakeEnvironment([thread]);
@@ -1528,6 +1552,7 @@ it("returns focus to the pop-out composer when one of its menus closes", async (
 });
 
 it("copies selected Markdown and user context chips in a thread pop-out", async () => {
+  await using _viewport = await useViewport();
   const baseThread = threadWithHistory("copy-popout", 1);
   const messageContext = buildMessageContext({
     terminalContexts: [
@@ -1618,10 +1643,7 @@ it("copies selected Markdown and user context chips in a thread pop-out", async 
 });
 
 it("accepts a suggested prompt when clicking the Tab hint", async () => {
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await using _viewport = {
-    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-  };
+  await using _viewport = await useViewport(1280, 800);
   const thread = threadWithHistory("thread-desktop-suggestion", 1);
   using _environment = installFakeEnvironment([thread], {
     settings: { promptSuggestionsEnabled: true },
@@ -1631,7 +1653,6 @@ it("accepts a suggested prompt when clicking the Tab hint", async () => {
       Stream.concat(Stream.never),
     ),
   );
-  await page.viewport(1280, 800);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await page.getByRole("button", { name: "제안된 프롬프트 사용" }).click();
   const editor = page.getByTestId("composer-editor");
@@ -1640,10 +1661,7 @@ it("accepts a suggested prompt when clicking the Tab hint", async () => {
 });
 
 it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone composers", async () => {
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await using _viewport = {
-    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-  };
+  await using _viewport = await useViewport(390, 844);
   const thread = threadWithHistory("thread-touch-suggestion", 1);
   const runId = thread.runs[0]!.id;
   using _environment = installFakeEnvironment([thread], {
@@ -1670,7 +1688,6 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
     }
     return realMatchMedia(query);
   });
-  await page.viewport(390, 844);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
 
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
@@ -1694,6 +1711,7 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
 });
 
 it("pastes oversized local files as path chips in full access and keeps the limit error otherwise", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("oversized-local-paste", 1);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
@@ -1833,9 +1851,9 @@ it("pastes oversized local files as path chips in full access and keeps the limi
 });
 
 it("opening the right panel keeps the chat on screen", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("thread-panel", 1);
   using _environment = installFakeEnvironment([thread]);
-  await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
 
@@ -1849,9 +1867,9 @@ it("opening the right panel keeps the chat on screen", async () => {
 });
 
 it("leaves a deleted thread's link when the environment has no other threads", async () => {
+  await using _viewport = await useViewport();
   const deleted = { ...threadWithHistory("thread-deleted", 1), deleted: true as const };
   using _environment = installFakeEnvironment([deleted]);
-  await page.viewport(1400, 900);
   const deletedPath = `/${ENVIRONMENT_ID}/${deleted.id}`;
   const leftDeletedThread = Promise.withResolvers<string>();
   await using _app = await openApp(deletedPath, ({ history }) => {
@@ -1866,6 +1884,7 @@ it("leaves a deleted thread's link when the environment has no other threads", a
 });
 
 it("a delegated thread names its source by the environment's current name in both places", async () => {
+  await using _viewport = await useViewport();
   // The source was renamed after it delegated, and this client is connected to it.
   const delegated = {
     ...threadWithHistory("thread-delegated", 1),
@@ -1881,19 +1900,21 @@ it("a delegated thread names its source by the environment's current name in bot
     },
   } as const;
   using _environment = installFakeEnvironment([delegated]);
-  await page.viewport(1400, 900);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${delegated.id}`);
 
   await expect.element(page.getByText("상위 스레드")).toBeVisible();
-  await expect
-    .element(page.getByText(/에서$/), { timeout: 5_000 })
-    .toHaveTextContent("Render scenarios에서");
+  for (const label of ["스레드 탐색 경로", "관련 스레드"]) {
+    await expect
+      .element(page.getByLabelText(label).getByText("Render scenarios에서", { exact: true }))
+      .toBeVisible();
+  }
 });
 
 it.each([
   ["its file finishes uploading", true],
   ["the thread's earlier command is answered", false],
 ])("a sent message keeps its prompt in the saved draft until %s", async (_until, hasFile) => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory(hasFile ? "thread-56383" : "thread-behind-command", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _environment = installFakeEnvironment([thread], {
@@ -1933,6 +1954,7 @@ it.each([
 });
 
 it("recovers a saved voice recording from IndexedDB when reloaded mid-upload", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("thread-voice-reload", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   const recording = new File([new Uint8Array(32_044)], "recording-1700000000000.wav", {
@@ -1976,7 +1998,7 @@ it("recovers a saved voice recording from IndexedDB when reloaded mid-upload", a
 
 // regression: #57058 clicking the open thread's sidebar row again left focus on the row
 it("clicking the open thread's sidebar row again keeps the composer ready to type", async () => {
-  await page.viewport(1400, 900);
+  await using _viewport = await useViewport();
   const alpha = threadWithHistory("refocus-alpha", 1);
   const beta = threadWithHistory("refocus-beta", 1);
   using _environment = installFakeEnvironment([alpha, beta]);
@@ -2003,7 +2025,7 @@ it("clicking the open thread's sidebar row again keeps the composer ready to typ
 });
 
 it("F2 right after clicking the open thread's sidebar row still starts its rename", async () => {
-  await page.viewport(1400, 900);
+  await using _viewport = await useViewport();
   const alpha = threadWithHistory("rename-alpha", 1);
   const beta = threadWithHistory("rename-beta", 1);
   using _environment = installFakeEnvironment([alpha, beta]);
@@ -2038,7 +2060,7 @@ it("F2 right after clicking the open thread's sidebar row still starts its renam
 });
 
 it("a confirmed sidebar rename shows the new title while the server is saving it", async () => {
-  await page.viewport(1400, 900);
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("rename-pending", 1);
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
@@ -2080,7 +2102,7 @@ it("a confirmed sidebar rename shows the new title while the server is saving it
 });
 
 it("/fork in an embedded side chat forks from its last completed response", async () => {
-  await page.viewport(1400, 900);
+  await using _viewport = await useViewport();
   const parent = threadWithHistory("parent-fork", 1);
   const sideChat = { ...threadWithHistory("side-fork", 1), sideChatOf: parent.id };
   const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
@@ -2115,6 +2137,7 @@ it("/fork in an embedded side chat forks from its last completed response", asyn
 });
 
 it("a model picked for an existing thread reaches the server before any message is sent", async () => {
+  await using _viewport = await useViewport();
   const stored = {
     instanceId: ProviderInstanceId.make("codex"),
     model: "gpt-5.4",
@@ -2191,6 +2214,7 @@ function coldClaudeThread(threadId = "thread-claude") {
 }
 
 it("sends a Codex follow-up on a cold Claude thread without compacting first", async () => {
+  await using _viewport = await useViewport();
   const thread = coldClaudeThread();
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
@@ -2238,6 +2262,7 @@ async function openBootstrapThread(codex: Record<string, unknown>) {
 
 // `liverary` in a folder makes one empty thread there on Codex, whether or not Codex is installed.
 it("the empty thread the server made on Codex uses the agent that is set up", async () => {
+  await using _viewport = await useViewport();
   await using _app = await openBootstrapThread({
     ...CODEX_PROVIDER,
     installed: false,
@@ -2271,6 +2296,7 @@ it("the empty thread the server made on Codex uses the agent that is set up", as
 });
 
 it("keeps Codex while it is still being checked", async () => {
+  await using _viewport = await useViewport();
   // The first status before a check reads as not installed, but is not known yet.
   await using _app = await openBootstrapThread({
     ...CODEX_PROVIDER,
@@ -2284,6 +2310,7 @@ it("keeps Codex while it is still being checked", async () => {
 });
 
 it("folds large logs containing thread links in both focused and redirected pastes", async () => {
+  await using _viewport = await useViewport();
   const thread = threadWithHistory("paste-thread-link", 1);
   using _environment = installFakeEnvironment([thread]);
   using _uploads = acceptAttachmentUploads();
@@ -2316,6 +2343,7 @@ vi.mock(import("~/components/ChatView.logic"), async (original) => {
 });
 
 it("a tool call's start and finish reach the timeline without rendering the chat screen", async () => {
+  await using _viewport = await useViewport();
   const history = threadWithHistory("tools", 1);
   const run = { ...history.runs[0]!, status: "running" as const, completedAt: null };
   const thread = { ...history, runs: [run] };
@@ -2367,13 +2395,9 @@ it("a tool call's start and finish reach the timeline without rendering the chat
 
 // regression: #65493
 it("opening the sidebar sheet with its shortcut closes the composer model picker", async () => {
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  await using _viewport = {
-    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
-  };
+  await using _viewport = await useViewport(700, 800);
   const thread = threadWithHistory("thread-65493", 1);
   using _environment = installFakeEnvironment([thread]);
-  await page.viewport(700, 800);
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   const trigger = document.querySelector<HTMLElement>("[data-chat-provider-model-picker]");

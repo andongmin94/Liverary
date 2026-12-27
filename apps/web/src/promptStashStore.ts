@@ -15,7 +15,7 @@ import {
   PersistedComposerImageAttachment,
 } from "./composerDraftStore";
 import { removeInlineContextReference } from "@liverary/client-runtime/composer-editor/inline-context-references";
-import { createMemoryStorage, type StateStorage } from "./lib/storage";
+import { browserStorage, createMemoryStorage } from "./lib/storage";
 
 export const PROMPT_STASH_STORAGE_KEY = "liverary:prompt-stash:v2";
 const PROMPT_STASH_STORAGE_VERSION = 2;
@@ -86,17 +86,9 @@ export function partitionStashAttachments(
   return { kept, droppedNames };
 }
 
-// Accessing localStorage itself can throw SecurityError before get/set.
-function resolveBaseStorage(): { storage: StateStorage; durable: boolean } {
-  try {
-    if (typeof localStorage !== "undefined") {
-      return { storage: localStorage, durable: true };
-    }
-  } catch {}
-  return { storage: createMemoryStorage(), durable: false };
-}
-
-const { storage: baseStashStorage, durable: storageIsDurable } = resolveBaseStorage();
+const persistedStorage = browserStorage();
+const baseStashStorage = persistedStorage ?? createMemoryStorage();
+const storageIsDurable = persistedStorage !== undefined;
 
 const unpersistedFinalizedEntryIds = new Set<string>();
 // Locally synthesized orphan entries stay in memory only so they never overwrite storage.

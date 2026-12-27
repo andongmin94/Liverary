@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { subscribeLocalStorageKey } from "../../hooks/useLocalStorage";
-import { resolveStorage } from "../../lib/storage";
+import { browserStorage, resolveStorage } from "../../lib/storage";
 import { randomUUID } from "../../lib/utils";
 import type { EnvironmentId } from "@liverary/contracts";
 
@@ -102,14 +102,6 @@ function restoreReviewDrafts(persisted: unknown) {
     commentBodies: strings("commentBodies"),
   };
   return { restored, unrestored };
-}
-
-function browserStorage() {
-  try {
-    return typeof localStorage !== "undefined" ? localStorage : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 const storage = resolveStorage(browserStorage());

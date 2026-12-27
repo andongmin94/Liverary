@@ -3,7 +3,11 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { eagerChunkFiles, checkStartupBytes } from "../apps/web/scripts/verify-eager-chunks.ts";
+import {
+  MissingManifestEntryError,
+  eagerChunkFiles,
+  checkStartupBytes,
+} from "../apps/web/scripts/verify-eager-chunks.ts";
 
 it.effect("counts static imports and their CSS once, excluding lazy chunks", () =>
   Effect.gen(function* () {
@@ -17,16 +21,28 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
       shared: { file: "shared.js", imports: ["src/main.tsx"], css: ["base.css"] },
       view: { file: "view.js", imports: ["shared"], css: ["view.css"] },
       lazy: { file: "lazy.js", css: ["lazy.css"] },
+      ko: { file: "assets/messages-ko-test.json" },
+      other: { file: "assets/not-initial.json" },
     };
     const result = yield* eagerChunkFiles(manifest);
     assert.deepStrictEqual(result, {
       files: ["main.js", "shared.js", "view.js"],
       styles: ["base.css", "view.css"],
+      documents: ["index.html", "assets/messages-ko-test.json"],
     });
     const missing = yield* eagerChunkFiles({ "src/main.tsx": manifest["src/main.tsx"] }).pipe(
       Effect.flip,
     );
-    assert.strictEqual(missing._tag, "MissingManifestEntryError");
+    assert.instanceOf(missing, MissingManifestEntryError);
+    for (const file of ["assets/other.json", "assets/messages-ko-second.json"]) {
+      const bad = file.includes("second")
+        ? { ...manifest, extra: { file } }
+        : { ...manifest, ko: { file } };
+      assert.match(
+        String(yield* eagerChunkFiles(bad).pipe(Effect.flip)),
+        /one Korean startup catalog/,
+      );
+    }
   }),
 );
 

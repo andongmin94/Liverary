@@ -35,6 +35,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import {
   composerTargetKey,
+  type ComposerThreadDraftState,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   useComposerDraftStore,
@@ -305,6 +306,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const sendToMultipleModels = useMultipleModelSend(input);
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
   const composerSendGenerationRef = useRef(0);
+  const submittedDraftRef = useRef<ComposerThreadDraftState | null>(null);
   const environmentUnavailableSendToastSlotRef = useRef(0);
   // A send awaits uploads before it declines, so it reads the approvals pending by then.
   const readApprovals = useStableCallback(() => input.threadRequests);
@@ -536,6 +538,7 @@ export function useComposerSend(input: ComposerSendInput) {
         submitted: submittedDraft,
         keepSavedUntil,
       });
+      if (cleared && draftId) submittedDraftRef.current = submittedDraft;
       if (cleared && sourceIsActive) {
         writeToEditor("");
       }
@@ -916,6 +919,7 @@ export function useComposerSend(input: ComposerSendInput) {
     let finishProjectCheck: (() => void) | undefined;
     return send().finally(() => {
       finishProjectCheck?.();
+      if (composerSendGenerationRef.current === sendGeneration) submittedDraftRef.current = null;
       // The multi-model path releases the composer while its threads are starting.
       if (!dispatchStarted || multipleModelSelections === null) {
         sendInFlightRef.current = false;
@@ -1304,5 +1308,10 @@ export function useComposerSend(input: ComposerSendInput) {
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
   // only time a detached send runs, so the draft keeps the environment it was dictated for.
   const captureDetachedSend = useStableCallback(() => onSend);
-  return { onSend: onSendWithRouting, captureDetachedSend };
+  return {
+    onSend: onSendWithRouting,
+    captureDetachedSend,
+    submittedDraftRef,
+    reportDraftChangedBeforeSend,
+  };
 }

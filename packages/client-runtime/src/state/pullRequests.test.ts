@@ -1,6 +1,8 @@
 import { ProjectId } from "@liverary/contracts/baseSchemas";
 import { expect, it } from "@effect/vitest";
 import {
+  beginPullRequestAction,
+  pullRequestActionAtom,
   advanceScopedPullRequestRefreshState,
   appendPullRequestRefreshLog,
   EMPTY_PULL_REQUEST_REFRESH_LOG,
@@ -199,6 +201,28 @@ function actionReplyClient(overrides: Record<string, unknown> = {}) {
 }
 const initialConfigs = Atom.family((_id: EnvironmentId) => Atom.make<unknown>(null));
 
+it("shares pending actions across host and repository casing without blocking other projects", () => {
+  const registry = AtomRegistry.make();
+  const env = EnvironmentId.make("local");
+  const atom = pullRequestActionAtom(env, actionReference);
+  const release = beginPullRequestAction(registry, atom, "merge");
+  for (const ref of [
+    { ...actionReference, host: "GITHUB.EXAMPLE.COM" },
+    { ...actionReference, repository: "Acme/Web" },
+  ]) {
+    const other = pullRequestActionAtom(env, ref);
+    expect(registry.get(other)).toBe("merge");
+    expect(beginPullRequestAction(registry, other, "close")).toBeNull();
+  }
+  expect(
+    registry.get(
+      pullRequestActionAtom(env, { ...actionReference, projectId: ProjectId.make("other") }),
+    ),
+  ).toBeNull();
+  release?.();
+  expect(registry.get(atom)).toBeNull();
+  registry.dispose();
+});
 it("filters scoped pull request refresh events, handles reconnect gaps, and survives ring wraparound", () => {
   const p1 = ProjectId.make("project-1");
   const p2 = ProjectId.make("project-2");

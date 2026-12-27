@@ -1,3 +1,4 @@
+import "~/index.css";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PULL_REQUEST_ACTIVITY_STALE_TIME_MS } from "@liverary/client-runtime/state/pull-requests";
@@ -160,23 +161,25 @@ const panel = (
   tabOnPage = false,
   revealUrl?: string,
 ) => (
-  <PullRequestDetailPanel
-    environmentId={environmentId}
-    reference={reference}
-    context="page"
-    tabOnPage={tabOnPage}
-    shortcutsEnabled={shortcutsEnabled}
-    getShortcutContext={() => ({
-      terminalFocus: false,
-      terminalOpen: false,
-      previewFocus: false,
-      previewOpen: false,
-      isWeb: true,
-      isDesktop: false,
-    })}
-    {...(attach ? { composerDraftTarget: draftId } : {})}
-    {...(revealUrl === undefined ? {} : { revealUrl })}
-  />
+  <div className="flex h-screen min-h-0 flex-col">
+    <PullRequestDetailPanel
+      environmentId={environmentId}
+      reference={reference}
+      context="page"
+      tabOnPage={tabOnPage}
+      shortcutsEnabled={shortcutsEnabled}
+      getShortcutContext={() => ({
+        terminalFocus: false,
+        terminalOpen: false,
+        previewFocus: false,
+        previewOpen: false,
+        isWeb: true,
+        isDesktop: false,
+      })}
+      {...(attach ? { composerDraftTarget: draftId } : {})}
+      {...(revealUrl === undefined ? {} : { revealUrl })}
+    />
+  </div>
 );
 
 function setup() {

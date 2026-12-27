@@ -22,7 +22,12 @@ import * as Schema from "effect/Schema";
 import type { PersistStorage, StorageValue } from "zustand/middleware";
 
 import { createComposerDraftImageStorage } from "./lib/composerDraftImageStorage";
-import { createDeferredStorage, createMemoryStorage, mergeTabRecord } from "./lib/storage";
+import {
+  browserStorage,
+  createDeferredStorage,
+  createMemoryStorage,
+  mergeTabRecord,
+} from "./lib/storage";
 import { ReviewCommentContextSchema } from "./reviewCommentContext";
 
 export const COMPOSER_DRAFT_STORAGE_KEY = "liverary:composer-drafts:v1";
@@ -222,8 +227,7 @@ export function createComposerDraftStorage(
     | { capturedState: ComposerDraftStoreState }
     | PersistedComposerDraftStoreState;
 
-  const composerDraftBaseStorage =
-    typeof localStorage !== "undefined" ? localStorage : createMemoryStorage();
+  const composerDraftBaseStorage = browserStorage() ?? createMemoryStorage();
 
   let composerDraftLoadedState: PersistedComposerDraftStoreState | null = null;
   let composerDraftLastWrite: ComposerDraftWrite | null = null;

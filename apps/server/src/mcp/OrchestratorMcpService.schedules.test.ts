@@ -59,6 +59,10 @@ it.effect(
         mcp.updateScheduledTask(client, { ...input, enabled: false }).pipe(Effect.flip);
       yield* sql`UPDATE scheduled_tasks SET schedule_json = 'broken' WHERE task_id = ${id}`;
       expect((yield* mcp.listScheduledTasks(client, {})).tasks).toEqual([]);
+      expect(
+        (yield* mcp.listScheduledTasks(client, { ...input, projectId: ProjectId.make("other") }))
+          .tasks,
+      ).toEqual([]);
       expect((yield* edit()).code).toBe("orchestration_error");
       expect((yield* mcp.listScheduledTasks(client, input).pipe(Effect.flip)).code).toBe(
         "orchestration_error",

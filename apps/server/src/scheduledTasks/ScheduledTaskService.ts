@@ -294,7 +294,10 @@ export class ScheduledTaskService extends Context.Service<
   ScheduledTaskService,
   {
     readonly list: () => Effect.Effect<ScheduledTaskListResult, ScheduledTaskError>;
-    readonly find: (id: ScheduledTaskId) => Effect.Effect<ScheduledTask | null, ScheduledTaskError>;
+    readonly find: (
+      id: ScheduledTaskId,
+      projectId?: ProjectId,
+    ) => Effect.Effect<ScheduledTask | null, ScheduledTaskError>;
     /** Like `find`, but waits out a run in progress so `nextRunAt` reflects its completion. */
     readonly findSettled: (
       id: ScheduledTaskId,
@@ -662,7 +665,7 @@ export const layer = Layer.effect(
       return skippedCount === 0 ? { tasks } : { tasks, skippedCount };
     });
 
-    const getRows = (id: ScheduledTaskId) =>
+    const getRows = (id: ScheduledTaskId, projectId?: ProjectId) =>
       sql<ScheduledTaskRow>`
       SELECT
         task_id,
@@ -695,12 +698,14 @@ export const layer = Layer.effect(
         webhook_secret
       FROM scheduled_tasks
       WHERE task_id = ${id}
+        ${projectId === undefined ? sql`` : sql`AND project_id = ${projectId}`}
     `.pipe(NodeSqliteClient.readOnly);
 
     const findTaskWithOutcome = Effect.fn("ScheduledTaskService.findTask")(function* (
       id: ScheduledTaskId,
+      projectId?: ProjectId,
     ) {
-      const rows = yield* getRows(id).pipe(
+      const rows = yield* getRows(id, projectId).pipe(
         Effect.mapError((cause) =>
           taskError("Could not load schedule task.", { taskId: id, cause }),
         ),
@@ -713,8 +718,8 @@ export const layer = Layer.effect(
       };
     });
 
-    const findTask = (id: ScheduledTaskId) =>
-      findTaskWithOutcome(id).pipe(Effect.map((found) => found?.task ?? null));
+    const findTask = (id: ScheduledTaskId, projectId?: ProjectId) =>
+      findTaskWithOutcome(id, projectId).pipe(Effect.map((found) => found?.task ?? null));
 
     // A run's turn can finish before runTask records it, so wait for the completion write.
     const findSettled = Effect.fn("ScheduledTaskService.findSettled")(function* (
@@ -1991,6 +1996,20 @@ export const layer = Layer.effect(
     // Unset until the first poll, which also covers a zone change while the server was off.
     const slotsZone = yield* Ref.make<string | null>(null);
 
+    const firstScheduledSlot = Effect.fn("ScheduledTaskService.firstScheduledSlot", {
+      attributes: routineSpan,
+    })(function* (after?: string) {
+      const [next] = yield* sql<{ next_run_at: string | null }>`
+        SELECT MIN(next_run_at) AS next_run_at FROM scheduled_tasks
+        WHERE enabled = 1 AND next_run_at IS NOT NULL AND last_run_status <> 'running'
+        ${after === undefined ? sql`` : sql`AND next_run_at > ${after}`}
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
+      );
+      return next?.next_run_at ?? null;
+    });
+
     const runDueTasks = Effect.fn("ScheduledTaskService.runDueTasks", { attributes: routineSpan })(
       function* () {
         const nowMs = yield* Clock.currentTimeMillis;
@@ -2016,28 +2035,26 @@ export const layer = Layer.effect(
         }
         if (yield* dueTasks.isIdle(nowMs)) return;
         const readVersion = yield* dueTasks.version;
-        const [next] = yield* sql<{ next_run_at: string | null }>`
-        SELECT MIN(next_run_at) AS next_run_at FROM scheduled_tasks
-        WHERE enabled = 1 AND next_run_at IS NOT NULL AND last_run_status <> 'running'
-      `.pipe(
-          NodeSqliteClient.readOnly,
-          Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
-        );
-        // Compare as text like listDueTasks: expanded years (`+011533-…`) sort first but parse far ahead.
-        const nextRunAt = next?.next_run_at ?? null;
-        if (nextRunAt === null || nextRunAt > iso(now)) {
+        const nextRunAt = yield* firstScheduledSlot();
+        const nowIso = iso(now);
+        const hasDueSlots = nextRunAt !== null && nextRunAt <= nowIso;
+        const tasks = hasDueSlots
+          ? yield* listDueTasks(now).pipe(
+              Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
+            )
+          : [];
+        if (tasks.length === 0) {
+          // Corrupt and expanded-year rows can sort before now. Sleep only until the next later slot.
+          const future = hasDueSlots ? yield* firstScheduledSlot(nowIso) : nextRunAt;
           const nextDueAt =
-            nextRunAt === null
+            future === null
               ? Option.some(Infinity)
-              : DateTime.make(nextRunAt).pipe(Option.map(DateTime.toEpochMillis));
+              : DateTime.make(future).pipe(Option.map(DateTime.toEpochMillis));
           if (Option.isSome(nextDueAt) && nextDueAt.value > nowMs) {
             yield* dueTasks.record(readVersion, nextDueAt.value, nowMs);
           }
           return;
         }
-        const tasks = yield* listDueTasks(now).pipe(
-          Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
-        );
         const due = tasks.flatMap((task) =>
           task.nextRunAt === null ? [] : [{ task, dueAt: DateTime.makeUnsafe(task.nextRunAt) }],
         );

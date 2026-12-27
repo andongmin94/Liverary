@@ -4345,8 +4345,16 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           ScheduledTaskService.ScheduledTaskService.of({
             ...real,
             list: () => readTasks.pipe(Effect.map((tasks) => ({ tasks }))),
-            find: (id) =>
-              readTasks.pipe(Effect.map((tasks) => tasks.find((task) => task.id === id) ?? null)),
+            find: (id, projectId) =>
+              readTasks.pipe(
+                Effect.map(
+                  (tasks) =>
+                    tasks.find(
+                      (task) =>
+                        task.id === id && (projectId === undefined || task.projectId === projectId),
+                    ) ?? null,
+                ),
+              ),
             upsert: (input) =>
               (upserted === undefined
                 ? Effect.void

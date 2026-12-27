@@ -19,6 +19,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -347,7 +348,16 @@ it.effect(
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse("2026-07-01T09:00:00.000Z"));
       const launched = yield* Deferred.make<string>();
+      const sql = yield* SqlClient.SqlClient;
+      let skippedRows = 0;
+      const logger = Logger.layer([
+        Logger.make(({ message }) => {
+          if (Array.isArray(message) && message[0] === "Skipping undecodable schedule task row")
+            skippedRows++;
+        }),
+      ]);
       const serviceLayer = makeScheduledTaskServiceLayer({
+        sql,
         decorateLaunch: (real) => ({
           ...real,
           isNonGitProject: () => Effect.succeed(false),
@@ -388,12 +398,28 @@ it.effect(
             interactionMode: "default",
           }),
         );
-        // This poll records the new task's due time; the later ones must still fire it.
+        const broken = yield* service.upsert(
+          yield* decodeUpsertInput({
+            title: "Broken",
+            prompt: "Review",
+            enabled: true,
+            schedule: { type: "interval", everyMs: 60000 },
+            projectId: "project-idle-poll",
+            workspaceStrategy: { type: "root" },
+            modelSelection: { instanceId: "codex", model: "gpt-5.4" },
+            runtimeMode: "full-access",
+            interactionMode: "default",
+          }),
+        );
+        yield* sql`UPDATE scheduled_tasks SET schedule_json='broken',next_run_at='2026-07-01T09:00:00.000Z' WHERE task_id=${broken.task.id}`;
+        // The invalid slot sorts first. Skip repeat reads while waiting for the valid slot.
         yield* TestClock.adjust("6 seconds");
-        yield* TestClock.adjust("60 seconds");
+        yield* TestClock.adjust("15 seconds");
+        expect(skippedRows).toBe(1);
+        yield* TestClock.adjust("45 seconds");
         expect(yield* Deferred.await(launched)).toBe(created.task.title);
-      }).pipe(Effect.provide(serviceLayer));
-    }),
+      }).pipe(Effect.provide(serviceLayer.pipe(Layer.provide(logger))));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
 it.effect("a fixed-time slot missed while the server was off shows on the task", () =>
