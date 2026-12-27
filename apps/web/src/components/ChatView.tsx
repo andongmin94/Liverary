@@ -1,7 +1,6 @@
 import { useThreadNodes } from "../state/entities";
 import { selectStopRequestedRunIds } from "./chat/threadSelections";
 import { composerRequiresModifier } from "@liverary/client-runtime/composer-shortcut-context";
-import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import {
   type EnvironmentThreadShell,
   threadRuntimeIsActive,
@@ -159,22 +158,13 @@ import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection
 import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@liverary/client-runtime/state/runtime";
+import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { isElectron } from "../env";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { formatAssistantCitationForComposer } from "../composer-logic";
-import {
-  derivePhase,
-  deriveActiveWorkStartedAt,
-  deriveCanInterruptRunningThread,
-  findLatestTaskList,
-} from "../session-logic";
+import { derivePhase, deriveActiveWorkStartedAt, findLatestTaskList } from "../session-logic";
 import { isLatestRunSettled } from "@liverary/client-runtime/state/models";
 import type { LegendListRef } from "@legendapp/list/react";
-import { DEFAULT_INTERACTION_MODE } from "../types";
 import { useTheme } from "../hooks/useTheme";
 import { copyActiveReference } from "../lib/copyThreadReference";
 import { FileMetadataThreadProvider } from "../hooks/FileMetadataThreadProvider";
@@ -212,7 +202,7 @@ import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { isEditableFocused } from "../lib/editableFocus";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@liverary/shared/keybindings";
 import { shortcutLabelForCommand } from "../keybindings";
-import { cn, newMessageId } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
 import { projectScriptIdFromCommand } from "~/projectScripts";
@@ -347,8 +337,7 @@ import {
   MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME,
 } from "./chat/draftHeroTransition";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readEnvironmentScope, usePreparedConnection } from "../state/session";
-import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { usePreparedConnection } from "../state/session";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
@@ -368,10 +357,7 @@ import {
 import { useDraftHeroLayoutTransition } from "./chat/useDraftHeroLayoutTransition";
 import { useLocalDispatchState } from "./chat/useLocalDispatchState";
 import { draftFanoutSelectionsAtom, draftSendState } from "./chat/chatViewSend";
-import {
-  codexArtifactTemplatePromptToAppend,
-  type CodexArtifactTemplate,
-} from "@liverary/shared/codexArtifactTemplates";
+import { useChatTurnActions } from "./chat/useChatTurnActions";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useComposerPermissions } from "./chat/useComposerPermissions";
 import { useThreadWorkspace } from "./chat/useThreadWorkspace";
@@ -466,12 +452,6 @@ export default function ChatView(props: ChatViewProps) {
     };
   }, [routeThreadKey]);
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
-  const interruptThreadTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
-    reportFailure: false,
-  });
   const { environments } = useEnvironments();
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const primaryEnvironment = usePrimaryEnvironment();
@@ -738,15 +718,6 @@ export default function ChatView(props: ChatViewProps) {
   const canResume =
     serverProjection !== null &&
     canResumeThread(serverProjection, resumableRunId, hasHeldQueuedRuns);
-  const {
-    origin,
-    originRef,
-    originTitle,
-    originEnvironmentId,
-    workflowOpening,
-    originEnvironmentLabel: delegatedEnvironmentLabel,
-    isSubagentThread,
-  } = useThreadParent(activeThread, serverProjection, environmentId);
   const {
     threadError,
     threadErrorBannerKey,
@@ -1534,64 +1505,22 @@ export default function ChatView(props: ChatViewProps) {
       embedded,
       terminalOpen: terminalUiState.terminalOpen,
     });
-  const canInterruptRunningThread =
-    canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
-  const onInterrupt = async () => {
-    if (
-      !activeThread ||
-      !readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope)
-    )
-      return;
-    const result = await interruptThreadTurn({
-      environmentId,
-      input: { threadId: activeThread.id },
-    });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      setThreadError(
-        activeThread.id,
-        thrownErrorMessage(error, messages) ?? gt`Failed to interrupt the current turn.`,
-      );
-    }
-  };
-  const onInterruptStable = useStableCallback(onInterrupt);
-  const insertArtifactTemplate = (template: CodexArtifactTemplate) => {
-    const composer = composerRef.current;
-    if (!composer) return;
-
-    const currentDraft = composer.getSendContext().prompt;
-    const prompt = codexArtifactTemplatePromptToAppend(currentDraft, template);
-    if (prompt !== null && !composer.insertTextAtEnd(prompt, { ensureLeadingBoundary: true })) {
-      toastManager.add({
-        type: "error",
-        title: gt`Unable to add to chat`,
-        description: gt`The composer is busy; try again once it is ready.`,
-      });
-      return;
-    }
-    scheduleComposerFocusStable();
-  };
-  const insertArtifactTemplateStable = useStableCallback(insertArtifactTemplate);
-  const sendAppMessage = async (text: string) => {
-    if (!isServerThread || activeThreadId === null) {
-      throw new Error(gt`Messages from apps need a started thread.`);
-    }
-    const result = await startThreadTurn({
-      environmentId,
-      input: {
-        threadId: activeThreadId,
-        message: { messageId: newMessageId(), role: "user", text, attachments: [] },
-        runtimeMode,
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        dispatchMode: "queue",
-      },
-    });
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      throw error instanceof Error ? error : new Error(gt`Could not send the app's message.`);
-    }
-  };
-  const sendAppMessageStable = useStableCallback(sendAppMessage);
+  const {
+    canInterruptRunningThread,
+    onInterruptStable,
+    insertArtifactTemplateStable,
+    sendAppMessageStable,
+  } = useChatTurnActions({
+    environmentId,
+    canOperateThread,
+    activeThread,
+    activeRuntime,
+    isServerThread,
+    composerRef,
+    runtimeMode,
+    setThreadError,
+    scheduleComposerFocusStable,
+  });
   const {
     queuedRunsControlRef,
     steerNextQueuedMessage: steerNextQueuedMessageStable,
@@ -1961,61 +1890,21 @@ export default function ChatView(props: ChatViewProps) {
     scrollToEnd,
     persistThreadSettingsForNextTurn,
   });
-  const originLink = (() => {
-    if (origin === null) return null;
-    if (origin.kind === "workflow") {
-      const { environmentId: env, runId: run, workflow, step } = origin.run;
-      const title = `${workflow} · ${step}`;
-      return {
-        kind: origin.kind,
-        title,
-        description: gt`Open workflow run: ${{ title }}`,
-        open: (): void => void navigate({ to: "/workflows", search: { env, run } }),
-      };
-    }
-    const { ref } = origin;
-    const isSource = origin.kind === "fork" || origin.kind === "launched";
-    const title =
-      originTitle || origin.title?.trim() || (isSource ? gt`Source thread` : gt`Parent thread`);
-    // Embedded, the parent is the view around it.
-    const showsOrigin =
-      (embedded && origin.kind === "side-chat") ||
-      (parentPanel !== undefined && scopedThreadKey(parentPanel.hostRef) === scopedThreadKey(ref));
-    return {
-      kind: origin.kind,
-      title,
-      description:
-        origin.kind === "fork"
-          ? gt`Forked from ${{ title }}`
-          : origin.kind === "launched"
-            ? gt`Started by ${{ title }}`
-            : gt`Open parent thread: ${{ title }}`,
-      ...(originEnvironmentId !== null
-        ? { environmentLabel: delegatedEnvironmentLabel ?? activeThread?.linkOrigin?.label ?? "" }
-        : {}),
-      ...(showsOrigin
-        ? {}
-        : {
-            open: (): void => void onOpenRelatedThreadStable(ref.threadId, ref.environmentId),
-          }),
-    };
-  })();
-  const openOriginStable = useStableCallback(() => originLink?.open?.());
-  // A fork names its source where it branched off, and a launch in its first message.
-  const timelineOriginLink =
-    originLink === null || originLink.kind === "fork" || originLink.kind === "launched"
-      ? null
-      : {
-          title: originLink.title,
-          sideChat: originLink.kind === "side-chat",
-          ...("environmentLabel" in originLink
-            ? { environmentLabel: originLink.environmentLabel }
-            : {}),
-          ...(originLink.kind === "workflow"
-            ? { relation: { label: gt`Step of the workflow run`, actionLabel: gt`Open run` } }
-            : {}),
-          ...(originLink.open === undefined ? {} : { open: openOriginStable }),
-        };
+  const {
+    originRef,
+    originLink,
+    openOriginStable,
+    timelineOriginLink,
+    workflowOpening,
+    originEnvironmentLabel: delegatedEnvironmentLabel,
+    isSubagentThread,
+  } = useThreadParent(
+    activeThread,
+    serverProjection,
+    environmentId,
+    parentPanel,
+    onOpenRelatedThreadStable,
+  );
   const activeThreadHasCompactableConversation = hasCompactableConversation({
     visibleTurnItems: serverConversationRows,
     hasMoreHistory,

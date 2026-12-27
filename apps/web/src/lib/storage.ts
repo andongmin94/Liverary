@@ -134,21 +134,44 @@ export function mergeTabRecord<V>(
   stored: Readonly<Record<string, V>> | undefined,
   local: Readonly<Record<string, V>>,
   baseline: Readonly<Record<string, V>>,
-  mergeChanged?: (value: V, previous: V, stored: V | undefined, key: string) => V | undefined,
+  mergeChanged?: (
+    value: V | undefined,
+    previous: V | undefined,
+    stored: V | undefined,
+    key: string,
+  ) => V | undefined,
 ): Record<string, V> {
   const merged = { ...stored };
   for (const key of new Set([...Object.keys(local), ...Object.keys(baseline)])) {
     if (Equal.equals(local[key], baseline[key])) continue;
     const value = local[key];
     const previous = baseline[key];
-    const next =
-      mergeChanged && value !== undefined && previous !== undefined
-        ? mergeChanged(value, previous, stored?.[key], key)
-        : value;
+    const next = mergeChanged ? mergeChanged(value, previous, stored?.[key], key) : value;
     if (next === undefined) delete merged[key];
     else merged[key] = next;
   }
   return merged;
+}
+
+/** Keep independent additions and removals. A delayed update cannot restore a removed item. */
+export function mergeTabItems<T extends { readonly id: string }>(
+  stored: readonly T[] = [],
+  local: readonly T[] = [],
+  baseline: readonly T[] = [],
+): readonly T[] {
+  if (Equal.equals(local, baseline)) return stored;
+  if (Equal.equals(stored, baseline)) return local;
+  const before = new Map(baseline.map((item) => [item.id, item]));
+  const merged = new Map(stored.map((item) => [item.id, item]));
+  for (const item of local) {
+    const previous = before.get(item.id);
+    if (!previous || (merged.has(item.id) && !Equal.equals(item, previous))) {
+      merged.set(item.id, item);
+    }
+    before.delete(item.id);
+  }
+  for (const id of before.keys()) merged.delete(id);
+  return [...merged.values()];
 }
 
 type RecordFields = Record<string, Record<string, unknown>>;

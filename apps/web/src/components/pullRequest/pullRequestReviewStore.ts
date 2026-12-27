@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { subscribeLocalStorageKey } from "../../hooks/useLocalStorage";
-import { browserStorage, resolveStorage } from "../../lib/storage";
+import { browserStorage, mergeTabItems, mergeTabRecord } from "../../lib/storage";
 import { randomUUID } from "../../lib/utils";
 import type { EnvironmentId } from "@liverary/contracts";
 
@@ -104,7 +104,8 @@ function restoreReviewDrafts(persisted: unknown) {
   return { restored, unrestored };
 }
 
-const storage = resolveStorage(browserStorage());
+const storage = browserStorage();
+let baseline: PersistedReviewDrafts | undefined;
 
 // Drafts for every PR share one stored value. What this build cannot restore from it is appended
 // to `state.unrestored` and written back by each save in the same setItem, so a save never erases
@@ -149,15 +150,59 @@ function writeReviewDrafts(state: PersistedReviewDrafts) {
   });
 }
 
+// A submission can finish before the other tab's storage event reaches this tab.
+function mergeReviewText(
+  value: string | undefined,
+  previous: string | undefined,
+  saved: string | undefined,
+) {
+  return value === undefined && saved !== previous ? saved : value;
+}
+
 const reviewDraftStorage: PersistStorage<PersistedReviewDrafts> = {
   getItem: (name) => {
-    const raw = storage.getItem(name);
-    return raw instanceof Promise ? raw.then(readReviewDrafts) : readReviewDrafts(raw);
+    const value = readReviewDrafts(storage?.getItem(name) ?? null);
+    baseline = value?.state;
+    return value;
   },
-  setItem: (name, value) => storage.setItem(name, writeReviewDrafts(value.state)),
+  setItem: (name, { state }) => {
+    if (!storage) return;
+    try {
+      // A storage event can arrive after this write. Apply only this tab's changes.
+      const saved = readReviewDrafts(storage.getItem(name))?.state;
+      const merged: PersistedReviewDrafts = {
+        drafts: mergeTabRecord(
+          saved?.drafts,
+          state.drafts,
+          baseline?.drafts ?? {},
+          (items, before, other) => {
+            const comments = mergeTabItems(other, items, before);
+            return comments.length ? comments : undefined;
+          },
+        ),
+        summaries: mergeTabRecord(
+          saved?.summaries,
+          state.summaries,
+          baseline?.summaries ?? {},
+          mergeReviewText,
+        ),
+        commentBodies: mergeTabRecord(
+          saved?.commentBodies,
+          state.commentBodies,
+          baseline?.commentBodies ?? {},
+          mergeReviewText,
+        ),
+      };
+      storage.setItem(name, writeReviewDrafts(merged));
+      baseline = state;
+    } catch {
+      // Leave the changes in the store and retry them with the next edit.
+    }
+  },
   removeItem: (name) => {
     carried = NOTHING_CARRIED;
-    return storage.removeItem(name);
+    baseline = undefined;
+    storage?.removeItem(name);
   },
 };
 

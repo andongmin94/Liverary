@@ -27,6 +27,7 @@ import * as NodeOS from "node:os";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@liverary/shared/HostProcess";
+import { chatViewSuite, featureSuitePaths, featureSuites } from "./check-changed-suites.ts";
 import { vitePlusCommand } from "./check-changed-command.ts";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -355,263 +356,6 @@ export const splitTests = (tests: Iterable<string>, platform: NodeJS.Platform) =
 };
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// These commands share transaction boundaries. Their end-to-end tests live under story/.
-const orchestrationRoot = "apps/server/src/orchestration-v2/";
-const commandStories: Readonly<Record<string, readonly string[]>> = {
-  "messageProjection.ts": ["specs/queue-and-holds", "specs/restart-continuation"],
-  "messageContext.ts": ["specs/thread-fork-and-merge-back", "regressions/provider-switch-and-fork"],
-  "messageDispatch.ts": ["specs/run-execution", "specs/queue-and-holds"],
-  "messageSteering.ts": ["specs/steering-completion", "regressions/steering-and-stop"],
-  "queuedRunStarter.ts": ["specs/queue-and-holds", "specs/provider-turn-start"],
-  "threadMutationCommands.ts": ["specs/thread-lifecycle", "specs/thread-stop"],
-  "delegatedTaskLifecycle.ts": ["specs/delegated-completion", "regressions/delegated-and-restart"],
-  "delegatedTaskRecovery.ts": ["specs/runtime-recovery", "regressions/delegated-and-restart"],
-};
-
-// These helpers are exercised through a feature's public entry point.
-const adapters = orchestrationRoot + "Adapters/";
-const claudeSuite = [adapters + "ClaudeAdapter.test.ts"];
-const codexSuite = [adapters + "CodexAdapter.test.ts"];
-const gitSuite = ["apps/server/src/vcs/GitVcsDriverCore.test.ts"];
-const acpSuites = [adapters + "AcpAdapter.test.ts", adapters + "AntigravityAdapter.test.ts"];
-const components = "apps/web/src/components/";
-const clientRuntime = "packages/client-runtime/src/";
-const chatViewSuite = components + "ChatView.browser.test.tsx";
-const filePanelSuites = [chatViewSuite, components + "ChatView.fileSaves.browser.test.tsx"];
-const featureSuites: Readonly<Record<string, readonly string[]>> = {
-  "apps/server/src/mcp/toolkits/pullRequests/tools.ts": [
-    "apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts",
-  ],
-  [orchestrationRoot + "projectionEventWriter.ts"]: [orchestrationRoot + "ProjectionStore.test.ts"],
-  [orchestrationRoot + "projectionHistoryReads.ts"]: [
-    orchestrationRoot + "ProjectionStore.test.ts",
-    orchestrationRoot + "threadHistoryPaging.test.ts",
-  ],
-  [orchestrationRoot + "projectionRecovery.ts"]: [orchestrationRoot + "ProjectionRecovery.test.ts"],
-  [orchestrationRoot + "projectionShellReads.ts"]: [orchestrationRoot + "ProjectionStore.test.ts"],
-  [orchestrationRoot + "projectionThreadReads.ts"]: [orchestrationRoot + "ProjectionStore.test.ts"],
-  [orchestrationRoot + "ProviderRuntimeRecoveryService.ts"]: [
-    "apps/server/stories/RestartAndRecovery.story.ts",
-    orchestrationRoot + "ProjectionRecovery.test.ts",
-  ],
-  [orchestrationRoot + "ProviderTurnStartService.ts"]: [
-    "apps/server/stories/ProviderTurnStart.story.ts",
-    orchestrationRoot + "providerTurnStartBaseline.test.ts",
-  ],
-  [orchestrationRoot + "RunExecutionService.ts"]: ["apps/server/stories/RunExecution.story.ts"],
-  [orchestrationRoot + "runStopCommands.ts"]: [orchestrationRoot + "ThreadStop.test.ts"],
-  "apps/server/src/provider/ClaudeProvider.ts": [
-    "apps/server/src/provider/ProviderRegistry.test.ts",
-    "apps/server/src/provider/ClaudeCapabilitiesProbe.test.ts",
-  ],
-  "apps/server/src/resourceTelemetry/NativeTelemetryClient.ts": [
-    "apps/server/src/diagnostics/ProcessDiagnostics.test.ts",
-    "apps/server/src/resourceTelemetry/HostResources.test.ts",
-  ],
-  "apps/server/src/server.ts": ["apps/server/src/serverRuntimeStartup.test.ts"],
-  "apps/server/src/workflows/workflow.ts": [
-    "apps/server/src/workflows/WorkflowRuntime.test.ts",
-    "apps/server/src/workflows/Workflows.test.ts",
-  ],
-  "apps/server/src/workflows/WorkflowEngine.ts": [
-    "apps/server/src/workflows/WorkflowRuntime.test.ts",
-    "apps/server/src/workflows/Workflows.test.ts",
-  ],
-  [components + "BranchPicker.tsx"]: [
-    components + "WorktreeBaseBranchPicker.browser.test.tsx",
-    components + "chat/ThreadDetailsPanel.browser.test.tsx",
-  ],
-  [components + "BranchToolbarBranchSelector.tsx"]: [
-    components + "BranchToolbar.logic.test.ts",
-    components + "Sidebar.browser.test.tsx",
-  ],
-  [components + "chat/ChatComposer.tsx"]: [
-    chatViewSuite,
-    components + "ChatView.previewAttach.browser.test.tsx",
-  ],
-  [components + "chat/ChatRightPanel.tsx"]: [
-    components + "RightPanelTabs.browser.test.tsx",
-    components + "ChatView.fileSaves.browser.test.tsx",
-  ],
-  [components + "chat/HighlightedTokens.tsx"]: [
-    clientRuntime + "work-log/embeddedScripts.test.ts",
-    components + "chat/MessagesTimeline.browser.test.tsx",
-  ],
-  [components + "chat/ModelPickerContent.tsx"]: [
-    "apps/web/src/modelSelection.test.ts",
-    chatViewSuite,
-  ],
-  [components + "chat/ThreadSubagentsPanel.tsx"]: [
-    clientRuntime + "state/threadSubagents.test.ts",
-    components + "chat/MessagesTimeline.browser.test.tsx",
-  ],
-  [components + "chat/ThreadWorkspaceReaders.tsx"]: [
-    components + "chat/ThreadDetailsPanel.browser.test.tsx",
-    components + "ChatView.fileSaves.browser.test.tsx",
-  ],
-  [components + "chat/TimelineUserMessageRow.tsx"]: [
-    components + "chat/MessagesTimeline.browser.test.tsx",
-  ],
-  [components + "chat/TimelineWorkEntryRow.tsx"]: [
-    components + "chat/MessagesTimeline.browser.test.tsx",
-  ],
-  [components + "files/epubPreview.ts"]: [components + "files/FilePreviewPanel.test.ts"],
-  [components + "files/extendedDocumentPreview.ts"]: [
-    components + "files/FilePreviewPanel.test.ts",
-  ],
-  [components + "onboarding/WelcomeAgentSetup.tsx"]: [
-    components + "onboarding/WelcomePage.agents.browser.test.tsx",
-  ],
-  [components + "OpenCommandPaletteDialog.tsx"]: [components + "CommandPalette.browser.test.tsx"],
-  [components + "pullRequest/PullRequestsPage.tsx"]: [
-    "packages/client-runtime/stories/PullRequests.story.ts",
-    components + "pullRequest/pullRequestList.logic.test.ts",
-  ],
-  [components + "settings/ReadAloudSettingsSection.tsx"]: [
-    components + "settings/VoiceSettingsPanel.browser.test.tsx",
-    clientRuntime + "readAloud.test.ts",
-  ],
-  [components + "settings/SidebarRowLayoutRow.tsx"]: [
-    components + "settings/SidebarNavigationSettings.browser.test.tsx",
-    "packages/shared/src/sidebarRowLayout.test.ts",
-  ],
-  [components + "settings/ThemeEditorPanel.tsx"]: [
-    components + "settings/themeInspector.browser.test.ts",
-    components + "settings/ThemeImportDialog.browser.test.tsx",
-  ],
-  [components + "settings/ThemeSettings.tsx"]: [
-    "apps/web/src/hooks/useTheme.browser.test.ts",
-    "apps/web/src/themeCss.browser.test.ts",
-  ],
-  [components + "settings/ToolsSettingsPanel.tsx"]: [
-    clientRuntime + "toolsSettings.test.ts",
-    clientRuntime + "toolsMatrix.test.ts",
-  ],
-  [components + "sidebar/SidebarThreadRow.tsx"]: [components + "Sidebar.browser.test.tsx"],
-  [components + "usage/UsagePage.tsx"]: [
-    components + "usage/UsageLimitsPooled.browser.test.tsx",
-    clientRuntime + "state/usage.test.ts",
-  ],
-  [components + "workflows/WorkflowRunFeed.tsx"]: [
-    components + "workflows/WorkflowInbox.browser.test.tsx",
-  ],
-  "apps/web/src/lib/composerDraftImageStorage.ts": ["apps/web/src/composerDraftStore.test.ts"],
-  "apps/web/src/lib/storage.ts": [
-    "apps/web/src/composerDraftStore.test.ts",
-    "apps/web/src/rightPanelStore.test.ts",
-    "apps/web/src/promptStashStore.test.ts",
-    components + "pullRequest/pullRequestReviewStore.test.ts",
-  ],
-  [clientRuntime + "composerEditor/richTextDoc.ts"]: [
-    "apps/web/src/composer-rich-text-doc.test.ts",
-  ],
-  [clientRuntime + "state/environmentShells.ts"]: [clientRuntime + "state/shell-sync.test.ts"],
-  [clientRuntime + "state/environmentThreads.ts"]: [
-    clientRuntime + "state/threads-sync.test.ts",
-    clientRuntime + "state/threads-atoms.test.ts",
-  ],
-  [clientRuntime + "work-log/liveraryToolSentences.ts"]: [
-    clientRuntime + "liveraryToolSummary.test.ts",
-  ],
-  "packages/contracts/src/environmentHttp.ts": [
-    clientRuntime + "rpc/http.test.ts",
-    "apps/server/src/http.test.ts",
-  ],
-  "packages/contracts/src/ipc.ts": [
-    "apps/desktop/src/snapShot/DesktopSnapShot.test.ts",
-    components + "desktop/SnapShotCoordinator.browser.test.ts",
-  ],
-  "packages/contracts/src/orchestratorMcp.ts": [
-    "apps/server/src/mcp/OrchestratorMcpService.test.ts",
-    "apps/server/src/mcp/OrchestratorMcpToolkit.integration.test.ts",
-  ],
-  "packages/provider-acp/src/server/AcpSessionRuntime.ts": acpSuites,
-  "packages/provider-core/src/server/ProviderAdapter.ts": [
-    orchestrationRoot + "Adapters/CodexAdapter.test.ts",
-    orchestrationRoot + "Adapters/ClaudeAdapter.test.ts",
-    orchestrationRoot + "Adapters/AcpAdapter.test.ts",
-    orchestrationRoot + "Adapters/AntigravityAdapter.test.ts",
-  ],
-  "packages/shared/src/markdownClipboard.ts": [
-    "apps/web/src/markdown-clipboard.test.ts",
-    "apps/web/src/markdown-clipboard.browser.test.ts",
-  ],
-  "packages/shared/src/terminalScreen.ts": ["packages/shared/src/terminalOutput.test.ts"],
-  "packages/source-control-core/src/shared/definition.ts": [
-    "packages/source-control-github/src/shared/definition.test.ts",
-    "packages/source-control-gitlab/src/shared/definition.test.ts",
-  ],
-  "packages/terminal-ghostty/src/core.ts": ["apps/web/src/terminal/ghostty/core.test.ts"],
-  "packages/terminal-ghostty/src/surface.ts": ["apps/web/src/terminal/ghostty/surface.test.ts"],
-  "apps/server/src/vcs/gitRepositoryState.ts": [
-    ...gitSuite,
-    "packages/shared/src/KeyedLock.test.ts",
-  ],
-  [orchestrationRoot + "Orchestrator.ts"]: [orchestrationRoot + "guestMessages.test.ts"],
-  [adapters + "codexApproval.ts"]: codexSuite,
-  "packages/provider-acp/src/server/acpMcpContext.ts": [
-    ...acpSuites,
-    "packages/provider-acp/src/server/adapter.test.ts",
-  ],
-  [adapters + "ClaudeAdapterSupport.ts"]: claudeSuite,
-  [adapters + "claudeTasks.ts"]: claudeSuite,
-  [adapters + "claudeToolResults.ts"]: claudeSuite,
-  [adapters + "CodexAdapterSupport.ts"]: codexSuite,
-  "apps/server/src/scheduledTasks/webhookDedupe.ts": [
-    "apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts",
-  ],
-  "apps/server/src/scheduledTasks/webhookUrlToken.ts": [
-    "apps/server/src/mcp/OrchestratorMcpService.activity.test.ts",
-    orchestrationRoot + "ThreadSearch.test.ts",
-  ],
-  "apps/web/src/composerDraftSnapshot.ts": ["apps/web/src/composerDraftStore.test.ts"],
-  "apps/web/src/composerDraftStorage.ts": ["apps/web/src/composerDraftStore.test.ts"],
-  [components + "chat/chatViewSend.ts"]: [chatViewSuite],
-  [components + "chat/composerSendFailure.ts"]: [chatViewSuite],
-  "apps/web/src/lib/observeResize.ts": [
-    chatViewSuite,
-    components + "chat/MessagesTimeline.browser.test.tsx",
-  ],
-  [adapters + "claudeRequestPolicy.ts"]: claudeSuite,
-  [adapters + "claudeSessionHistory.ts"]: claudeSuite,
-  [adapters + "claudeBackgroundTasks.ts"]: claudeSuite,
-  [adapters + "claudeUsageLimits.ts"]: claudeSuite,
-  [adapters + "codexToolProjection.ts"]: codexSuite,
-  [adapters + "codexTurnFailures.ts"]: codexSuite,
-  "apps/server/src/vcs/GitTrace2.ts": gitSuite,
-  "apps/server/src/vcs/GitRefViews.ts": gitSuite,
-  "apps/server/src/vcs/GitRemoteRefs.ts": gitSuite,
-  "packages/provider-acp/src/server/adapter.ts": acpSuites,
-  "packages/provider-acp/src/server/toolProjection.ts": acpSuites,
-  "packages/provider-acp/src/server/subagentTranscript.ts": acpSuites,
-  // Controlled file and recording chips are restored through the full chat composer.
-  [components + "ComposerPromptEditorTiptap.tsx"]: [
-    chatViewSuite,
-    components + "ChatView.previewAttach.browser.test.tsx",
-  ],
-  [components + "chat/useChatFileSurfaces.ts"]: filePanelSuites,
-  "apps/web/test/disabledLocalEnvironment.ts": [
-    components + "ComposerPromptEditorTiptap.input.browser.test.tsx",
-    components + "ComposerPromptEditorTiptap.citationDraft.browser.test.tsx",
-    components + "ComposerPromptEditorTiptap.ios.browser.test.tsx",
-    components + "RightPanelTabs.browser.test.tsx",
-    components + "chat/ThreadDetailsPanel.browser.test.tsx",
-    components + "chat/timelineViewport.browser.test.tsx",
-  ],
-  "apps/web/test/fakeEnvironment.ts": [
-    ...filePanelSuites,
-    components + "ChatView.previewAttach.browser.test.tsx",
-    components + "chat/DraftHeroHeadline.browser.test.tsx",
-    components + "Sidebar.search.browser.test.tsx",
-    components + "Sidebar.shortcuts.browser.test.tsx",
-  ],
-  "apps/web/src/composerDraftModel.ts": [
-    "apps/web/src/modelSelection.test.ts",
-    "apps/web/src/composerDraftStore.test.ts",
-  ],
-  "apps/web/scripts/verify-eager-chunks.ts": ["scripts/verify-eager-chunks.test.ts"],
-};
-
 // Changed suites and tests beside changed sources. Vitest's import graph once
 // selected 252 of 406 server test files for a single leaf change.
 export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
@@ -622,11 +366,11 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
   const path = yield* Path.Path;
   const tests = new Set(code.filter((file) => TEST.test(file)));
   for (const file of code) {
-    for (const suite of featureSuites[file] ?? []) tests.add(suite);
-    if (file.startsWith(orchestrationRoot)) {
-      for (const story of commandStories[file.slice(orchestrationRoot.length)] ?? []) {
-        tests.add(orchestrationRoot + "story/" + story + ".story.ts");
+    for (const suite of featureSuites[file] ?? []) {
+      if (!(yield* fs.exists(path.join(root, suite)))) {
+        return yield* Effect.fail("check:changed: missing mapped test " + suite + " for " + file);
       }
+      tests.add(suite);
     }
     if (
       /^apps\/web\/src\/components\/chat\/use(?:Chat(?:ThreadErrors|GitStatus|TerminalActions)|Composer(?:PromptEdits|VoiceDrafts|ContextCopy|MentionDrop)|PendingHandoffRow|Worktree(?:Setup|LocalSend)|(?:SingleModel|MultipleModel|Composer)Send)\.tsx?$/.test(
@@ -848,6 +592,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   }
 
   const present = yield* Effect.filter(files, (file) => fs.exists(inRoot(file)));
+  if (present.length !== files.length) {
+    const existing = new Set(present);
+    const removed = files.filter((file) => !existing.has(file) && featureSuitePaths.has(file));
+    if (removed.length) {
+      return yield* Effect.fail(
+        `check:changed: deleted path still in the test map: ${removed.join(", ")}`,
+      );
+    }
+  }
   const code = present.filter((file) => CODE.test(file));
   const packages = readWorkspace();
   const { affected } = decide(files, packages);
@@ -1018,7 +771,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     // From the repo root, the root vite.config.ts hands each file to its package's config.
     ...fileCommands(
       `test (${vitestTests.length} files)`,
-      ["test", "run", "--passWithNoTests", "--maxWorkers", String(concurrency)],
+      ["test", "run", "--maxWorkers", String(concurrency)],
       vitestTests,
       true,
     ),

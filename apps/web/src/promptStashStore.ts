@@ -143,7 +143,7 @@ function watchOtherTabEncoding(entryId: string): void {
       if (!gone) return check();
       watchedEncodingEntryIds.delete(entryId);
       usePromptStashStore.setState((state) => ({
-        entries: latestEntries(state.entries, entryId),
+        entries: latestEntries(state.entries, entryId) ?? state.entries,
       }));
     });
   };
@@ -197,9 +197,9 @@ function readStoredEntries(): ReadonlyArray<PromptStashEntry> | null {
 function latestEntries(
   memory: ReadonlyArray<PromptStashEntry>,
   abandonedEntryId?: string,
-): ReadonlyArray<PromptStashEntry> {
+): ReadonlyArray<PromptStashEntry> | null {
   const stored = readStoredEntries();
-  if (!stored) return memory;
+  if (!stored) return null;
   const storedIds = new Set(stored.map((entry) => entry.id));
   for (const id of unpersistedFinalizedEntryIds) {
     if (!storedIds.has(id)) unpersistedFinalizedEntryIds.delete(id);
@@ -259,6 +259,7 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
   entries: [],
   stashEntry: (entry) => {
     const currentEntries = latestEntries(get().entries);
+    if (!currentEntries) return { full: false, written: false, durable: false };
     // Never discard a stashed prompt to make room; the user decides what to remove.
     if (currentEntries.length >= MAX_STASH_ENTRIES) {
       return { full: true, written: false, durable: false };
@@ -277,6 +278,7 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
   },
   takeEntry: (entryId) => {
     const entries = latestEntries(get().entries);
+    if (!entries) return { entry: null, durable: false };
     const entry = entries.find((candidate) => candidate.id === entryId) ?? null;
     if (!entry) return { entry: null, durable: true };
     const nextEntries = entries.filter((candidate) => candidate.id !== entryId);
@@ -288,7 +290,8 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
     return { entry, durable };
   },
   finalizeEntryImages: (entryId, images) => {
-    const entries = latestEntries(get().entries);
+    const latest = latestEntries(get().entries);
+    const entries = latest ?? get().entries;
     const index = entries.findIndex((candidate) => candidate.id === entryId);
     const existing = index === -1 ? undefined : entries[index];
     if (!existing) return { attached: false, durable: true };
@@ -313,7 +316,9 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
       unreadableImageNames: images.unreadableImageNames,
       pendingImageCount: 0,
     };
-    const { written, durable } = persistEntries(nextEntries);
+    const { written, durable } = latest
+      ? persistEntries(nextEntries)
+      : { written: false, durable: false };
     if (!written) unpersistedFinalizedEntryIds.add(entryId);
     set(() => ({ entries: nextEntries }));
     return { attached: true, durable };
@@ -328,7 +333,7 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
       }
     }
   });
-  usePromptStashStore.setState({ entries: latestEntries([]) });
+  usePromptStashStore.setState({ entries: latestEntries([]) ?? [] });
   encodingChannel?.addEventListener("message", ({ data }: MessageEvent<EncodingMessage>) => {
     if ("encoding" in data) answeredEncodingEntryIds.add(data.encoding);
     else if (releaseOwnEncoding.has(data.ask)) postEncodingMessage({ encoding: data.ask });
@@ -337,12 +342,14 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
   if (storageIsDurable && typeof window !== "undefined") {
     window.addEventListener("storage", (event) => {
       if (event.key !== PROMPT_STASH_STORAGE_KEY && event.key !== null) return;
-      usePromptStashStore.setState((state) => ({ entries: latestEntries(state.entries) }));
+      usePromptStashStore.setState((state) => ({
+        entries: latestEntries(state.entries) ?? state.entries,
+      }));
     });
   }
 }
 
 export function writePromptStashStorageForTest(raw: string): void {
   baseStashStorage.setItem(PROMPT_STASH_STORAGE_KEY, raw);
-  usePromptStashStore.setState({ entries: latestEntries([]) });
+  usePromptStashStore.setState({ entries: latestEntries([]) ?? [] });
 }

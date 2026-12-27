@@ -28,6 +28,7 @@ import {
   type InputCategoryDigests,
   type Step,
 } from "./check-changed.ts";
+import { featureSuitePaths } from "./check-changed-suites.ts";
 import { ciRequirements, decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
 
 const GiB = 1024 ** 3;
@@ -154,6 +155,25 @@ describe("check:changed", () => {
     );
   });
 
+  it("keeps registered feature sources and test paths on disk", () => {
+    const root = NodePath.join(import.meta.dirname, "..");
+    expect(
+      [...featureSuitePaths].filter((path) => !NodeFS.existsSync(NodePath.join(root, path))),
+    ).toEqual([]);
+  });
+
+  it("fails on a missing mapped test even if other suites would run", async () => {
+    const source = "apps/server/src/orchestration-v2/queuedRunStarter.ts";
+    const error = await adjacentTests(import.meta.dirname, [source]).pipe(
+      Effect.flip,
+      Effect.provide(NodeServices.layer),
+      Effect.runPromise,
+    );
+    expect(String(error)).toContain(
+      "missing mapped test apps/server/stories/QueueAndHolds.story.ts",
+    );
+  });
+
   it("selects the suites beside changed source files", async () => {
     const integrations = "apps/web/src/components/settings/IntegrationsSettings";
     const select = (files: string[]) =>
@@ -168,13 +188,13 @@ describe("check:changed", () => {
     expect(await select([server + "Orchestrator.ts"])).toContain(server + "guestMessages.test.ts");
     expect(await select([server + "messageDispatch.ts", server + "queuedRunStarter.ts"])).toEqual(
       new Set([
-        server + "story/specs/run-execution.story.ts",
-        server + "story/specs/queue-and-holds.story.ts",
-        server + "story/specs/provider-turn-start.story.ts",
+        "apps/server/stories/RunExecution.story.ts",
+        "apps/server/stories/QueueAndHolds.story.ts",
+        "apps/server/stories/ProviderTurnStart.story.ts",
       ]),
     );
     expect(await select([server + "delegatedTaskRecovery.ts"])).toContain(
-      server + "story/regressions/delegated-and-restart.story.ts",
+      "apps/server/stories/DelegatedTasks.story.ts",
     );
     expect(await select(["apps/web/src/components/chat/useComposerPromptEdits.ts"])).toContain(
       "apps/web/src/components/ChatView.browser.test.tsx",
@@ -567,11 +587,13 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
   };
   for (const file of [
     "scripts/check-changed.ts",
+    "scripts/check-changed-suites.ts",
     "scripts/check-changed-command.ts",
     ".github/scripts/ci-changes.cjs",
   ]) {
     write(file, NodeFS.readFileSync(NodePath.join(import.meta.dirname, "..", file), "utf8"));
   }
+  write("scripts/check-changed.test.ts", "");
   write(".gitignore", "node_modules/\nrecords/\n");
   write("pnpm-workspace.yaml", "packages:\n  - packages/*\n");
   write("package.json", JSON.stringify({ type: "module" }));
@@ -691,6 +713,16 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
   };
 }
 
+it("rejects a deleted mapped test even when its source is unchanged", () => {
+  using project = launcherFixture();
+  NodeFS.unlinkSync(NodePath.join(project.root, "scripts/check-changed.test.ts"));
+  const result = project.run();
+  expect(result.stdout + result.stderr).toContain(
+    "deleted path still in the test map: scripts/check-changed.test.ts",
+  );
+  expect(result.status).toBe(1);
+});
+
 it("invalidates cached checks for same-size tracked binary edits", () => {
   using project = launcherFixture();
   const run = () => {
@@ -768,7 +800,10 @@ it.each([
         compilerCalls.filter(({ args }) => new RegExp(args.at(-1)!).test(`compiles ${source}`)),
       ).toHaveLength(1);
     }
-    const testPaths = testCalls.flatMap(({ args }) => args.slice(5));
+    expect(testCalls.some(({ args }) => args.includes("--passWithNoTests"))).toBe(false);
+    const testPaths = testCalls.flatMap(({ args }) =>
+      args.filter((arg) => arg.endsWith(".test.ts")),
+    );
     expect(testPaths.sort()).toEqual(
       sources.filter((source) => source.endsWith(".test.ts")).sort(),
     );

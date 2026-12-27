@@ -31,6 +31,25 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 export const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
 export const CODEX_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CODEX_DRIVER_KIND);
 
+export function toProtocolError(
+  detail: string,
+  payload?: unknown,
+): ProviderAdapter.ProviderAdapterProtocolError {
+  return new ProviderAdapter.ProviderAdapterProtocolError({
+    driver: CODEX_DRIVER_KIND,
+    detail,
+    ...(payload === undefined ? {} : { payload }),
+  });
+}
+
+export function codexNativeItemRef(nativeItemId: string) {
+  return {
+    driver: CODEX_DRIVER_KIND,
+    nativeId: nativeItemId,
+    strength: "strong" as const,
+  };
+}
+
 export const codexViewedIdlePolicy = (invalidated: Effect.Effect<void> = Effect.never) => ({
   timeoutMs: 8 * 60 * 1000,
   invalidated,

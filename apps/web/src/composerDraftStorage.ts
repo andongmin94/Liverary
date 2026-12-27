@@ -22,7 +22,12 @@ import * as Schema from "effect/Schema";
 import type { PersistStorage, StorageValue } from "zustand/middleware";
 
 import { createComposerDraftImageStorage } from "./lib/composerDraftImageStorage";
-import { createDeferredStorage, createMemoryStorage, mergeTabRecord } from "./lib/storage";
+import {
+  createDeferredStorage,
+  createMemoryStorage,
+  mergeTabItems,
+  mergeTabRecord,
+} from "./lib/storage";
 import { ReviewCommentContextSchema } from "./reviewCommentContext";
 
 export const COMPOSER_DRAFT_STORAGE_KEY = "liverary:composer-drafts:v1";
@@ -149,44 +154,32 @@ interface ComposerDraftWrite {
   readonly cleared: ReadonlySet<string>;
 }
 
-// Text edits and completion of an existing file upload can be saved in either
-// order. A send or clear starts a new message, which must not inherit attachments.
+const emptyDraft: PersistedComposerThreadDraftState = { prompt: "", attachments: [] };
+
 function mergeDraftContent(
-  draft: PersistedComposerThreadDraftState,
-  previous: PersistedComposerThreadDraftState,
+  draft: PersistedComposerThreadDraftState | undefined,
+  previous: PersistedComposerThreadDraftState | undefined,
   saved: PersistedComposerThreadDraftState | undefined,
   clearedHere: boolean,
 ): PersistedComposerThreadDraftState | undefined {
-  if (
-    !persistedComposerDraftHasUserContent(previous) ||
-    !persistedComposerDraftHasUserContent(draft)
-  )
-    return draft;
-  const { files, ...rest } = draft;
-  // An upload can finish after a different tab edited or sent this draft.
-  // Apply just the changed file references to entries that are still present.
-  if (!clearedHere && files && previous.files && !Equal.equals(files, previous.files)) {
-    const { files: before, ...previousContent } = previous;
-    if (
-      files.length === before.length &&
-      files.every((file, i) => file.id === before[i]?.id) &&
-      Equal.equals(rest, previousContent)
-    ) {
-      if (!saved?.files) return saved;
-      const updates = new Map(
-        files.filter((file, i) => !Equal.equals(file, before[i])).map((file) => [file.id, file]),
-      );
-      return { ...saved, files: saved.files.map((file) => updates.get(file.id) ?? file) };
-    }
-  }
-  const attachments =
-    (draft.attachments.length > 0 || !clearedHere) &&
-    Equal.equals(draft.attachments, previous.attachments)
-      ? (saved?.attachments ?? [])
-      : draft.attachments;
-  const mergedFiles =
-    (files?.length || !clearedHere) && Equal.equals(files, previous.files) ? saved?.files : files;
-  return { ...rest, attachments, ...(mergedFiles ? { files: mergedFiles } : {}) };
+  // A send starts a new message. It must not inherit the previous message's files.
+  if (clearedHere || Equal.equals(saved, previous)) return draft;
+  const { prompt, files, attachments, ...edits } = draft ?? emptyDraft;
+  const {
+    prompt: oldText,
+    files: oldFiles,
+    attachments: oldImages,
+    ...before
+  } = previous ?? emptyDraft;
+  const { prompt: text, files: otherFiles, attachments: images, ...other } = saved ?? emptyDraft;
+  const mergedFiles = mergeTabItems(otherFiles, files, oldFiles);
+  const merged = {
+    ...mergeTabRecord<unknown>(other, edits, before),
+    prompt: prompt === oldText ? text : prompt,
+    attachments: mergeTabItems(images, attachments, oldImages),
+    ...(mergedFiles.length > 0 && { files: mergedFiles }),
+  };
+  return Equal.equals(merged, emptyDraft) ? undefined : merged;
 }
 
 /** Writes only what this tab changed since its last write over what other tabs saved since. */

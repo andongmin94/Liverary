@@ -877,6 +877,66 @@ describe("composerDraftStore context persistence", () => {
       },
     );
 
+    it.each(["empty", "existing", "settings"] as const)(
+      "keeps another tab's text when adding a file (draft: %s)",
+      async (seed) => {
+        const { uploader, editor } = await openTabs((store) => {
+          if (seed === "existing") seedText(store);
+          if (seed === "settings") seedSettings(store);
+        });
+        editor.setPrompt(threadRef, "latest text");
+        await vi.advanceTimersByTimeAsync(300);
+        uploader.addFiles(threadRef, [file]);
+        uploader.setFileUpload(threadRef, file.id, TEST_ENVIRONMENT_ID, "uploaded");
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft()).toMatchObject({
+          prompt: "latest text",
+          files: [{ id: file.id, attachmentId: "uploaded" }],
+        });
+      },
+    );
+
+    it("keeps the first file if typing starts in a second tab with no baseline", async () => {
+      const { uploader, editor } = await openTabs(() => {});
+      uploader.addFiles(threadRef, [file]);
+      await vi.advanceTimersByTimeAsync(300);
+      editor.setPrompt(threadRef, "first text");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toMatchObject({ prompt: "first text", files: [{ id: file.id }] });
+    });
+
+    it("keeps newer text when changing only the runtime mode", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      editor.setPrompt(threadRef, "latest text");
+      await vi.advanceTimersByTimeAsync(300);
+      seedSettings(uploader);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toMatchObject({
+        prompt: "latest text",
+        runtimeMode: "approval-required",
+      });
+    });
+
+    it.each([true, false])(
+      "restores both files and their upload ids after independent additions (first pending: %s)",
+      async (pending) => {
+        const { uploader, editor } = await openTabs((store) => {
+          seedText(store);
+          if (pending) store.addFiles(threadRef, [file]);
+        });
+        if (!pending) uploader.addFiles(threadRef, [file]);
+        uploader.setFileUpload(threadRef, file.id, TEST_ENVIRONMENT_ID, "first");
+        await vi.advanceTimersByTimeAsync(300);
+        editor.addFiles(threadRef, [{ ...file, id: "file-2", name: "other.txt" }]);
+        editor.setFileUpload(threadRef, "file-2", TEST_ENVIRONMENT_ID, "second");
+        await vi.advanceTimersByTimeAsync(300);
+        expect((await openStore()).getState().getComposerDraft(threadRef)?.files).toMatchObject([
+          { id: file.id, uploadedAttachmentId: "first" },
+          { id: "file-2", uploadedAttachmentId: "second" },
+        ]);
+      },
+    );
+
     it("keeps independent provider choices from both tabs", async () => {
       const { uploader, editor } = await openTabs(seedText);
       uploader.setStickyModelSelection(modelSelection(CODEX_DRIVER, "gpt-5.3-codex"));
@@ -931,6 +991,16 @@ describe("composerDraftStore context persistence", () => {
       expect(tab.retryComposerDraftSave()).toBe("saved");
       expect(tab.useComposerDraftSaveFailed.getState()).toBe(false);
       expect(savedDraft()?.prompt).toBe("only in memory");
+    });
+
+    it("keeps newer text when the other tab finishes saving an image", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      editor.setPrompt(threadRef, "latest");
+      await vi.advanceTimersByTimeAsync(300);
+      uploader.addImages(threadRef, hydrateImagesFromPersisted([image]));
+      await uploader.syncPersistedAttachments(threadRef, [image]);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toMatchObject({ prompt: "latest", attachments: [image] });
     });
 
     it("keeps the first image the other tab saved when this tab edits the prompt", async () => {

@@ -102,12 +102,12 @@ import {
   canSuggestPrompt,
   offerablePromptSuggestion,
 } from "@liverary/provider-core/server/promptSuggestion";
+import { makeAgentTerminals } from "./agentTerminals.ts";
 import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpBridge.ts";
 import { mcpToolPresentation } from "@liverary/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@liverary/provider-core/server/McpProviderSessions";
 import * as McpProviderSession from "@liverary/provider-core/server/mcpSession";
 import {
-  applyAcpAgentTerminalUpdate,
   MAX_AGENT_TERMINAL_OUTPUT_CHARS,
   acpContentBlockDisplayText,
   boundedContentText,
@@ -126,7 +126,6 @@ import {
   withTrackedPermissionToolCall,
   type AcpPermissionRequest,
   type AcpPlanUpdate,
-  type AcpAgentTerminalState,
   type AcpSessionModeState,
   type AcpToolCallState,
 } from "./runtimeModel.ts";
@@ -2057,69 +2056,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         if (clientTerminals !== undefined) {
           yield* Scope.addFinalizer(sessionScope, clientTerminals.disposeAll);
         }
-        const sessionScopedId = (sessionId: string, nativeId: string): string =>
-          JSON.stringify([sessionId, nativeId]);
-        const embeddedTerminalsByToolCallId = new Map<
-          string,
-          {
-            readonly sessionId: string;
-            readonly terminalIds: ReadonlyArray<string>;
-            readonly toolCallId: string;
-          }
-        >();
-        const toolCallIdsByAgentTerminalId = new Map<string, Set<string>>();
-        const agentTerminalsById = new Map<string, AcpAgentTerminalState>();
-        const rememberEmbeddedTerminals = (input: {
-          readonly sessionId: string;
-          readonly toolCallId: string;
-          readonly terminalIds: ReadonlyArray<string>;
-        }): void => {
-          const toolCallKey = sessionScopedId(input.sessionId, input.toolCallId);
-          for (const terminalId of embeddedTerminalsByToolCallId.get(toolCallKey)?.terminalIds ??
-            []) {
-            const terminalKey = sessionScopedId(input.sessionId, terminalId);
-            const toolCallIds = toolCallIdsByAgentTerminalId.get(terminalKey);
-            toolCallIds?.delete(input.toolCallId);
-            if (toolCallIds?.size === 0) toolCallIdsByAgentTerminalId.delete(terminalKey);
-          }
-          embeddedTerminalsByToolCallId.delete(toolCallKey);
-          embeddedTerminalsByToolCallId.set(toolCallKey, {
-            sessionId: input.sessionId,
-            terminalIds: input.terminalIds,
-            toolCallId: input.toolCallId,
-          });
-          for (const terminalId of input.terminalIds) {
-            const terminalKey = sessionScopedId(input.sessionId, terminalId);
-            const toolCallIds = toolCallIdsByAgentTerminalId.get(terminalKey) ?? new Set<string>();
-            toolCallIds.add(input.toolCallId);
-            toolCallIdsByAgentTerminalId.set(terminalKey, toolCallIds);
-          }
-          for (const oldest of embeddedTerminalsByToolCallId.keys()) {
-            if (embeddedTerminalsByToolCallId.size <= 256) break;
-            const remembered = embeddedTerminalsByToolCallId.get(oldest);
-            if (remembered === undefined) continue;
-            for (const terminalId of remembered.terminalIds) {
-              const terminalKey = sessionScopedId(remembered.sessionId, terminalId);
-              const toolCallIds = toolCallIdsByAgentTerminalId.get(terminalKey);
-              toolCallIds?.delete(remembered.toolCallId);
-              if (toolCallIds?.size === 0) toolCallIdsByAgentTerminalId.delete(terminalKey);
-            }
-            embeddedTerminalsByToolCallId.delete(oldest);
-          }
-        };
-        const embeddedTerminalCommands = (
-          sessionId: string,
-          toolCallId: string,
-        ): ReadonlyArray<string> =>
-          (
-            embeddedTerminalsByToolCallId.get(sessionScopedId(sessionId, toolCallId))
-              ?.terminalIds ?? []
-          ).flatMap((terminalId) => {
-            const command =
-              clientTerminals?.readCommandLine(terminalId) ??
-              agentTerminalsById.get(sessionScopedId(sessionId, terminalId))?.command;
-            return command === undefined ? [] : [command];
-          });
+        const agentTerminals = makeAgentTerminals(clientTerminals?.readCommandLine);
+        const { embeddedTerminalCommands, rememberEmbeddedTerminals } = agentTerminals;
         // Client terminals run with server privileges; apply turn policy and prior user approvals.
         const clientPolicyGrants = makeAcpClientPolicyGrants();
         let latestRuntimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
@@ -2766,8 +2704,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             (work) =>
               work.type !== "terminal" ||
               typeof work.terminalId !== "string" ||
-              agentTerminalsById.get(sessionScopedId(sessionId, work.terminalId))?.exitStatus ===
-                undefined,
+              agentTerminals.read(sessionId, work.terminalId)?.exitStatus === undefined,
           );
         const pendingAgentBackgroundTerminals = (
           sessionId: string,
@@ -2777,9 +2714,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const taskId = work.terminalId.trim();
             if (taskId === "") return [];
             const description =
-              agentTerminalsById
-                .get(sessionScopedId(sessionId, work.terminalId))
-                ?.command?.trim() || undefined;
+              agentTerminals.read(sessionId, work.terminalId)?.command?.trim() || undefined;
             return [
               {
                 taskId,
@@ -6434,9 +6369,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ) {
             return false;
           }
-          const terminalKey = sessionScopedId(notification.sessionId, update.terminalId);
-          const next = applyAcpAgentTerminalUpdate(agentTerminalsById.get(terminalKey), update);
-          agentTerminalsById.set(terminalKey, next);
+          const {
+            state: next,
+            toolCallIds: embeddedToolCallIds,
+            keepOutput,
+          } = agentTerminals.update(notification.sessionId, update, agentBackgroundWork);
           if (next.exitStatus !== undefined && agentBackgroundWork !== null) {
             yield* refreshSettledBackgroundRoster(notification.sessionId);
           }
@@ -6447,7 +6384,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               : next.exitStatus.exitCode === 0
                 ? ("completed" as const)
                 : ("failed" as const);
-          const embeddedToolCallIds = toolCallIdsByAgentTerminalId.get(terminalKey);
           const linked = embeddedToolCallIds !== undefined && embeddedToolCallIds.size > 0;
           const projectedToolCallIds = linked
             ? [...embeddedToolCallIds]
@@ -6474,7 +6410,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   status: (linked ? existing?.status : undefined) ?? status,
                   ...(next.command === undefined ? {} : { command: next.command }),
                 },
-                output,
+                keepOutput && existing ? toolOutputText(existing) : output,
               ),
             );
           }
