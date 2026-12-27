@@ -1,15 +1,18 @@
 import { use, type CSSProperties } from "react";
 
-import {
-  embeddedScripts,
-  keyedLines,
-  withEmbeddedScripts,
-  wordsOf,
-  type SyntaxToken,
-} from "@liverary/client-runtime/work-log/embedded-scripts";
+import type { SyntaxToken } from "@liverary/client-runtime/work-log/embedded-scripts";
+import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 
 import { useDiffThemeName } from "../../lib/diffRendering";
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
+
+// The shell parser is only needed for visible syntax highlighting. Share the
+// import across Suspense retries and start it alongside the grammar.
+const loadTokens = () => import("@liverary/client-runtime/work-log/embedded-scripts");
+let tokensPromise: ReturnType<typeof loadTokens> | undefined;
+function getTokens() {
+  return (tokensPromise ??= trackRequiredChunkLoad(loadTokens));
+}
 
 function syntaxTokenStyle(token: SyntaxToken): CSSProperties {
   const fontStyle = token.fontStyle ?? 0;
@@ -34,8 +37,10 @@ export function HighlightedTokens({
   wordClassName?: string;
 }) {
   const themeName = useDiffThemeName(theme);
-  const embedded = language === "shellscript" ? embeddedScripts(code) : [];
+  const helpers = getTokens();
   const highlighter = use(getSyntaxHighlighterPromise(language));
+  const { embeddedScripts, keyedLines, withEmbeddedScripts, wordsOf } = use(helpers);
+  const embedded = language === "shellscript" ? embeddedScripts(code) : [];
   for (const script of embedded) use(getSyntaxHighlighterPromise(script.language));
   const tokenize = (text: string, lang: string) =>
     highlighter.codeToTokens(text, { lang, theme: themeName }).tokens;

@@ -17,6 +17,9 @@ const maxEagerChunks = 24;
 const startupBudget = { raw: 4_350_000, gzip: 1_300_000 };
 // The initial document and the Korean catalog are fetched outside the static import graph.
 const documentBudget = { raw: 850_000, gzip: 285_000 };
+// Electron preloads these three views when reopening a thread (see src/main.tsx).
+// Include the startup graph once so moving code between entries cannot bypass the limit.
+const threadBudget = { raw: 9_270_000, gzip: 3_045_000 };
 
 const Manifest = Schema.Record(
   Schema.String,
@@ -66,11 +69,19 @@ export class EagerChunkBudgetError extends Schema.TaggedError<EagerChunkBudgetEr
 
 export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(function* (
   manifest: Manifest,
+  route: "main" | "thread" = "main",
 ) {
   const eager = new Set<string>();
   const files = new Set<string>();
   const styles = new Set<string>();
   const pending = ["src/main.tsx"];
+  if (route === "thread") {
+    pending.push(
+      "src/routes/_chat.tsx?tsr-split=component",
+      "src/components/WorkspaceShell.tsx",
+      "src/components/ThreadRouteView.tsx",
+    );
+  }
   for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
     if (eager.has(key)) continue;
     const chunk = manifest[key];
@@ -103,11 +114,11 @@ export const checkStartupBytes = Effect.fn("verifyEagerChunks.checkStartupBytes"
   files: readonly string[],
   budget = startupBudget,
   label = "Startup JS and CSS",
+  initial = { raw: 0, gzip: 0 },
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  let raw = 0,
-    gzip = 0;
+  let { raw, gzip } = initial;
   for (const file of files) {
     const bytes = yield* fs.readFile(path.join(dist, file));
     raw += bytes.byteLength;
@@ -147,7 +158,17 @@ export const verifyEagerChunks = Effect.fn("verifyEagerChunks")(function* () {
     documentBudget,
     "Startup HTML and Korean catalog",
   );
-  const { raw: rawBytes, gzip } = yield* checkStartupBytes(dist, [...files, ...styles]);
+  const base = new Set([...files, ...styles]);
+  const { raw: rawBytes, gzip } = yield* checkStartupBytes(dist, [...base]);
+  const thread = yield* eagerChunkFiles(manifest, "thread");
+  const extra = [...new Set([...thread.files, ...thread.styles])].filter((file) => !base.has(file));
+  const total = yield* checkStartupBytes(dist, extra, threadBudget, "Thread startup JS and CSS", {
+    raw: rawBytes,
+    gzip,
+  });
+  yield* Console.log(
+    `Thread startup JS and CSS in bytes including main (raw ${total.raw}/${threadBudget.raw}, gzip ${total.gzip}/${threadBudget.gzip}).`,
+  );
   yield* Console.log(
     `Startup JS and CSS in bytes (raw ${rawBytes}/${startupBudget.raw}, gzip ${gzip}/${startupBudget.gzip}).`,
   );

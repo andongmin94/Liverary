@@ -22,12 +22,7 @@ import * as Schema from "effect/Schema";
 import type { PersistStorage, StorageValue } from "zustand/middleware";
 
 import { createComposerDraftImageStorage } from "./lib/composerDraftImageStorage";
-import {
-  browserStorage,
-  createDeferredStorage,
-  createMemoryStorage,
-  mergeTabRecord,
-} from "./lib/storage";
+import { createDeferredStorage, createMemoryStorage, mergeTabRecord } from "./lib/storage";
 import { ReviewCommentContextSchema } from "./reviewCommentContext";
 
 export const COMPOSER_DRAFT_STORAGE_KEY = "liverary:composer-drafts:v1";
@@ -154,6 +149,46 @@ interface ComposerDraftWrite {
   readonly cleared: ReadonlySet<string>;
 }
 
+// Text edits and completion of an existing file upload can be saved in either
+// order. A send or clear starts a new message, which must not inherit attachments.
+function mergeDraftContent(
+  draft: PersistedComposerThreadDraftState,
+  previous: PersistedComposerThreadDraftState,
+  saved: PersistedComposerThreadDraftState | undefined,
+  clearedHere: boolean,
+): PersistedComposerThreadDraftState | undefined {
+  if (
+    !persistedComposerDraftHasUserContent(previous) ||
+    !persistedComposerDraftHasUserContent(draft)
+  )
+    return draft;
+  const { files, ...rest } = draft;
+  // An upload can finish after a different tab edited or sent this draft.
+  // Apply just the changed file references to entries that are still present.
+  if (!clearedHere && files && previous.files && !Equal.equals(files, previous.files)) {
+    const { files: before, ...previousContent } = previous;
+    if (
+      files.length === before.length &&
+      files.every((file, i) => file.id === before[i]?.id) &&
+      Equal.equals(rest, previousContent)
+    ) {
+      if (!saved?.files) return saved;
+      const updates = new Map(
+        files.filter((file, i) => !Equal.equals(file, before[i])).map((file) => [file.id, file]),
+      );
+      return { ...saved, files: saved.files.map((file) => updates.get(file.id) ?? file) };
+    }
+  }
+  const attachments =
+    (draft.attachments.length > 0 || !clearedHere) &&
+    Equal.equals(draft.attachments, previous.attachments)
+      ? (saved?.attachments ?? [])
+      : draft.attachments;
+  const mergedFiles =
+    (files?.length || !clearedHere) && Equal.equals(files, previous.files) ? saved?.files : files;
+  return { ...rest, attachments, ...(mergedFiles ? { files: mergedFiles } : {}) };
+}
+
 /** Writes only what this tab changed since its last write over what other tabs saved since. */
 function mergeComposerDraftStates(
   stored: PersistedComposerDraftStoreState,
@@ -161,24 +196,33 @@ function mergeComposerDraftStates(
   baseline: PersistedComposerDraftStoreState,
   cleared: ReadonlySet<string>,
 ): PersistedComposerDraftStoreState {
-  const pick = <K extends keyof PersistedComposerDraftStoreState>(key: K) => {
-    const value = Equal.equals(local[key], baseline[key]) ? stored[key] : local[key];
-    return value === undefined ? {} : { [key]: value };
-  };
+  // A provider can first appear in two tabs with different models. Merge at the
+  // model key even when neither tab had an entry for this provider at load.
+  const options = { ...stored.stickyOptionsByModelByProvider };
+  const providers = new Set([
+    ...Object.keys(local.stickyOptionsByModelByProvider ?? {}),
+    ...Object.keys(baseline.stickyOptionsByModelByProvider ?? {}),
+  ]);
+  for (const key of providers) {
+    const id = ProviderInstanceId.make(key);
+    const models = mergeTabRecord(
+      options[id],
+      local.stickyOptionsByModelByProvider?.[id] ?? {},
+      baseline.stickyOptionsByModelByProvider?.[id] ?? {},
+    );
+    if (Object.keys(models).length === 0) delete options[id];
+    else options[id] = models;
+  }
+  const active =
+    local.stickyActiveProvider === baseline.stickyActiveProvider
+      ? stored.stickyActiveProvider
+      : local.stickyActiveProvider;
   return {
     draftsByThreadKey: mergeTabRecord(
       stored.draftsByThreadKey,
       local.draftsByThreadKey,
       baseline.draftsByThreadKey,
-      // An edit that leaves this tab's images alone keeps the ones another tab added, replaced or
-      // removed. A message typed after a send has no images of its own and must not gain any.
-      (draft, previous, saved, key) =>
-        (draft.attachments.length > 0 || !cleared.has(key)) &&
-        persistedComposerDraftHasUserContent(previous) &&
-        persistedComposerDraftHasUserContent(draft) &&
-        Equal.equals(draft.attachments, previous.attachments)
-          ? { ...draft, attachments: saved?.attachments ?? [] }
-          : draft,
+      (draft, previous, saved, key) => mergeDraftContent(draft, previous, saved, cleared.has(key)),
     ),
     draftThreadsByThreadKey: mergeTabRecord(
       stored.draftThreadsByThreadKey,
@@ -190,9 +234,13 @@ function mergeComposerDraftStates(
       local.logicalProjectDraftThreadKeyByLogicalProjectKey,
       baseline.logicalProjectDraftThreadKeyByLogicalProjectKey,
     ),
-    ...pick("stickyModelSelectionByProvider"),
-    ...pick("stickyOptionsByModelByProvider"),
-    ...pick("stickyActiveProvider"),
+    stickyModelSelectionByProvider: mergeTabRecord(
+      stored.stickyModelSelectionByProvider,
+      local.stickyModelSelectionByProvider ?? {},
+      baseline.stickyModelSelectionByProvider ?? {},
+    ),
+    stickyOptionsByModelByProvider: options,
+    ...(active !== undefined ? { stickyActiveProvider: active } : {}),
   };
 }
 
@@ -227,19 +275,22 @@ export function createComposerDraftStorage(
     | { capturedState: ComposerDraftStoreState }
     | PersistedComposerDraftStoreState;
 
-  const composerDraftBaseStorage = browserStorage() ?? createMemoryStorage();
+  // Only non-browser callers use volatile storage. A blocked localStorage
+  // getter must fail the pending write and be tried again when access returns.
+  const memory = typeof window === "undefined" ? createMemoryStorage() : undefined;
+  const getStorage = () => memory ?? localStorage;
 
   let composerDraftLoadedState: PersistedComposerDraftStoreState | null = null;
   let composerDraftLastWrite: ComposerDraftWrite | null = null;
   let composerDraftPendingWrite: ComposerDraftWrite | null = null;
   // Drafts sent or cleared here since the last save. What is typed next is a new message,
-  // so it must not take over images another tab saved for the old one. A draft restored
+  // so it must not take over attachments another tab saved for the old one. A draft restored
   // unchanged (undo, failed send) equals the last save and is skipped like any unedited draft.
   const composerDraftClearedKeys = new Set<string>();
 
-  const composerDraftImages = createComposerDraftImageStorage(composerDraftBaseStorage);
+  const composerDraftImages = createComposerDraftImageStorage(getStorage);
   function readStoredComposerDraftState(): PersistedComposerDraftStoreState | null {
-    const text = composerDraftBaseStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY);
+    const text = getStorage().getItem(COMPOSER_DRAFT_STORAGE_KEY);
     if (typeof text === "string" && text === composerDraftLastWrite?.text) {
       return composerDraftLastWrite.merged;
     }
@@ -299,7 +350,7 @@ export function createComposerDraftStorage(
     {
       getItem: (name) => {
         try {
-          return composerDraftBaseStorage.getItem(name);
+          return getStorage().getItem(name);
         } catch {
           return null;
         }
@@ -307,7 +358,7 @@ export function createComposerDraftStorage(
       setItem: (name, text) => {
         try {
           if (composerDraftPendingWrite?.text !== text) {
-            composerDraftBaseStorage.setItem(name, text);
+            getStorage().setItem(name, text);
           } else {
             composerDraftImages.write(name, text, composerDraftPendingWrite.images);
             composerDraftLastWrite = composerDraftPendingWrite;
@@ -328,7 +379,7 @@ export function createComposerDraftStorage(
       },
       removeItem: (name) => {
         try {
-          composerDraftBaseStorage.removeItem(name);
+          getStorage().removeItem(name);
           composerDraftImages.clear();
         } catch {
           // Ignore storage removal errors.

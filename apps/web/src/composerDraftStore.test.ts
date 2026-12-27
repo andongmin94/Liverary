@@ -826,6 +826,113 @@ describe("composerDraftStore context persistence", () => {
     const seedSettings = (uploader: DraftActions) =>
       uploader.setRuntimeMode(threadRef, "approval-required");
 
+    const file = {
+      type: "file",
+      id: "file-1",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 3,
+      file: null,
+    } as const;
+
+    it.each([true, false])(
+      "keeps files saved by the other tab when editing text (file already present: %s)",
+      async (alreadyPresent) => {
+        const { uploader, editor } = await openTabs((store) => {
+          seedText(store);
+          if (alreadyPresent) store.addFiles(threadRef, [file]);
+        });
+        if (!alreadyPresent) uploader.addFiles(threadRef, [file]);
+        uploader.setFileUpload(threadRef, file.id, TEST_ENVIRONMENT_ID, "uploaded");
+        await vi.advanceTimersByTimeAsync(300);
+        editor.setPrompt(threadRef, "edited");
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft()).toMatchObject({
+          prompt: "edited",
+          files: [{ id: file.id, attachmentId: "uploaded", environmentId: TEST_ENVIRONMENT_ID }],
+        });
+        editor.clearComposerContent(threadRef);
+        editor.setPrompt(threadRef, "follow-up");
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().files).toBeUndefined();
+      },
+    );
+
+    it.each([false, true])(
+      "preserves a text edit when an upload finishes later (file removed: %s)",
+      async (removed) => {
+        const { uploader, editor } = await openTabs((store) => {
+          seedText(store);
+          store.addFiles(threadRef, [file]);
+        });
+        editor.setPrompt(threadRef, "latest text");
+        if (removed) editor.removeFile(threadRef, file.id);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().prompt).toBe("latest text");
+        uploader.setFileUpload(threadRef, file.id, TEST_ENVIRONMENT_ID, "uploaded");
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().prompt).toBe("latest text");
+        if (removed) expect(savedDraft().files).toBeUndefined();
+        else expect(savedDraft().files).toMatchObject([{ id: file.id, attachmentId: "uploaded" }]);
+      },
+    );
+
+    it("keeps independent provider choices from both tabs", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      uploader.setStickyModelSelection(modelSelection(CODEX_DRIVER, "gpt-5.3-codex"));
+      await vi.advanceTimersByTimeAsync(300);
+      editor.setStickyModelSelection(modelSelection(CLAUDE_AGENT_DRIVER, "claude-opus-4-6"));
+      await vi.advanceTimersByTimeAsync(300);
+      const restored = (await openStore()).getState();
+      expect(restored.stickyModelSelectionByProvider).toMatchObject({
+        [CODEX_INSTANCE]: { model: "gpt-5.3-codex" },
+        [CLAUDE_AGENT_INSTANCE]: { model: "claude-opus-4-6" },
+      });
+      expect(restored.stickyActiveProvider).toBe(CLAUDE_AGENT_INSTANCE);
+    });
+
+    it("keeps per-model options for separate models of one provider across tabs", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      uploader.setProviderModelOptions(
+        threadRef,
+        CODEX_DRIVER,
+        toSelections({ reasoningEffort: "xhigh" }),
+        { model: "gpt-5.3-codex", persistSticky: true },
+      );
+      await vi.advanceTimersByTimeAsync(300);
+      editor.setProviderModelOptions(
+        threadRef,
+        CODEX_DRIVER,
+        toSelections({ reasoningEffort: "high" }),
+        { model: "gpt-5.4", persistSticky: true },
+      );
+      await vi.advanceTimersByTimeAsync(300);
+      const restored = (await openStore()).getState();
+      expect(restored.stickyOptionsByModelByProvider[CODEX_INSTANCE]).toEqual({
+        "gpt-5.3-codex": toSelections({ reasoningEffort: "xhigh" }),
+        "gpt-5.4": toSelections({ reasoningEffort: "high" }),
+      });
+    });
+
+    it("keeps an unsaved draft pending when storage is denied at startup", async () => {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        get() {
+          throw new DOMException("Storage denied", "SecurityError");
+        },
+      });
+      vi.resetModules();
+      const tab = await import("./composerDraftStore");
+      tab.useComposerDraftStore.getState().setPrompt(threadRef, "only in memory");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(tab.useComposerDraftSaveFailed.getState()).toBe(true);
+      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+      vi.stubGlobal("localStorage", sharedStorage);
+      expect(tab.retryComposerDraftSave()).toBe("saved");
+      expect(tab.useComposerDraftSaveFailed.getState()).toBe(false);
+      expect(savedDraft()?.prompt).toBe("only in memory");
+    });
+
     it("keeps the first image the other tab saved when this tab edits the prompt", async () => {
       const editor = await openEditorBeforeUpload(seedText);
       editor.setPrompt(threadRef, "edited draft");

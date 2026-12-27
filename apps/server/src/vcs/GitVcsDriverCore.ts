@@ -66,6 +66,7 @@ import {
   unsetInheritedRepositoryEnv,
   WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
 } from "./VcsProcess.ts";
+import { makeRepositoryLock, rememberRecent } from "./gitRepositoryState.ts";
 import { makeWorktreeCheckoutCache } from "./worktreeCheckoutCache.ts";
 import { removeLinkedWorktree, WORKTREE_REMOVE_TIMEOUT_MS } from "./worktreeRemoval.ts";
 import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
@@ -1511,30 +1512,14 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     },
   );
 
-  const makeRepositoryLock = () => {
-    const locks = new Map<string, Semaphore.Semaphore>();
-    return <A, E>(cwd: string, effect: Effect.Effect<A, E>) =>
-      resolveRepositoryPaths(cwd).pipe(
-        Effect.orElseSucceed(() => null),
-        Effect.flatMap((repositoryPaths) => {
-          if (repositoryPaths === null) return effect;
-          let lock = locks.get(repositoryPaths.gitCommonDir);
-          if (lock === undefined) {
-            lock = Semaphore.makeUnsafe(1);
-            locks.set(repositoryPaths.gitCommonDir, lock);
-          }
-          return lock.withPermit(effect);
-        }),
-      );
-  };
-  const withSharedConfigLock = makeRepositoryLock();
+  const withSharedConfigLock = yield* makeRepositoryLock((cwd) => resolveRepositoryPaths(cwd));
   // Concurrent creations for one branch would both pass Git's check that no worktree has it,
   // and would pick the same folder, which the loser's failed checkout then deletes.
   const worktreeCreationLocks = yield* KeyedLock.make<string>();
   const withWorktreeCreationLock = worktreeCreationLocks.withLock;
   // Pulls from one checkout share FETCH_HEAD, so concurrent ones (several projects in
   // subfolders of one repository) fail with "Cannot fast-forward to multiple branches".
-  const withPullLock = makeRepositoryLock();
+  const withPullLock = yield* makeRepositoryLock((cwd) => resolveRepositoryPaths(cwd));
 
   const execute: GitVcsDriver.GitVcsDriver["Service"]["execute"] = (input) =>
     executeRaw(input).pipe(
@@ -1949,12 +1934,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     delay: Duration.Duration,
   ) {
     const now = yield* Clock.currentTimeMillis;
-    fetchedObjectsRepackNotBefore.delete(gitCommonDir);
-    fetchedObjectsRepackNotBefore.set(gitCommonDir, now + Duration.toMillis(delay));
-    if (fetchedObjectsRepackNotBefore.size > STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY) {
-      const oldestKey = fetchedObjectsRepackNotBefore.keys().next().value;
-      if (oldestKey !== undefined) fetchedObjectsRepackNotBefore.delete(oldestKey);
-    }
+    rememberRecent(
+      fetchedObjectsRepackNotBefore,
+      gitCommonDir,
+      now + Duration.toMillis(delay),
+      STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY,
+    );
   });
 
   // Git looks for an object pack by pack, so the thousands of packs lazy fetches leave in a partial
@@ -2187,12 +2172,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       ) {
         return;
       }
-      remoteHeadRefreshedAt.delete(key);
-      remoteHeadRefreshedAt.set(key, now);
-      if (remoteHeadRefreshedAt.size > STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY) {
-        const oldestKey = remoteHeadRefreshedAt.keys().next().value;
-        if (oldestKey !== undefined) remoteHeadRefreshedAt.delete(oldestKey);
-      }
+      rememberRecent(remoteHeadRefreshedAt, key, now, STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY);
       const fetchCwd =
         path.basename(gitCommonDir) === ".git" ? path.dirname(gitCommonDir) : gitCommonDir;
       const gitDirArgs = ["--git-dir", gitCommonDir];
@@ -2886,17 +2866,15 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   )(function* (key: string) {
     const nextCount = (statusRemoteRefreshFailures.get(key)?.count ?? 0) + 1;
     const now = yield* Clock.currentTimeMillis;
-    statusRemoteRefreshFailures.delete(key);
-    statusRemoteRefreshFailures.set(key, {
-      count: nextCount,
-      retryAt: now + Duration.toMillis(statusUpstreamRefreshFailureCooldown(nextCount)),
-    });
-    if (statusRemoteRefreshFailures.size > STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY) {
-      const oldestKey = statusRemoteRefreshFailures.keys().next().value;
-      if (oldestKey !== undefined) {
-        statusRemoteRefreshFailures.delete(oldestKey);
-      }
-    }
+    rememberRecent(
+      statusRemoteRefreshFailures,
+      key,
+      {
+        count: nextCount,
+        retryAt: now + Duration.toMillis(statusUpstreamRefreshFailureCooldown(nextCount)),
+      },
+      STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY,
+    );
   });
   const refreshStatusRemoteCacheEntry = Effect.fn("refreshStatusRemoteCacheEntry")(function* (
     cacheKey: StatusRemoteRefreshCacheKey,
@@ -3007,14 +2985,14 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       const snapshotDigest = snapshot === null ? null : yield* sha256Hex(snapshot);
       const previousDigest = lastRefSnapshotDigestByCwd.get(cwd)?.digest;
       if (snapshotDigest === null || previousDigest !== snapshotDigest) {
-        lastRefSnapshotDigestByCwd.delete(cwd);
-        if (snapshotDigest !== null) {
-          lastRefSnapshotDigestByCwd.set(cwd, { gitCommonDir, digest: snapshotDigest });
-        }
-        if (lastRefSnapshotDigestByCwd.size > REPOSITORY_PATHS_CACHE_CAPACITY) {
-          const oldestCwd = lastRefSnapshotDigestByCwd.keys().next().value;
-          if (oldestCwd !== undefined) lastRefSnapshotDigestByCwd.delete(oldestCwd);
-        }
+        if (snapshotDigest === null) lastRefSnapshotDigestByCwd.delete(cwd);
+        else
+          rememberRecent(
+            lastRefSnapshotDigestByCwd,
+            cwd,
+            { gitCommonDir, digest: snapshotDigest },
+            REPOSITORY_PATHS_CACHE_CAPACITY,
+          );
         yield* invalidateListRefsSnapshots(gitCommonDir, currentListRefsGeneration(gitCommonDir));
       }
       return previousDigest === null ? null : snapshot;
@@ -4533,7 +4511,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           Effect.andThen(isRefreshed),
           Effect.map((refreshed) => {
             if (refreshed) failedDriveRefreshes.delete(indexFile);
-            else failedDriveRefreshes.set(indexFile, stamp);
+            else
+              rememberRecent(
+                failedDriveRefreshes,
+                indexFile,
+                stamp,
+                STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY,
+              );
           }),
         ),
         { onlyIfMissing: true },
@@ -4769,12 +4753,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             ? rootsGeneration.keptSince
             : generation,
       };
-      untrackedRootsGenerations.delete(totalsCwd);
-      untrackedRootsGenerations.set(totalsCwd, rootsGeneration);
-      if (untrackedRootsGenerations.size > STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY) {
-        const oldestKey = untrackedRootsGenerations.keys().next().value;
-        if (oldestKey !== undefined) untrackedRootsGenerations.delete(oldestKey);
-      }
+      rememberRecent(
+        untrackedRootsGenerations,
+        totalsCwd,
+        rootsGeneration,
+        STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY,
+      );
     }
 
     // A checkout or commit between rev-parse and status invalidates the pinned diff.
@@ -7210,22 +7194,22 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           remembered !== undefined && untrackedRootsKeyIncludes(rootsKey, remembered.roots)
             ? remembered.count + 1
             : 1;
-        untrackedTotalsFailures.delete(cwd);
-        untrackedTotalsFailures.set(cwd, {
-          roots: rootsKey,
-          count,
-          retryAt:
-            (yield* Clock.currentTimeMillis) +
-            Math.min(
-              UNTRACKED_TOTALS_RETRY_MIN_MS * 2 ** (count - 1),
-              UNTRACKED_TOTALS_RETRY_MAX_MS,
-            ),
-          detail: untracked.unavailable,
-        });
-        if (untrackedTotalsFailures.size > STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY) {
-          const oldestKey = untrackedTotalsFailures.keys().next().value;
-          if (oldestKey !== undefined) untrackedTotalsFailures.delete(oldestKey);
-        }
+        rememberRecent(
+          untrackedTotalsFailures,
+          cwd,
+          {
+            roots: rootsKey,
+            count,
+            retryAt:
+              (yield* Clock.currentTimeMillis) +
+              Math.min(
+                UNTRACKED_TOTALS_RETRY_MIN_MS * 2 ** (count - 1),
+                UNTRACKED_TOTALS_RETRY_MAX_MS,
+              ),
+            detail: untracked.unavailable,
+          },
+          STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY,
+        );
       }
       return yield* new GitCommandError({
         operation: "GitVcsDriver.readBranchChangeTotals",
@@ -7253,22 +7237,22 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         Effect.gen(function* () {
           if (diffKey === null) return;
           const count = diffFailure?.key === diffKey ? diffFailure.count + 1 : 1;
-          branchTotalsDiffFailures.delete(cwd);
-          branchTotalsDiffFailures.set(cwd, {
-            key: diffKey,
-            count,
-            retryAt:
-              (yield* Clock.currentTimeMillis) +
-              Math.min(
-                UNTRACKED_TOTALS_RETRY_MIN_MS * 2 ** (count - 1),
-                UNTRACKED_TOTALS_RETRY_MAX_MS,
-              ),
-            detail: error.detail,
-          });
-          if (branchTotalsDiffFailures.size > STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY) {
-            const oldestKey = branchTotalsDiffFailures.keys().next().value;
-            if (oldestKey !== undefined) branchTotalsDiffFailures.delete(oldestKey);
-          }
+          rememberRecent(
+            branchTotalsDiffFailures,
+            cwd,
+            {
+              key: diffKey,
+              count,
+              retryAt:
+                (yield* Clock.currentTimeMillis) +
+                Math.min(
+                  UNTRACKED_TOTALS_RETRY_MIN_MS * 2 ** (count - 1),
+                  UNTRACKED_TOTALS_RETRY_MAX_MS,
+                ),
+              detail: error.detail,
+            },
+            STATUS_UPSTREAM_REFRESH_CACHE_CAPACITY,
+          );
         }),
       ),
     );
@@ -8464,27 +8448,23 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   let listRefsEpochSequence = 0;
   const bumpListRefsEpoch = (gitCommonDir: string): number => {
     const nextEpoch = ++listRefsEpochSequence;
-    listRefsEpochByCommonDir.delete(gitCommonDir);
-    listRefsEpochByCommonDir.set(gitCommonDir, nextEpoch);
-    if (listRefsEpochByCommonDir.size > LIST_REFS_SNAPSHOT_CACHE_CAPACITY) {
-      const oldestKey = listRefsEpochByCommonDir.keys().next().value;
-      if (oldestKey !== undefined) {
-        listRefsEpochByCommonDir.delete(oldestKey);
-      }
-    }
+    rememberRecent(
+      listRefsEpochByCommonDir,
+      gitCommonDir,
+      nextEpoch,
+      LIST_REFS_SNAPSHOT_CACHE_CAPACITY,
+    );
     return nextEpoch;
   };
   const listRefsGenerationByCommonDir = new Map<string, number>();
   let listRefsGenerationSequence = 0;
   const setListRefsGeneration = (gitCommonDir: string, generation: number): number => {
-    listRefsGenerationByCommonDir.delete(gitCommonDir);
-    listRefsGenerationByCommonDir.set(gitCommonDir, generation);
-    if (listRefsGenerationByCommonDir.size > LIST_REFS_SNAPSHOT_CACHE_CAPACITY) {
-      const oldestKey = listRefsGenerationByCommonDir.keys().next().value;
-      if (oldestKey !== undefined) {
-        listRefsGenerationByCommonDir.delete(oldestKey);
-      }
-    }
+    rememberRecent(
+      listRefsGenerationByCommonDir,
+      gitCommonDir,
+      generation,
+      LIST_REFS_SNAPSHOT_CACHE_CAPACITY,
+    );
     return generation;
   };
   const currentListRefsGeneration = (gitCommonDir: string): number => {

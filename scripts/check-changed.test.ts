@@ -251,6 +251,16 @@ describe("check:changed", () => {
       new Set([...acpSuites, acp + "adapter.test.ts"]),
     );
     const components = "apps/web/src/components/";
+    for (const [file, suite] of [
+      [server + "ProviderTurnStartService.ts", "apps/server/stories/ProviderTurnStart.story.ts"],
+      [server + "RunExecutionService.ts", "apps/server/stories/RunExecution.story.ts"],
+      [components + "OpenCommandPaletteDialog.tsx", components + "CommandPalette.browser.test.tsx"],
+      [components + "chat/ChatComposer.tsx", components + "ChatView.browser.test.tsx"],
+      ["apps/web/src/lib/storage.ts", "apps/web/src/rightPanelStore.test.ts"],
+      ["apps/web/src/lib/composerDraftImageStorage.ts", "apps/web/src/composerDraftStore.test.ts"],
+    ] as const) {
+      expect(await select([file]), file).toContain(suite);
+    }
     const editor = await select([components + "ComposerPromptEditorTiptap.tsx"]);
     expect(await select(["apps/web/test/disabledLocalEnvironment.ts"])).toEqual(
       new Set([

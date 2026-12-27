@@ -1,3 +1,10 @@
+import type { ComponentProps } from "react";
+import {
+  type ThreadWorkspace,
+  useThreadFilesMutationId,
+  useThreadWorkspaceRevision,
+} from "../../hooks/useWorkspaceRevision";
+import { RightPanelSurfaceContent } from "./RightPanelSurfaceContent";
 import type { ScopedThreadRef } from "@liverary/contracts/environment";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
@@ -7,6 +14,7 @@ import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
 
 type ChatRightPanelProps = Omit<
   RightPanelTabsProps,
+  | "children"
   | "mode"
   | "inlineSize"
   | "maximized"
@@ -15,6 +23,7 @@ type ChatRightPanelProps = Omit<
   | "previewRuntimeTabId"
   | "widthStorageKey"
 > & {
+  readonly content: ComponentProps<typeof ThreadRightPanelSurfaceContent>;
   readonly threadRef: ScopedThreadRef;
   readonly sheet: boolean;
   readonly maximized: boolean;
@@ -29,7 +38,7 @@ type ChatRightPanelProps = Omit<
  * layouts. Resize drag width and browser preview session state live here rather
  * than in ChatView so frequent updates stay localized to the panel.
  */
-export function ChatRightPanel(props: ChatRightPanelProps) {
+export default function ChatRightPanel(props: ChatRightPanelProps) {
   const {
     threadRef,
     sheet,
@@ -39,6 +48,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     onCloseSheet,
     maximized,
     layoutControls,
+    content,
     ...tabs
   } = props;
   const inlineSize = usePreviewPanelInlineSize({
@@ -48,6 +58,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
   const previewState = useThreadPreviewState(threadRef);
   const resolvePreviewRuntimeTabId = (tabId: string) =>
     previewRuntimeTabId(threadRef, previewState.serverEpoch, tabId);
+  const surface = <ThreadRightPanelSurfaceContent {...content} />;
   if (!sheet) {
     return (
       <RightPanelTabs
@@ -58,7 +69,9 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
         previewSessions={previewState.sessions}
         desktopByTabId={previewState.desktopByTabId}
         previewRuntimeTabId={resolvePreviewRuntimeTabId}
-      />
+      >
+        {surface}
+      </RightPanelTabs>
     );
   }
   return (
@@ -75,7 +88,26 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
         previewSessions={previewState.sessions}
         desktopByTabId={previewState.desktopByTabId}
         previewRuntimeTabId={resolvePreviewRuntimeTabId}
-      />
+      >
+        {surface}
+      </RightPanelTabs>
     </RightPanelSheet>
+  );
+}
+
+// Keep workspace subscriptions local to the visible surface.
+function ThreadRightPanelSurfaceContent(
+  props: Omit<
+    ComponentProps<typeof RightPanelSurfaceContent>,
+    "workspaceMutationId" | "workspaceRevision"
+  > & { readonly workspace: ThreadWorkspace; readonly filesHead: string | null },
+) {
+  const { workspace, filesHead, ...rest } = props;
+  return (
+    <RightPanelSurfaceContent
+      {...rest}
+      workspaceMutationId={useThreadFilesMutationId(workspace.detailRef, filesHead)}
+      workspaceRevision={useThreadWorkspaceRevision(workspace)}
+    />
   );
 }

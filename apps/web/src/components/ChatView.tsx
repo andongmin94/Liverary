@@ -60,7 +60,6 @@ import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import {
   ThreadDetailsPanelHost,
   ThreadFilePreviewDialogHost,
-  ThreadRightPanelSurfaceContent,
   ThreadWorkspaceMutationIdProvider,
 } from "./chat/ThreadWorkspaceReaders";
 import {
@@ -353,7 +352,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
-import { ChatRightPanel } from "./chat/ChatRightPanel";
+import { lazyPanel } from "../lib/lazyPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { pastedSecretReferenceFiles } from "@liverary/client-runtime/secret-request";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
@@ -390,6 +389,8 @@ import { promptSuggestionRunId } from "./chat/usePromptSuggestion";
 import { useModelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { useThreadCompaction } from "./chat/useThreadCompaction";
 import { useComposerOverlayLayout } from "./chat/useComposerOverlayLayout";
+
+const ChatRightPanel = lazyPanel(() => import("./chat/ChatRightPanel"));
 
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
@@ -2642,68 +2643,6 @@ export default function ChatView(props: ChatViewProps) {
     return embedded ? null : <NoActiveThreadState />;
   }
 
-  const rightPanelContent = activeThreadRef ? (
-    <ThreadRightPanelSurfaceContent
-      surface={renderedRightPanelSurface}
-      surfaces={renderedRightPanelSurfaces}
-      activeSurfaceId={activeRightPanelSurface?.id ?? null}
-      threadRef={activeThreadRef}
-      serverThreadRef={routeKind === "server" ? routeThreadRef : null}
-      environmentId={activeThread.environmentId}
-      visible={rightPanelOpen}
-      composerDraftTarget={composerDraftTarget}
-      keybindings={keybindings}
-      previewScripts={activeProject ? activeProjectScripts : undefined}
-      workspace={threadWorkspace}
-      filesHead={filesHead}
-      getShortcutContext={getShortcutContextStable}
-      onSendAnnotation={sendPreviewAnnotationStable}
-      onCloseSurface={closeRightPanelSurface}
-      renderSideThread={(sideThreadId) => (
-        <ChatView
-          environmentId={activeThreadRef.environmentId}
-          threadId={sideThreadId}
-          routeKind="server"
-          embedded={sideChatParentPanel}
-        />
-      )}
-      onBackToSubagents={subagentsSurfaceAvailable ? addSubagentsSurfaceStable : undefined}
-      onOpenInMainView={openSurfaceInMainView}
-      terminal={{
-        keybindings,
-        onAddTerminalContext: addTerminalContextToDraftStable,
-        onSplitTerminal: splitPanelTerminalStable,
-        onSplitTerminalVertical: splitPanelTerminalVerticalStable,
-        onNewTerminal: addTerminalSurfaceStable,
-        onActiveTerminalChange: activatePanelTerminalStable,
-        onCloseTerminal: closePanelTerminalStable,
-        ...terminalShortcutLabels,
-      }}
-      pullRequest={{
-        capabilityKnown: pullRequestsCapabilityKnown,
-        supported: supportsPullRequests,
-        projectId: activeThread.projectId,
-        pullRequests: visiblePullRequests,
-        linkedPullRequest: linkedThreadPullRequest,
-        branchPullRequest: activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
-        onBack:
-          pullRequestsSurfaceAvailable && visiblePullRequestCount > 1
-            ? addPullRequestsSurfaceStable
-            : undefined,
-      }}
-      issuesSupported={serverConfig?.environment.capabilities.issues === true}
-      files={{
-        projectId: activeProject?.id,
-        projectName: activeProject?.title ?? null,
-        workspaceRoot: activeWorkspaceRoot,
-        availableEditors,
-        pendingSurfaceIds: pendingFileSurfaceIds,
-        onOpenFile: openFileSurfaceStable,
-        onAttachFile: onAttachPreviewFile,
-        onPendingChange: handleFilePendingChange,
-      }}
-    />
-  ) : null;
   const panelToggleControlProps = {
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
@@ -3492,9 +3431,68 @@ export default function ChatView(props: ChatViewProps) {
           subagentsStatus={subagentsTabStatus}
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
-        >
-          {rightPanelContent}
-        </ChatRightPanel>
+          content={{
+            surface: renderedRightPanelSurface,
+            surfaces: renderedRightPanelSurfaces,
+            activeSurfaceId: activeRightPanelSurface?.id ?? null,
+            threadRef: activeThreadRef,
+            serverThreadRef: routeKind === "server" ? routeThreadRef : null,
+            environmentId: activeThread.environmentId,
+            visible: rightPanelOpen,
+            composerDraftTarget,
+            keybindings,
+            previewScripts: activeProject ? activeProjectScripts : undefined,
+            workspace: threadWorkspace,
+            filesHead,
+            getShortcutContext: getShortcutContextStable,
+            onSendAnnotation: sendPreviewAnnotationStable,
+            onCloseSurface: closeRightPanelSurface,
+            renderSideThread: (sideThreadId) => (
+              <ChatView
+                environmentId={activeThreadRef.environmentId}
+                threadId={sideThreadId}
+                routeKind="server"
+                embedded={sideChatParentPanel}
+              />
+            ),
+            onBackToSubagents: subagentsSurfaceAvailable ? addSubagentsSurfaceStable : undefined,
+            onOpenInMainView: openSurfaceInMainView,
+            terminal: {
+              keybindings,
+              onAddTerminalContext: addTerminalContextToDraftStable,
+              onSplitTerminal: splitPanelTerminalStable,
+              onSplitTerminalVertical: splitPanelTerminalVerticalStable,
+              onNewTerminal: addTerminalSurfaceStable,
+              onActiveTerminalChange: activatePanelTerminalStable,
+              onCloseTerminal: closePanelTerminalStable,
+              ...terminalShortcutLabels,
+            },
+            pullRequest: {
+              capabilityKnown: pullRequestsCapabilityKnown,
+              supported: supportsPullRequests,
+              projectId: activeThread.projectId,
+              pullRequests: visiblePullRequests,
+              linkedPullRequest: linkedThreadPullRequest,
+              branchPullRequest:
+                activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
+              onBack:
+                pullRequestsSurfaceAvailable && visiblePullRequestCount > 1
+                  ? addPullRequestsSurfaceStable
+                  : undefined,
+            },
+            issuesSupported: serverConfig?.environment.capabilities.issues === true,
+            files: {
+              projectId: activeProject?.id,
+              projectName: activeProject?.title ?? null,
+              workspaceRoot: activeWorkspaceRoot,
+              availableEditors,
+              pendingSurfaceIds: pendingFileSurfaceIds,
+              onOpenFile: openFileSurfaceStable,
+              onAttachFile: onAttachPreviewFile,
+              onPendingChange: handleFilePendingChange,
+            },
+          }}
+        />
       ) : null}
 
       <RevertConfirmHost

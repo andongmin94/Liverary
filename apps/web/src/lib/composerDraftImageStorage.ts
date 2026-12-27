@@ -16,13 +16,13 @@ type ImagesByKey = ReadonlyMap<string, string>;
  * text does not write every picture again. The saved drafts hold the entry's key as `dataUrl`;
  * drafts saved by older versions hold the picture itself there.
  */
-export function createComposerDraftImageStorage(storage: StateStorage) {
+export function createComposerDraftImageStorage(getStorage: () => StateStorage) {
   /** The pictures named by the drafts text last read from or written to storage. */
   let saved: ImagesByKey = new Map();
 
   const put = (key: string, value: string | null) => {
-    if (value === null) storage.removeItem(key);
-    else storage.setItem(key, value);
+    if (value === null) getStorage().removeItem(key);
+    else getStorage().setItem(key, value);
   };
 
   return {
@@ -37,7 +37,7 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
           if (!attachment || typeof key !== "string" || !key.startsWith(IMAGE_KEY_PREFIX)) {
             return true;
           }
-          const dataUrl = images.get(key) ?? saved.get(key) ?? storage.getItem(key);
+          const dataUrl = images.get(key) ?? saved.get(key) ?? getStorage().getItem(key);
           if (typeof dataUrl !== "string") return false;
           images.set(key, dataUrl);
           attachment.dataUrl = dataUrl;
@@ -70,7 +70,7 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
     },
     /** Saves the drafts text and the pictures it names, or throws and leaves storage as it was. */
     write: (name: string, text: string, images: ImagesByKey): void => {
-      const previousText = storage.getItem(name);
+      const previousText = getStorage().getItem(name);
       // What shrinks goes first: moving pictures out of an old, nearly full value must fit.
       const changes: Array<readonly [key: string, previous: string | null, next: string | null]> = [
         ...[...saved].flatMap(([key, dataUrl]) =>
@@ -95,12 +95,12 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
     },
     /** Drops entries the drafts just read do not name, such as those an older version left behind. */
     removeUnused: (): void => {
-      for (const key of Object.keys(storage)) {
-        if (key.startsWith(IMAGE_KEY_PREFIX) && !saved.has(key)) storage.removeItem(key);
+      for (const key of Object.keys(getStorage())) {
+        if (key.startsWith(IMAGE_KEY_PREFIX) && !saved.has(key)) getStorage().removeItem(key);
       }
     },
     clear: (): void => {
-      for (const key of saved.keys()) storage.removeItem(key);
+      for (const key of saved.keys()) getStorage().removeItem(key);
       saved = new Map();
     },
   };

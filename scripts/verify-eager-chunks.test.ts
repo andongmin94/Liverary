@@ -30,6 +30,28 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
       styles: ["base.css", "view.css"],
       documents: ["index.html", "assets/messages-ko-test.json"],
     });
+    const thread = yield* eagerChunkFiles(
+      {
+        ...manifest,
+        "src/routes/_chat.tsx?tsr-split=component": { file: "chat.js", imports: ["shared"] },
+        "src/components/WorkspaceShell.tsx": { file: "workspace.js", imports: ["shared"] },
+        "src/components/ThreadRouteView.tsx": {
+          file: "thread.js",
+          imports: ["view"],
+          css: ["view.css", "thread.css"],
+        },
+      },
+      "thread",
+    );
+    assert.deepStrictEqual(thread.files, [
+      "chat.js",
+      "main.js",
+      "shared.js",
+      "thread.js",
+      "view.js",
+      "workspace.js",
+    ]);
+    assert.deepStrictEqual(thread.styles, ["base.css", "thread.css", "view.css"]);
     const missing = yield* eagerChunkFiles({ "src/main.tsx": manifest["src/main.tsx"] }).pipe(
       Effect.flip,
     );

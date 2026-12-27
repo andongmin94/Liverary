@@ -7019,6 +7019,704 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             : settled;
         });
 
+        const handleRateLimit = Effect.fnUntraced(function* (
+          liveQuery: ClaudeLiveQueryContext,
+          message: Extract<SDKMessage, { type: "rate_limit_event" }>,
+        ) {
+          const rateLimitInfo = message.rate_limit_info;
+          if (!rateLimitInfo) return;
+          const names = adapterOptions.scopedLimitNames
+            ? yield* Ref.get(adapterOptions.scopedLimitNames)
+            : { overageIncluded: undefined };
+          const update = claudeRateLimitEventToUpdate(rateLimitInfo, names);
+          const now = yield* DateTime.now;
+          if (update && adapterOptions.onUsageLimits) {
+            yield* adapterOptions.onUsageLimits({
+              ...update,
+              checkedAt: DateTime.formatIso(now),
+            });
+          }
+          const context = yield* Ref.get(activeTurn);
+          if (context === null) {
+            yield* bufferWakeMessage({
+              nativeThreadId: liveQuery.nativeThreadId,
+              source: liveQuery.query,
+              message,
+            });
+            return;
+          }
+          const overageAllowed = claudeOverageAllowed(rateLimitInfo);
+          const blocked = rateLimitInfo.status === "rejected" && !overageAllowed;
+          const limitType = rateLimitInfo.rateLimitType ?? "unknown";
+          if (blocked) {
+            context.rateLimitResetTimes.set(
+              limitType,
+              claudeUsageLimitResetAt(rateLimitInfo.resetsAt),
+            );
+          } else if (
+            rateLimitInfo.status === "allowed" ||
+            rateLimitInfo.status === "allowed_warning" ||
+            overageAllowed
+          ) {
+            context.rateLimitResetTimes.delete(limitType);
+          }
+          if (blocked) {
+            const limitKey = `${limitType}:${rateLimitInfo.resetsAt ?? "unknown"}`;
+            if (!context.announcedUsageLimits.has(limitKey)) {
+              context.announcedUsageLimits.add(limitKey);
+              const nativeItemId = `usage-limit:${context.providerTurnId}:${limitKey}`;
+              const notice = describeClaudeUsageLimit(
+                rateLimitInfo,
+                DateTime.toEpochMillis(now),
+                names,
+              );
+              yield* emitProviderEvent({
+                type: "turn_item.updated",
+                driver: CLAUDE_PROVIDER,
+                turnItem: {
+                  id: idAllocator.derive.turnItemFromProviderItem({
+                    driver: CLAUDE_PROVIDER,
+                    nativeItemId,
+                  }),
+                  threadId: context.input.threadId,
+                  runId: context.input.runId,
+                  nodeId: context.input.rootNodeId,
+                  providerThreadId: context.input.providerThread.id,
+                  providerTurnId: context.providerTurnId,
+                  nativeItemRef: {
+                    driver: CLAUDE_PROVIDER,
+                    nativeId: nativeItemId,
+                    strength: "weak",
+                  },
+                  parentItemId: null,
+                  ordinal: yield* resolveItemOrdinal(context, nativeItemId),
+                  type: "system_notice",
+                  status: "completed",
+                  title: notice,
+                  message: notice,
+                  startedAt: now,
+                  completedAt: now,
+                  updatedAt: now,
+                },
+              });
+            }
+          }
+        });
+
+        const handleRootStreamEvent = Effect.fnUntraced(function* (
+          liveQuery: ClaudeLiveQueryContext,
+          context: ActiveClaudeTurnContext,
+          message: Extract<SDKMessage, { type: "stream_event" }>,
+        ) {
+          const event = message.event;
+          if (
+            event.type === "content_block_delta" &&
+            event.delta.type === "text_delta" &&
+            event.delta.text.trim() &&
+            context.assistant.messageId !== null &&
+            context.assistant.abandonedMessageIds.size > 0
+          )
+            yield* withdrawAbandonedText(context, context.assistant.messageId);
+          if (
+            event.type === "content_block_start" &&
+            (event.content_block.type === "tool_use" ||
+              event.content_block.type === "server_tool_use" ||
+              event.content_block.type === "mcp_tool_use")
+          ) {
+            const toolName = event.content_block.name;
+            if (toolName !== "Agent" && toolName !== "TodoWrite") {
+              context.streamToolBlocks.set(event.index, {
+                nativeItemId: event.content_block.id,
+                toolName,
+                partialJson: "",
+              });
+              yield* ensureToolCallStarted({
+                context,
+                nativeItemId: event.content_block.id,
+                toolName,
+                toolInput: claudeNativeToolInputFromUnknown(event.content_block.input),
+                parentToolUseId: null,
+                streamed: true,
+              });
+            }
+          } else if (
+            event.type === "content_block_delta" &&
+            event.delta.type === "input_json_delta"
+          ) {
+            const block = context.streamToolBlocks.get(event.index);
+            if (block !== undefined) {
+              const chunk = event.delta.partial_json;
+              block.partialJson += chunk;
+              const fields = chunk.includes('"')
+                ? extractStreamedToolField(block.partialJson)
+                : null;
+              if (fields !== null) {
+                context.streamToolBlocks.delete(event.index);
+                yield* ensureToolCallStarted({
+                  context,
+                  nativeItemId: block.nativeItemId,
+                  toolName: block.toolName,
+                  toolInput: claudeNativeToolInputFromRecord(fields),
+                  parentToolUseId: null,
+                  streamed: true,
+                });
+              } else if (block.partialJson.length >= STREAMED_TOOL_JSON_SCAN_LIMIT) {
+                context.streamToolBlocks.delete(event.index);
+              }
+            }
+          } else if (event.type === "content_block_stop") {
+            context.streamToolBlocks.delete(event.index);
+          }
+          yield* context.assistant.receive(event);
+          if (event.type === "message_stop")
+            yield* scheduleSteerBackgroundMoves(context, liveQuery);
+          if (event.type === "message_start" || event.type === "message_delta") {
+            yield* emitContextUsage(context, event);
+          }
+        });
+
+        const handleCompaction = Effect.fnUntraced(function* (
+          context: ActiveClaudeTurnContext,
+          message: Extract<SDKMessage, { type: "system"; subtype: "compact_boundary" | "status" }>,
+        ) {
+          if (message.subtype === "status" && context.compaction?.status === "running") return;
+          // Native compaction owns this turn, even if it finishes before the watcher catches up.
+          yield* Deferred.succeed(context.canPrepareCompaction, false);
+          const now = yield* DateTime.now;
+          const nativeItemId = message.uuid;
+          const compaction =
+            (message.subtype === "compact_boundary" ? context.compaction : null) ??
+            ({
+              id: idAllocator.derive.turnItemFromProviderItem({
+                driver: CLAUDE_PROVIDER,
+                nativeItemId,
+              }),
+              threadId: context.input.threadId,
+              runId: context.input.runId,
+              nodeId: context.input.rootNodeId,
+              providerThreadId: context.input.providerThread.id,
+              providerTurnId: context.providerTurnId,
+              nativeItemRef: {
+                driver: CLAUDE_PROVIDER,
+                nativeId: nativeItemId,
+                strength: "strong",
+              },
+              parentItemId: null,
+              ordinal: yield* resolveItemOrdinal(context, nativeItemId),
+              type: "compaction",
+              driver: CLAUDE_PROVIDER,
+              status: "running",
+              title: "Compacting context",
+              startedAt: now,
+              completedAt: null,
+              updatedAt: now,
+            } satisfies OrchestrationV2TurnItem);
+          if (message.subtype === "status") {
+            nativeSession(context.nativeThreadId).attachmentBudget?.beginCompaction();
+            context.compaction = compaction;
+            yield* emitProviderEvent({
+              type: "turn_item.updated",
+              driver: CLAUDE_PROVIDER,
+              turnItem: compaction,
+            });
+            return;
+          }
+          // A failed or interrupted attempt leaves the retained context in place.
+          adoptedCompactions.delete(context.nativeThreadId);
+          const budget = nativeSession(context.nativeThreadId).attachmentBudget;
+          if (budget !== undefined) {
+            budget.finishCompaction(
+              message.compact_metadata.preserved_segment === undefined &&
+                message.compact_metadata.preserved_messages === undefined
+                ? "discard"
+                : "preserve",
+            );
+            yield* persistAttachmentBudget(context.nativeThreadId);
+          }
+          nativeSession(context.nativeThreadId).deliveredAppContext = new Map();
+          context.appContextOffered = undefined;
+          const afterTokenCount = yield* emitContextUsage(context, message);
+          yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver: CLAUDE_PROVIDER,
+            turnItem: {
+              ...compaction,
+              status: "completed",
+              title: "Context compacted",
+              completedAt: compaction.completedAt ?? now,
+              updatedAt: now,
+              ...(message.compact_metadata.pre_tokens === undefined
+                ? {}
+                : { beforeTokenCount: message.compact_metadata.pre_tokens }),
+              ...(afterTokenCount === undefined ? {} : { afterTokenCount }),
+            },
+          });
+          context.compaction = null;
+        });
+
+        const handleModelNotice = Effect.fnUntraced(function* (
+          liveQuery: ClaudeLiveQueryContext,
+          context: ActiveClaudeTurnContext,
+          message: Extract<
+            SDKMessage,
+            { type: "system"; subtype: "model_refusal_fallback" | "informational" }
+          >,
+          replayed: boolean | undefined,
+        ) {
+          const switched =
+            replayed === true
+              ? undefined
+              : message.subtype === "model_refusal_fallback"
+                ? message.scope === "local"
+                  ? undefined
+                  : { from: message.original_model, to: message.fallback_model }
+                : Option.match(decodeClaudeModelRestriction(message), {
+                    onNone: () => undefined,
+                    onSome: ({ model_restriction: restriction }) => ({
+                      from: restriction.requested_model,
+                      to: restriction.effective_model,
+                    }),
+                  });
+          if (switched !== undefined) {
+            const slug = (id: string) =>
+              resolveClaudeReportedModelSlug(modelCatalog, id.trim().replace(/\[1m\]$/i, ""));
+            const from = slug(switched.from);
+            const to = slug(switched.to);
+            const selection = context.input.modelSelection;
+            if (from && to && from !== to && from === slug(liveQuery.selection.apiModelId)) {
+              // The CLI switched but kept its effort and settings: the next turn applies the thread's.
+              liveQuery.selection = {
+                ...compileClaudeModelSelection(
+                  { ...selection, model: to },
+                  yield* routedCatalogFor(liveQuery),
+                ),
+                queryIdentity: "",
+              };
+              autoCompactThresholds.delete(liveQuery.nativeThreadId);
+              autoCompactThresholdReads.delete(context);
+              yield* emitProviderEvent({
+                type: "thread_model_selection.updated",
+                driver: CLAUDE_PROVIDER,
+                threadId: context.input.threadId,
+                instanceId: selection.instanceId,
+                modelChange: { from, to },
+                changes: [],
+              });
+            }
+          }
+          context.assistant.noticeTexts.add(message.content);
+          // A Stop hook's systemMessage arrives as a passive notice after every turn.
+          // Warnings and notices that prevent continuation explain a blocked turn.
+          if (
+            message.subtype === "informational" &&
+            message.level === "notice" &&
+            message.content.startsWith("Stop says: ") &&
+            message.prevent_continuation !== true
+          ) {
+            return;
+          }
+          const now = yield* DateTime.now;
+          const nativeItemId = message.uuid;
+          yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver: CLAUDE_PROVIDER,
+            turnItem: {
+              id: idAllocator.derive.turnItemFromProviderItem({
+                driver: CLAUDE_PROVIDER,
+                nativeItemId,
+              }),
+              threadId: context.input.threadId,
+              runId: context.input.runId,
+              nodeId: context.input.rootNodeId,
+              providerThreadId: context.input.providerThread.id,
+              providerTurnId: context.providerTurnId,
+              nativeItemRef: {
+                driver: CLAUDE_PROVIDER,
+                nativeId: nativeItemId,
+                strength: "strong",
+              },
+              parentItemId: null,
+              ordinal: yield* resolveItemOrdinal(context, nativeItemId),
+              type: "system_notice",
+              status: "completed",
+              title: message.content,
+              message: message.content,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+            },
+          });
+        });
+
+        const handleApiRetry = Effect.fnUntraced(function* (
+          context: ActiveClaudeTurnContext,
+          message: Extract<SDKMessage, { type: "system"; subtype: "api_retry" }>,
+        ) {
+          const updatedAt = yield* DateTime.now;
+          const previous = (yield* Ref.get(providerRetries)).get(context.providerTurnId);
+          const retry: OrchestrationV2ProviderRetry = {
+            attempt: Math.max(1, Math.trunc(message.attempt)),
+            maxAttempts: Math.max(1, Math.trunc(message.max_retries)),
+            retryDelayMs: Math.max(0, Math.trunc(message.retry_delay_ms)),
+          };
+          const failure = providerFailureFromApiRetry(message);
+          const itemOrdinal =
+            previous?.itemOrdinal ??
+            (yield* resolveItemOrdinal(context, `terminal-failure:${context.providerTurnId}`));
+          // Only the wait is interruptible: a fired failure runs on its own fiber.
+          const expiryWatch = yield* Effect.sleep(PROVIDER_RETRY_BUDGET_MS).pipe(
+            Effect.andThen(
+              failExpiredProviderRetry(context, updatedAt).pipe(Effect.forkIn(sessionScope)),
+            ),
+            Effect.forkIn(sessionScope),
+          );
+          if (previous !== undefined) yield* Fiber.interrupt(previous.expiryWatch);
+          const state: ActiveClaudeProviderRetry = {
+            retry,
+            failure,
+            startedAt: previous?.startedAt ?? updatedAt,
+            lastAttemptAt: updatedAt,
+            expiryWatch,
+            itemOrdinal,
+          };
+          yield* Ref.update(providerRetries, (current) => {
+            const updated = new Map(current);
+            updated.set(context.providerTurnId, state);
+            return updated;
+          });
+          yield* emitProviderEvent({
+            type: "turn_item.updated",
+            driver: CLAUDE_PROVIDER,
+            turnItem: makeProviderRetryTurnItem({
+              driver: CLAUDE_PROVIDER,
+              threadId: context.input.threadId,
+              runId: context.input.runId,
+              nodeId: context.input.rootNodeId,
+              providerThreadId: context.input.providerThread.id,
+              providerTurnId: context.providerTurnId,
+              itemOrdinal,
+              failure,
+              retry,
+              status: "running",
+              startedAt: state.startedAt,
+              updatedAt,
+            }),
+          });
+        });
+
+        const handleToolFrames = Effect.fnUntraced(function* (
+          liveQuery: ClaudeLiveQueryContext,
+          context: ActiveClaudeTurnContext,
+          message: SDKMessage,
+        ) {
+          const toolPresentations = claudeToolPresentationsFromAssistantMessage(message);
+          const toolUses = claudeToolUseBlocksFromAssistantMessage(message);
+          for (const toolUse of toolUses) {
+            if (message.type === "assistant" && parentToolUseIdFromSdkMessage(message) === null) {
+              context.unresolvedToolUseBatches.set(toolUse.id, message.message.id);
+            }
+            const nativeToolInput = claudeNativeToolInputFromUnknown(toolUse.input);
+            if (toolUse.name === "Agent") {
+              rememberClaudeSubagentLaunch(
+                modelCatalog,
+                context,
+                pendingSubagentLaunchesByToolUseId,
+                toolUse.id,
+                nativeToolInput,
+                parentToolUseIdFromSdkMessage(message),
+              );
+              continue;
+            }
+            if (toolUse.name === "TodoWrite" && parentToolUseIdFromSdkMessage(message) === null) {
+              yield* emitClaudePlanProjection({
+                context,
+                nativeItemId: toolUse.id,
+                kind: "todo_list",
+                steps: claudeTodoSteps(inputRecordValue(nativeToolInput, "todos")),
+              }).pipe(Effect.orDie);
+            }
+            yield* ensureToolCallStarted({
+              context,
+              nativeItemId: toolUse.id,
+              toolName: toolUse.name,
+              toolInput: nativeToolInput,
+              parentToolUseId: parentToolUseIdFromSdkMessage(message),
+              presentation: toolPresentations.get(toolUse.id),
+            });
+            const heldPlan = heldProposedPlansByToolUseId.get(toolUse.id);
+            if (heldPlan !== undefined) {
+              heldProposedPlansByToolUseId.delete(toolUse.id);
+              yield* emitClaudePlanProjection({
+                context,
+                nativeItemId: toolUse.id,
+                kind: "proposed_plan",
+                markdown: heldPlan,
+              }).pipe(Effect.orDie);
+            }
+          }
+
+          if (
+            context.pendingSteers.size > 0 &&
+            (toolUses.length > 0 ||
+              (message.type === "system" && message.subtype === "task_started"))
+          ) {
+            yield* scheduleSteerBackgroundMoves(context, liveQuery);
+          }
+
+          for (const { toolResult, output } of claudeToolResultEntriesFromMessage(message)) {
+            // A foreground fork's stream opens with a placeholder result for its own launch call.
+            if (parentToolUseIdFromSdkMessage(message) === toolResult.tool_use_id) continue;
+            context.unresolvedToolUseBatches.delete(toolResult.tool_use_id);
+            const subagent = yield* resolveSubagentByToolUseId(context, toolResult.tool_use_id);
+            const runHandles = parseClaudeWorkflowRunHandles(claudeNativeToolOutputValue(output));
+            if (subagent !== undefined && runHandles !== undefined) {
+              yield* updateClaudeSubagentNode({
+                context,
+                taskId: subagent.task.nativeTaskRef?.nativeId ?? String(subagent.task.id),
+                toolUseId: toolResult.tool_use_id,
+                workflowRunHandles: runHandles,
+                status: "running",
+              });
+            }
+            // Resume tool results only acknowledge delivery; only Agent launch results may settle subagents.
+            // Agent tool_uses project as subagent rows and never enter toolCalls.
+            if (
+              subagent !== undefined &&
+              findToolCall(context, toolResult.tool_use_id) === undefined
+            ) {
+              if (!claudeToolResultSettlesSubagent(toolResult, output)) continue;
+              const result = claudeSubagentResultText(output);
+              yield* updateClaudeSubagentNode({
+                context,
+                taskId: subagent.task.nativeTaskRef?.nativeId ?? String(subagent.task.id),
+                toolUseId: toolResult.tool_use_id,
+                ...(result.length === 0 ? {} : { result }),
+                status: isClaudeToolResultError(toolResult) ? "failed" : "completed",
+              });
+              continue;
+            }
+            const forkedSkill =
+              subagent !== undefined && output.type === "structured_tool_use_result"
+                ? decodeClaudeForkedSkillResult(output.value)
+                : Option.none();
+            if (
+              subagent !== undefined &&
+              Option.isSome(forkedSkill) &&
+              forkedSkill.value.agentId === subagent.task.nativeTaskRef?.nativeId
+            ) {
+              yield* updateClaudeSubagentNode({
+                context,
+                taskId: forkedSkill.value.agentId,
+                toolUseId: toolResult.tool_use_id,
+                result: forkedSkill.value.result,
+                // The notification, when it came first, already settled the outcome.
+                status:
+                  subagent.task.status === "failed" || subagent.task.status === "cancelled"
+                    ? subagent.task.status
+                    : "completed",
+              });
+            }
+            const parentToolUseId = parentToolUseIdFromSdkMessage(message);
+            const toolCall =
+              findToolCall(context, toolResult.tool_use_id) ??
+              (yield* ensureToolCallStarted({
+                context,
+                nativeItemId: toolResult.tool_use_id,
+                toolName: toolNameFromClaudeToolResult(toolResult),
+                toolInput: EMPTY_CLAUDE_NATIVE_TOOL_INPUT,
+                parentToolUseId,
+              }));
+            const failed = isClaudeToolResultError(toolResult);
+            const appOutput =
+              parentToolUseId === null && toolCall.runId !== null && !failed
+                ? yield* captureClaudeMcpApp({ liveQuery, toolCall, output })
+                : undefined;
+            const completedAt = yield* DateTime.now;
+            const nonExecutionKind = claudeToolNonExecutionKind(message, toolResult.tool_use_id);
+            // Stop denial metadata distinguishes cancelled work from real errors after interruption.
+            const stopped =
+              nonExecutionKind === "user-rejected" &&
+              (yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
+            yield* toolExecution.settle(toolCallsFor(context, toolCall), toolCall, {
+              nonExecutionKind,
+              failed,
+              stopped,
+              output:
+                appOutput ??
+                (toolCall.toolName.startsWith("mcp__") ? withoutForgedMcpApp(output) : output),
+              completedAt,
+            });
+            // Brief mode answers through this tool; the turn's closing text only refers to it.
+            const sentMessage =
+              toolCall.toolName === "SendUserMessage" &&
+              parentToolUseId === null &&
+              claudeToolNonExecutionKind(message, toolResult.tool_use_id) === undefined &&
+              !isClaudeToolResultError(toolResult)
+                ? inputRecordValue(toolCall.input, "message")
+                : undefined;
+            if (typeof sentMessage === "string" && sentMessage.trim() !== "") {
+              const now = yield* DateTime.now;
+              yield* publishAssistantArtifacts({
+                context,
+                nativeItemId: `${toolResult.tool_use_id}:message`,
+                text: sentMessage,
+                status: "completed",
+                startedAt: now,
+                completedAt: now,
+                finalAnswer: true,
+              });
+            }
+            // Subagents write to the session's shared task store, so their
+            // task tools update the parent turn's list. Failed or never-run
+            // calls changed nothing.
+            if (
+              nonExecutionKind === undefined &&
+              !failed &&
+              CLAUDE_TASK_TOOL_NAMES.has(toolCall.toolName)
+            ) {
+              const taskList = yield* updateClaudeTaskList({
+                environment: adapterOptions.environment,
+                cwd: context.input.runtimePolicy.cwd,
+                threadId: context.input.threadId,
+                nativeThreadId: liveQuery.nativeThreadId,
+                taskLists: taskListsByNativeThread,
+                toolName: toolCall.toolName,
+                toolInput: toolCall.input.value,
+                result: claudeNativeToolOutputValue(output),
+              }).pipe(
+                Effect.provideService(FileSystem.FileSystem, fileSystem),
+                Effect.provideService(Path.Path, path),
+              );
+              if (taskList !== undefined) {
+                yield* emitClaudePlanProjection({
+                  context,
+                  nativeItemId: `claude-tasks:${context.providerTurnId}`,
+                  kind: "todo_list",
+                  steps: claudeTaskSteps(taskList),
+                }).pipe(Effect.orDie);
+              }
+            }
+          }
+        });
+
+        const handleTurnResult = Effect.fnUntraced(function* (
+          liveQuery: ClaudeLiveQueryContext,
+          context: ActiveClaudeTurnContext,
+          message: Extract<SDKMessage, { type: "result" }>,
+        ) {
+          if (context === (yield* Ref.get(activeTurn))) {
+            yield* reportMcpStartupFailures(liveQuery, context);
+          }
+          if (resultsReportingNewContextWindow.has(message)) {
+            yield* emitContextUsage(context, message);
+          }
+          const completedAt = yield* DateTime.now;
+          const interrupted = (yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
+          const wasSteered = (yield* Ref.get(steeredTurns)).has(context.providerTurnId);
+          absorbHeldResult(context);
+          if (!interrupted && wasSteered && isClaudeAbortResult(message)) {
+            const cutOffReply = context.assistant.lastReply;
+            context.assistant.lastReply = null;
+            if (message.terminal_reason === "aborted_streaming") {
+              yield* context.assistant.flush(true);
+            }
+            if (message.terminal_reason === "aborted_streaming" && cutOffReply !== null) {
+              yield* publishAssistantArtifacts({
+                context,
+                ...cutOffReply,
+                status: "interrupted",
+                completedAt,
+              });
+            }
+            context.steeredSegmentUsage.push(message.usage);
+            context.steeredLedgerUsage = addClaudeLedgerUsage(
+              context.steeredLedgerUsage,
+              resultLedgerUsage.get(message),
+            );
+            return;
+          }
+          for (const taskId of context.subagentsByTaskId.keys()) {
+            const model = yield* transcriptModel(context, liveQuery.nativeThreadId, taskId);
+            const status = (yield* Ref.get(sessionSubagentsByTaskId)).get(taskId)?.task.status;
+            if (
+              model !== undefined &&
+              (status === "completed" || status === "failed" || status === "cancelled")
+            ) {
+              yield* updateClaudeSubagentNode({ context, taskId, model, status });
+            }
+          }
+          if (!isClaudeProviderContinuationTurn(context.input)) {
+            yield* markAbsorbedWake(liveQuery.nativeThreadId);
+          }
+          const rewrittenVersion = claudeRewrittenVersion(message, liveQuery.claudeCodeVersion);
+          const endpointHost =
+            rewrittenVersion === undefined
+              ? undefined
+              : customClaudeApiEndpointHost(
+                  (yield* readClaudeSettingsEnv(
+                    adapterOptions.settings,
+                    context.input.runtimePolicy.cwd ?? undefined,
+                    adapterOptions.environment,
+                  ).pipe(
+                    Effect.provideService(FileSystem.FileSystem, fileSystem),
+                    Effect.provideService(Path.Path, path),
+                  )).ANTHROPIC_BASE_URL ?? adapterOptions.environment.ANTHROPIC_BASE_URL,
+                );
+          const rewrittenVersionError =
+            endpointHost === undefined
+              ? undefined
+              : `The custom API endpoint ${endpointHost} reported Claude Code ${rewrittenVersion}, but this session runs Claude Code ${liveQuery.claudeCodeVersion}. Running claude update will not fix this; the endpoint or a proxy behind it rewrote the version.`;
+          const { terminalFailure, status, modelCooldown } = resolveClaudeTurnResult({
+            context,
+            message,
+            receivedAt: bufferedResultArrivals.get(message) ?? completedAt,
+            interrupted,
+            rewrittenVersionError,
+          });
+          // Claude answers a steer it has not read yet as the next native turn, which echoes
+          // the steer. A result without echoes cannot prove that turn will come.
+          if (
+            status === "completed" &&
+            terminalFailure === null &&
+            context.pendingSteers.size > 0 &&
+            !liveQuery.streamEnded &&
+            claudeEchoedPromptUuids(message).length > 0
+          ) {
+            context.heldResult = message;
+            // Claude ended its native turn on this reply; the run continues only for the steer.
+            const answer = context.assistant.lastReply;
+            if (answer !== null) {
+              yield* publishAssistantArtifacts({
+                context,
+                ...answer,
+                createdAt: answer.startedAt,
+                status: "completed",
+                completedAt,
+                finalAnswer: true,
+              });
+            }
+            return;
+          }
+          const preInitFailure =
+            status === "failed" && message.num_turns === 0 && claudeQueryLeftNoSession(liveQuery);
+          if (preInitFailure) {
+            liveQuery.stopping = true;
+            yield* Ref.update(queryContext, (current) =>
+              current?.query === liveQuery.query ? null : current,
+            );
+            yield* liveQuery.query.close.pipe(Effect.ignore);
+          }
+          yield* finalizeActiveTurn({
+            context,
+            status,
+            completedAt,
+            result: message,
+            ...(terminalFailure === null ? {} : { failure: terminalFailure }),
+            ...(modelCooldown && { modelCooldown }),
+            ...(preInitFailure ? { promptDropped: true as const } : {}),
+          });
+        });
+
         const handleSdkMessageFrame = Effect.fnUntraced(function* (input: {
           readonly query: ClaudeAgentSdkQuerySession;
           readonly message: SDKMessage;
@@ -7113,85 +7811,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             );
           }
           if (message.type === "rate_limit_event") {
-            const rateLimitInfo = message.rate_limit_info;
-            if (!rateLimitInfo) return;
-            const names = adapterOptions.scopedLimitNames
-              ? yield* Ref.get(adapterOptions.scopedLimitNames)
-              : { overageIncluded: undefined };
-            const update = claudeRateLimitEventToUpdate(rateLimitInfo, names);
-            const now = yield* DateTime.now;
-            if (update && adapterOptions.onUsageLimits) {
-              yield* adapterOptions.onUsageLimits({
-                ...update,
-                checkedAt: DateTime.formatIso(now),
-              });
-            }
-            const context = yield* Ref.get(activeTurn);
-            if (context === null) {
-              yield* bufferWakeMessage({
-                nativeThreadId: liveQuery.nativeThreadId,
-                source: liveQuery.query,
-                message,
-              });
-              return;
-            }
-            const overageAllowed = claudeOverageAllowed(rateLimitInfo);
-            const blocked = rateLimitInfo.status === "rejected" && !overageAllowed;
-            const limitType = rateLimitInfo.rateLimitType ?? "unknown";
-            if (blocked) {
-              context.rateLimitResetTimes.set(
-                limitType,
-                claudeUsageLimitResetAt(rateLimitInfo.resetsAt),
-              );
-            } else if (
-              rateLimitInfo.status === "allowed" ||
-              rateLimitInfo.status === "allowed_warning" ||
-              overageAllowed
-            ) {
-              context.rateLimitResetTimes.delete(limitType);
-            }
-            if (blocked) {
-              const limitKey = `${limitType}:${rateLimitInfo.resetsAt ?? "unknown"}`;
-              if (!context.announcedUsageLimits.has(limitKey)) {
-                context.announcedUsageLimits.add(limitKey);
-                const nativeItemId = `usage-limit:${context.providerTurnId}:${limitKey}`;
-                const notice = describeClaudeUsageLimit(
-                  rateLimitInfo,
-                  DateTime.toEpochMillis(now),
-                  names,
-                );
-                yield* emitProviderEvent({
-                  type: "turn_item.updated",
-                  driver: CLAUDE_PROVIDER,
-                  turnItem: {
-                    id: idAllocator.derive.turnItemFromProviderItem({
-                      driver: CLAUDE_PROVIDER,
-                      nativeItemId,
-                    }),
-                    threadId: context.input.threadId,
-                    runId: context.input.runId,
-                    nodeId: context.input.rootNodeId,
-                    providerThreadId: context.input.providerThread.id,
-                    providerTurnId: context.providerTurnId,
-                    nativeItemRef: {
-                      driver: CLAUDE_PROVIDER,
-                      nativeId: nativeItemId,
-                      strength: "weak",
-                    },
-                    parentItemId: null,
-                    ordinal: yield* resolveItemOrdinal(context, nativeItemId),
-                    type: "system_notice",
-                    status: "completed",
-                    title: notice,
-                    message: notice,
-                    startedAt: now,
-                    completedAt: now,
-                    updatedAt: now,
-                  },
-                });
-              }
-            }
-            return;
+            return yield* handleRateLimit(liveQuery, message);
           }
           const context =
             (yield* Ref.get(activeTurn)) ??
@@ -7497,72 +8117,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }
 
           if (message.type === "stream_event" && !message.parent_tool_use_id) {
-            const event = message.event;
-            if (
-              event.type === "content_block_delta" &&
-              event.delta.type === "text_delta" &&
-              event.delta.text.trim() &&
-              context.assistant.messageId !== null &&
-              context.assistant.abandonedMessageIds.size > 0
-            )
-              yield* withdrawAbandonedText(context, context.assistant.messageId);
-            if (
-              event.type === "content_block_start" &&
-              (event.content_block.type === "tool_use" ||
-                event.content_block.type === "server_tool_use" ||
-                event.content_block.type === "mcp_tool_use")
-            ) {
-              const toolName = event.content_block.name;
-              if (toolName !== "Agent" && toolName !== "TodoWrite") {
-                context.streamToolBlocks.set(event.index, {
-                  nativeItemId: event.content_block.id,
-                  toolName,
-                  partialJson: "",
-                });
-                yield* ensureToolCallStarted({
-                  context,
-                  nativeItemId: event.content_block.id,
-                  toolName,
-                  toolInput: claudeNativeToolInputFromUnknown(event.content_block.input),
-                  parentToolUseId: null,
-                  streamed: true,
-                });
-              }
-            } else if (
-              event.type === "content_block_delta" &&
-              event.delta.type === "input_json_delta"
-            ) {
-              const block = context.streamToolBlocks.get(event.index);
-              if (block !== undefined) {
-                const chunk = event.delta.partial_json;
-                block.partialJson += chunk;
-                const fields = chunk.includes('"')
-                  ? extractStreamedToolField(block.partialJson)
-                  : null;
-                if (fields !== null) {
-                  context.streamToolBlocks.delete(event.index);
-                  yield* ensureToolCallStarted({
-                    context,
-                    nativeItemId: block.nativeItemId,
-                    toolName: block.toolName,
-                    toolInput: claudeNativeToolInputFromRecord(fields),
-                    parentToolUseId: null,
-                    streamed: true,
-                  });
-                } else if (block.partialJson.length >= STREAMED_TOOL_JSON_SCAN_LIMIT) {
-                  context.streamToolBlocks.delete(event.index);
-                }
-              }
-            } else if (event.type === "content_block_stop") {
-              context.streamToolBlocks.delete(event.index);
-            }
-            yield* context.assistant.receive(event);
-            if (event.type === "message_stop")
-              yield* scheduleSteerBackgroundMoves(context, liveQuery);
-            if (event.type === "message_start" || event.type === "message_delta") {
-              yield* emitContextUsage(context, event);
-            }
-            return;
+            return yield* handleRootStreamEvent(liveQuery, context, message);
           }
           // A steer's aborted_streaming result keeps its cut-off text; only a retry inside one request is abandoned.
           if (message.type === "result") context.assistant.abandonedMessageIds.clear();
@@ -7705,80 +8260,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             (message.subtype === "compact_boundary" ||
               (message.subtype === "status" && message.status === "compacting"))
           ) {
-            if (message.subtype === "status" && context.compaction?.status === "running") return;
-            // Native compaction owns this turn, even if it finishes before the watcher catches up.
-            yield* Deferred.succeed(context.canPrepareCompaction, false);
-            const now = yield* DateTime.now;
-            const nativeItemId = message.uuid;
-            const compaction =
-              (message.subtype === "compact_boundary" ? context.compaction : null) ??
-              ({
-                id: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CLAUDE_PROVIDER,
-                  nativeItemId,
-                }),
-                threadId: context.input.threadId,
-                runId: context.input.runId,
-                nodeId: context.input.rootNodeId,
-                providerThreadId: context.input.providerThread.id,
-                providerTurnId: context.providerTurnId,
-                nativeItemRef: {
-                  driver: CLAUDE_PROVIDER,
-                  nativeId: nativeItemId,
-                  strength: "strong",
-                },
-                parentItemId: null,
-                ordinal: yield* resolveItemOrdinal(context, nativeItemId),
-                type: "compaction",
-                driver: CLAUDE_PROVIDER,
-                status: "running",
-                title: "Compacting context",
-                startedAt: now,
-                completedAt: null,
-                updatedAt: now,
-              } satisfies OrchestrationV2TurnItem);
-            if (message.subtype === "status") {
-              nativeSession(context.nativeThreadId).attachmentBudget?.beginCompaction();
-              context.compaction = compaction;
-              yield* emitProviderEvent({
-                type: "turn_item.updated",
-                driver: CLAUDE_PROVIDER,
-                turnItem: compaction,
-              });
-              return;
-            }
-            // A failed or interrupted attempt leaves the retained context in place.
-            adoptedCompactions.delete(context.nativeThreadId);
-            const budget = nativeSession(context.nativeThreadId).attachmentBudget;
-            if (budget !== undefined) {
-              budget.finishCompaction(
-                message.compact_metadata.preserved_segment === undefined &&
-                  message.compact_metadata.preserved_messages === undefined
-                  ? "discard"
-                  : "preserve",
-              );
-              yield* persistAttachmentBudget(context.nativeThreadId);
-            }
-            nativeSession(context.nativeThreadId).deliveredAppContext = new Map();
-            context.appContextOffered = undefined;
-            const afterTokenCount = yield* emitContextUsage(context, message);
-            yield* emitProviderEvent({
-              type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
-              turnItem: {
-                ...compaction,
-                status: "completed",
-                title: "Context compacted",
-                completedAt: compaction.completedAt ?? now,
-                updatedAt: now,
-                ...(message.compact_metadata.pre_tokens === undefined
-                  ? {}
-                  : { beforeTokenCount: message.compact_metadata.pre_tokens }),
-                ...(afterTokenCount === undefined ? {} : { afterTokenCount }),
-              },
-            });
-            context.compaction = null;
-            return;
+            return yield* handleCompaction(context, message);
           }
 
           if (
@@ -7786,144 +8268,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             (message.subtype === "model_refusal_fallback" ||
               (message.subtype === "informational" && message.level !== "info"))
           ) {
-            const switched =
-              input.replayed === true
-                ? undefined
-                : message.subtype === "model_refusal_fallback"
-                  ? message.scope === "local"
-                    ? undefined
-                    : { from: message.original_model, to: message.fallback_model }
-                  : Option.match(decodeClaudeModelRestriction(message), {
-                      onNone: () => undefined,
-                      onSome: ({ model_restriction: restriction }) => ({
-                        from: restriction.requested_model,
-                        to: restriction.effective_model,
-                      }),
-                    });
-            if (switched !== undefined) {
-              const slug = (id: string) =>
-                resolveClaudeReportedModelSlug(modelCatalog, id.trim().replace(/\[1m\]$/i, ""));
-              const from = slug(switched.from);
-              const to = slug(switched.to);
-              const selection = context.input.modelSelection;
-              if (from && to && from !== to && from === slug(liveQuery.selection.apiModelId)) {
-                // The CLI switched but kept its effort and settings: the next turn applies the thread's.
-                liveQuery.selection = {
-                  ...compileClaudeModelSelection(
-                    { ...selection, model: to },
-                    yield* routedCatalogFor(liveQuery),
-                  ),
-                  queryIdentity: "",
-                };
-                autoCompactThresholds.delete(liveQuery.nativeThreadId);
-                autoCompactThresholdReads.delete(context);
-                yield* emitProviderEvent({
-                  type: "thread_model_selection.updated",
-                  driver: CLAUDE_PROVIDER,
-                  threadId: context.input.threadId,
-                  instanceId: selection.instanceId,
-                  modelChange: { from, to },
-                  changes: [],
-                });
-              }
-            }
-            context.assistant.noticeTexts.add(message.content);
-            // A Stop hook's systemMessage arrives as a passive notice after every turn.
-            // Warnings and notices that prevent continuation explain a blocked turn.
-            if (
-              message.subtype === "informational" &&
-              message.level === "notice" &&
-              message.content.startsWith("Stop says: ") &&
-              message.prevent_continuation !== true
-            ) {
-              return;
-            }
-            const now = yield* DateTime.now;
-            const nativeItemId = message.uuid;
-            yield* emitProviderEvent({
-              type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
-              turnItem: {
-                id: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CLAUDE_PROVIDER,
-                  nativeItemId,
-                }),
-                threadId: context.input.threadId,
-                runId: context.input.runId,
-                nodeId: context.input.rootNodeId,
-                providerThreadId: context.input.providerThread.id,
-                providerTurnId: context.providerTurnId,
-                nativeItemRef: {
-                  driver: CLAUDE_PROVIDER,
-                  nativeId: nativeItemId,
-                  strength: "strong",
-                },
-                parentItemId: null,
-                ordinal: yield* resolveItemOrdinal(context, nativeItemId),
-                type: "system_notice",
-                status: "completed",
-                title: message.content,
-                message: message.content,
-                startedAt: now,
-                completedAt: now,
-                updatedAt: now,
-              },
-            });
-            return;
+            return yield* handleModelNotice(liveQuery, context, message, input.replayed);
           }
 
           if (message.type === "system" && message.subtype === "api_retry") {
-            const updatedAt = yield* DateTime.now;
-            const previous = (yield* Ref.get(providerRetries)).get(context.providerTurnId);
-            const retry: OrchestrationV2ProviderRetry = {
-              attempt: Math.max(1, Math.trunc(message.attempt)),
-              maxAttempts: Math.max(1, Math.trunc(message.max_retries)),
-              retryDelayMs: Math.max(0, Math.trunc(message.retry_delay_ms)),
-            };
-            const failure = providerFailureFromApiRetry(message);
-            const itemOrdinal =
-              previous?.itemOrdinal ??
-              (yield* resolveItemOrdinal(context, `terminal-failure:${context.providerTurnId}`));
-            // Only the wait is interruptible: a fired failure runs on its own fiber.
-            const expiryWatch = yield* Effect.sleep(PROVIDER_RETRY_BUDGET_MS).pipe(
-              Effect.andThen(
-                failExpiredProviderRetry(context, updatedAt).pipe(Effect.forkIn(sessionScope)),
-              ),
-              Effect.forkIn(sessionScope),
-            );
-            if (previous !== undefined) yield* Fiber.interrupt(previous.expiryWatch);
-            const state: ActiveClaudeProviderRetry = {
-              retry,
-              failure,
-              startedAt: previous?.startedAt ?? updatedAt,
-              lastAttemptAt: updatedAt,
-              expiryWatch,
-              itemOrdinal,
-            };
-            yield* Ref.update(providerRetries, (current) => {
-              const updated = new Map(current);
-              updated.set(context.providerTurnId, state);
-              return updated;
-            });
-            yield* emitProviderEvent({
-              type: "turn_item.updated",
-              driver: CLAUDE_PROVIDER,
-              turnItem: makeProviderRetryTurnItem({
-                driver: CLAUDE_PROVIDER,
-                threadId: context.input.threadId,
-                runId: context.input.runId,
-                nodeId: context.input.rootNodeId,
-                providerThreadId: context.input.providerThread.id,
-                providerTurnId: context.providerTurnId,
-                itemOrdinal,
-                failure,
-                retry,
-                status: "running",
-                startedAt: state.startedAt,
-                updatedAt,
-              }),
-            });
-            return;
+            return yield* handleApiRetry(context, message);
           }
 
           if (message.type === "assistant" && input.replayed !== true) {
@@ -8284,194 +8633,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             }
           }
 
-          const toolPresentations = claudeToolPresentationsFromAssistantMessage(message);
-          const toolUses = claudeToolUseBlocksFromAssistantMessage(message);
-          for (const toolUse of toolUses) {
-            if (message.type === "assistant" && parentToolUseIdFromSdkMessage(message) === null) {
-              context.unresolvedToolUseBatches.set(toolUse.id, message.message.id);
-            }
-            const nativeToolInput = claudeNativeToolInputFromUnknown(toolUse.input);
-            if (toolUse.name === "Agent") {
-              rememberClaudeSubagentLaunch(
-                modelCatalog,
-                context,
-                pendingSubagentLaunchesByToolUseId,
-                toolUse.id,
-                nativeToolInput,
-                parentToolUseIdFromSdkMessage(message),
-              );
-              continue;
-            }
-            if (toolUse.name === "TodoWrite" && parentToolUseIdFromSdkMessage(message) === null) {
-              yield* emitClaudePlanProjection({
-                context,
-                nativeItemId: toolUse.id,
-                kind: "todo_list",
-                steps: claudeTodoSteps(inputRecordValue(nativeToolInput, "todos")),
-              }).pipe(Effect.orDie);
-            }
-            yield* ensureToolCallStarted({
-              context,
-              nativeItemId: toolUse.id,
-              toolName: toolUse.name,
-              toolInput: nativeToolInput,
-              parentToolUseId: parentToolUseIdFromSdkMessage(message),
-              presentation: toolPresentations.get(toolUse.id),
-            });
-            const heldPlan = heldProposedPlansByToolUseId.get(toolUse.id);
-            if (heldPlan !== undefined) {
-              heldProposedPlansByToolUseId.delete(toolUse.id);
-              yield* emitClaudePlanProjection({
-                context,
-                nativeItemId: toolUse.id,
-                kind: "proposed_plan",
-                markdown: heldPlan,
-              }).pipe(Effect.orDie);
-            }
-          }
-
-          if (
-            context.pendingSteers.size > 0 &&
-            (toolUses.length > 0 ||
-              (message.type === "system" && message.subtype === "task_started"))
-          ) {
-            yield* scheduleSteerBackgroundMoves(context, liveQuery);
-          }
-
-          for (const { toolResult, output } of claudeToolResultEntriesFromMessage(message)) {
-            // A foreground fork's stream opens with a placeholder result for its own launch call.
-            if (parentToolUseIdFromSdkMessage(message) === toolResult.tool_use_id) continue;
-            context.unresolvedToolUseBatches.delete(toolResult.tool_use_id);
-            const subagent = yield* resolveSubagentByToolUseId(context, toolResult.tool_use_id);
-            const runHandles = parseClaudeWorkflowRunHandles(claudeNativeToolOutputValue(output));
-            if (subagent !== undefined && runHandles !== undefined) {
-              yield* updateClaudeSubagentNode({
-                context,
-                taskId: subagent.task.nativeTaskRef?.nativeId ?? String(subagent.task.id),
-                toolUseId: toolResult.tool_use_id,
-                workflowRunHandles: runHandles,
-                status: "running",
-              });
-            }
-            // Resume tool results only acknowledge delivery; only Agent launch results may settle subagents.
-            // Agent tool_uses project as subagent rows and never enter toolCalls.
-            if (
-              subagent !== undefined &&
-              findToolCall(context, toolResult.tool_use_id) === undefined
-            ) {
-              if (!claudeToolResultSettlesSubagent(toolResult, output)) continue;
-              const result = claudeSubagentResultText(output);
-              yield* updateClaudeSubagentNode({
-                context,
-                taskId: subagent.task.nativeTaskRef?.nativeId ?? String(subagent.task.id),
-                toolUseId: toolResult.tool_use_id,
-                ...(result.length === 0 ? {} : { result }),
-                status: isClaudeToolResultError(toolResult) ? "failed" : "completed",
-              });
-              continue;
-            }
-            const forkedSkill =
-              subagent !== undefined && output.type === "structured_tool_use_result"
-                ? decodeClaudeForkedSkillResult(output.value)
-                : Option.none();
-            if (
-              subagent !== undefined &&
-              Option.isSome(forkedSkill) &&
-              forkedSkill.value.agentId === subagent.task.nativeTaskRef?.nativeId
-            ) {
-              yield* updateClaudeSubagentNode({
-                context,
-                taskId: forkedSkill.value.agentId,
-                toolUseId: toolResult.tool_use_id,
-                result: forkedSkill.value.result,
-                // The notification, when it came first, already settled the outcome.
-                status:
-                  subagent.task.status === "failed" || subagent.task.status === "cancelled"
-                    ? subagent.task.status
-                    : "completed",
-              });
-            }
-            const parentToolUseId = parentToolUseIdFromSdkMessage(message);
-            const toolCall =
-              findToolCall(context, toolResult.tool_use_id) ??
-              (yield* ensureToolCallStarted({
-                context,
-                nativeItemId: toolResult.tool_use_id,
-                toolName: toolNameFromClaudeToolResult(toolResult),
-                toolInput: EMPTY_CLAUDE_NATIVE_TOOL_INPUT,
-                parentToolUseId,
-              }));
-            const failed = isClaudeToolResultError(toolResult);
-            const appOutput =
-              parentToolUseId === null && toolCall.runId !== null && !failed
-                ? yield* captureClaudeMcpApp({ liveQuery, toolCall, output })
-                : undefined;
-            const completedAt = yield* DateTime.now;
-            const nonExecutionKind = claudeToolNonExecutionKind(message, toolResult.tool_use_id);
-            // Stop denial metadata distinguishes cancelled work from real errors after interruption.
-            const stopped =
-              nonExecutionKind === "user-rejected" &&
-              (yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
-            yield* toolExecution.settle(toolCallsFor(context, toolCall), toolCall, {
-              nonExecutionKind,
-              failed,
-              stopped,
-              output:
-                appOutput ??
-                (toolCall.toolName.startsWith("mcp__") ? withoutForgedMcpApp(output) : output),
-              completedAt,
-            });
-            // Brief mode answers through this tool; the turn's closing text only refers to it.
-            const sentMessage =
-              toolCall.toolName === "SendUserMessage" &&
-              parentToolUseId === null &&
-              claudeToolNonExecutionKind(message, toolResult.tool_use_id) === undefined &&
-              !isClaudeToolResultError(toolResult)
-                ? inputRecordValue(toolCall.input, "message")
-                : undefined;
-            if (typeof sentMessage === "string" && sentMessage.trim() !== "") {
-              const now = yield* DateTime.now;
-              yield* publishAssistantArtifacts({
-                context,
-                nativeItemId: `${toolResult.tool_use_id}:message`,
-                text: sentMessage,
-                status: "completed",
-                startedAt: now,
-                completedAt: now,
-                finalAnswer: true,
-              });
-            }
-            // Subagents write to the session's shared task store, so their
-            // task tools update the parent turn's list. Failed or never-run
-            // calls changed nothing.
-            if (
-              nonExecutionKind === undefined &&
-              !failed &&
-              CLAUDE_TASK_TOOL_NAMES.has(toolCall.toolName)
-            ) {
-              const taskList = yield* updateClaudeTaskList({
-                environment: adapterOptions.environment,
-                cwd: context.input.runtimePolicy.cwd,
-                threadId: context.input.threadId,
-                nativeThreadId: liveQuery.nativeThreadId,
-                taskLists: taskListsByNativeThread,
-                toolName: toolCall.toolName,
-                toolInput: toolCall.input.value,
-                result: claudeNativeToolOutputValue(output),
-              }).pipe(
-                Effect.provideService(FileSystem.FileSystem, fileSystem),
-                Effect.provideService(Path.Path, path),
-              );
-              if (taskList !== undefined) {
-                yield* emitClaudePlanProjection({
-                  context,
-                  nativeItemId: `claude-tasks:${context.providerTurnId}`,
-                  kind: "todo_list",
-                  steps: claudeTaskSteps(taskList),
-                }).pipe(Effect.orDie);
-              }
-            }
-          }
+          yield* handleToolFrames(liveQuery, context, message);
 
           const assistantParentToolUseId = parentToolUseIdFromSdkMessage(message);
           if (message.type === "assistant" && assistantParentToolUseId !== null) {
@@ -8620,117 +8782,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           }
 
           if (message.type === "result") {
-            if (context === (yield* Ref.get(activeTurn))) {
-              yield* reportMcpStartupFailures(liveQuery, context);
-            }
-            if (resultsReportingNewContextWindow.has(message)) {
-              yield* emitContextUsage(context, message);
-            }
-            const completedAt = yield* DateTime.now;
-            const interrupted = (yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
-            const wasSteered = (yield* Ref.get(steeredTurns)).has(context.providerTurnId);
-            absorbHeldResult(context);
-            if (!interrupted && wasSteered && isClaudeAbortResult(message)) {
-              const cutOffReply = context.assistant.lastReply;
-              context.assistant.lastReply = null;
-              if (message.terminal_reason === "aborted_streaming") {
-                yield* context.assistant.flush(true);
-              }
-              if (message.terminal_reason === "aborted_streaming" && cutOffReply !== null) {
-                yield* publishAssistantArtifacts({
-                  context,
-                  ...cutOffReply,
-                  status: "interrupted",
-                  completedAt,
-                });
-              }
-              context.steeredSegmentUsage.push(message.usage);
-              context.steeredLedgerUsage = addClaudeLedgerUsage(
-                context.steeredLedgerUsage,
-                resultLedgerUsage.get(message),
-              );
-              return;
-            }
-            for (const taskId of context.subagentsByTaskId.keys()) {
-              const model = yield* transcriptModel(context, liveQuery.nativeThreadId, taskId);
-              const status = (yield* Ref.get(sessionSubagentsByTaskId)).get(taskId)?.task.status;
-              if (
-                model !== undefined &&
-                (status === "completed" || status === "failed" || status === "cancelled")
-              ) {
-                yield* updateClaudeSubagentNode({ context, taskId, model, status });
-              }
-            }
-            if (!isClaudeProviderContinuationTurn(context.input)) {
-              yield* markAbsorbedWake(liveQuery.nativeThreadId);
-            }
-            const rewrittenVersion = claudeRewrittenVersion(message, liveQuery.claudeCodeVersion);
-            const endpointHost =
-              rewrittenVersion === undefined
-                ? undefined
-                : customClaudeApiEndpointHost(
-                    (yield* readClaudeSettingsEnv(
-                      adapterOptions.settings,
-                      context.input.runtimePolicy.cwd ?? undefined,
-                      adapterOptions.environment,
-                    ).pipe(
-                      Effect.provideService(FileSystem.FileSystem, fileSystem),
-                      Effect.provideService(Path.Path, path),
-                    )).ANTHROPIC_BASE_URL ?? adapterOptions.environment.ANTHROPIC_BASE_URL,
-                  );
-            const rewrittenVersionError =
-              endpointHost === undefined
-                ? undefined
-                : `The custom API endpoint ${endpointHost} reported Claude Code ${rewrittenVersion}, but this session runs Claude Code ${liveQuery.claudeCodeVersion}. Running claude update will not fix this; the endpoint or a proxy behind it rewrote the version.`;
-            const { terminalFailure, status, modelCooldown } = resolveClaudeTurnResult({
-              context,
-              message,
-              receivedAt: bufferedResultArrivals.get(message) ?? completedAt,
-              interrupted,
-              rewrittenVersionError,
-            });
-            // Claude answers a steer it has not read yet as the next native turn, which echoes
-            // the steer. A result without echoes cannot prove that turn will come.
-            if (
-              status === "completed" &&
-              terminalFailure === null &&
-              context.pendingSteers.size > 0 &&
-              !liveQuery.streamEnded &&
-              claudeEchoedPromptUuids(message).length > 0
-            ) {
-              context.heldResult = message;
-              // Claude ended its native turn on this reply; the run continues only for the steer.
-              const answer = context.assistant.lastReply;
-              if (answer !== null) {
-                yield* publishAssistantArtifacts({
-                  context,
-                  ...answer,
-                  createdAt: answer.startedAt,
-                  status: "completed",
-                  completedAt,
-                  finalAnswer: true,
-                });
-              }
-              return;
-            }
-            const preInitFailure =
-              status === "failed" && message.num_turns === 0 && claudeQueryLeftNoSession(liveQuery);
-            if (preInitFailure) {
-              liveQuery.stopping = true;
-              yield* Ref.update(queryContext, (current) =>
-                current?.query === liveQuery.query ? null : current,
-              );
-              yield* liveQuery.query.close.pipe(Effect.ignore);
-            }
-            yield* finalizeActiveTurn({
-              context,
-              status,
-              completedAt,
-              result: message,
-              ...(terminalFailure === null ? {} : { failure: terminalFailure }),
-              ...(modelCooldown && { modelCooldown }),
-              ...(preInitFailure ? { promptDropped: true as const } : {}),
-            });
+            yield* handleTurnResult(liveQuery, context, message);
           }
         });
 

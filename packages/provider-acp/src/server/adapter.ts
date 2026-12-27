@@ -2,7 +2,17 @@
 import * as NodeCrypto from "node:crypto";
 import { makeVoiceDecoder, hasM4aHeader } from "@liverary/shared/m4a";
 import { encodeSpeechWav } from "@liverary/shared/speech";
-import { mcpServerVariableRecord, type ResolvedMcpServer } from "@liverary/contracts/agentTools";
+import { mcpServerVariableRecord } from "@liverary/contracts/agentTools";
+import {
+  type AcpMcpContext,
+  acpMcpContext,
+  mcpToolExposureMode,
+  writeAcpMcpCallLauncher,
+  acpMcpProcessEnvironment,
+  isGatewayRoutedHttpMcpServer,
+  acpMcpActivation,
+} from "./acpMcpContext.ts";
+export { acpMcpContext } from "./acpMcpContext.ts";
 import type {
   MessageId,
   ProviderThreadId,
@@ -52,7 +62,7 @@ import {
 } from "@liverary/shared/model";
 import { looksLikeInterimNarration } from "@liverary/shared/orchestrationV2Timeline";
 import { isSubstantiveReply } from "@liverary/shared/turnFoldReplies";
-import { type SelfInvocation, selfInvocationArgs } from "@liverary/shared/nodeRuntime";
+import type { SelfInvocation } from "@liverary/shared/nodeRuntime";
 import { resolveLiveraryMcpToolId } from "@liverary/shared/liveraryMcpToolPresentation";
 import {
   compactDynamicToolOutput,
@@ -1086,201 +1096,6 @@ function negotiatedCapabilities(
       ...base.checkpointing,
       providerCanReadConversationSnapshot: canLoad,
     },
-  };
-}
-
-interface AcpMcpContext {
-  readonly servers: ReadonlyArray<EffectAcpSchema.McpServer>;
-  readonly acpServers: ReadonlyArray<EffectAcpSchema.McpServer>;
-  readonly httpServers: ReadonlyArray<EffectAcpSchema.McpServer>;
-  readonly processEnvironment?: NodeJS.ProcessEnv;
-  readonly endpoint?: string;
-  readonly authorization?: string;
-  /** Only proxy mode reaches the stdio and MCP-over-ACP bridges; Copilot lists every tool there. */
-  readonly bridgeToolExposure?: McpProviderSession.McpToolExposureMode;
-}
-
-function mcpToolExposureMode(
-  deferMcpTools: boolean | "proxy" | undefined,
-): McpProviderSession.McpToolExposureMode | undefined {
-  if (deferMcpTools === "proxy") return "deferred-proxy";
-  return deferMcpTools === true ? "deferred" : undefined;
-}
-
-// A GUI-subsystem executable (packaged Windows desktop) does not hold the console, so PowerShell
-// neither waits for it nor captures its output or exit code; cmd.exe running a batch file does.
-// cmd.exe decodes batch files with the console code page, so paths come from the (UTF-16) environment.
-const ACP_MCP_CALL_LAUNCHER = [
-  "@echo off",
-  "setlocal EnableExtensions DisableDelayedExpansion",
-  'set "ELECTRON_RUN_AS_NODE=1"',
-  "if not defined LIVERARY_ACP_MCP_ENTRYPOINT goto packaged",
-  '"%LIVERARY_ACP_MCP_NODE%" "%LIVERARY_ACP_MCP_ENTRYPOINT%" acp-mcp-call %*',
-  "exit /b %errorlevel%",
-  ":packaged",
-  '"%LIVERARY_ACP_MCP_NODE%" acp-mcp-call %*',
-  "",
-].join("\r\n");
-
-const writeAcpMcpCallLauncher = Effect.fn("AcpAdapter.writeAcpMcpCallLauncher")(function* (
-  stateDir: string,
-) {
-  if (!(yield* HostProcess.isWindows)) return undefined;
-  const fileSystem = yield* FileSystem.FileSystem;
-  const dir = `${stateDir}\\acp`;
-  const launcherPath = `${dir}\\acp-mcp-call.cmd`;
-  return yield* fileSystem.makeDirectory(dir, { recursive: true }).pipe(
-    Effect.andThen(fileSystem.writeFileString(launcherPath, ACP_MCP_CALL_LAUNCHER)),
-    Effect.as(launcherPath),
-    Effect.catch((error) =>
-      Effect.logWarning("Could not write the ACP terminal tool launcher.", error).pipe(
-        Effect.as(undefined),
-      ),
-    ),
-  );
-});
-/**
- * The user's MCP servers as ACP entries. ACP wants an absolute command, so a bare name
- * like `npx` is looked up on the agent's PATH (sent as typed if not found). Http entries
- * are dropped later for agents that don't advertise http.
- */
-function acpUserMcpServers(
-  servers: ReadonlyArray<ResolvedMcpServer>,
-  resolveCommand: (server: string, command: string) => string,
-): ReadonlyArray<EffectAcpSchema.McpServer> {
-  return servers.map((server) =>
-    server.transport.type === "stdio"
-      ? {
-          // Untyped like Liverary's own entry: the shape every ACP version accepts.
-          name: server.name,
-          command: resolveCommand(server.name, server.transport.command),
-          args: [...server.transport.args],
-          env: Object.entries(mcpServerVariableRecord(server.transport.env)).map(
-            ([name, value]) => ({ name, value }),
-          ),
-        }
-      : {
-          type: "http" as const,
-          name: server.name,
-          url: server.transport.url,
-          headers: Object.entries(mcpServerVariableRecord(server.transport.headers)).map(
-            ([name, value]) => ({ name, value }),
-          ),
-        },
-  );
-}
-
-function isGatewayRoutedHttpMcpServer(server: ResolvedMcpServer, endpoint: string): boolean {
-  return server.transport.type === "http" && server.transport.url.startsWith(`${endpoint}/up/`);
-}
-
-function acpMcpProcessEnvironment(
-  session: McpProviderSession.McpProviderSessionConfig,
-  self: SelfInvocation,
-  callLauncher: string | undefined,
-): NodeJS.ProcessEnv {
-  return {
-    // The thread id every process the agent starts inherits, so a tool run
-    // from its shell can find its Liverary thread. Claude and Codex sessions set
-    // the same variable (PortScanner.AGENT_THREAD_ENV; a string literal here
-    // because this package cannot reach apps/server).
-    LIVERARY_THREAD_ID: session.threadId,
-    LIVERARY_ACP_MCP_ENDPOINT: session.endpoint,
-    LIVERARY_ACP_MCP_AUTHORIZATION: session.authorizationHeader,
-    LIVERARY_ACP_MCP_NODE: self.command,
-    ...(self.entrypoint === undefined ? {} : { LIVERARY_ACP_MCP_ENTRYPOINT: self.entrypoint }),
-    ...(callLauncher === undefined ? {} : { LIVERARY_ACP_MCP_CALL: callLauncher }),
-  };
-}
-
-export function acpMcpContext(
-  session: McpProviderSession.McpProviderSessionConfig | undefined,
-  self: SelfInvocation,
-  mcpOverHttp: boolean | undefined,
-  deferMcpTools: boolean | "proxy" | undefined,
-  callLauncher: string | undefined,
-  resolveCommand: (server: string, command: string) => string = (_server, command) => command,
-): AcpMcpContext {
-  if (session === undefined) {
-    return { servers: [], acpServers: [], httpServers: [] };
-  }
-  const exposure = mcpToolExposureMode(deferMcpTools);
-  const bridgeToolExposure = exposure === "deferred-proxy" ? exposure : undefined;
-  // Both lists carry them: an agent that takes Liverary's server over ACP or HTTP
-  // gets only that list, so the user's servers would otherwise be lost.
-  const userServers = acpUserMcpServers(session.tools?.servers ?? [], resolveCommand);
-  // The MCP gateway serves servers Liverary signed in to at `<endpoint>/up/<name>`, with the session's
-  // own bearer. Agents without HTTP MCP drop those, so they reach them through the stdio bridge.
-  const sourceServers = session.tools?.servers ?? [];
-  const isRouted = (server: ResolvedMcpServer) =>
-    isGatewayRoutedHttpMcpServer(server, session.endpoint);
-  const bridgedUserServers: ReadonlyArray<EffectAcpSchema.McpServer> = [
-    ...acpUserMcpServers(
-      sourceServers.filter((server) => !isRouted(server)),
-      resolveCommand,
-    ),
-    ...sourceServers.filter(isRouted).map((server) => ({
-      name: server.name,
-      command: self.command,
-      args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
-      env: [
-        { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-        {
-          name: "LIVERARY_ACP_MCP_ENDPOINT",
-          value: server.transport.type === "http" ? server.transport.url : "",
-        },
-        { name: "LIVERARY_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
-      ],
-    })),
-  ];
-  // codex-acp 1.2.0 and pi-acp drop injected HTTP servers, so HTTP is opt-in per flavor.
-  return {
-    servers: [
-      {
-        name: "liverary",
-        command: self.command,
-        args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
-        env: [
-          { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-          { name: "LIVERARY_ACP_MCP_ENDPOINT", value: session.endpoint },
-          { name: "LIVERARY_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
-          ...(bridgeToolExposure === undefined
-            ? []
-            : [{ name: "LIVERARY_ACP_MCP_TOOL_EXPOSURE", value: bridgeToolExposure }]),
-        ],
-      },
-      ...bridgedUserServers,
-    ],
-    acpServers: [{ type: "acp", name: "liverary", serverId: "liverary" }, ...bridgedUserServers],
-    httpServers:
-      mcpOverHttp === true
-        ? [
-            {
-              type: "http",
-              name: "liverary",
-              url: session.endpoint,
-              headers: [
-                { name: "Authorization", value: session.authorizationHeader },
-                ...(exposure === undefined
-                  ? []
-                  : [{ name: McpProviderSession.MCP_TOOL_EXPOSURE_HEADER, value: exposure }]),
-              ],
-            },
-            ...userServers,
-          ]
-        : [],
-    endpoint: session.endpoint,
-    authorization: session.authorizationHeader,
-    ...(bridgeToolExposure === undefined ? {} : { bridgeToolExposure }),
-    processEnvironment: acpMcpProcessEnvironment(session, self, callLauncher),
-  };
-}
-
-function acpMcpActivation(context: AcpMcpContext) {
-  return {
-    mcpServers: context.servers,
-    acpMcpServers: context.acpServers,
-    httpMcpServers: context.httpServers,
   };
 }
 

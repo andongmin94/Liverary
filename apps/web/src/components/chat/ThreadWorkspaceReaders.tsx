@@ -8,7 +8,6 @@ import {
 } from "../../hooks/useWorkspaceRevision";
 import { FilePreviewDialogHost } from "../files/FilePreviewDialog";
 import { WorkspaceMutationIdContext } from "./ChatMarkdownMedia";
-import { RightPanelSurfaceContent } from "./RightPanelSurfaceContent";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
 
 // Each finished tool changes the workspace mutation id. These read it themselves, so the change
@@ -22,22 +21,6 @@ export function ThreadWorkspaceMutationIdProvider(props: {
     <WorkspaceMutationIdContext value={useWorkspaceMutationId(props.workspace.detailRef)}>
       {props.children}
     </WorkspaceMutationIdContext>
-  );
-}
-
-export function ThreadRightPanelSurfaceContent(
-  props: Omit<
-    ComponentProps<typeof RightPanelSurfaceContent>,
-    "workspaceMutationId" | "workspaceRevision"
-  > & { readonly workspace: ThreadWorkspace; readonly filesHead: string | null },
-) {
-  const { workspace, filesHead, ...rest } = props;
-  return (
-    <RightPanelSurfaceContent
-      {...rest}
-      workspaceMutationId={useThreadFilesMutationId(workspace.detailRef, filesHead)}
-      workspaceRevision={useThreadWorkspaceRevision(workspace)}
-    />
   );
 }
 
