@@ -1234,44 +1234,45 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
   const updated = { ...history, items };
   const other = threadWithHistory("other", 3);
   using _environment = installFakeEnvironment([updated, other]);
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${other.id}`);
+  await expect.element(page.getByText("Answer 2 for other.").first()).toBeVisible();
   const open = async (threadId: ThreadId, text: string) => {
     await act(() =>
-      router.navigate({
+      app.router.navigate({
         to: "/$environmentId/$threadId",
         params: { environmentId: ENVIRONMENT_ID, threadId },
       }),
     );
     await expect.element(page.getByText(text).first()).toBeVisible();
   };
-  const structureAtom = environmentThreadDetails.quietThreadAtom(
-    scopeThreadRef(ENVIRONMENT_ID, updated.id),
-  );
 
-  // Each round, a new answer arrives while the thread is shown, then the user switches away.
-  const shown: Array<WeakRef<object>> = [];
-  await open(other.id, "Answer 2 for other.");
-  for (let round = 0; round < 6; round++) {
-    await open(updated.id, round === 0 ? "Answer 2 for updated." : `Update ${round - 1}.`);
-    const update = assistantItem(
-      updated.id,
-      RunId.make("updated-run-2"),
-      `updated-update-${round}`,
-      6 + round,
-      `Update ${round}.`,
+  // Let the navigation stack and its selector go out of scope before checking what the mounted view retains.
+  const showUpdates = async () => {
+    const structureAtom = environmentThreadDetails.quietThreadAtom(
+      scopeThreadRef(ENVIRONMENT_ID, updated.id),
     );
-    items.push(update);
-    await act(() => emitThreadEvent(updated.id, { type: "turn-item.updated", payload: update }));
-    await expect.element(page.getByText(`Update ${round}.`)).toBeVisible();
-    shown.push(new WeakRef(appAtomRegistry.get(structureAtom)!.projection));
-    await open(other.id, "Answer 2 for other.");
-  }
+
+    // Each round, a new answer arrives while the thread is shown, then the user switches away.
+    const shown: Array<WeakRef<object>> = [];
+    for (let round = 0; round < 6; round++) {
+      await open(updated.id, round === 0 ? "Answer 2 for updated." : `Update ${round - 1}.`);
+      const update = assistantItem(
+        updated.id,
+        RunId.make("updated-run-2"),
+        `updated-update-${round}`,
+        6 + round,
+        `Update ${round}.`,
+      );
+      items.push(update);
+      await act(() => emitThreadEvent(updated.id, { type: "turn-item.updated", payload: update }));
+      await expect.element(page.getByText(`Update ${round}.`)).toBeVisible();
+      shown.push(new WeakRef(appAtomRegistry.get(structureAtom)!.projection));
+      await open(other.id, "Answer 2 for other.");
+      await expect.element(page.getByText(`Update ${round}.`)).not.toBeInTheDocument();
+    }
+    return shown;
+  };
+  const shown = await showUpdates();
   // The thread keeps its latest structure, and the timeline may remember the one before it.
   // Pending work can hold an old structure briefly on a slow machine, so collect until it settles.
   await vi.waitFor(async () => {
