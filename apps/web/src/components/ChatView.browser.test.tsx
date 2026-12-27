@@ -1246,33 +1246,35 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
     await expect.element(page.getByText(text).first()).toBeVisible();
   };
 
-  // Let the navigation stack and its selector go out of scope before checking what the mounted view retains.
-  const showUpdates = async () => {
-    const structureAtom = environmentThreadDetails.quietThreadAtom(
+  // Keep only the weak reference between visits. The selector also caches the
+  // last projection it read, so the test must not keep the selector alive.
+  const readShownStructure = () => {
+    const atom = environmentThreadDetails.quietThreadAtom(
       scopeThreadRef(ENVIRONMENT_ID, updated.id),
     );
-
-    // Each round, a new answer arrives while the thread is shown, then the user switches away.
-    const shown: Array<WeakRef<object>> = [];
-    for (let round = 0; round < 6; round++) {
-      await open(updated.id, round === 0 ? "Answer 2 for updated." : `Update ${round - 1}.`);
-      const update = assistantItem(
-        updated.id,
-        RunId.make("updated-run-2"),
-        `updated-update-${round}`,
-        6 + round,
-        `Update ${round}.`,
-      );
-      items.push(update);
-      await act(() => emitThreadEvent(updated.id, { type: "turn-item.updated", payload: update }));
-      await expect.element(page.getByText(`Update ${round}.`)).toBeVisible();
-      shown.push(new WeakRef(appAtomRegistry.get(structureAtom)!.projection));
-      await open(other.id, "Answer 2 for other.");
-      await expect.element(page.getByText(`Update ${round}.`)).not.toBeInTheDocument();
-    }
-    return shown;
+    return new WeakRef(appAtomRegistry.get(atom)!.projection);
   };
-  const shown = await showUpdates();
+
+  const shown: Array<WeakRef<object>> = [];
+  for (let round = 0; round < 6; round++) {
+    await open(updated.id, round === 0 ? "Answer 2 for updated." : `Update ${round - 1}.`);
+    const update = assistantItem(
+      updated.id,
+      RunId.make("updated-run-2"),
+      `updated-update-${round}`,
+      6 + round,
+      `Update ${round}.`,
+    );
+    items.push(update);
+    await act(() => emitThreadEvent(updated.id, { type: "turn-item.updated", payload: update }));
+    await expect.element(page.getByText(`Update ${round}.`)).toBeVisible();
+    shown.push(readShownStructure());
+    await open(other.id, "Answer 2 for other.");
+    await expect.element(page.getByText(`Update ${round}.`)).not.toBeInTheDocument();
+    // Collect after each switch, while the same view remains mounted. This lets
+    // Chromium reclaim abandoned selectors between visits, as it can during use.
+    await cdp().send("HeapProfiler.collectGarbage");
+  }
   // The thread keeps its latest structure, and the timeline may remember the one before it.
   // Pending work can hold an old structure briefly on a slow machine, so collect until it settles.
   await vi.waitFor(async () => {
