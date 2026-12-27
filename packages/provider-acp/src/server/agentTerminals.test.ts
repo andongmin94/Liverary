@@ -27,6 +27,32 @@ it("projects the final output once and retains only terminal metadata across tur
   expect(terminals.update("a", exit, null).keepOutput).toBe(true);
 });
 it("evicts closed terminals without losing active, linked or listed work", () => {
+  const waiting = makeAgentTerminals();
+  const roster = [{ type: "terminal", terminalId: "waiting" }] as const;
+  waiting.rememberEmbeddedTerminals(
+    { sessionId: "a", terminalIds: ["waiting"], toolCallId: "initial" },
+    roster,
+  );
+  for (let i = 0; i < 256; i++) {
+    const id = String(i);
+    waiting.rememberEmbeddedTerminals(
+      { sessionId: "a", terminalIds: [id], toolCallId: id },
+      roster,
+    );
+    waiting.update(
+      "a",
+      { sessionUpdate: "terminal_update", terminalId: id, exitStatus: { exitCode: 0 } },
+      roster,
+    );
+  }
+  expect(
+    waiting.update(
+      "a",
+      { sessionUpdate: "terminal_update", terminalId: "waiting", exitStatus: { exitCode: 0 } },
+      roster,
+    ).toolCallIds,
+  ).toEqual(new Set(["initial"]));
+
   const terminals = makeAgentTerminals();
   const background = [{ type: "terminal", terminalId: "background" }] as const;
   const close = (terminalId: string) =>

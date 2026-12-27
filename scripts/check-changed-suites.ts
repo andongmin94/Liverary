@@ -9,6 +9,13 @@ const acpSuites = [adapters + "AcpAdapter.test.ts", adapters + "AntigravityAdapt
 const components = "apps/web/src/components/";
 const clientRuntime = "packages/client-runtime/src/";
 export const chatViewSuite = components + "ChatView.browser.test.tsx";
+const openAppSuites = [
+  chatViewSuite,
+  components + "ChatView.previewAttach.browser.test.tsx",
+  components + "chat/DraftHeroHeadline.browser.test.tsx",
+  components + "Sidebar.search.browser.test.tsx",
+  components + "Sidebar.shortcuts.browser.test.tsx",
+];
 const filePanelSuites = [chatViewSuite, components + "ChatView.fileSaves.browser.test.tsx"];
 export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   "apps/server/src/mcp/toolkits/pullRequests/tools.ts": [
@@ -198,6 +205,9 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     orchestrationRoot + "ThreadSearch.test.ts",
   ],
   "apps/web/src/composerDraftSnapshot.ts": ["apps/web/src/composerDraftStore.test.ts"],
+  [components + "chat/stashAttachments.ts"]: [
+    components + "chat/useComposerStash.browser.test.tsx",
+  ],
   "apps/web/src/composerDraftStorage.ts": ["apps/web/src/composerDraftStore.test.ts"],
   "apps/web/src/composerDraftMigration.ts": ["apps/web/src/composerDraftStore.test.ts"],
   [components + "chat/chatViewSend.ts"]: [chatViewSuite],
@@ -206,11 +216,13 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     chatViewSuite,
     components + "chat/MessagesTimeline.browser.test.tsx",
   ],
+  [adapters + "claudeWorkflowMembers.ts"]: claudeSuite,
   [adapters + "claudeRequestPolicy.ts"]: claudeSuite,
   [adapters + "claudeSessionHistory.ts"]: claudeSuite,
   [adapters + "claudeBackgroundTasks.ts"]: claudeSuite,
   [adapters + "claudeUsageLimits.ts"]: claudeSuite,
   [adapters + "codexToolProjection.ts"]: codexSuite,
+  [adapters + "codexAppServerProcess.ts"]: codexSuite,
   [adapters + "codexAppServerLifecycle.ts"]: codexSuite,
   [adapters + "codexProtocolLog.ts"]: codexSuite,
   [adapters + "codexRequestArtifacts.ts"]: codexSuite,
@@ -218,6 +230,11 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   "apps/server/src/vcs/GitTrace2.ts": gitSuite,
   "apps/server/src/vcs/GitRefViews.ts": gitSuite,
   "apps/server/src/vcs/GitRemoteRefs.ts": gitSuite,
+  "packages/provider-acp/src/server/turnSettlement.ts": acpSuites,
+  "packages/provider-acp/src/server/sessionSnapshot.ts": acpSuites,
+  "apps/web/src/composerDraftHydration.ts": ["apps/web/src/composerDraftStore.test.ts"],
+  [components + "chat/useChatThreadState.ts"]: [chatViewSuite],
+  [components + "useSidebarLookups.ts"]: [components + "Sidebar.browser.test.tsx"],
   "packages/provider-acp/src/server/agentTerminals.ts": acpSuites,
   "packages/provider-acp/src/server/permissionOptions.ts": acpSuites,
   "packages/provider-acp/src/server/adapter.ts": acpSuites,
@@ -238,12 +255,10 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "chat/timelineViewport.browser.test.tsx",
     components + "chat/ComposerAttachmentStrip.browser.test.tsx",
   ],
+  "apps/web/test/openApp.tsx": openAppSuites,
   "apps/web/test/fakeEnvironment.ts": [
-    ...filePanelSuites,
-    components + "ChatView.previewAttach.browser.test.tsx",
-    components + "chat/DraftHeroHeadline.browser.test.tsx",
-    components + "Sidebar.search.browser.test.tsx",
-    components + "Sidebar.shortcuts.browser.test.tsx",
+    ...openAppSuites,
+    components + "ChatView.fileSaves.browser.test.tsx",
   ],
   "apps/web/src/composerDraftModel.ts": [
     "apps/web/src/modelSelection.test.ts",
@@ -339,6 +354,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     "apps/server/src/storageCleanup.test.ts",
     "apps/server/src/git/GitManager.test.ts",
   ],
+  "apps/server/src/vcs/gitDiagnostics.ts": gitSuite,
   "apps/server/src/vcs/gitCommandRunner.ts": gitSuite,
   "apps/server/src/vcs/gitCommandOutput.ts": gitSuite,
   "apps/server/src/vcs/gitCommitStaging.ts": gitSuite,

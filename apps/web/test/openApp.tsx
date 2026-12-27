@@ -4,9 +4,18 @@ import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
 import { AppRoot } from "~/AppRoot";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
+import { ThreadRouteView, WorkspaceShell } from "~/workspaceViews";
+import { installFakeEnvironment } from "./fakeEnvironment";
 import { render } from "./render";
 
 type AppRouter = ReturnType<typeof getRouter>;
+
+// The desktop starts loading both views during authentication. Load them once for
+// the fixture so the first test doesn't pay for transforming the entire chat graph.
+{
+  using _environment = installFakeEnvironment([]);
+  await Promise.all([WorkspaceShell.preload?.(), ThreadRouteView.preload?.()]);
+}
 
 /**
  * Boots the whole app at `path`, with onboarding done. Install the fake environment first.

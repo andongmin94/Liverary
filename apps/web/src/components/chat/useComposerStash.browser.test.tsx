@@ -1,3 +1,4 @@
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@liverary/contracts/chatAttachment";
 import { EnvironmentId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { toKindScopedComposerContextId } from "@liverary/shared/composerContextReferences";
 import { expect, it, vi } from "vite-plus/test";
@@ -126,6 +127,11 @@ it("keeps a stash intact until its images finish saving, then restores the lates
         unreadableImageNames: [],
       });
     });
+    input.pendingThreadImportsRef.current.set(draftId, PROVIDER_SEND_TURN_MAX_ATTACHMENTS);
+    await act(() => actions.restoreStashEntryStable(entry));
+    expect(store.getComposerDraft(draftId)?.prompt).toBe("Keep this draft");
+    expect(usePromptStashStore.getState().entries[0]?.attachments).toHaveLength(1);
+    input.pendingThreadImportsRef.current.clear();
     await act(() => actions.restoreStashEntryStable(entry));
 
     expect(usePromptStashStore.getState().entries.some(({ id }) => id === entry.id)).toBe(false);
@@ -165,6 +171,14 @@ it.each([false, true])(
           mimeType: "text/plain",
           sizeBytes: 5,
           attachmentId: "stashed-upload",
+          environmentId: firstEnvironment,
+        },
+        {
+          id: "edited-file",
+          name: "notes.txt",
+          mimeType: "text/plain",
+          sizeBytes: 5,
+          attachmentId: "edited-upload",
           environmentId: firstEnvironment,
         },
       ],
@@ -223,6 +237,7 @@ it.each([false, true])(
             uploadedAttachmentId: "stashed-upload",
             uploadEnvironmentId: firstEnvironment,
           },
+          { id: "edited-file", uploadedAttachmentId: "edited-upload" },
         ]);
       }
     } finally {

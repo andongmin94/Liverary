@@ -145,6 +145,36 @@ describe("rightPanelStore", () => {
     }
   });
 
+  it.each(["newer", "broken", "invalid"])(
+    "preserves %s panel data until storage is readable again",
+    async (format) => {
+      const localStorage = createMemoryStorage();
+      vi.stubGlobal("window", { localStorage });
+      const { name, version } = useRightPanelStore.persist.getOptions();
+      const raw =
+        format === "newer"
+          ? JSON.stringify({ version: version! + 1, state: { byThreadKey: {}, unknown: "keep" } })
+          : format === "broken"
+            ? "{"
+            : JSON.stringify({ version, state: { byThreadKey: [] } });
+      try {
+        localStorage.setItem(name!, raw);
+        vi.resetModules();
+        const panel = (await import("./rightPanelStore")).useRightPanelStore;
+        expect(localStorage.getItem(name!)).toBe(raw);
+        panel.getState().openFile(refA, "first.ts");
+        expect(localStorage.getItem(name!)).toBe(raw);
+        localStorage.removeItem(name!);
+        panel.getState().openFile(refB, "second.ts");
+        expect(localStorage.getItem(name!)).toContain("first.ts");
+        expect(localStorage.getItem(name!)).toContain("second.ts");
+      } finally {
+        vi.unstubAllGlobals();
+        vi.resetModules();
+      }
+    },
+  );
+
   it("records single and bulk tab closes, newest first", () => {
     const store = useRightPanelStore.getState();
     const pr = pullRequestSurface({

@@ -15,8 +15,6 @@ import {
 import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { useAtomValue } from "@effect/atom-react";
-import * as Option from "effect/Option";
-import * as Atom from "effect/reactivity/Atom";
 
 import {
   DndContext,
@@ -108,7 +106,6 @@ import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
   pickableProjectGroups,
-  projectDisplayNamesByKey,
   selectProjectGroupingSettings,
 } from "@liverary/client-runtime/state/project-grouping";
 import {
@@ -132,7 +129,7 @@ import {
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
-import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
+
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
@@ -142,7 +139,6 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 
 import {
-  useEnvironmentIdentities,
   useConnectedEnvironmentIds,
   useEnvironmentMachines,
   usePrimaryEnvironmentId,
@@ -151,15 +147,13 @@ import {
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
-  useProjects,
-  useServerConfigEnvironmentIds,
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
 import { usePagePanelRef } from "../state/pagePanel";
-import { environmentPresentations } from "../state/presentation";
+
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
+import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 
 import { useThreadSearch } from "../state/queries";
@@ -223,7 +217,7 @@ import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
-import { deriveProviderEntriesByEnvironment } from "../providerInstances";
+
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
   resolveSidebarRouteReveal,
@@ -300,6 +294,8 @@ import {
   useSidebarThreads,
   isOptimisticDropReleased,
 } from "./useSidebarThreads";
+import { useSidebarLookups } from "./useSidebarLookups";
+export { sidebarProviderEntriesAtom } from "./useSidebarLookups";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -308,48 +304,6 @@ declare module "@tanstack/react-router" {
 }
 
 let nextFileDropNavigationId = 0;
-
-function sameSidebarProviderEntries(
-  left: ReadonlyMap<string, SidebarProviderEntry>,
-  right: ReadonlyMap<string, SidebarProviderEntry>,
-): boolean {
-  if (left.size !== right.size) return false;
-  for (const [instanceId, entry] of right) {
-    const other = left.get(instanceId);
-    if (
-      other === undefined ||
-      other.driverKind !== entry.driverKind ||
-      other.enabled !== entry.enabled ||
-      other.displayName !== entry.displayName ||
-      other.accentColor !== entry.accentColor ||
-      other.models !== entry.models
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// Resolve providers per environment because default instance ids collide across environments.
-export const sidebarProviderEntriesAtom = Atom.make((get) => {
-  const providersByEnvironment = get(environmentPresentations.providersByEnvironmentAtom);
-  const derived = deriveProviderEntriesByEnvironment(providersByEnvironment);
-  const previous = Option.getOrNull(
-    get.self<ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>>(),
-  );
-  const next = new Map<string, ReadonlyMap<string, SidebarProviderEntry>>();
-  let changed = previous === null || previous.size !== derived.size;
-  for (const [environmentId, entries] of derived) {
-    const prior = previous?.get(environmentId);
-    if (prior !== undefined && sameSidebarProviderEntries(prior, entries)) {
-      next.set(environmentId, prior);
-    } else {
-      next.set(environmentId, entries);
-      changed = true;
-    }
-  }
-  return !changed && previous !== null ? previous : next;
-}).pipe(Atom.withLabel("sidebar-provider-entries"));
 
 // Most sidebar renders, such as each environment's reconnect, leave a row's props unchanged.
 const MemoSortableThreadRow = memo(SortableThreadRow);
@@ -400,46 +354,6 @@ const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 function scrollSidebarToTop(content: HTMLElement | null) {
   content?.closest("[data-slot=scroll-area-viewport]")?.scrollTo({ top: 0 });
-}
-
-// Build maps in a hook so the compiler can prove they are frozen and cache them.
-function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
-  const projects = useProjects();
-  const environments = useEnvironmentIdentities();
-  const allServerConfigs = useServerConfigEnvironmentIds();
-  const serverConfigs =
-    excludedEnvironmentIds.size === 0
-      ? allServerConfigs
-      : new Set([...allServerConfigs].filter((id) => !excludedEnvironmentIds.has(id)));
-  const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
-  const projectGroups = useSidebarProjectGroups(excludedEnvironmentIds);
-  const groupingSettings = useClientSettings(selectProjectGroupingSettings);
-  const projectIconFallbacksByKey = useAtomValue(projectIconFallbacksByKeyAtom(groupingSettings));
-  const environmentLabelById = new Map(
-    environments.map((environment) => [environment.environmentId, environment.label] as const),
-  );
-  const projectByKey = new Map(
-    projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
-  );
-  const projectDisplayNameByKey = projectDisplayNamesByKey(
-    projects,
-    projectGroups.map((group) => ({
-      key: group.projectKey,
-      label: group.displayName,
-      memberProjectRefs: group.memberProjectRefs,
-    })),
-  );
-  return {
-    environments,
-    projects,
-    serverConfigs,
-    projectGroups,
-    environmentLabelById,
-    providerEntriesByEnvironment,
-    projectByKey,
-    projectDisplayNameByKey,
-    projectIconFallbacksByKey,
-  };
 }
 
 function canOperateThreads(

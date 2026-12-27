@@ -658,7 +658,7 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
         `Effect.provideService(HostProcess.Platform, ${JSON.stringify(platform)}), Effect.provide(NodeServices.layer),`,
       ),
   );
-  for (const name of ["effect", "@effect/platform-node", "@liverary/shared"]) {
+  for (const name of ["effect", "@effect/platform-node", "@liverary/shared", "typescript-legacy"]) {
     const dest = NodePath.join(root, "node_modules", name);
     NodeFS.mkdirSync(NodePath.dirname(dest), { recursive: true });
     NodeFS.symlinkSync(
@@ -738,7 +738,13 @@ it("selects only direct runtime imports for an otherwise uncovered module", asyn
   project.write(index, "export const flag = true;");
   project.write(dir + "directory.test.ts", "import {flag} from './feature';");
   project.write(dir + "explicit.test.ts", "import {flag} from './feature/index.js';");
-  const suites = await adjacentTests(project.root, [source, index]).pipe(
+  project.write(dir + "lazy.test.ts", "const load = () => import('./state/value.js');");
+  project.write(dir + "types.test.ts", "type T = import('./state/value').T;");
+  project.write(dir + "mock.test.ts", "vi.mock(import('./state/value'), () => ({}));");
+  project.write(dir + "covered.ts", "export const name = 'covered';");
+  project.write(dir + "covered.test.ts", "import './covered';");
+  project.write(dir + "more.test.ts", "const mod = await import('~/covered');");
+  const suites = await adjacentTests(project.root, [source, index, dir + "covered.ts"]).pipe(
     Effect.provide(NodeServices.layer),
     Effect.runPromise,
   );
@@ -748,6 +754,9 @@ it("selects only direct runtime imports for an otherwise uncovered module", asyn
       dir + "render.browser.test.tsx",
       dir + "directory.test.ts",
       dir + "explicit.test.ts",
+      dir + "lazy.test.ts",
+      dir + "covered.test.ts",
+      dir + "more.test.ts",
     ]),
   );
 });

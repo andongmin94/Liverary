@@ -905,6 +905,39 @@ describe("composerDraftStore context persistence", () => {
       expect(savedDraft()).toMatchObject({ prompt: "first text", files: [{ id: file.id }] });
     });
 
+    it("merges context chips from both tabs and drops only the removed chip", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      const add = (tab: DraftActions, id: string) => {
+        tab.addEnvironmentContexts(threadRef, [
+          environmentContextRecord(EnvironmentId.make(id), id),
+        ]);
+        tab.addThreadContexts(threadRef, [
+          threadContextRecord(scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make(id)), id),
+        ]);
+        tab.addTerminalContexts(threadRef, [
+          { ...makeTerminalContext({ id, terminalId: id }), threadId: threadRef.threadId },
+        ]);
+        window.dispatchEvent(new Event("beforeunload"));
+      };
+      uploader.setPrompt(threadRef, "latest text");
+      add(uploader, "left");
+      add(editor, "right");
+      const first = (await openStore()).getState().getComposerDraft(threadRef)!;
+      expect(first.terminalContexts.map((item) => item.id)).toEqual(["left", "right"]);
+      expect(first.prompt).toMatch(/^latest text /);
+      expect(first.environmentContexts.map(({ label }) => label)).toEqual(["left", "right"]);
+      expect(first.threadContexts.map(({ label }) => label)).toEqual(["left", "right"]);
+      expect(first.prompt).toContain("terminal_left");
+      expect(first.prompt).toContain("terminal_right");
+      uploader.removeTerminalContext(threadRef, "left");
+      window.dispatchEvent(new Event("beforeunload"));
+      const latest = (await openStore()).getState().getComposerDraft(threadRef)!;
+      expect(latest.terminalContexts.map((item) => item.id)).toEqual(["right"]);
+      expect(latest.prompt).toMatch(/^latest text /);
+      expect(latest.prompt).not.toContain("terminal_left");
+      expect(latest.prompt).toContain("terminal_right");
+    });
+
     it("keeps newer text when changing only the runtime mode", async () => {
       const { uploader, editor } = await openTabs(seedText);
       editor.setPrompt(threadRef, "latest text");

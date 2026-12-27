@@ -1063,7 +1063,21 @@ function mergeSubagentsKeys(seenKey: string | undefined, nextKey: string): strin
   return [...merged].sort().join(",");
 }
 
-const rightPanelStorage = createTabMergedStorage();
+const rightPanelStorage = createTabMergedStorage(
+  RIGHT_PANEL_STORAGE_VERSION,
+  (state) =>
+    Boolean(state.byThreadKey) &&
+    Object.values(state).every(
+      (field) => field && typeof field === "object" && !Array.isArray(field),
+    ) &&
+    Object.values(state.byThreadKey ?? {}).every(
+      (thread) =>
+        thread !== null &&
+        typeof thread === "object" &&
+        "surfaces" in thread &&
+        Array.isArray(thread.surfaces),
+    ),
+);
 
 export const useRightPanelStore = create<RightPanelStoreState>()(
   persist(

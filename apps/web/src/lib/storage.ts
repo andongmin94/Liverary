@@ -154,21 +154,23 @@ export function mergeTabRecord<V>(
 }
 
 /** Keep independent additions and removals. A delayed update cannot restore a removed item. */
-export function mergeTabItems<T extends { readonly id: string }>(
+export function mergeTabItems<T extends { readonly id: string } | { readonly contextId: string }>(
   stored: readonly T[] = [],
   local: readonly T[] = [],
   baseline: readonly T[] = [],
 ): readonly T[] {
   if (Equal.equals(local, baseline)) return stored;
   if (Equal.equals(stored, baseline)) return local;
-  const before = new Map(baseline.map((item) => [item.id, item]));
-  const merged = new Map(stored.map((item) => [item.id, item]));
+  const key = (item: T) => ("id" in item ? item.id : item.contextId);
+  const before = new Map(baseline.map((item) => [key(item), item]));
+  const merged = new Map(stored.map((item) => [key(item), item]));
   for (const item of local) {
-    const previous = before.get(item.id);
-    if (!previous || (merged.has(item.id) && !Equal.equals(item, previous))) {
-      merged.set(item.id, item);
+    const id = key(item);
+    const previous = before.get(id);
+    if (!previous || (merged.has(id) && !Equal.equals(item, previous))) {
+      merged.set(id, item);
     }
-    before.delete(item.id);
+    before.delete(id);
   }
   for (const id of before.keys()) merged.delete(id);
   return [...merged.values()];
@@ -177,36 +179,51 @@ export function mergeTabItems<T extends { readonly id: string }>(
 type RecordFields = Record<string, Record<string, unknown>>;
 
 /** Local storage for a store of keyed records that keeps the entries other tabs saved. */
-export function createTabMergedStorage(): PersistStorage<RecordFields> & {
+export function createTabMergedStorage(
+  version: number,
+  isCurrent: (state: RecordFields) => boolean,
+): PersistStorage<RecordFields> & {
   /** Also drops an entry that only another tab saved, with the next write. */
   forget: (key: string) => void;
 } {
   const memory = createMemoryStorage();
   const storage = () => (typeof window === "undefined" ? memory : window.localStorage);
-  const parse = (text: unknown) =>
-    typeof text === "string" ? (JSON.parse(text) as StorageValue<RecordFields> | null) : null;
+  const parse = (text: unknown) => {
+    if (text === null) return null;
+    if (typeof text !== "string") throw new Error("Expected synchronous storage");
+    const parsed = JSON.parse(text) as StorageValue<RecordFields>;
+    const savedVersion = parsed?.version;
+    if (
+      savedVersion === undefined ||
+      !Number.isInteger(savedVersion) ||
+      savedVersion < 0 ||
+      savedVersion > version ||
+      !parsed.state ||
+      typeof parsed.state !== "object" ||
+      Array.isArray(parsed.state) ||
+      (savedVersion === version && !isCurrent(parsed.state))
+    ) {
+      throw new Error("Unsupported storage format");
+    }
+    return parsed;
+  };
   /** This tab's own state as of its last read or write; entries it still matches were not edited here. */
   let baseline: StorageValue<RecordFields> | null = null;
   let lastWrite: { text: string; value: StorageValue<RecordFields> } | null = null;
   const forgotten = new Set<string>();
 
-  const readStored = (text: unknown) => {
-    if (text === lastWrite?.text) return lastWrite?.value;
-    try {
-      return parse(text);
-    } catch {
-      return null;
-    }
-  };
+  const readStored = (text: unknown) =>
+    lastWrite && text === lastWrite.text ? lastWrite.value : parse(text);
 
   return {
     getItem: (name) => {
       baseline = null;
-      let text: unknown = null;
       try {
-        text = storage().getItem(name);
-      } catch {}
-      return (baseline = parse(text));
+        return (baseline = parse(storage().getItem(name)));
+      } catch {
+        // Keep unreadable data out of migration. Each write checks storage again.
+        return null;
+      }
     },
     setItem: (name, value) => {
       if (forgotten.size === 0 && baseline && Equal.equals(baseline, value)) return;

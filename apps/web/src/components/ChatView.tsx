@@ -19,7 +19,6 @@ import {
 } from "@liverary/client-runtime/state/thread-activity-announcement";
 import {
   deriveAvailableRevertTurnCounts,
-  presentThreadShellFromProjection,
   isThreadEnvironmentLocked,
   resolveDraftHeroState,
   buildLocalDraftThread,
@@ -61,10 +60,7 @@ import {
   ThreadFilePreviewDialogHost,
   ThreadWorkspaceMutationIdProvider,
 } from "./chat/ThreadWorkspaceReaders";
-import {
-  resolveThreadSyncPhase,
-  resolveLatestForkTarget,
-} from "@liverary/client-runtime/state/threads";
+import { resolveLatestForkTarget } from "@liverary/client-runtime/state/threads";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { createWorktreeWhileTyping } from "@liverary/client-runtime/state/vcs";
 import { isScratchProject } from "@liverary/client-runtime/state/projects";
@@ -99,13 +95,9 @@ import { useWorktreeLocalSend } from "./chat/useWorktreeLocalSend";
 import { useChatFileSurfaces } from "./chat/useChatFileSurfaces";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import {
-  runStateSelector,
-  selectPendingBackgroundTasks,
   selectPendingHandoffSource,
   selectThreadStartCheckpointInFullHistory,
   selectThreadStartCheckpointInPagedHistory,
-  selectPendingRequests,
-  selectRowCounts,
 } from "./chat/threadSelections";
 import { useChatShortcuts, useChatRunShortcuts, useChatMenuActions } from "./chat/useChatShortcuts";
 import { threadCanStartHandoff } from "@liverary/client-runtime/state/peerLinks";
@@ -120,7 +112,6 @@ import {
   formatModelSelectionEffort,
   presentProviderStarting,
   pendingProviderStartup,
-  shellPendingBackgroundTasks,
   limitRecoveryOwnsSnooze,
   threadLimitNoticeResetAt,
 } from "@liverary/client-runtime/state/thread-execution";
@@ -248,11 +239,7 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../termina
 import { useEnvironmentQuery } from "../state/query";
 import { filesystemEnvironment } from "../state/filesystem";
 import { useEnvironmentScope } from "~/state/session";
-import {
-  primaryServerKeybindingsAtom,
-  providersIgnoringCheckedAtAtom,
-  serverEnvironment,
-} from "../state/server";
+import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import { holdBrowserTraceUploads } from "../state/browserTraceUpload";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { FORK_UNAVAILABLE } from "@liverary/client-runtime/state/composer-dispatch";
@@ -269,17 +256,9 @@ import {
   usePrimaryEnvironment,
 } from "../state/environments";
 import {
-  resolveThreadDetailRef,
   useEnvironmentSupportsServerBrowser,
   useProject,
-  useThreadOutline,
   useThreadStructureValue,
-  useQuietThreadProjection,
-  useThreadUpdatedAt,
-  useThreadLastVisitedAt,
-  useThreadError,
-  useThreadStatus,
-  useQuietThreadShell,
   useQuietThreadShellSelector,
   useThreadCheckpointSummaries,
 } from "../state/entities";
@@ -375,6 +354,7 @@ import { promptSuggestionRunId } from "./chat/usePromptSuggestion";
 import { useModelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { useThreadCompaction } from "./chat/useThreadCompaction";
 import { useComposerOverlayLayout } from "./chat/useComposerOverlayLayout";
+import { useChatThreadState } from "./chat/useChatThreadState";
 
 const ChatRightPanel = lazyPanel(() => import("./chat/ChatRightPanel"));
 
@@ -383,7 +363,6 @@ const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
-const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
 const EMPTY_RUNS: ThreadStructure["runs"] = [];
 const EMPTY_AUTO_UPDATE_ENVIRONMENTS: ReadonlyArray<EnvironmentPresentation> = [];
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
@@ -467,43 +446,19 @@ export default function ChatView(props: ChatViewProps) {
         ? store.getDraftSession(draftId)
         : null,
   );
-  const serverThreadShell = useQuietThreadShell(routeThreadRef);
-  const routeThreadDetailRef = resolveThreadDetailRef(routeThreadRef, {
-    shellExists: serverThreadShell !== null,
-    waitForShell: draftThread !== null,
-  });
-  const serverThreadProjection = useThreadOutline(routeThreadDetailRef);
-  const serverProjection = serverThreadProjection?.projection ?? null;
-  // Only the shell-less fallback needs these; with a shell, the shell carries them.
-  const fallbackDetailRef = serverThreadShell === null ? routeThreadDetailRef : null;
-  const fallbackUpdatedAt = useThreadUpdatedAt(fallbackDetailRef);
-  const fallbackLastVisitedAt = useThreadLastVisitedAt(fallbackDetailRef);
-  const hasServerThread =
-    serverThreadShell !== null || (serverProjection !== null && fallbackUpdatedAt !== null);
-  const activityProviders = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
-  const serverRunState = useThreadStructureValue(
+  const {
     routeThreadDetailRef,
-    runStateSelector(hasServerThread ? activityProviders : undefined),
-  );
-  const fallbackRowCounts = useThreadStructureValue(fallbackDetailRef, selectRowCounts);
-  const serverThread =
-    serverThreadShell !== null ||
-    serverProjection === null ||
-    fallbackUpdatedAt === null ||
-    serverRunState === null ||
-    fallbackRowCounts === null
-      ? serverThreadShell
-      : presentThreadShellFromProjection(environmentId, threadId, serverProjection, {
-          updatedAt: fallbackUpdatedAt,
-          lastVisitedAt: fallbackLastVisitedAt,
-          latestRun: serverRunState.latestRun,
-          runtime: serverRunState.runtime,
-          ...fallbackRowCounts,
-        });
-  const serverPendingRequests = useThreadStructureValue(
-    routeThreadDetailRef,
-    selectPendingRequests,
-  );
+    serverThreadShell,
+    serverProjection,
+    serverRunState,
+    serverThread,
+    serverPendingRequests,
+    threadStatus,
+    threadSyncPhase,
+    threadSyncError,
+    pendingBackgroundTasks,
+    backgroundWorkTurnItems,
+  } = useChatThreadState(routeThreadRef, draftThread !== null);
   const promptRef = useRef("");
   const localComposerRef = useRef<ChatComposerHandle | null>(null);
   const composerRef = useComposerHandleContext() ?? localComposerRef;
@@ -522,14 +477,6 @@ export default function ChatView(props: ChatViewProps) {
   const reportedModelSelection = serverProjection
     ? deriveReportedModelSelection(serverProjection)
     : null;
-  const threadStatus = useThreadStatus(routeThreadDetailRef);
-  const threadSyncError = useThreadError(routeThreadDetailRef);
-  const threadSyncPhase = resolveThreadSyncPhase({
-    detailExists: serverProjection !== null,
-    shellExists: serverThread !== null,
-    status: threadStatus,
-    hasError: threadSyncError !== null,
-  });
   const syncingPrimaryThread =
     environmentId === primaryEnvironment?.environmentId &&
     threadSyncError === null &&
@@ -1239,18 +1186,6 @@ export default function ChatView(props: ChatViewProps) {
     isCompacting,
     runlessWorkStartedAt,
   });
-  // Of the rows, the snapshot reads only the latest completed compaction.
-
-  const shellBackgroundTasks = shellPendingBackgroundTasks(serverThreadShell);
-  const projectedBackgroundTasks = useThreadStructureValue(
-    shellBackgroundTasks === null ? routeThreadDetailRef : null,
-    selectPendingBackgroundTasks,
-  );
-  const pendingBackgroundTasks = shellBackgroundTasks ?? projectedBackgroundTasks;
-  // The background work line shows each task's own item, so it follows the items while it shows.
-  const backgroundWorkTurnItems =
-    useQuietThreadProjection(pendingBackgroundTasks.length > 0 ? routeThreadDetailRef : null)
-      ?.projection.turnItems ?? EMPTY_TURN_ITEMS;
   const activeWorkStartedAt =
     deriveActiveWorkStartedAt(activeActivityRun, activeRuntime, localDispatchStartedAt) ??
     runlessWorkStartedAt;

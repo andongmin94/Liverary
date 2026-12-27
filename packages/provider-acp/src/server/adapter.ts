@@ -91,7 +91,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import * as Struct from "effect/Struct";
+
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -167,9 +167,7 @@ import {
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
 import {
   mayContainLiveraryPromptInstructions,
-  startsWithLiveraryPromptInstructions,
   stripLiveraryPromptInstructions,
-  liveraryRuntimeSuffixStart,
   liveraryAcpInstructions,
   liveraryAcpPromptWithInstructions,
   type LiveraryAcpInstructionState,
@@ -215,6 +213,24 @@ import {
   resolveSubagentChildOrdinal,
   makeSubagentTranscriptDrain,
 } from "./subagentTranscript.ts";
+import { type UncutUserText, unwrapLoadedUserText, emptySnapshotState } from "./sessionSnapshot.ts";
+import {
+  acpRootSessionUpdateIngestsOutput,
+  acpIsMonitorChatter,
+  acpPostSettleWakeEvidence,
+  acpPostSettleContinuationOfferEvidence,
+  acpIsAppOwnedWakeTurn,
+  acpIsProviderContinuationMessage,
+  acpCarryoverTerminalShouldClearContinuation,
+  acpTurnStartShouldPreserveContinuation,
+  acpCompletedTurnShouldTerminalizeTool,
+  subagentTranscriptRepliesSettled,
+  acpSubagentStatusIsTerminal,
+  acpSubagentStatusBlocksTurnSettlement,
+  withSubagentParked,
+  acpSubagentHasPendingBackgroundWork,
+} from "./turnSettlement.ts";
+
 export type { AcpSubagentTranscriptEntry } from "./subagentTranscript.ts";
 export { acpToolCallDiffPatch } from "./toolProjection.ts";
 
@@ -1503,115 +1519,6 @@ const PROMPT_OUTCOME_CHECK_TIMEOUT = Duration.seconds(5);
 /** Bounds `readPromptBackgroundActivity`; send and steer hold runtime permits while it runs. */
 const PROMPT_BACKGROUND_ACTIVITY_READ_TIMEOUT = Duration.seconds(5);
 
-function acpRootSessionUpdateIngestsOutput(
-  notification: EffectAcpSchema.SessionNotification,
-): boolean {
-  const update = notification.update;
-  switch (update.sessionUpdate) {
-    case "agent_message_chunk":
-    case "agent_thought_chunk":
-      return (acpContentBlockDisplayText(update.content)?.length ?? 0) > 0;
-    case "agent_message":
-    case "agent_thought":
-      return (update.content ?? []).some(
-        (content) => (acpContentBlockDisplayText(content)?.length ?? 0) > 0,
-      );
-    case "tool_call":
-    case "tool_call_update":
-    case "plan":
-    case "plan_update":
-    case "plan_removed":
-    case "compaction_update":
-    case "compaction_summary_chunk":
-      return parseSessionUpdateEvent(notification).events.some(
-        (event) => event._tag === "ToolCallUpdated" || event._tag === "PlanUpdated",
-      );
-    default:
-      return false;
-  }
-}
-
-/** Monitor wakes arrive as their own chunk led by a tagged `<monitor-event task_id=…>`; bare mentions are content. */
-const acpIsMonitorChatter = (text: string) =>
-  /^\s*(?:<monitor-event\s|Monitor\s+["']?[0-9a-f-]{8,}["']?\s+ended)/i.test(text);
-
-function acpPostSettleWakeEvidence(notification: EffectAcpSchema.SessionNotification): boolean {
-  if (!acpRootSessionUpdateIngestsOutput(notification)) return false;
-  const update = notification.update;
-  if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
-    const text = update.content.text;
-    if (text.trim().length === 0 || acpIsMonitorChatter(text)) return false;
-  }
-  return true;
-}
-
-/** Still-running tool updates can outlast the quiet window; they must not offer completion wakes. */
-function acpPostSettleContinuationOfferEvidence(
-  notification: EffectAcpSchema.SessionNotification,
-  flavor: Pick<AcpAdapterFlavor, "normalizeToolCall"> = {},
-): boolean {
-  if (!acpPostSettleWakeEvidence(notification)) {
-    return false;
-  }
-  const update = notification.update;
-  if (update.sessionUpdate === "agent_message_chunk") {
-    return (acpContentBlockDisplayText(update.content)?.trim().length ?? 0) > 0;
-  }
-  if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
-    return parseSessionUpdateEvent(notification).events.some((event) => {
-      if (event._tag !== "ToolCallUpdated") return false;
-      // Normalized first: an agent can report a background start as completed.
-      const toolCall = flavor.normalizeToolCall?.(event.toolCall) ?? event.toolCall;
-      return toolCall.status === "completed" || toolCall.status === "failed";
-    });
-  }
-  return false;
-}
-
-/**
- * An app-owned wake (a delegated child finishing) is injected by the
- * orchestrator, not typed by the user. It reports on a sibling child and says
- * nothing about this session's own pending wake frames, so it must not discard
- * them the way a real user turn does.
- */
-function acpIsAppOwnedWakeTurn(message: {
-  readonly createdBy: string;
-  readonly creationSource: string;
-}): boolean {
-  return message.createdBy === "agent" && message.creationSource === "server";
-}
-
-function acpIsProviderContinuationMessage(message: {
-  readonly createdBy: string;
-  readonly creationSource: string;
-}): boolean {
-  return message.createdBy === "agent" && message.creationSource === "provider";
-}
-
-function acpCarryoverTerminalShouldClearContinuation(input: {
-  readonly continuationOffered: boolean;
-  readonly wakeBufferLength: number;
-}): boolean {
-  return !input.continuationOffered && input.wakeBufferLength === 0;
-}
-
-function acpTurnStartShouldPreserveContinuation(input: {
-  readonly continuationRequested: boolean;
-  readonly isContinuationTurn: boolean;
-  readonly wakeBufferLength: number;
-}): boolean {
-  return !input.isContinuationTurn && input.continuationRequested && input.wakeBufferLength > 0;
-}
-
-function acpCompletedTurnShouldTerminalizeTool(
-  tool: AcpToolCallState,
-  flavor: Pick<AcpAdapterFlavor, "extractSubagentUpdate">,
-): boolean {
-  const status = toolStatus(tool.status);
-  if (status !== "pending" && status !== "running") return false;
-  return flavor.extractSubagentUpdate?.(tool) === undefined;
-}
-
 interface AcpNativeChildSession {
   parentSessionId: string | null;
   status: "running" | "completed" | "failed" | "cancelled";
@@ -1632,40 +1539,6 @@ const ACP_PARKED_SUBAGENT_POLL_MS = 3_000;
 const ACP_SUBAGENT_TRAILING_DRAIN_POLL_MS = [
   500, 1_000, 1_500, 2_000, 2_000, 3_000, 4_000, 5_000, 5_000, 6_000,
 ] as const;
-
-// Every child's transcript ends in a reply, so no closing reply is still to come.
-function subagentTranscriptRepliesSettled(subagent: ActiveAcpSubagent): boolean {
-  const kinds = [...subagent.lastTranscriptEntryKinds.values()];
-  return kinds.length > 0 && kinds.every((kind) => kind === "assistant_message");
-}
-
-function acpSubagentStatusIsTerminal(status: OrchestrationV2Subagent["status"]): boolean {
-  return (
-    status === "completed" ||
-    status === "failed" ||
-    status === "interrupted" ||
-    status === "cancelled" ||
-    status === "idle"
-  );
-}
-
-function acpSubagentStatusBlocksTurnSettlement(status: OrchestrationV2Subagent["status"]): boolean {
-  return status === "running" || status === "pending";
-}
-
-function withSubagentParked(
-  task: OrchestrationV2Subagent,
-  parked: boolean,
-): OrchestrationV2Subagent {
-  const unparked = Struct.omit(task, ["parked"]);
-  return parked ? { ...unparked, parked: true } : unparked;
-}
-
-function acpSubagentHasPendingBackgroundWork(subagent: ActiveAcpSubagent): boolean {
-  return (
-    acpSubagentStatusBlocksTurnSettlement(subagent.task.status) || !subagent.terminalStatusProjected
-  );
-}
 
 type AcpCarryoverSubagents = {
   readonly sessionId: string;
@@ -1694,59 +1567,6 @@ type PendingRuntimeRequest = {
 );
 
 /** Writers update `order` and `messages` in place; readers copy them out. */
-interface SnapshotMessageState {
-  readonly order: Array<string>;
-  readonly messages: Map<string, OrchestrationV2ConversationMessage>;
-  /** Messages loaded from thought chunks; `messages` stores them as assistant text. */
-  readonly reasoningIds: ReadonlySet<OrchestrationV2ConversationMessage["id"]>;
-  /** Uncut text of user messages whose display cut may have split Liverary's instructions. */
-  readonly uncutUserText: Map<string, UncutUserText>;
-  loadingRole: "user" | "assistant" | "thought" | null;
-  loadingMessageId: string | null;
-  loadingIndex: number;
-}
-
-/** Each part's shown text is a prefix of its uncut text; `parts` holds both lengths. */
-interface UncutUserText {
-  readonly text: string;
-  readonly parts: ReadonlyArray<readonly [shown: number, uncut: number]>;
-}
-
-const shownOffset = (parts: UncutUserText["parts"], uncutOffset: number): number => {
-  let shown = 0;
-  let uncut = 0;
-  for (const [shownLength, uncutLength] of parts) {
-    if (uncutOffset <= uncut + uncutLength)
-      return shown + Math.min(uncutOffset - uncut, shownLength);
-    shown += shownLength;
-    uncut += uncutLength;
-  }
-  return shown;
-};
-
-/** Keep the display text's own unwrap when the cut left the envelope intact. */
-const unwrapLoadedUserText = (text: string, uncut: UncutUserText | undefined): string => {
-  if (uncut === undefined) return stripLiveraryPromptInstructions(text);
-  if (!startsWithLiveraryPromptInstructions(uncut.text)) {
-    // The cut can clip a quoted block or split a real one: judge on the uncut text, cut only the block.
-    const end = liveraryRuntimeSuffixStart(uncut.text);
-    return end === -1 ? text : text.slice(0, shownOffset(uncut.parts, end));
-  }
-  const shown = stripLiveraryPromptInstructions(text);
-  if (shown !== text) return shown;
-  const recovered = stripLiveraryPromptInstructions(uncut.text);
-  return recovered === uncut.text ? shown : boundedContentText(recovered);
-};
-
-const emptySnapshotState = (): SnapshotMessageState => ({
-  order: [],
-  messages: new Map(),
-  reasoningIds: new Set(),
-  uncutUserText: new Map(),
-  loadingRole: null,
-  loadingMessageId: null,
-  loadingIndex: 0,
-});
 
 /** How long a Stop waits for the agent to confirm before the user is offered Force stop. */
 const ACP_STOP_CONFIRM_TIMEOUT_MS = 10_000;
@@ -7798,10 +7618,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               yield* markPromptStarted(rawNotification);
               const embedded = embeddedTerminalIdsFromSessionUpdate(rawNotification);
               if (embedded !== undefined) {
-                rememberEmbeddedTerminals({
-                  ...embedded,
-                  sessionId: rawNotification.sessionId,
-                });
+                rememberEmbeddedTerminals(
+                  {
+                    ...embedded,
+                    sessionId: rawNotification.sessionId,
+                  },
+                  agentBackgroundWork,
+                );
               }
               const notification =
                 clientTerminals === undefined

@@ -16,6 +16,15 @@ import {
   ThreadGroup,
   ThreadId,
 } from "@liverary/contracts";
+import {
+  collectComposerContextReferences,
+  toKindScopedComposerContextId,
+} from "@liverary/shared/composerContextReferences";
+import {
+  ensureInlineContextReferences,
+  removeInlineContextReference,
+  stripInlineContextReferences,
+} from "@liverary/client-runtime/composer-editor/inline-context-references";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
@@ -175,6 +184,55 @@ interface ComposerDraftWrite {
 
 const emptyDraft: PersistedComposerThreadDraftState = { prompt: "", attachments: [] };
 
+const contextKinds = {
+  terminalContexts: "terminal",
+  previewAnnotations: "preview-annotation",
+  reviewComments: "review-comment",
+  threadContexts: "thread",
+  environmentContexts: "environment",
+} as const;
+
+function mergeDraftContexts(
+  local: PersistedComposerThreadDraftState,
+  previous: PersistedComposerThreadDraftState,
+  saved: PersistedComposerThreadDraftState,
+  fields: Record<string, unknown>,
+) {
+  type Field = keyof typeof contextKinds;
+  type Item = NonNullable<PersistedComposerThreadDraftState[Field]>[number];
+  const retained = new Set<string>();
+  const removed = new Set<string>();
+  for (const field of Object.keys(contextKinds) as Field[]) {
+    if (!local[field] && !previous[field] && !saved[field]) continue;
+    const id = (item: Item) =>
+      "contextId" in item
+        ? item.contextId
+        : toKindScopedComposerContextId(contextKinds[field], item.id);
+    const merged = mergeTabItems<Item>(saved[field], local[field], previous[field]);
+    if (merged.length) fields[field] = merged;
+    else delete fields[field];
+    for (const item of merged) retained.add(id(item));
+    for (const item of previous[field] ?? []) if (!retained.has(id(item))) removed.add(id(item));
+  }
+  if (retained.size === 0 && removed.size === 0) {
+    return local.prompt === previous.prompt ? saved.prompt : local.prompt;
+  }
+
+  // An insertion in one tab must not undo typing in the other. Only bring back links
+  // that were present in a prompt and still have a record after both tabs' removals.
+  const useSaved =
+    local.prompt === previous.prompt ||
+    (saved.prompt !== previous.prompt &&
+      stripInlineContextReferences(local.prompt).trimEnd() ===
+        stripInlineContextReferences(previous.prompt).trimEnd());
+  let prompt = useSaved ? saved.prompt : local.prompt;
+  for (const id of removed) prompt = removeInlineContextReference(prompt, id).prompt;
+  const additions = collectComposerContextReferences(useSaved ? local.prompt : saved.prompt).filter(
+    (ref) => retained.has(ref.contextId),
+  );
+  return ensureInlineContextReferences(prompt, additions);
+}
+
 function mergeDraftContent(
   draft: PersistedComposerThreadDraftState | undefined,
   previous: PersistedComposerThreadDraftState | undefined,
@@ -205,20 +263,18 @@ function mergeDraftContent(
       return saved;
     return draft;
   }
-  const { prompt, files, attachments, ...edits } = draft ?? emptyDraft;
-  const {
-    prompt: oldText,
-    files: oldFiles,
-    attachments: oldImages,
-    ...before
-  } = previous ?? emptyDraft;
-  const { prompt: text, files: otherFiles, attachments: images, ...other } = saved ?? emptyDraft;
-  const mergedFiles = mergeTabItems(otherFiles, files, oldFiles);
+  const local = draft ?? emptyDraft;
+  const before = previous ?? emptyDraft;
+  const other = saved ?? emptyDraft;
+  const fields = mergeTabRecord<unknown>(other, local, before);
+  const prompt = mergeDraftContexts(local, before, other, fields);
+  const files = mergeTabItems(other.files, local.files, before.files);
+  if (files.length === 0) delete fields.files;
   const merged = {
-    ...mergeTabRecord<unknown>(other, edits, before),
-    prompt: prompt === oldText ? text : prompt,
-    attachments: mergeTabItems(images, attachments, oldImages),
-    ...(mergedFiles.length > 0 && { files: mergedFiles }),
+    ...fields,
+    prompt,
+    attachments: mergeTabItems(other.attachments, local.attachments, before.attachments),
+    ...(files.length > 0 && { files }),
   };
   return Equal.equals(merged, emptyDraft) ? undefined : merged;
 }

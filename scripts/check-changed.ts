@@ -371,6 +371,7 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const tests = new Set(code.filter((file) => TEST.test(file)));
+  const sources: string[] = [];
   const unmatched: string[] = [];
   for (const file of code) {
     let covered = TEST.test(file) || (featureSuites[file]?.length ?? 0) > 0;
@@ -396,19 +397,23 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
         covered = true;
       }
     }
-    if (!covered && /^(apps|packages)\/[^/]+\/src\//.test(file)) unmatched.push(file);
+    if (CODE.test(file) && !TEST.test(file) && /^(apps|packages)\/[^/]+\/src\//.test(file)) {
+      sources.push(file);
+      if (!covered) unmatched.push(file);
+    }
   }
-  if (unmatched.length) {
-    const roots = [...new Set(unmatched.map((file) => file.split("/").slice(0, 3).join("/")))];
+  if (sources.length) {
+    const roots = [...new Set(sources.map((file) => file.split("/").slice(0, 3).join("/")))];
     const candidates = (yield* gitPaths(root, "ls-files", [
       "--cached",
       "--others",
       "--exclude-standard",
       "--",
       ...roots,
-    ])).filter((file) => TEST.test(file));
+    ])).filter((file) => TEST.test(file) && !tests.has(file));
     if (candidates.length) {
-      for (const file of yield* directImportTests(root, unmatched, candidates)) tests.add(file);
+      for (const file of yield* directImportTests(root, sources, unmatched, candidates))
+        tests.add(file);
     }
   }
   return tests;

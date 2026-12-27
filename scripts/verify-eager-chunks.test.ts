@@ -53,6 +53,16 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
       "workspace.js",
     ]);
     assert.deepStrictEqual(thread.styles, ["base.css", "thread.css", "view.css"]);
+    const extra = Array.from({ length: 100 }, (_, index) => `piece-${index}.js`);
+    const fragmented = {
+      ...threadManifest,
+      ...Object.fromEntries(extra.map((file) => [file, { file }])),
+      view: { file: "view.js", imports: extra },
+    };
+    assert.match(
+      String(yield* eagerChunkFiles(fragmented, "thread").pipe(Effect.flip)),
+      /thread startup chunk budget/i,
+    );
     for (const lazy of [
       "src/components/files/AttachmentFilePreview.tsx",
       "src/components/chat/ThreadDetailsPrRows.tsx",

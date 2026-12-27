@@ -117,7 +117,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import { directoryCandidateNames } from "@liverary/shared/directoryEntries";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
+
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
@@ -392,6 +392,13 @@ import {
   isClaudeTaskNotificationOriginResult,
   isClaudeEmptyTaskNotificationSuccess,
 } from "./claudeSdkMessages.ts";
+import {
+  type ClaudeWorkflowMemberState,
+  projectMemberChange,
+  isClaudeTranscriptTurnEnd,
+  isClaudeTranscriptConversationLine,
+  claudeTranscriptReply,
+} from "./claudeWorkflowMembers.ts";
 
 export { CLAUDE_PROVIDER, CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL };
 export { CLAUDE_DEFAULT_INSTANCE_ID } from "./ClaudeAdapterSupport.ts";
@@ -1164,45 +1171,6 @@ interface ClaudeSubagentProjectionTarget {
   readonly stopRequestedAt?: number | undefined;
 }
 
-/** Claude writes blocks separately with stop_reason null until the last.
- * Missing stop_reason keeps the turn open; pre-tool text is not the reply. */
-function isClaudeTranscriptTurnEnd(entry: unknown): boolean {
-  if (field(entry, "type") !== "assistant") return false;
-  const stopReason = field(field(entry, "message"), "stop_reason");
-  return typeof stopReason === "string" && stopReason !== "tool_use";
-}
-
-function isClaudeTranscriptConversationLine(
-  entry: unknown,
-): entry is SDKAssistantMessage | SDKUserMessage {
-  const type = field(entry, "type");
-  const content = field(field(entry, "message"), "content");
-  return (
-    typeof field(entry, "uuid") === "string" &&
-    ((type === "assistant" && Array.isArray(content)) ||
-      (type === "user" && (Array.isArray(content) || typeof content === "string")))
-  );
-}
-
-/** Folds transcript lines into the closing reply: the text of the last message, unless other work follows it. */
-function claudeTranscriptReply(
-  reply: { readonly messageId: unknown; readonly text: string } | undefined,
-  line: unknown,
-) {
-  if (!isClaudeTranscriptConversationLine(line)) return reply;
-  const text = line.type === "assistant" ? textFromClaudeContent(line.message.content) : "";
-  if (line.type !== "assistant" || text.length === 0) return undefined;
-  const messageId: unknown = line.message.id;
-  // Claude writes the blocks of one message as separate lines.
-  return {
-    messageId,
-    text:
-      typeof messageId === "string" && messageId === reply?.messageId
-        ? `${reply.text}\n${text}`
-        : text,
-  };
-}
-
 interface PendingClaudeSubagentLaunch {
   readonly model?: string;
   readonly effort?: string;
@@ -1552,34 +1520,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         const selectionApplyLock = yield* Semaphore.make(1);
         const awaitSelectionApply = selectionApplyLock.withPermits(1)(Effect.void);
         // Members can finish after the launching turn; retain state to emit each transition once.
-        const workflowMemberStates = yield* Ref.make(
-          new Map<
-            string,
-            {
-              readonly status: OrchestrationV2Subagent["status"];
-              readonly attempt: number;
-              readonly transcriptReadAttempts: number;
-              readonly finalTranscriptRead: boolean;
-              readonly agentId: string | undefined;
-              readonly transcriptCursor: WorkflowAgentTranscriptCursor;
-              readonly transcriptMetadata: WorkflowAgentMetadata;
-              // Kept only while more of the transcript can still be read.
-              readonly reusedReply: ReturnType<typeof claudeTranscriptReply>;
-              readonly nextItemOrdinal: number;
-              readonly toolCalls: Map<string, ActiveClaudeToolCall>;
-              readonly textShown: boolean;
-              readonly turnEnded: boolean;
-              readonly resultShown: boolean;
-              readonly result: string | undefined;
-              readonly label: string;
-              readonly prompt: string;
-              readonly model: string;
-              readonly createdAt: DateTime.Utc;
-              readonly startedAt: DateTime.Utc | null;
-              readonly completedAt: DateTime.Utc | null;
-            }
-          >(),
-        );
+        const workflowMemberStates = yield* Ref.make(new Map<string, ClaudeWorkflowMemberState>());
         const interruptedTurns = yield* Ref.make(new Set<OrchestrationV2ProviderTurn["id"]>());
         const steeredTurns = yield* Ref.make(new Set<OrchestrationV2ProviderTurn["id"]>());
         const queryContext = yield* Ref.make<ClaudeLiveQueryContext | null>(null);
@@ -3363,59 +3304,34 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             const memberKey = `${input.coordinator.childThreadId}:agent:${member.index}`;
             const previous = seen.get(memberKey);
             const stopRequestedAt = workflowStops.get(taskId)?.requestedAt;
-            const status =
-              (member.state === "queued" || member.state === "running") &&
-              input.coordinator.task.status !== "running"
-                ? input.coordinator.task.status
-                : member.state === "queued"
-                  ? "pending"
-                  : member.stopped === true
-                    ? "cancelled"
-                    : member.state;
-            const settled = status !== "pending" && status !== "running";
-            if (input.runningMembersOnly === true && status !== "running") continue;
-            const prompt = member.prompt ?? member.label;
-            const model = member.model ?? parentThread.modelSelection.model;
-            const attempt = member.attempt ?? previous?.attempt ?? 1;
-            const restarted = previous !== undefined && attempt > previous.attempt;
-            const createdAt = previous?.createdAt ?? now;
-            const startedAt =
-              status === "pending"
-                ? null
-                : member.startedAt !== undefined
-                  ? DateTime.makeUnsafe(member.startedAt)
-                  : ((restarted ? null : previous?.startedAt) ??
-                    (status === "running" ? now : null));
-            const completedAt = settled
-              ? member.completedAt !== undefined
-                ? DateTime.makeUnsafe(member.completedAt)
-                : ((restarted ? null : previous?.completedAt) ?? now)
-              : null;
-            const changed =
-              restarted ||
-              previous?.status !== status ||
-              !Equal.equals(previous?.startedAt, startedAt) ||
-              !Equal.equals(previous?.completedAt, completedAt) ||
-              previous?.result !== member.result ||
-              previous?.label !== member.label ||
-              previous?.prompt !== prompt ||
-              previous?.model !== model;
-            const agentId = member.agentId;
-            // A reused answer's transcript is the earlier run's: its lines derive that run's item ids, so only the closing reply is taken.
-            const ownsTranscript = member.cached !== true;
-            const readTranscript =
-              settled &&
-              transcriptDir !== undefined &&
-              agentId !== undefined &&
-              (input.coordinator.task.status === "running"
-                ? (restarted ? 0 : (previous?.transcriptReadAttempts ?? 0)) < 3
-                : restarted || previous?.finalTranscriptRead !== true);
-            const readLiveTranscript =
-              ownsTranscript &&
-              status === "running" &&
-              transcriptDir !== undefined &&
-              agentId !== undefined;
-            if (!changed && !readTranscript && !readLiveTranscript) continue;
+            const change = projectMemberChange(
+              member,
+              previous,
+              {
+                status: input.coordinator.task.status,
+                model: parentThread.modelSelection.model,
+                runningMembersOnly: input.runningMembersOnly === true,
+                transcriptDir,
+              },
+              now,
+            );
+            if (!change) continue;
+            const {
+              status,
+              settled,
+              prompt,
+              model,
+              attempt,
+              restarted,
+              createdAt,
+              startedAt,
+              completedAt,
+              changed,
+              agentId,
+              ownsTranscript,
+              readTranscript,
+              readLiveTranscript,
+            } = change;
 
             const nodeId = idAllocator.derive.nodeFromProviderItem({
               driver: CLAUDE_PROVIDER,

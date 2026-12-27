@@ -6,6 +6,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { chromium } from "playwright";
+import { threadStartupEntries } from "./verify-eager-chunks.ts";
 
 const distDir = NodeURL.fileURLToPath(new URL("../dist/", import.meta.url));
 const origin = "http://liverary-boot.test";
@@ -65,14 +66,34 @@ try {
     const manifest: Record<string, { file: string; name?: string }> = JSON.parse(
       NodeFS.readFileSync(NodePath.join(distDir, ".vite", "manifest.json"), "utf8"),
     );
+    // Import the same three views the desktop client preloads when reopening a thread.
+    const entries = threadStartupEntries.map((key) => {
+      const chunk = manifest[key];
+      NodeAssert.ok(chunk, "Missing thread entry " + key);
+      return chunk.file;
+    });
+    const loaded = await page.evaluate(async (files) => {
+      performance.clearResourceTimings();
+      const start = performance.now();
+      await Promise.all(files.map((file) => import("/" + file)));
+      const ms = Math.round(performance.now() - start);
+      const scripts = performance
+        .getEntriesByType("resource")
+        .filter((resource) => resource.name.endsWith(".js"));
+      return { ms, count: scripts.length };
+    }, entries);
+    console.log(
+      `Thread views loaded in Chromium (${loaded.count} additional JS requests, ${loaded.ms} ms).`,
+    );
+
     for (const language of ["cpp", "emacs-lisp"]) {
-      const entries = new Set(
+      const grammars = new Set(
         Object.values(manifest)
           .filter((asset) => asset.name === language && asset.file.endsWith(".js"))
           .map((asset) => asset.file),
       );
-      NodeAssert.ok(entries.size > 0, "Missing syntax grammar for " + language);
-      for (const entry of entries) {
+      NodeAssert.ok(grammars.size > 0, "Missing syntax grammar for " + language);
+      for (const entry of grammars) {
         const names = await page.evaluate(async (file) => {
           const exports: Record<string, unknown> = await import("/" + file);
           return Object.values(exports)

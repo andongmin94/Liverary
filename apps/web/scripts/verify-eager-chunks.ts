@@ -20,6 +20,12 @@ const documentBudget = { raw: 850_000, gzip: 285_000 };
 // Electron preloads these three views when reopening a thread (see src/main.tsx).
 // Include the startup graph once so moving code between entries cannot bypass the limit.
 const threadBudget = { raw: 9_270_000, gzip: 3_045_000 };
+const maxThreadChunks = 100;
+export const threadStartupEntries = [
+  "src/routes/_chat.tsx?tsr-split=component",
+  "src/components/WorkspaceShell.tsx",
+  "src/components/ThreadRouteView.tsx",
+];
 
 const Manifest = Schema.Record(
   Schema.String,
@@ -75,13 +81,7 @@ export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(fu
   const files = new Set<string>();
   const styles = new Set<string>();
   const pending = ["src/main.tsx"];
-  if (route === "thread") {
-    pending.push(
-      "src/routes/_chat.tsx?tsr-split=component",
-      "src/components/WorkspaceShell.tsx",
-      "src/components/ThreadRouteView.tsx",
-    );
-  }
+  if (route === "thread") pending.push(...threadStartupEntries);
   for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
     if (eager.has(key)) continue;
     const chunk = manifest[key];
@@ -94,6 +94,11 @@ export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(fu
     pending.push(...(chunk.imports ?? []));
   }
   if (route === "thread") {
+    if (files.size > maxThreadChunks) {
+      return yield* Effect.fail(
+        `Exceeded the thread startup chunk budget (${files.size}/${maxThreadChunks} including main).`,
+      );
+    }
     const deferred = {
       "Attachment preview": manifest["src/components/files/AttachmentFilePreview.tsx"],
       "Pull request details": manifest["src/components/chat/ThreadDetailsPrRows.tsx"],
@@ -177,6 +182,9 @@ export const verifyEagerChunks = Effect.fn("verifyEagerChunks")(function* () {
   const base = new Set([...files, ...styles]);
   const { raw: rawBytes, gzip } = yield* checkStartupBytes(dist, [...base]);
   const thread = yield* eagerChunkFiles(manifest, "thread");
+  yield* Console.log(
+    `Thread startup loads ${thread.files.length} JS chunks including main (budget ${maxThreadChunks}).`,
+  );
   const extra = [...new Set([...thread.files, ...thread.styles])].filter((file) => !base.has(file));
   const total = yield* checkStartupBytes(dist, extra, threadBudget, "Thread startup JS and CSS", {
     raw: rawBytes,

@@ -661,6 +661,13 @@ export default defineConfig(({ command, mode }) => {
                 entriesAware: true,
                 entriesAwareMergeThreshold: 35_000,
               },
+              // Merge small shared modules from the thread route with their closest consumers.
+              {
+                name: "thread",
+                test: /[/\\]components[/\\]ThreadRouteView\.tsx$/,
+                entriesAware: true,
+                entriesAwareMergeThreshold: 18_000,
+              },
             ],
           },
           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
