@@ -254,6 +254,7 @@ describe("check:changed", () => {
     for (const [file, suite] of [
       [server + "ProviderTurnStartService.ts", "apps/server/stories/ProviderTurnStart.story.ts"],
       [server + "RunExecutionService.ts", "apps/server/stories/RunExecution.story.ts"],
+      [components + "BranchPicker.tsx", components + "WorktreeBaseBranchPicker.browser.test.tsx"],
       [components + "OpenCommandPaletteDialog.tsx", components + "CommandPalette.browser.test.tsx"],
       [components + "chat/ChatComposer.tsx", components + "ChatView.browser.test.tsx"],
       ["apps/web/src/lib/storage.ts", "apps/web/src/rightPanelStore.test.ts"],
@@ -267,6 +268,8 @@ describe("check:changed", () => {
         components + "ComposerPromptEditorTiptap.input.browser.test.tsx",
         components + "ComposerPromptEditorTiptap.citationDraft.browser.test.tsx",
         components + "ComposerPromptEditorTiptap.ios.browser.test.tsx",
+        components + "RightPanelTabs.browser.test.tsx",
+        components + "chat/ThreadDetailsPanel.browser.test.tsx",
         components + "chat/timelineViewport.browser.test.tsx",
       ]),
     );

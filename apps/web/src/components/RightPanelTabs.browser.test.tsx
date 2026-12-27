@@ -11,6 +11,11 @@ import { act, render } from "../../test/render";
 import { RightPanelTabs, type RightPanelTabsProps } from "./RightPanelTabs";
 import { subscribePreviewAction } from "./preview/previewActionBus";
 
+await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
+});
+
 const navigateHistory = vi.hoisted(() => vi.fn());
 const showContextMenu = vi.hoisted(() => vi.fn());
 vi.mock("../navigationHistory", () => ({ canNavigateHistory: () => true, navigateHistory }));

@@ -18,6 +18,11 @@ import { page } from "vite-plus/test/browser";
 const decodeIssueLink = Schema.decodeUnknownSync(ThreadIssueLink);
 const SCRATCH_ROOT = "/home/user/.liverary/scratch";
 
+await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
+});
+
 const state = vi.hoisted(() => ({
   workspaceRoot: "",
   folder: "",

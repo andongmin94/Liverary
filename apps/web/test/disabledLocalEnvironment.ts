@@ -6,9 +6,15 @@ export function disableLocalEnvironment() {
   vi.stubGlobal("desktopBridge", {
     getLocalEnvironmentEnabled: () => false,
     getAppBranding: () => null,
+    getClientPlatform: () => "linux",
+    onMenuAction: () => () => {},
     getClientSettings: () => Promise.resolve(null),
   } satisfies Pick<
     DesktopBridge,
-    "getLocalEnvironmentEnabled" | "getAppBranding" | "getClientSettings"
+    | "getLocalEnvironmentEnabled"
+    | "getAppBranding"
+    | "getClientSettings"
+    | "getClientPlatform"
+    | "onMenuAction"
   >);
 }

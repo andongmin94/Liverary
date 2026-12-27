@@ -417,6 +417,10 @@ const featureSuites: Readonly<Record<string, readonly string[]>> = {
     "apps/server/src/workflows/WorkflowRuntime.test.ts",
     "apps/server/src/workflows/Workflows.test.ts",
   ],
+  [components + "BranchPicker.tsx"]: [
+    components + "WorktreeBaseBranchPicker.browser.test.tsx",
+    components + "chat/ThreadDetailsPanel.browser.test.tsx",
+  ],
   [components + "BranchToolbarBranchSelector.tsx"]: [
     components + "BranchToolbar.logic.test.ts",
     components + "Sidebar.browser.test.tsx",
@@ -590,6 +594,8 @@ const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "ComposerPromptEditorTiptap.input.browser.test.tsx",
     components + "ComposerPromptEditorTiptap.citationDraft.browser.test.tsx",
     components + "ComposerPromptEditorTiptap.ios.browser.test.tsx",
+    components + "RightPanelTabs.browser.test.tsx",
+    components + "chat/ThreadDetailsPanel.browser.test.tsx",
     components + "chat/timelineViewport.browser.test.tsx",
   ],
   "apps/web/test/fakeEnvironment.ts": [
