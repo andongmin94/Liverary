@@ -3,6 +3,9 @@ import type { PullRequestDetailView } from "@liverary/contracts/pullRequest";
 import { SourceControlProviderKind } from "@liverary/contracts/sourceControl";
 import { expect, it, vi } from "vite-plus/test";
 
+// These rows use fixture data and have no local server to discover.
+vi.mock(import("~/localEnvironment"), () => ({ isLocalEnvironmentDisabled: () => true }));
+
 const linkState = vi.hoisted(() => ({
   openLink: vi.fn(async () => {}),
   useOpenLink: vi.fn(),

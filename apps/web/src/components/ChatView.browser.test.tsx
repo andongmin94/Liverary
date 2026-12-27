@@ -371,6 +371,7 @@ it.each([
 });
 
 it("a first New worktree send reaches launch while Git status is pending", async () => {
+  await using _viewport = await useViewport();
   using _environment = installFakeEnvironment([]);
   using _refs = answerRpc(WS_METHODS.vcsListRefs, () =>
     Effect.succeed({
@@ -1857,7 +1858,9 @@ it("opening the right panel keeps the chat on screen", async () => {
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
 
-  act(() => useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "diff"));
+  await act(() =>
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "diff"),
+  );
 
   // The chat once rendered forever here, and the app's error screen replaced both.
   await vi.waitFor(() =>
@@ -2110,7 +2113,7 @@ it("/fork in an embedded side chat forks from its last completed response", asyn
   using _environment = installFakeEnvironment([parent, sideChat], { acceptCommands: true });
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${parent.id}`);
   await expect.element(page.getByText(`Answer 0 for ${parent.id}.`)).toBeVisible();
-  act(() => useRightPanelStore.getState().openThread(parentRef, sideChat.id));
+  await act(() => useRightPanelStore.getState().openThread(parentRef, sideChat.id));
   await expect.element(page.getByText(`Answer 0 for ${sideChat.id}.`)).toBeVisible();
 
   const sideEditor = page.getByTestId("side-thread-pane").getByTestId("composer-editor");

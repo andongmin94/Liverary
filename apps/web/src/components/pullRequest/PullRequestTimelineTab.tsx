@@ -916,6 +916,23 @@ const timelineScrollTopByScopeKey = new Map<string, number>();
 // Opened and closed conversations, by row key: their height decides where a scroll position lands.
 const timelineDisclosureByScopeKey = new Map<string, Map<string, boolean>>();
 
+// Legend measures rows and changes the container height during resize delivery.
+// Follow its measured size and align once the new row positions reach the DOM.
+function watchTimelineSize(list: LegendListRef, align: () => void) {
+  let frame: number | null = null;
+  const stop = list.getState().listen("totalSize", () => {
+    if (frame !== null) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      align();
+    });
+  });
+  return () => {
+    stop();
+    if (frame !== null) cancelAnimationFrame(frame);
+  };
+}
+
 export function PullRequestTimelineTab({
   revealUrl,
   onRevealSettled,
@@ -1012,7 +1029,14 @@ export function PullRequestTimelineTab({
     void list.scrollToIndex({ index: targetIndex, viewPosition: 0, animated: false }).then(() => {
       const scroller = list.getScrollableNode();
       const node = scroller?.querySelector<HTMLElement>("[data-pr-link-target=true]");
-      if (scroller && node) stopHolding.current = holdLinkedNodeInView(node, scroller, () => 16);
+      if (scroller && node) {
+        stopHolding.current = holdLinkedNodeInView(
+          node,
+          scroller,
+          () => 16,
+          (align) => watchTimelineSize(list, align),
+        );
+      }
       onRevealSettled?.(url);
     });
   });

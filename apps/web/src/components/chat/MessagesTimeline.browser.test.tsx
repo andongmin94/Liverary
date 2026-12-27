@@ -65,7 +65,13 @@ import { TimelineRowCtx } from "./timelineRowContext";
 import { collectThreadFindRanges } from "./threadFindHighlights";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
+import { mirrorDocumentStyles } from "../../threadPopoutStore";
 import { formatComposerContextReference } from "@liverary/shared/composerContextReferences";
+
+// These rows use fixture data and have no local server to discover.
+vi.mock(import("~/localEnvironment"), () => ({
+  isLocalEnvironmentDisabled: () => window.desktopBridge?.getLocalEnvironmentEnabled() !== true,
+}));
 
 const environmentQuery = vi.hoisted(() => ({
   error: "Pull request not found" as string | null,
@@ -685,12 +691,16 @@ describe("MessagesTimeline work rows", () => {
     // and while scrollToOffset temporarily clears Legend's isFollowingEnd.
     const newestRow = viewport.querySelectorAll<HTMLElement>("[data-timeline-row-id]");
     const lastRow = newestRow[newestRow.length - 1]!;
+    const pinnedScroll = vi.fn();
+    viewport.addEventListener("scroll", pinnedScroll, { once: true });
     expect(
       await distanceAfterResize(() => {
         lastRow.style.paddingBottom = "180px";
         container.style.height = "300px";
       }),
     ).toBeLessThan(2);
+    // Let the pinned scroll land before starting a second resize in its own layout pass.
+    await vi.waitFor(() => expect(pinnedScroll).toHaveBeenCalled());
     expect(
       await distanceAfterResize(() => {
         void props.listRef.current!.scrollToOffset({
@@ -2955,6 +2965,7 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
   const popoutWindow = window.open("about:blank", "", "popup,width=480,height=320");
   if (popoutWindow === null) throw new Error("expected pop-out window to open");
   using _popout = { [Symbol.dispose]: () => popoutWindow.close() };
+  using _styles = { [Symbol.dispose]: mirrorDocumentStyles(popoutWindow.document) };
   const items = Array.from({ length: 4 }, (_, index) => ({
     id: `turn-${index}`,
     rowIndex: index,
@@ -3047,6 +3058,7 @@ it("captures rendered opening text when replying to a formatted response in a th
   const popoutWindow = window.open("about:blank", "", "popup,width=640,height=480");
   if (popoutWindow === null) throw new Error("expected pop-out window to open");
   using _popout = { [Symbol.dispose]: () => popoutWindow.close() };
+  using _styles = { [Symbol.dispose]: mirrorDocumentStyles(popoutWindow.document) };
 
   const markdown = "## Summary\n\nFixed **clamp** in [foo.ts](https://example.com).";
   const at = DateTime.makeUnsafe(CREATED_AT);
@@ -3108,6 +3120,7 @@ it("focuses the secret input and respects owning-window text selection in a thre
   const popoutWindow = window.open("about:blank", "", "popup,width=640,height=480");
   if (popoutWindow === null) throw new Error("expected pop-out window to open");
   using _popout = { [Symbol.dispose]: () => popoutWindow.close() };
+  using _styles = { [Symbol.dispose]: mirrorDocumentStyles(popoutWindow.document) };
   // Matches threadPopoutStore.ts:makeNodesWithThisDocument so React nodes stay instanceof Element.
   Object.defineProperties(popoutWindow.document, {
     createElement: { value: document.createElement.bind(document) },

@@ -143,7 +143,7 @@ function windowControlsOverlayOf(view: Window | null): WindowControlsOverlay | u
  * Copies this page's styles and root attributes into `child`, and keeps them current. The `wco`
  * class is the child's own: each window reports whether its native buttons cover its page.
  */
-function mirrorDocumentStyles(child: Document): () => void {
+export function mirrorDocumentStyles(child: Document): () => void {
   const copies = new Map<Node, Node>();
   const overlay = windowControlsOverlayOf(child.defaultView);
   const syncHead = () => {

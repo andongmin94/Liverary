@@ -12,6 +12,8 @@ export function holdLinkedNodeInView(
   node: HTMLElement,
   scroller: HTMLElement,
   offset: () => number,
+  onResize: (align: () => void) => () => void = (align) =>
+    observeResize([...scroller.children], align),
 ): () => void {
   const controller = new AbortController();
   const stop = () => {
@@ -23,7 +25,7 @@ export function holdLinkedNodeInView(
     scroller.scrollTop +=
       node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset();
   };
-  const unobserve = observeResize([...scroller.children], align);
+  const unobserve = onResize(align);
   for (const type of USER_SCROLL_INTENT) {
     scroller.addEventListener(type, stop, { passive: true, signal: controller.signal });
   }

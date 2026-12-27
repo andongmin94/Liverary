@@ -982,6 +982,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ...(restoringAlwaysRender?.indices ?? []),
     ...timelineRowSpanIndices(rows, selectedRowIds),
   ];
+  // Legend caps its initial pool at the data length when fewer than 32 rows are
+  // loaded. Allow room for compact rows as history arrives, while keeping the
+  // usual estimate for populated threads so offscreen media can unmount.
+  const [initialRowEstimate] = useState(() => (rows.length < 32 ? 48 : 90));
   // Screen readers can only reach headings in the DOM. Keeping the first and
   // last messages mounted lets heading navigation wrap to either end.
   const firstMessageRow = rows.find(isMessageRow);
@@ -1855,7 +1859,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
               keyExtractor={keyExtractor}
               getItemType={getItemType}
               renderItem={renderItem}
-              estimatedItemSize={90}
+              estimatedItemSize={initialRowEstimate}
               initialScrollAtEnd={!findActive && citationRequest === null && !opensAwayFromEnd}
               // Legend needs a data refresh to mount new pins without a scroll event.
               dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
