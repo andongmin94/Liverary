@@ -2333,6 +2333,7 @@ describe("MessagesTimeline thread find", () => {
     });
   });
   it("reveals find's match, not the remembered row, on a thread it switches to", async () => {
+    using errors = vi.spyOn(console, "error");
     setup();
     const base = baseProps();
     const other = "environment-local:thread-find-open-match";
@@ -2372,6 +2373,7 @@ describe("MessagesTimeline thread find", () => {
       expect(top).toBeGreaterThanOrEqual(bounds.top);
       expect(top).toBeLessThan(bounds.bottom);
     });
+    expect(errors).not.toHaveBeenCalled();
   });
 });
 

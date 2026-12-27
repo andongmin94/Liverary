@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { attachTimelineViewport, navigationReleasesFollow } from "./timelineViewport";
+
+await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
+});
 
 describe("attachTimelineViewport", () => {
   it("hears upward wheel and keyboard navigation in the thread pop-out's DOM", () => {

@@ -415,6 +415,12 @@ const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "ChatView.previewAttach.browser.test.tsx",
   ],
   [components + "chat/useChatFileSurfaces.ts"]: filePanelSuites,
+  "apps/web/test/disabledLocalEnvironment.ts": [
+    components + "ComposerPromptEditorTiptap.input.browser.test.tsx",
+    components + "ComposerPromptEditorTiptap.citationDraft.browser.test.tsx",
+    components + "ComposerPromptEditorTiptap.ios.browser.test.tsx",
+    components + "chat/timelineViewport.browser.test.tsx",
+  ],
   "apps/web/test/fakeEnvironment.ts": [
     ...filePanelSuites,
     components + "ChatView.previewAttach.browser.test.tsx",

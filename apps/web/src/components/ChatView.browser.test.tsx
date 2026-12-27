@@ -810,6 +810,7 @@ it("a file picked after the phone composer collapses still attaches", async () =
 });
 
 it("a stashed prompt ending in a file chip restores with the chip", async () => {
+  using errors = vi.spyOn(console, "error");
   using _environment = installFakeEnvironment([]);
   const draftId = DraftId.make("draft-28338");
   const drafts = useComposerDraftStore.getState();
@@ -832,6 +833,7 @@ it("a stashed prompt ending in a file chip restores with the chip", async () => 
   await vi.waitFor(() => expect(editor.element().textContent).toContain("Check"));
   expect(editor.element().textContent).not.toContain("[package.json](package.json)");
   await expect.element(chip).toBeVisible();
+  expect(errors).not.toHaveBeenCalled();
 });
 
 async function pasteUploadedScreenshot(threadId: ThreadId) {

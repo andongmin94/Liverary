@@ -3,7 +3,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { expect } from "vite-plus/test";
+import { expect, vi } from "vite-plus/test";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Option from "effect/Option";
 import { assert, describe, it } from "@effect/vitest";
@@ -252,6 +252,14 @@ describe("check:changed", () => {
     );
     const components = "apps/web/src/components/";
     const editor = await select([components + "ComposerPromptEditorTiptap.tsx"]);
+    expect(await select(["apps/web/test/disabledLocalEnvironment.ts"])).toEqual(
+      new Set([
+        components + "ComposerPromptEditorTiptap.input.browser.test.tsx",
+        components + "ComposerPromptEditorTiptap.citationDraft.browser.test.tsx",
+        components + "ComposerPromptEditorTiptap.ios.browser.test.tsx",
+        components + "chat/timelineViewport.browser.test.tsx",
+      ]),
+    );
     expect(editor).toContain(components + "ChatView.browser.test.tsx");
     expect(editor).toContain(components + "ChatView.previewAttach.browser.test.tsx");
     const panels = [
@@ -399,10 +407,13 @@ describe("check:changed", () => {
     "unrecognized-config.json",
   ])("tests every package when shared setup or an unknown path %s changes", (file) => {
     const packages = readWorkspace();
+    // The CLI reports the reason for a full run to stderr. Check its entire output.
+    using output = vi.spyOn(console, "error").mockImplementation(() => {});
     assert.deepStrictEqual(
       decide([file], packages).affected,
       packages.map(({ name }) => name).sort(),
     );
+    assert.deepStrictEqual(output.mock.calls, [[`Runs everything: ${file}`]]);
   });
 });
 
