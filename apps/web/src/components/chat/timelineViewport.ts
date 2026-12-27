@@ -22,17 +22,24 @@ import {
  */
 export type TimelineListOpening =
   | { readonly mounted: false }
-  | { readonly mounted: true; readonly identity: string | null };
+  | {
+      readonly mounted: true;
+      readonly identity: string | null;
+      readonly initialScrollAtEnd: boolean;
+    };
 
 export function nextListOpening(
   current: TimelineListOpening,
   listMounted: boolean,
   identity: string,
+  initialScrollAtEnd: boolean,
 ): TimelineListOpening {
   if (!listMounted) return current.mounted ? { mounted: false } : current;
-  if (!current.mounted) return { mounted: true, identity };
+  if (!current.mounted) return { mounted: true, identity, initialScrollAtEnd };
   if (current.identity !== null && current.identity !== identity) {
-    return { mounted: true, identity: null };
+    // Changing Legend's initial offset on an already mounted list recalculates row
+    // sizes during render. Subsequent navigation belongs to the position restore.
+    return { ...current, identity: null };
   }
   return current;
 }

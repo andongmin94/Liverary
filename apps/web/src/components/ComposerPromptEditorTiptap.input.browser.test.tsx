@@ -38,6 +38,11 @@ import {
   type ComposerPromptEditorProps,
 } from "./ComposerPromptEditorTiptap";
 
+await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
+});
+
 vi.mock(import("../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const { compileResolvedKeybindingsConfig, DEFAULT_KEYBINDINGS } =
@@ -501,8 +506,10 @@ it("collects a typed draft's context references once per keystroke", async () =>
     "~~~",
     `Then ${chip("c")}`,
   ].join("\n");
+  using errors = vi.spyOn(console, "error");
   await using screen = await mountEditor(value);
   const { editor } = screen;
+  expect(errors.mock.calls.some(([message]) => String(message).includes("flushSync"))).toBe(false);
   await act(async () => {
     editor.commands.focus("end");
   });

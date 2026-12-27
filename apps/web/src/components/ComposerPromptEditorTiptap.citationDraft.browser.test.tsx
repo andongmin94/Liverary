@@ -4,7 +4,7 @@ import {
   withAssistantCitationComment,
 } from "@liverary/shared/assistantCitations";
 import { createRef, useState } from "react";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -14,6 +14,11 @@ import {
   ComposerPromptEditorTiptap as ComposerPromptEditor,
   type ComposerPromptEditorHandle,
 } from "./ComposerPromptEditorTiptap";
+
+await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
+});
 
 const citation = {
   version: 1 as const,

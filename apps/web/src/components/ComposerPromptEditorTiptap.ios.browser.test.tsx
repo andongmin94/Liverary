@@ -8,6 +8,11 @@ import {
   type ComposerPromptEditorHandle,
 } from "./ComposerPromptEditorTiptap";
 
+await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
+});
+
 // ProseMirror picks its iOS Enter path when its module is first evaluated, so this file reports
 // iPadOS Safari's identity (Mac UA, MacIntel, touch points) before any import runs.
 vi.hoisted(() => {

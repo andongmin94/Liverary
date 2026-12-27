@@ -68,7 +68,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, type ReactRenderer, useEditor } from "@tiptap/react";
 
 import {
   clampCollapsedComposerCursor,
@@ -1166,6 +1166,19 @@ const questionAnswerKey = (draftKey: string) => `${draftKey}\u0000answer`;
 // A question answer is temporary, and each request starts a fresh one.
 const isPersistentDraftKey = (draftKey: string) =>
   draftKey.length > 0 && !draftKey.endsWith("\u0000answer");
+
+// Tiptap normally flushes new React node views synchronously to preserve the caret.
+// Inside a React commit, use its initial-mount path instead. ProseMirror still applies
+// the document and selection immediately, and Tiptap mounts the views in a microtask.
+function deferNodeViewsDuringCommit(editor: ReactRenderer["editor"]) {
+  if (!editor.isEditorContentInitialized) return;
+  editor.isEditorContentInitialized = false;
+  return {
+    [Symbol.dispose]() {
+      editor.isEditorContentInitialized = true;
+    },
+  };
+}
 
 function replaceSkillChips(
   editor: TiptapEditor,
@@ -2340,6 +2353,7 @@ function ComposerPromptEditorTiptapInner(
       if (replacements.length > 0) replaceSkillChips(editor, replacements);
     };
 
+    using _nodeViews = deferNodeViewsDuringCommit(editor);
     isApplyingControlledUpdateRef.current = true;
     const pendingCitation =
       !draftChanged && citationRequestRef.current?.value === value
@@ -2503,7 +2517,9 @@ function ComposerPromptEditorTiptapInner(
       (name) => composerSkillMeta(skills, name),
       (instanceId, model) => modelKeys.has(modelMentionKey(instanceId, model)),
     );
-    if (replacements.length > 0) replaceSkillChips(editor, replacements);
+    if (replacements.length === 0) return;
+    using _nodeViews = deferNodeViewsDuringCommit(editor);
+    replaceSkillChips(editor, replacements);
   }, [editor, literalText, modelKeys, skills]);
 
   // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- keeps the mounted editor's visible text anchored while its DOM width changes

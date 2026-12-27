@@ -864,14 +864,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
     parentThreadLink === null &&
     historyControls === undefined &&
     footer === null;
+  const openAtEnd = !findActive && citationRequest === null && !opensAwayFromEnd;
   const [listOpening, setListOpening] = useState<TimelineListOpening>(() =>
-    nextListOpening({ mounted: false }, !empty, listIdentityKey),
+    nextListOpening({ mounted: false }, !empty, listIdentityKey, openAtEnd),
   );
   // A fresh LegendList hides its rows until it measures them. Keep the measured
   // viewport across a cold switch, with no rows from the previous thread.
   const loading = empty && syncing && hideEmptyPlaceholder;
   const showsEmptyState = empty && !(loading && listOpening.mounted);
-  const nextOpening = nextListOpening(listOpening, !showsEmptyState, listIdentityKey);
+  const nextOpening = nextListOpening(listOpening, !showsEmptyState, listIdentityKey, openAtEnd);
   if (nextOpening !== listOpening) setListOpening(nextOpening);
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
@@ -1860,7 +1861,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
               getItemType={getItemType}
               renderItem={renderItem}
               estimatedItemSize={initialRowEstimate}
-              initialScrollAtEnd={!findActive && citationRequest === null && !opensAwayFromEnd}
+              initialScrollAtEnd={nextOpening.mounted && nextOpening.initialScrollAtEnd}
               // Legend needs a data refresh to mount new pins without a scroll event.
               dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
               {...(alwaysRender ? { alwaysRender } : {})}

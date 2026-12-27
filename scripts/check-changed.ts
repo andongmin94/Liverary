@@ -409,6 +409,11 @@ const featureSuites: Readonly<Record<string, readonly string[]>> = {
   "packages/provider-acp/src/server/adapter.ts": acpSuites,
   "packages/provider-acp/src/server/toolProjection.ts": acpSuites,
   "packages/provider-acp/src/server/subagentTranscript.ts": acpSuites,
+  // Controlled file and recording chips are restored through the full chat composer.
+  [components + "ComposerPromptEditorTiptap.tsx"]: [
+    chatViewSuite,
+    components + "ChatView.previewAttach.browser.test.tsx",
+  ],
   [components + "chat/useChatFileSurfaces.ts"]: filePanelSuites,
   "apps/web/test/fakeEnvironment.ts": [
     ...filePanelSuites,

@@ -251,6 +251,9 @@ describe("check:changed", () => {
       new Set([...acpSuites, acp + "adapter.test.ts"]),
     );
     const components = "apps/web/src/components/";
+    const editor = await select([components + "ComposerPromptEditorTiptap.tsx"]);
+    expect(editor).toContain(components + "ChatView.browser.test.tsx");
+    expect(editor).toContain(components + "ChatView.previewAttach.browser.test.tsx");
     const panels = [
       components + "ChatView.browser.test.tsx",
       components + "ChatView.fileSaves.browser.test.tsx",

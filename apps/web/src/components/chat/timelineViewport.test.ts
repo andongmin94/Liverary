@@ -13,15 +13,22 @@ describe("nextListOpening", () => {
   const unmounted: TimelineListOpening = { mounted: false };
 
   it("drops the opening once the list shows another thread, even after returning", () => {
-    const switched = nextListOpening({ mounted: true, identity: "a" }, true, "b");
-    expect(switched).toEqual({ mounted: true, identity: null });
-    expect(nextListOpening(switched, true, "a")).toBe(switched);
+    const first = nextListOpening(unmounted, true, "a", true);
+    // Find takes over on the next thread while Legend keeps its mount-time scroll mode.
+    const switched = nextListOpening(first, true, "b", false);
+    expect(switched).toEqual({ mounted: true, identity: null, initialScrollAtEnd: true });
+    expect(nextListOpening(switched, true, "a", true)).toBe(switched);
   });
 
   it("records a fresh opening after the list unmounts and remounts", () => {
-    const gone = nextListOpening({ mounted: true, identity: null }, false, "b");
+    const first = nextListOpening(unmounted, true, "a", true);
+    const gone = nextListOpening(first, false, "b", false);
     expect(gone).toEqual(unmounted);
-    expect(nextListOpening(gone, true, "b")).toEqual({ mounted: true, identity: "b" });
+    expect(nextListOpening(gone, true, "b", false)).toEqual({
+      mounted: true,
+      identity: "b",
+      initialScrollAtEnd: false,
+    });
   });
 });
 
