@@ -236,6 +236,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "RightPanelTabs.browser.test.tsx",
     components + "chat/ThreadDetailsPanel.browser.test.tsx",
     components + "chat/timelineViewport.browser.test.tsx",
+    components + "chat/ComposerAttachmentStrip.browser.test.tsx",
   ],
   "apps/web/test/fakeEnvironment.ts": [
     ...filePanelSuites,

@@ -25,6 +25,8 @@ import type { PersistedAttachmentVerification } from "@liverary/client-runtime/s
 import { useLayoutEffect } from "react";
 import { verifyStashedAttachmentUpload } from "../../lib/attachmentUploadQueue";
 
+vi.mock(import("~/localEnvironment"), () => ({ isLocalEnvironmentDisabled: () => true }));
+
 vi.mock(import("../../lib/attachmentUploadQueue"), async (importOriginal) => ({
   ...(await importOriginal()),
   verifyStashedAttachmentUpload: vi.fn(async ({ attachmentId }: { attachmentId: string }) =>

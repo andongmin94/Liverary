@@ -1,5 +1,5 @@
 import { EnvironmentId } from "@liverary/contracts/baseSchemas";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 
@@ -7,6 +7,11 @@ import { render } from "../../../test/render";
 import type { ComposerFileAttachment } from "../../composerDraftStore";
 import { DraftId } from "../../composerDraftStore";
 import { ComposerAttachmentFileList } from "./ComposerAttachmentStrip";
+
+await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
+});
 
 it("lays a right-to-left attached file name out right to left", async () => {
   const name = "تقرير المبيعات للربع الأول من السنة المالية الحالية.pdf";

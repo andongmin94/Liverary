@@ -297,6 +297,7 @@ describe("check:changed", () => {
         components + "RightPanelTabs.browser.test.tsx",
         components + "chat/ThreadDetailsPanel.browser.test.tsx",
         components + "chat/timelineViewport.browser.test.tsx",
+        components + "chat/ComposerAttachmentStrip.browser.test.tsx",
       ]),
     );
     expect(editor).toContain(components + "ChatView.browser.test.tsx");

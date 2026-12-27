@@ -2,6 +2,8 @@ import { render } from "../../../test/render";
 import { expect, it, vi } from "vite-plus/test";
 import "~/index.css";
 
+vi.mock(import("~/localEnvironment"), () => ({ isLocalEnvironmentDisabled: () => true }));
+
 const { refresh, assetUrlState } = vi.hoisted(() => ({
   refresh: vi.fn<() => Promise<string | null>>(),
   assetUrlState: vi.fn<() => import("~/assets/assetUrls").AssetUrlState>(),
