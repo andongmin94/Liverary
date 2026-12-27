@@ -28,6 +28,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import { chatViewSuite, featureSuitePaths, featureSuites } from "./check-changed-suites.ts";
+import { directImportTests } from "./check-changed-imports.ts";
 import { vitePlusCommand } from "./check-changed-command.ts";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -220,10 +221,15 @@ const runVp = Effect.fn("checkChanged.runVp")(function* (
           stderr: args[0] === "test" ? "inherit" : "pipe",
         }),
       );
-      const [output, exitCode] = yield* Effect.all(
-        [Stream.mkString(Stream.decodeText(handle.all)), handle.exitCode],
-        { concurrency: 2 },
+      // Merged pipes can put stderr before a long stdout block and hide the error in compact mode.
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [collectBytes(handle.stdout), collectBytes(handle.stderr), handle.exitCode],
+        { concurrency: "unbounded" },
       );
+      const output = [stdout, stderr]
+        .map((bytes) => bytes.toString().trimEnd())
+        .filter(Boolean)
+        .join("\n");
       return { ok: exitCode === 0, output };
     }),
   ).pipe(Effect.catch((error) => Effect.succeed({ ok: false, output: error.message })));
@@ -365,7 +371,9 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const tests = new Set(code.filter((file) => TEST.test(file)));
+  const unmatched: string[] = [];
   for (const file of code) {
+    let covered = TEST.test(file) || (featureSuites[file]?.length ?? 0) > 0;
     for (const suite of featureSuites[file] ?? []) {
       if (!(yield* fs.exists(path.join(root, suite)))) {
         return yield* Effect.fail("check:changed: missing mapped test " + suite + " for " + file);
@@ -378,12 +386,29 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
       )
     ) {
       tests.add(chatViewSuite);
+      covered = true;
     }
     const dir = path.dirname(file);
     const prefix = `${path.basename(file).replace(CODE, "")}.`;
     for (const entry of yield* fs.readDirectory(path.join(root, dir))) {
-      if (entry.startsWith(prefix) && TEST.test(entry))
+      if (entry.startsWith(prefix) && TEST.test(entry)) {
         tests.add(path.join(dir, entry).replaceAll("\\", "/"));
+        covered = true;
+      }
+    }
+    if (!covered && /^(apps|packages)\/[^/]+\/src\//.test(file)) unmatched.push(file);
+  }
+  if (unmatched.length) {
+    const roots = [...new Set(unmatched.map((file) => file.split("/").slice(0, 3).join("/")))];
+    const candidates = (yield* gitPaths(root, "ls-files", [
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--",
+      ...roots,
+    ])).filter((file) => TEST.test(file));
+    if (candidates.length) {
+      for (const file of yield* directImportTests(root, unmatched, candidates)) tests.add(file);
     }
   }
   return tests;

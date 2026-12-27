@@ -93,6 +93,22 @@ export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(fu
     for (const css of chunk.css ?? []) styles.add(css);
     pending.push(...(chunk.imports ?? []));
   }
+  if (route === "thread") {
+    const deferred = {
+      "Attachment preview": manifest["src/components/files/AttachmentFilePreview.tsx"],
+      "Pull request details": manifest["src/components/chat/ThreadDetailsPrRows.tsx"],
+      "Shell script parser": Object.values(manifest).find(
+        (chunk) => chunk.name === "shell-scripts",
+      ),
+    };
+    for (const [name, chunk] of Object.entries(deferred)) {
+      if (!chunk || files.has(chunk.file)) {
+        return yield* Effect.fail(
+          `${name} must be loaded on demand outside the thread startup graph.`,
+        );
+      }
+    }
+  }
   const catalogs = [
     ...new Set(
       Object.values(manifest)

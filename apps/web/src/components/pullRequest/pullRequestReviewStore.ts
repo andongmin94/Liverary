@@ -159,40 +159,43 @@ function mergeReviewText(
   return value === undefined && saved !== previous ? saved : value;
 }
 
+function mergeReviewDrafts(
+  state: PersistedReviewDrafts,
+  saved: PersistedReviewDrafts | undefined,
+): PersistedReviewDrafts {
+  return {
+    drafts: mergeTabRecord(
+      saved?.drafts,
+      state.drafts,
+      baseline?.drafts ?? {},
+      (items, before, other) => {
+        const comments = mergeTabItems(other, items, before);
+        return comments.length ? comments : undefined;
+      },
+    ),
+    summaries: mergeTabRecord(
+      saved?.summaries,
+      state.summaries,
+      baseline?.summaries ?? {},
+      mergeReviewText,
+    ),
+    commentBodies: mergeTabRecord(
+      saved?.commentBodies,
+      state.commentBodies,
+      baseline?.commentBodies ?? {},
+      mergeReviewText,
+    ),
+  };
+}
+
 const reviewDraftStorage: PersistStorage<PersistedReviewDrafts> = {
-  getItem: (name) => {
-    const value = readReviewDrafts(storage?.getItem(name) ?? null);
-    baseline = value?.state;
-    return value;
-  },
+  getItem: (name) => readReviewDrafts(storage?.getItem(name) ?? null),
   setItem: (name, { state }) => {
     if (!storage) return;
     try {
       // A storage event can arrive after this write. Apply only this tab's changes.
       const saved = readReviewDrafts(storage.getItem(name))?.state;
-      const merged: PersistedReviewDrafts = {
-        drafts: mergeTabRecord(
-          saved?.drafts,
-          state.drafts,
-          baseline?.drafts ?? {},
-          (items, before, other) => {
-            const comments = mergeTabItems(other, items, before);
-            return comments.length ? comments : undefined;
-          },
-        ),
-        summaries: mergeTabRecord(
-          saved?.summaries,
-          state.summaries,
-          baseline?.summaries ?? {},
-          mergeReviewText,
-        ),
-        commentBodies: mergeTabRecord(
-          saved?.commentBodies,
-          state.commentBodies,
-          baseline?.commentBodies ?? {},
-          mergeReviewText,
-        ),
-      };
+      const merged = mergeReviewDrafts(state, saved);
       storage.setItem(name, writeReviewDrafts(merged));
       baseline = state;
     } catch {
@@ -264,7 +267,13 @@ export const usePullRequestReviewStore = create<PullRequestReviewStoreState>()(
       name: "liverary:pull-request-review-drafts:v1",
       storage: reviewDraftStorage,
       partialize: ({ drafts, summaries, commentBodies }) => ({ drafts, summaries, commentBodies }),
-      merge: (persisted, current) => ({ ...current, ...restoreReviewDrafts(persisted).restored }),
+      merge: (persisted, current) => {
+        const { restored } = restoreReviewDrafts(persisted);
+        // Only the stored snapshot is durable. A local edit may still be waiting for quota.
+        const merged = mergeReviewDrafts(current, restored);
+        baseline = restored;
+        return { ...current, ...merged };
+      },
     },
   ),
 );

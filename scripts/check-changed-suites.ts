@@ -54,6 +54,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "chat/ThreadDetailsPanel.browser.test.tsx",
   ],
   [components + "BranchToolbarBranchSelector.tsx"]: [
+    components + "chat/ThreadDetailsPanel.browser.test.tsx",
     components + "BranchToolbar.logic.test.ts",
     components + "Sidebar.browser.test.tsx",
   ],
@@ -198,6 +199,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   ],
   "apps/web/src/composerDraftSnapshot.ts": ["apps/web/src/composerDraftStore.test.ts"],
   "apps/web/src/composerDraftStorage.ts": ["apps/web/src/composerDraftStore.test.ts"],
+  "apps/web/src/composerDraftMigration.ts": ["apps/web/src/composerDraftStore.test.ts"],
   [components + "chat/chatViewSend.ts"]: [chatViewSuite],
   [components + "chat/composerSendFailure.ts"]: [chatViewSuite],
   "apps/web/src/lib/observeResize.ts": [
@@ -210,12 +212,14 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   [adapters + "claudeUsageLimits.ts"]: claudeSuite,
   [adapters + "codexToolProjection.ts"]: codexSuite,
   [adapters + "codexAppServerLifecycle.ts"]: codexSuite,
+  [adapters + "codexProtocolLog.ts"]: codexSuite,
   [adapters + "codexRequestArtifacts.ts"]: codexSuite,
   [adapters + "codexTurnFailures.ts"]: codexSuite,
   "apps/server/src/vcs/GitTrace2.ts": gitSuite,
   "apps/server/src/vcs/GitRefViews.ts": gitSuite,
   "apps/server/src/vcs/GitRemoteRefs.ts": gitSuite,
   "packages/provider-acp/src/server/agentTerminals.ts": acpSuites,
+  "packages/provider-acp/src/server/permissionOptions.ts": acpSuites,
   "packages/provider-acp/src/server/adapter.ts": acpSuites,
   "packages/provider-acp/src/server/toolProjection.ts": acpSuites,
   "packages/provider-acp/src/server/subagentTranscript.ts": acpSuites,
@@ -253,6 +257,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   [adapters + "claudeProcess.ts"]: [adapters + "ClaudeAgentSdkQueryRunner.test.ts"],
   [adapters + "ClaudeQueryFake.ts"]: claudeSuite,
   [adapters + "claudePlanProjection.ts"]: claudeSuite,
+  [adapters + "claudeSdkMessages.ts"]: claudeSuite,
   [adapters + "claudeQueryOptions.ts"]: claudeSuite,
   [adapters + "claudeToolCalls.ts"]: claudeSuite,
   [adapters + "CodexFakeClient.ts"]: codexSuite,
@@ -334,6 +339,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     "apps/server/src/git/GitManager.test.ts",
   ],
   "apps/server/src/vcs/gitCommandRunner.ts": gitSuite,
+  "apps/server/src/vcs/gitCommandOutput.ts": gitSuite,
   "apps/server/src/vcs/gitCommitStaging.ts": gitSuite,
   "apps/server/src/vcs/gitReviewFingerprints.ts": gitSuite,
   "apps/server/src/vcs/GitVcsDriverService.ts": [
@@ -390,6 +396,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "chat/QueuedRunsControl.browser.test.tsx",
   ],
   [components + "chat/useChatTurnActions.ts"]: [chatViewSuite],
+  [components + "chat/useSideChat.ts"]: [chatViewSuite],
   [components + "chat/useThreadParent.ts"]: [chatViewSuite],
   [components + "chat/useTimelineFollow.ts"]: [
     components + "chat/MessagesTimeline.browser.test.tsx",
@@ -400,6 +407,10 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   [components + "chat/V2LifecycleRow.tsx"]: [components + "chat/MessagesTimeline.browser.test.tsx"],
   [components + "device/DeviceToolsPanel.tsx"]: [
     components + "device/DevicePanel.browser.test.tsx",
+  ],
+  [components + "files/LazySourcePreview.tsx"]: [
+    components + "files/AttachmentFilePreview.browser.test.tsx",
+    components + "composerContextPresentation.test.ts",
   ],
   [components + "files/BinaryViewer.tsx"]: [
     components + "files/AttachmentFilePreview.browser.test.tsx",
@@ -497,6 +508,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "settings/ProviderSettingsPanel.environment.browser.test.tsx",
   ],
   [components + "sidebar/SidebarThreadGroup.tsx"]: [components + "Sidebar.browser.test.tsx"],
+  [components + "useSidebarThreads.ts"]: [components + "Sidebar.browser.test.tsx"],
   [components + "ui/shared-tooltip.tsx"]: [components + "ui/tooltip.browser.test.tsx"],
   [components + "usage/UsagePriceOverrides.tsx"]: [
     components + "usage/usagePriceForm.test.ts",
@@ -583,6 +595,28 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   "packages/terminal-ghostty/src/renderer.ts": [
     "apps/web/src/terminal/ghostty/renderer.browser.test.ts",
   ],
+  // Shared runtime services have many incidental test consumers. Keep the focused suites.
+  "apps/server/src/config.ts": [
+    "apps/server/src/cli/config.test.ts",
+    "apps/server/src/serverRuntimeStartup.test.ts",
+  ],
+  [orchestrationRoot + "CommandReceiptStore.ts"]: [
+    orchestrationRoot + "runtimeLayer.test.ts",
+    "apps/server/src/mcp/OrchestratorMcpService.test.ts",
+  ],
+  [orchestrationRoot + "EventStore.ts"]: [
+    orchestrationRoot + "ProjectionRecovery.test.ts",
+    orchestrationRoot + "runtimeLayer.test.ts",
+  ],
+  "apps/web/src/rpc/atomRegistry.ts": [
+    chatViewSuite,
+    "apps/web/src/lib/attachmentUploadQueue.test.ts",
+  ],
+  [clientRuntime + "connection/model.ts"]: [
+    clientRuntime + "rpc/session.test.ts",
+    clientRuntime + "rpc/client.test.ts",
+  ],
+  "scripts/check-changed-imports.ts": ["scripts/check-changed.test.ts"],
   "scripts/check-changed-suites.ts": ["scripts/check-changed.test.ts"],
 };
 

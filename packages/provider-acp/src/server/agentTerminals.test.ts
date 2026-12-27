@@ -54,4 +54,28 @@ it("evicts closed terminals without losing active, linked or listed work", () =>
   expect(terminals.read("a", "background")?.exitStatus).toEqual({ exitCode: 0 });
   expect(terminals.embeddedTerminalCommands("a", "tool")).toEqual(["cmd"]);
   expect(terminals.read("a", "255")?.command).toBe("cmd");
+  const link = (id: string) =>
+    terminals.rememberEmbeddedTerminals({
+      sessionId: "a",
+      toolCallId: "tool-" + id,
+      terminalIds: [id],
+    });
+  link("active");
+  for (let i = 0; i < 256; i++) {
+    link("closed-" + i);
+    close("closed-" + i);
+  }
+  expect(terminals.embeddedTerminalCommands("a", "tool-active")).toEqual(["running"]);
+  expect(close("active").toolCallIds).toEqual(new Set(["tool-active"]));
+  expect(terminals.read("a", "closed-0")).toBeUndefined();
+  for (let i = 0; i < 257; i++) {
+    const terminalId = "live-" + i;
+    link(terminalId);
+    terminals.update(
+      "a",
+      { sessionUpdate: "terminal_update", terminalId, command: "working" },
+      null,
+    );
+  }
+  expect(close("live-0").toolCallIds).toEqual(new Set(["tool-live-0"]));
 });

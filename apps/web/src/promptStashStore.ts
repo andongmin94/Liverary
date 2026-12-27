@@ -181,9 +181,15 @@ function readStoredEntries(): ReadonlyArray<PromptStashEntry> | null {
     if (raw === null) return [];
     if (typeof raw !== "string" || raw.length === 0) return null;
     const parsed: unknown = JSON.parse(raw);
-    const state = (parsed as { state?: unknown } | null)?.state;
-    if (!state) return null;
-    return decodePersistedPromptStashState(state).entries;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      !("version" in parsed) ||
+      parsed.version !== PROMPT_STASH_STORAGE_VERSION ||
+      !("state" in parsed)
+    )
+      return null;
+    return decodePersistedPromptStashState(parsed.state).entries;
   } catch {
     return null;
   }

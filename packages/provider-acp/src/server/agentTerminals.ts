@@ -40,10 +40,20 @@ export function makeAgentTerminals(readClientCommand?: (id: string) => string | 
       toolCallIds.add(input.toolCallId);
       toolCallIdsByAgentTerminalId.set(terminalKey, toolCallIds);
     }
+    pruneLinks(toolCallKey);
+  };
+  const pruneLinks = (added?: string) => {
     for (const oldest of embeddedTerminalsByToolCallId.keys()) {
       if (embeddedTerminalsByToolCallId.size <= historyLimit) break;
       const remembered = embeddedTerminalsByToolCallId.get(oldest);
-      if (remembered === undefined) continue;
+      if (!remembered || oldest === added) continue;
+      if (
+        remembered.terminalIds.some((id) => {
+          const terminal = agentTerminalsById.get(sessionScopedId(remembered.sessionId, id));
+          return terminal !== undefined && terminal.exitStatus === undefined;
+        })
+      )
+        continue;
       for (const terminalId of remembered.terminalIds) {
         const terminalKey = sessionScopedId(remembered.sessionId, terminalId);
         const toolCallIds = toolCallIdsByAgentTerminalId.get(terminalKey);
@@ -74,6 +84,7 @@ export function makeAgentTerminals(readClientCommand?: (id: string) => string | 
     const key = sessionScopedId(sessionId, frame.terminalId);
     const previous = agentTerminalsById.get(key);
     const state = applyAcpAgentTerminalUpdate(previous, frame);
+    let toolCallIds = toolCallIdsByAgentTerminalId.get(key);
     finished.delete(key);
     if (state.exitStatus === undefined) {
       agentTerminalsById.set(key, state);
@@ -81,6 +92,11 @@ export function makeAgentTerminals(readClientCommand?: (id: string) => string | 
       // The caller projects the final output. Only command and exit metadata are needed later.
       agentTerminalsById.set(key, { ...state, output: "", outputBytes: 0 });
       finished.set(key, frame.terminalId);
+      if (embeddedTerminalsByToolCallId.size > historyLimit) {
+        // The final frame must still reach its tool even if this exit frees the oldest slot.
+        if (toolCallIds) toolCallIds = new Set(toolCallIds);
+        pruneLinks();
+      }
       for (const [oldest, id] of finished) {
         if (finished.size <= historyLimit) break;
         if (
@@ -94,7 +110,7 @@ export function makeAgentTerminals(readClientCommand?: (id: string) => string | 
     }
     return {
       state,
-      toolCallIds: toolCallIdsByAgentTerminalId.get(key),
+      toolCallIds,
       // A repeated exit notification must not erase the result already on the timeline.
       keepOutput:
         previous?.exitStatus !== undefined &&

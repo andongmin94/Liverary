@@ -1047,6 +1047,51 @@ describe("composerDraftStore context persistence", () => {
       },
     );
 
+    it("keeps a newer draft saved in another tab while a send completes", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      const sent = Promise.withResolvers<void>();
+      editor.clearComposerContent(threadRef, { keepSavedUntil: sent.promise });
+      await saveFirstImage(uploader);
+      sent.resolve();
+      await sent.promise;
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toMatchObject({ prompt: "uploader draft", attachments: [image] });
+      expect((await openStore()).getState().getComposerDraft(threadRef)?.prompt).toBe(
+        "uploader draft",
+      );
+    });
+
+    it.each([
+      ["malformed JSON", "{"],
+      [
+        "invalid state",
+        JSON.stringify({
+          version: 9,
+          state: { draftsByThreadKey: { bad: { prompt: "invalid", attachments: 42 } } },
+        }),
+      ],
+      [
+        "a newer format",
+        JSON.stringify({
+          version: 10,
+          state: {
+            draftsByThreadKey: { other: { prompt: "future", attachments: [] } },
+            extra: "new",
+          },
+        }),
+      ],
+    ])("leaves %s intact and retries after storage is readable", async (_format, raw) => {
+      sharedStorage.setItem(COMPOSER_DRAFT_STORAGE_KEY, raw);
+      const store = (await openStore()).getState();
+      store.setPrompt(threadRef, "pending");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(sharedStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY)).toBe(raw);
+      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+      sharedStorage.removeItem(COMPOSER_DRAFT_STORAGE_KEY);
+      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+      expect(savedDraft()?.prompt).toBe("pending");
+    });
+
     it("does not give the other tab's image to a follow-up typed after an upload finishes", async () => {
       const editor = await openEditorBeforeUpload(seedText);
       const upload = Promise.withResolvers<void>();

@@ -52,7 +52,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
 import { cn } from "../lib/utils";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./chat/threadDetailsPanelStyles";
-import { ThreadDetailsThreadPrRows } from "./chat/ThreadDetailsPrRows";
+import { lazyPanel } from "../lib/lazyPanel";
 import { ThreadDetailsThreadIssueRows } from "./chat/ThreadDetailsIssueRows";
 import { parsePullRequestReference } from "@liverary/client-runtime/pull-request-link-input";
 import { getSourceControlPresentation } from "../sourceControlPresentation";
@@ -113,6 +113,10 @@ interface BranchToolbarBranchSelectorProps {
   onComposerFocusRequest?: () => void;
   composerTarget?: ComposerThreadTarget | undefined;
 }
+
+const ThreadDetailsThreadPrRows = lazyPanel(async () => ({
+  default: (await import("./chat/ThreadDetailsPrRows")).ThreadDetailsThreadPrRows,
+}));
 
 const WORKTREE_CHANGE_BLOCKED_MESSAGE = msg("Stop the current turn to switch worktrees.");
 

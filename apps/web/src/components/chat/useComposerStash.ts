@@ -199,6 +199,16 @@ export function useComposerStash(input: {
   const stashQueue = usePromptStashStore((state) => state.entries);
   const stashEntryToQueue = usePromptStashStore((state) => state.stashEntry);
   const takeStashEntry = usePromptStashStore((state) => state.takeEntry);
+  const showStashReadError = () => {
+    toastManager.add({
+      type: "error",
+      title: m(msg("Could not read the stash")),
+      description: m(
+        msg("Your stashed prompts are unchanged. Try again when browser storage is available."),
+      ),
+      data: { hideCopyButton: true },
+    });
+  };
   const finalizeStashEntryImages = usePromptStashStore((state) => state.finalizeEntryImages);
 
   const pulseStashBadge = () => {
@@ -316,7 +326,10 @@ export function useComposerStash(input: {
     }
 
     const { entry, durable } = takeStashEntry(menuEntry.id);
-    if (!entry) return;
+    if (!entry) {
+      if (!durable) showStashReadError();
+      return;
+    }
     if (!durable) {
       toastManager.add({
         type: "warning",
@@ -608,6 +621,10 @@ export function useComposerStash(input: {
 
   const deleteStashEntry = (entry: PromptStashEntry) => {
     const { entry: removed, durable } = takeStashEntry(entry.id);
+    if (!removed && !durable) {
+      showStashReadError();
+      return;
+    }
     if (!stashQueue.some((candidate) => candidate.id !== entry.id)) {
       closeStashMenu();
     }

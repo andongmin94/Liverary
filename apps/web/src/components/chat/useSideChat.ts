@@ -1,4 +1,7 @@
-import { useMessages, msg } from "gt-react";
+import { useGT, useMessages, msg } from "gt-react";
+import type { AssistantCitation } from "@liverary/contracts/assistantCitations";
+import { orchestrationV2WorktreePending } from "@liverary/shared/orchestrationV2ThreadError";
+import { formatAssistantCitationForComposer } from "../../composer-logic";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 
 import { CommandId, type ThreadId } from "@liverary/contracts/baseSchemas";
@@ -47,13 +50,19 @@ export type SideChatMessage = Pick<
 type SideChatStart = { readonly message?: SideChatMessage; readonly draft?: string };
 
 /**
- * Starts side chats from `threadRef`, or offers none when it is null. `open` forks the thread,
- * sends `message` with `readSettings()` and shows the tab; it resolves false when the side chat did
- * not start. `openDraft` leaves `draft` unsent in the side chat's composer instead, and returns false
- * at once when another side chat is still starting, so the caller can keep what it would have sent.
+ * Starts a side chat from a supported main thread. `open` forks the thread,
+ * `send` dispatches a message, and `openCitation` leaves the citation in its composer unsent.
  */
 export function useSideChat(input: {
   readonly threadRef: ScopedThreadRef | null;
+  readonly isServerThread: boolean;
+  readonly isSubagentThread: boolean;
+  readonly isSideChat: boolean;
+  readonly inMainView: boolean;
+  readonly poppedOut: boolean;
+  readonly supported: boolean | null;
+  readonly worktreePath: string | null;
+  readonly runs: Parameters<typeof orchestrationV2WorktreePending>[1];
   readonly readSettings: () => {
     readonly runtimeMode: RuntimeMode;
     readonly modelSelection: ModelSelection | undefined;
@@ -61,6 +70,30 @@ export function useSideChat(input: {
   readonly onError: (message: string) => void;
 }) {
   const m = useMessages();
+  const gt = useGT();
+  const offered =
+    input.inMainView &&
+    !input.poppedOut &&
+    !input.isSideChat &&
+    !input.isSubagentThread &&
+    input.supported === true;
+  const threadRef = offered && input.isServerThread ? input.threadRef : null;
+  // Main-thread surfaces show this reason; `/side` sent anyway gets it as a toast.
+  const disabledReason = input.isSideChat
+    ? gt`Side chats cannot start side chats.`
+    : input.isSubagentThread
+      ? gt`Subagent threads cannot start side chats.`
+      : input.supported === null
+        ? gt`Side chats are not ready yet. Try again in a moment.`
+        : !input.supported
+          ? gt`Update this environment's Liverary server to use side chats.`
+          : input.poppedOut
+            ? gt`Return to the main window to start a side chat.`
+            : offered && !input.isServerThread
+              ? gt`Side chats start after the first message.`
+              : threadRef !== null && orchestrationV2WorktreePending(input.worktreePath, input.runs)
+                ? gt`Available once the thread's worktree is set up.`
+                : null;
   const pendingRef = useRef(false);
   const confirmSideChatTurn = useAtomCommand(threadEnvironment.confirmSideChatTurn, {
     reportFailure: false,
@@ -217,7 +250,6 @@ export function useSideChat(input: {
     return true;
   };
   const begin = async (content: SideChatStart) => {
-    const { threadRef } = input;
     if (!threadRef || pendingRef.current) return false;
     pendingRef.current = true;
     return start(threadRef, content, startPanelOpen()).finally(() => {
@@ -225,11 +257,16 @@ export function useSideChat(input: {
     });
   };
   return {
-    available: input.threadRef !== null,
-    open: useStableCallback((message?: SideChatMessage) => begin(message ? { message } : {})),
-    openDraft: useStableCallback((draft: string) => {
-      if (!input.threadRef || pendingRef.current) return false;
-      void begin({ draft });
+    offered,
+    disabledReason,
+    available: threadRef !== null,
+    open: useStableCallback(() => {
+      void begin({});
+    }),
+    send: useStableCallback((message?: SideChatMessage) => begin(message ? { message } : {})),
+    openCitation: useStableCallback((citation: AssistantCitation) => {
+      if (!threadRef || pendingRef.current) return false;
+      void begin({ draft: formatAssistantCitationForComposer(citation) });
       return true;
     }),
   };

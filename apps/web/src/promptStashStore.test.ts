@@ -210,7 +210,7 @@ describe("promptStashStore", () => {
     }
   });
 
-  it.each(["unreadable", "malformed"] as const)(
+  it.each(["unreadable", "malformed", "newer"] as const)(
     "leaves the stash intact while the stored list is %s",
     async (failure) => {
       const storage = createMemoryStorage();
@@ -220,11 +220,14 @@ describe("promptStashStore", () => {
       try {
         const tab = await import("./promptStashStore");
         const store = tab.usePromptStashStore.getState();
-        const other = JSON.stringify({
-          version: 2,
-          state: { entries: [makeEntry({ id: "other" })] },
-        });
-        const raw = failure === "malformed" ? "{" : other;
+        const state = { entries: [makeEntry({ id: "other" })] };
+        const other = JSON.stringify({ version: 2, state });
+        const raw =
+          failure === "malformed"
+            ? "{"
+            : failure === "newer"
+              ? JSON.stringify({ version: 3, state: { ...state, extra: "future" } })
+              : other;
         storage.setItem(PROMPT_STASH_STORAGE_KEY, raw);
         if (failure === "unreadable") {
           vi.spyOn(storage, "getItem").mockImplementationOnce(() => {

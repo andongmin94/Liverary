@@ -634,6 +634,18 @@ export default defineConfig(({ command, mode }) => {
                 test: /[/\\](?:hooks[/\\]useThreadActions|speech[/\\]voiceInputSession)\.ts$/,
               },
               { name: "workspace", test: /[/\\]components[/\\]WorkspaceShell\.tsx$/ },
+              // The composer and document panels use these controls across separate lazy entries.
+              {
+                name: "document-controls",
+                includeDependenciesRecursively: false,
+                test: /[/\\]components[/\\](?:ui[/\\]input-group|files[/\\]LazySourcePreview)\.tsx$/,
+              },
+              // The embedded script parser is only needed when a code block is highlighted.
+              {
+                name: "shell-scripts",
+                includeDependenciesRecursively: false,
+                test: /[/\\](?:unbash[/\\]|work-log[/\\]embeddedScripts\.ts$)/,
+              },
               // Chat and PRs share the same markdown parser and property tables.
               { name: "markdown", test: /[/\\]markdown[/\\]wordsHast\.ts$/ },
               // Thread search is shared by chat and the terminal. Keeping it with either editor creates a cycle.

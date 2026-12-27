@@ -184,6 +184,12 @@ describe("check:changed", () => {
     expect(await select([integrations + ".tsx"])).toEqual(
       new Set([integrations + ".logic.test.ts"]),
     );
+    expect(await select(["apps/web/src/components/files/LargeTextViewer.tsx"])).toEqual(
+      new Set(["apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx"]),
+    );
+    expect(await select(["apps/server/src/persistence/AuthPairingLinks.ts"])).toContain(
+      "apps/server/src/auth/PairingGrantStore.test.ts",
+    );
     const server = "apps/server/src/orchestration-v2/";
     expect(await select([server + "Orchestrator.ts"])).toContain(server + "guestMessages.test.ts");
     expect(await select([server + "messageDispatch.ts", server + "queuedRunStarter.ts"])).toEqual(
@@ -588,6 +594,7 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
   for (const file of [
     "scripts/check-changed.ts",
     "scripts/check-changed-suites.ts",
+    "scripts/check-changed-imports.ts",
     "scripts/check-changed-command.ts",
     ".github/scripts/ci-changes.cjs",
   ]) {
@@ -712,6 +719,37 @@ function launcherFixture(platform: NodeJS.Platform = "win32") {
     },
   };
 }
+
+it("selects only direct runtime imports for an otherwise uncovered module", async () => {
+  using project = launcherFixture();
+  const dir = "packages/example/src/";
+  const source = dir + "state/value.ts";
+  project.write(source, "export const value = 1;");
+  project.write(dir + "indirect.ts", "export {value} from './state/value';");
+  project.write(dir + "read.test.ts", "import {value} from './state/value.js';");
+  project.write(dir + "render.browser.test.tsx", "import {value} from '~/state/value';");
+  project.write(
+    dir + "other.test.ts",
+    "import {value} from './indirect'; import type {T} from './state/value';",
+  );
+  project.write(dir + "metadata.test.ts", "import { type T } from './state/value';");
+  const index = dir + "feature/index.ts";
+  project.write(index, "export const flag = true;");
+  project.write(dir + "directory.test.ts", "import {flag} from './feature';");
+  project.write(dir + "explicit.test.ts", "import {flag} from './feature/index.js';");
+  const suites = await adjacentTests(project.root, [source, index]).pipe(
+    Effect.provide(NodeServices.layer),
+    Effect.runPromise,
+  );
+  expect(suites).toEqual(
+    new Set([
+      dir + "read.test.ts",
+      dir + "render.browser.test.tsx",
+      dir + "directory.test.ts",
+      dir + "explicit.test.ts",
+    ]),
+  );
+});
 
 it("rejects a deleted mapped test even when its source is unchanged", () => {
   using project = launcherFixture();

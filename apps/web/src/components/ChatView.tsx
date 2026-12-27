@@ -141,7 +141,7 @@ import { formatModelSlugName, resolveSelectableModel } from "@liverary/shared/mo
 import { projectScriptCwd, resolveProjectScripts } from "@liverary/shared/projectScripts";
 import { resolveProjectSettings } from "@liverary/shared/projectSettings";
 import { backgroundWorkHoldsCompletion } from "@liverary/shared/orchestrationV2PendingBackgroundWork";
-import { orchestrationV2WorktreePending } from "@liverary/shared/orchestrationV2ThreadError";
+
 import { useAtomValue } from "@effect/atom-react";
 import {
   type CSSProperties,
@@ -161,7 +161,7 @@ import { useShallow } from "zustand/react/shallow";
 import { squashAtomCommandFailure } from "@liverary/client-runtime/state/runtime";
 import { isElectron } from "../env";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
-import { formatAssistantCitationForComposer } from "../composer-logic";
+
 import { derivePhase, deriveActiveWorkStartedAt, findLatestTaskList } from "../session-logic";
 import { isLatestRunSettled } from "@liverary/client-runtime/state/models";
 import type { LegendListRef } from "@legendapp/list/react";
@@ -2218,17 +2218,17 @@ export default function ChatView(props: ChatViewProps) {
     copyReference: copyActiveThreadReferenceStable,
   });
 
-  // Side chats do not nest or start from subagents, and older servers would fork a listed thread.
-  const sideChatsOffered =
-    !embedded &&
-    // A pop-out shows one conversation.
-    !poppedOut &&
-    canOperateThread &&
-    activeThread?.lineage.sideChat !== true &&
-    !isSubagentThread &&
-    serverConfig?.environment.capabilities.sideChats === true;
   const sideChat = useSideChat({
-    threadRef: sideChatsOffered && isServerThread ? activeThreadRef : null,
+    threadRef: activeThreadRef,
+    isServerThread,
+    isSubagentThread,
+    isSideChat: activeThread?.lineage.sideChat === true,
+    inMainView: !embedded && canOperateThread,
+    poppedOut,
+    supported:
+      serverConfig === null ? null : serverConfig.environment.capabilities.sideChats === true,
+    worktreePath: activeThread?.worktreePath ?? null,
+    runs: serverProjection?.runs ?? [],
     readSettings: () => ({
       runtimeMode,
       modelSelection: composerRef.current?.getSendContext().selectedModelSelection,
@@ -2245,34 +2245,9 @@ export default function ChatView(props: ChatViewProps) {
     if (activeThreadRef) useRightPanelStore.getState().setMaximized(activeThreadRef, false);
     runShellCommandStable(command);
   });
-  // Main-thread surfaces show this reason; `/side` sent anyway gets it as a toast.
-  const sideChatDisabledReason =
-    activeThread?.lineage.sideChat === true
-      ? gt`Side chats cannot start side chats.`
-      : isSubagentThread
-        ? gt`Subagent threads cannot start side chats.`
-        : serverConfig === null
-          ? gt`Side chats are not ready yet. Try again in a moment.`
-          : serverConfig.environment.capabilities.sideChats !== true
-            ? gt`Update this environment's Liverary server to use side chats.`
-            : poppedOut
-              ? gt`Return to the main window to start a side chat.`
-              : sideChatsOffered && !isServerThread
-                ? gt`Side chats start after the first message.`
-                : sideChat.available &&
-                    orchestrationV2WorktreePending(
-                      activeThread?.worktreePath ?? null,
-                      serverProjection?.runs ?? [],
-                    )
-                  ? gt`Available once the thread's worktree is set up.`
-                  : null;
-  const openSideChatStable = useStableCallback(() => void sideChat.open());
-  // The citation goes to the side chat's own draft, unsent; this thread's draft stays as it is.
-  const askInSideChatStable = useStableCallback((citation: AssistantCitation) =>
-    sideChat.openDraft(formatAssistantCitationForComposer(citation)),
-  );
+
   const openSurfaceInMainView = useOpenSurfaceInMainView(activeThreadRef);
-  const sendSideChatStable = useStableCallback(sideChat.open);
+
   const { onConfirmRevertStable, onForkFromRunStable, onRevertTimelineTurnStable } =
     useTimelineRewind({
       environmentId,
@@ -2413,8 +2388,8 @@ export default function ChatView(props: ChatViewProps) {
       setKeepFullHistory,
       anchorNewTurn,
       acknowledgeActiveThreadWoke,
-      onSideChat: sideChat.available ? sendSideChatStable : undefined,
-      sideChatDisabledReason,
+      onSideChat: sideChat.available ? sideChat.send : undefined,
+      sideChatDisabledReason: sideChat.disabledReason,
       handleNewThreadInActiveProject,
       persistThreadSettingsForNextTurn,
       linkCheckoutPullRequest,
@@ -2725,8 +2700,8 @@ export default function ChatView(props: ChatViewProps) {
                   citationHistory={citationHistory}
                   onCiteAssistantText={citeAssistantTextStable}
                   getShortcutContext={getShortcutContextStable}
-                  {...(sideChat.available && sideChatDisabledReason === null
-                    ? { onAskAssistantTextInSideChat: askInSideChatStable }
+                  {...(sideChat.available && sideChat.disabledReason === null
+                    ? { onAskAssistantTextInSideChat: sideChat.openCitation }
                     : {})}
                   onReplyToResponse={replyToResponseStable}
                   {...(activeProject && !runsOutsideHostCheckout
@@ -2981,7 +2956,7 @@ export default function ChatView(props: ChatViewProps) {
                                 keepFullHistory={keepFullHistory}
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}
-                                sideChatDisabledReason={sideChatDisabledReason}
+                                sideChatDisabledReason={sideChat.disabledReason}
                                 onForkLatest={onForkLatest}
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
@@ -3308,7 +3283,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
-          onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+          onAddSideChat={sideChat.offered ? sideChat.open : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={diffAvailable}
@@ -3319,7 +3294,7 @@ export default function ChatView(props: ChatViewProps) {
           subagentsAvailable={subagentsSurfaceAvailable}
           subagentsStatus={subagentsTabStatus}
           sideChatAvailable={sideChat.available}
-          sideChatDisabledReason={sideChatDisabledReason}
+          sideChatDisabledReason={sideChat.disabledReason}
           content={{
             surface: renderedRightPanelSurface,
             surfaces: renderedRightPanelSurfaces,

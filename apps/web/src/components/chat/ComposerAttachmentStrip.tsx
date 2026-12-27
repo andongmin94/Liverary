@@ -19,7 +19,7 @@ import {
   PlayIcon,
   XIcon,
 } from "lucide-react";
-import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
 
 import {
   type ComposerFileAttachment,
@@ -44,7 +44,8 @@ import {
 import { cn } from "~/lib/utils";
 import { getRestingComposerImagePreviewCounts } from "../composerFooterLayout";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
-import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
+import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
+import { FileSurfaceLoading } from "../files/fileSurfaceChrome";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { Button } from "../ui/button";
@@ -616,6 +617,12 @@ export function ComposerAttachmentFileList({
   );
 }
 
+const AttachmentFilePreview = lazy(() =>
+  trackRequiredChunkLoad(() => import("../files/AttachmentFilePreview")).then(
+    ({ AttachmentFilePreview }) => ({ default: AttachmentFilePreview }),
+  ),
+);
+
 export function ComposerFilePreviewDialog({
   file,
   onRemove,
@@ -640,27 +647,29 @@ export function ComposerFilePreviewDialog({
         showCloseButton={false}
       >
         <DialogTitle className="sr-only">{file.name}</DialogTitle>
-        <AttachmentFilePreview
-          key={file.id}
-          name={file.name}
-          mimeType={file.mimeType}
-          sizeBytes={file.sizeBytes}
-          file={file.file}
-          origin={gt({ context: "where an attachment comes from: the unsent message" })`Draft`}
-          {...(file.uploadedAttachmentId && file.uploadEnvironmentId
-            ? {
-                asset: {
-                  environmentId: file.uploadEnvironmentId,
-                  attachmentId: file.uploadedAttachmentId,
-                },
-              }
-            : {})}
-          onRemove={() => {
-            onRemove(file.id);
-            onClose();
-          }}
-          onClose={onClose}
-        />
+        <Suspense fallback={<FileSurfaceLoading />}>
+          <AttachmentFilePreview
+            key={file.id}
+            name={file.name}
+            mimeType={file.mimeType}
+            sizeBytes={file.sizeBytes}
+            file={file.file}
+            origin={gt({ context: "where an attachment comes from: the unsent message" })`Draft`}
+            {...(file.uploadedAttachmentId && file.uploadEnvironmentId
+              ? {
+                  asset: {
+                    environmentId: file.uploadEnvironmentId,
+                    attachmentId: file.uploadedAttachmentId,
+                  },
+                }
+              : {})}
+            onRemove={() => {
+              onRemove(file.id);
+              onClose();
+            }}
+            onClose={onClose}
+          />
+        </Suspense>
       </DialogPopup>
     </Dialog>
   );

@@ -102,6 +102,13 @@ import {
   canSuggestPrompt,
   offerablePromptSuggestion,
 } from "@liverary/provider-core/server/promptSuggestion";
+import {
+  providerRequestKind,
+  selectPermissionOptionId,
+  selectAutoApprovedPermissionOption,
+  permissionOutcome,
+} from "./permissionOptions.ts";
+
 import { makeAgentTerminals } from "./agentTerminals.ts";
 import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpBridge.ts";
 import { mcpToolPresentation } from "@liverary/provider-core/server/mcpToolPresentation";
@@ -1004,8 +1011,7 @@ export interface AcpAdapterOptions {
   };
 }
 
-import { AcpProviderCapabilities } from "./capabilities.ts";
-export { AcpProviderCapabilities };
+export { AcpProviderCapabilities } from "./capabilities.ts";
 
 function canSwitchModelInSession(
   configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,
@@ -1219,23 +1225,6 @@ function withinRecoveredImageBudget(
   return output;
 }
 
-function providerRequestKind(kind: string | "unknown"): ProviderRequestKind {
-  switch (kind) {
-    case "execute":
-      return "command";
-    case "read":
-    case "search":
-    case "fetch":
-      return "file-read";
-    case "edit":
-    case "delete":
-    case "move":
-      return "file-change";
-    default:
-      return "command";
-  }
-}
-
 /**
  * Some agents answer Stop's `session/cancel` by failing the tools and subagents
  * that were running (Kiro: "Tool execution was cancelled by the user."). After
@@ -1257,35 +1246,6 @@ function isAcpPlanModeId(id: string): boolean {
   const name = id.slice(id.lastIndexOf("#") + 1);
   return name === "plan" || name === "architect";
 }
-
-function selectPermissionOptionId(
-  request: EffectAcpSchema.RequestPermissionRequest,
-  decision: Exclude<ProviderApprovalDecision, "cancel">,
-): string | undefined {
-  const optionIdOfKind = (kind: EffectAcpSchema.PermissionOption["kind"]) =>
-    request.options.find((option) => option.kind === kind)?.optionId;
-  if (decision === "acceptForSession") {
-    // Agents may offer only allow_once, and answering "cancelled" would stop the turn the user approved.
-    return optionIdOfKind("allow_always") ?? optionIdOfKind("allow_once");
-  }
-  return optionIdOfKind(decision === "accept" ? "allow_once" : "reject_once");
-}
-
-// Prefer allow-once; allow-always can persist beyond the session.
-function selectAutoApprovedPermissionOption(
-  request: EffectAcpSchema.RequestPermissionRequest,
-): string | undefined {
-  return (
-    selectPermissionOptionId(request, "accept") ??
-    selectPermissionOptionId(request, "acceptForSession")
-  );
-}
-
-const permissionOutcome = (
-  optionId: string | undefined,
-): EffectAcpSchema.RequestPermissionResponse => ({
-  outcome: optionId === undefined ? { outcome: "cancelled" } : { outcome: "selected", optionId },
-});
 
 const ACP_FENCE_OPEN_RE = /^[ ]{0,3}(`{3,}|~{3,})(.*)$/;
 const ACP_FENCE_CLOSE_RE = /^[ ]{0,3}(`{3,}|~{3,})[ \t]*$/;

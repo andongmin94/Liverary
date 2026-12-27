@@ -145,6 +145,25 @@ const PersistedComposerDraftStoreState = Schema.Struct({
 });
 export type PersistedComposerDraftStoreState = typeof PersistedComposerDraftStoreState.Type;
 
+const isCurrentDraftState = Schema.is(PersistedComposerDraftStoreState);
+
+function parseDraftStorage(text: string): StorageValue<PersistedComposerDraftStoreState> {
+  const parsed = JSON.parse(text) as StorageValue<PersistedComposerDraftStoreState>;
+  const version = parsed?.version ?? 0;
+  if (
+    !Number.isInteger(version) ||
+    version < 0 ||
+    version > COMPOSER_DRAFT_STORAGE_VERSION ||
+    !parsed?.state ||
+    typeof parsed.state !== "object" ||
+    Array.isArray(parsed.state) ||
+    (version === COMPOSER_DRAFT_STORAGE_VERSION && !isCurrentDraftState(parsed.state))
+  ) {
+    throw new Error("Unsupported composer draft storage");
+  }
+  return parsed;
+}
+
 interface ComposerDraftWrite {
   readonly text: string;
   /** This tab's own state as of the write; entries it still matches were not edited here. */
@@ -163,7 +182,29 @@ function mergeDraftContent(
   clearedHere: boolean,
 ): PersistedComposerThreadDraftState | undefined {
   // A send starts a new message. It must not inherit the previous message's files.
-  if (clearedHere || Equal.equals(saved, previous)) return draft;
+  if (Equal.equals(saved, previous)) return draft;
+  if (clearedHere) {
+    // Only clear the message we sent. A new local follow-up still owns its own attachments.
+    if (draft && persistedComposerDraftHasUserContent(draft)) return draft;
+    if (
+      saved &&
+      persistedComposerDraftHasUserContent(saved) &&
+      (saved.prompt !== (previous?.prompt ?? "") ||
+        !Equal.equals(saved.attachments, previous?.attachments ?? []) ||
+        !Equal.equals(
+          saved.files?.map((item) => item.id),
+          previous?.files?.map((item) => item.id),
+        ) ||
+        !Equal.equals(saved.terminalContexts, previous?.terminalContexts) ||
+        !Equal.equals(saved.previewAnnotations, previous?.previewAnnotations) ||
+        !Equal.equals(saved.reviewComments, previous?.reviewComments) ||
+        !Equal.equals(saved.threadContexts, previous?.threadContexts) ||
+        !Equal.equals(saved.environmentContexts, previous?.environmentContexts) ||
+        !Equal.equals(saved.replyTo, previous?.replyTo))
+    )
+      return saved;
+    return draft;
+  }
   const { prompt, files, attachments, ...edits } = draft ?? emptyDraft;
   const {
     prompt: oldText,
@@ -287,10 +328,7 @@ export function createComposerDraftStorage(
     if (typeof text === "string" && text === composerDraftLastWrite?.text) {
       return composerDraftLastWrite.merged;
     }
-    let parsed: StorageValue<PersistedComposerDraftStoreState> | null = null;
-    try {
-      if (typeof text === "string") parsed = JSON.parse(text);
-    } catch {}
+    const parsed = typeof text === "string" ? parseDraftStorage(text) : null;
     composerDraftImages.restore(parsed);
     return parsed?.version === COMPOSER_DRAFT_STORAGE_VERSION ? parsed.state : null;
   }
@@ -393,7 +431,7 @@ export function createComposerDraftStorage(
       if (typeof raw !== "string") {
         return null;
       }
-      const parsed = JSON.parse(raw) as StorageValue<PersistedComposerDraftStoreState>;
+      const parsed = parseDraftStorage(raw);
       composerDraftImages.restore(parsed);
       try {
         composerDraftImages.removeUnused();

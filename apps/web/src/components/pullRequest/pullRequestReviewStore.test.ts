@@ -168,6 +168,28 @@ describe("pull request review drafts", () => {
           commentBodies: { "review-a": "Revised comment" },
         });
 
+        const local = thisTab.usePullRequestReviewStore.getState();
+        const quota = vi.spyOn(sharedStorage, "setItem").mockImplementation(() => {
+          throw new DOMException("storage full", "QuotaExceededError");
+        });
+        local.setSummary("pending", "Local summary");
+        local.setCommentBody("pending", "Local draft");
+        local.addComment("pending", comment("local"));
+        quota.mockRestore();
+        otherTab.usePullRequestReviewStore.getState().addComment("pending", comment("remote"));
+        window.dispatchEvent(Object.assign(new Event("storage"), { key: storageKey }));
+        expect(thisTab.usePullRequestReviewStore.getState()).toMatchObject({
+          summaries: { pending: "Local summary" },
+          drafts: { pending: [comment("remote"), comment("local")] },
+          commentBodies: { pending: "Local draft" },
+        });
+        local.setSummary("other", "next");
+        expect(JSON.parse(String(sharedStorage.getItem(storageKey))).state).toMatchObject({
+          summaries: { pending: "Local summary", other: "next" },
+          drafts: { pending: [comment("remote"), comment("local")] },
+          commentBodies: { pending: "Local draft" },
+        });
+
         sharedStorage.removeItem(storageKey);
         window.dispatchEvent(Object.assign(new Event("storage"), { key: null }));
         const cleared = thisTab.usePullRequestReviewStore.getState();

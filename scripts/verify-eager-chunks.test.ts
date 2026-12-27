@@ -30,19 +30,20 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
       styles: ["base.css", "view.css"],
       documents: ["index.html", "assets/messages-ko-test.json"],
     });
-    const thread = yield* eagerChunkFiles(
-      {
-        ...manifest,
-        "src/routes/_chat.tsx?tsr-split=component": { file: "chat.js", imports: ["shared"] },
-        "src/components/WorkspaceShell.tsx": { file: "workspace.js", imports: ["shared"] },
-        "src/components/ThreadRouteView.tsx": {
-          file: "thread.js",
-          imports: ["view"],
-          css: ["view.css", "thread.css"],
-        },
+    const threadManifest = {
+      ...manifest,
+      "src/components/files/AttachmentFilePreview.tsx": { file: "attachment.js" },
+      "src/components/chat/ThreadDetailsPrRows.tsx": { file: "pr.js" },
+      shell: { name: "shell-scripts", file: "parser.js" },
+      "src/routes/_chat.tsx?tsr-split=component": { file: "chat.js", imports: ["shared"] },
+      "src/components/WorkspaceShell.tsx": { file: "workspace.js", imports: ["shared"] },
+      "src/components/ThreadRouteView.tsx": {
+        file: "thread.js",
+        imports: ["view"],
+        css: ["view.css", "thread.css"],
       },
-      "thread",
-    );
+    };
+    const thread = yield* eagerChunkFiles(threadManifest, "thread");
     assert.deepStrictEqual(thread.files, [
       "chat.js",
       "main.js",
@@ -52,6 +53,15 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
       "workspace.js",
     ]);
     assert.deepStrictEqual(thread.styles, ["base.css", "thread.css", "view.css"]);
+    for (const lazy of [
+      "src/components/files/AttachmentFilePreview.tsx",
+      "src/components/chat/ThreadDetailsPrRows.tsx",
+      "shell",
+    ]) {
+      const eager = { ...threadManifest, view: { file: "view.js", imports: [lazy] } };
+      const error = yield* eagerChunkFiles(eager, "thread").pipe(Effect.flip);
+      assert.match(String(error), /loaded on demand/);
+    }
     const missing = yield* eagerChunkFiles({ "src/main.tsx": manifest["src/main.tsx"] }).pipe(
       Effect.flip,
     );

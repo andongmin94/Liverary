@@ -6,7 +6,7 @@ import {
   isUserAuthoredReviewComment,
   resolveReviewCommentSectionTitle,
 } from "@liverary/shared/reviewCommentFormat";
-import { ReadOnlySourcePreview } from "./files/AttachmentFilePreview";
+import { ReadOnlySourcePreview } from "./files/LazySourcePreview";
 import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import type { ChatAttachment } from "@liverary/contracts/chatAttachment";
 import type {
