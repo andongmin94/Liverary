@@ -611,6 +611,12 @@ export default defineConfig(({ command, mode }) => {
                 entriesAware: true,
                 entriesAwareMergeThreshold: 200_000,
               },
+              // Keep shared state and utilities together when the initial UI splits by size.
+              {
+                name: "entry-state",
+                test: /[/\\]web[/\\]src[/\\](?:state|lib)[/\\]/,
+                tags: ["$initial"],
+              },
               {
                 name: "entry",
                 tags: ["$initial"],
