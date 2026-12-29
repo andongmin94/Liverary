@@ -44,13 +44,13 @@ catalog:
   "@pierre/highlights": 0.5.0
   "@pierre/icons": 2.0.0-beta.6
   "@pierre/trees": 1.0.0
-  "@tailwindcss/node": 4.3.3
-  "@tailwindcss/oxide": 4.3.3
-  "@tailwindcss/vite": 4.3.3
+  "@tailwindcss/node": 4.3.5
+  "@tailwindcss/oxide": 4.3.5
+  "@tailwindcss/vite": 4.3.5
   "@types/culori": ^4.0.1
-  "@types/node": 24.12.4
+  "@types/node": 24.19.5
   "@types/plist": 3.0.5
-  "@types/react": ~19.3.0
+  "@types/react": ~19.3.4
   "@types/react-dom": ~19.3.0
   "@types/ws": 8.18.2
   culori: ^4.0.2
@@ -67,7 +67,7 @@ catalog:
   plist: 3.1.1
   react: 19.3.0
   react-dom: 19.3.0
-  tailwindcss: 4.3.3
+  tailwindcss: 4.3.5
   tldts: 7.4.2
   undici: 8.12.4
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0

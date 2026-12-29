@@ -1763,11 +1763,6 @@ function ComposerPromptEditorTiptapInner(
             };
             // ProseMirror claims every Escape, which hid it from app commands such as stopping a turn.
             if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) {
-              // Some browsers drop isComposing mid-composition; keep that Escape from app commands.
-              if (view.composing) {
-                event.stopPropagation();
-                return true;
-              }
               if (view.someProp("handleKeyDown", (handler) => handler(view, event))) {
                 event.preventDefault();
               }
@@ -2739,6 +2734,10 @@ function ComposerPromptEditorTiptapInner(
             <EditorContent
               editor={editor}
               className="col-start-1 row-start-1"
+              onKeyDownCapture={(event) => {
+                // ProseMirror clears view.composing before keydown handlers when the IME drops isComposing.
+                if (event.key === "Escape" && editor?.view.composing) event.stopPropagation();
+              }}
               onKeyDown={(event) => {
                 if (
                   event.key === "Control" ||
