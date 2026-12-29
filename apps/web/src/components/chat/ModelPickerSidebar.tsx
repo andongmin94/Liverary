@@ -164,20 +164,18 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     if (!content) {
       return;
     }
-    const selectedItem = Array.from(
-      content.querySelectorAll<HTMLElement>("[data-model-picker-provider]"),
-    ).find((item) => item.dataset.modelPickerProvider === props.selectedInstanceId);
+    const providers: string[] = props.instanceEntries.map((entry) => entry.instanceId);
+    if (showFavorites) providers.unshift("favorites");
+    const selectedIndex = providers.indexOf(props.selectedInstanceId);
+    const selectedItem = content.querySelectorAll<HTMLElement>("[data-model-picker-provider]")[
+      selectedIndex
+    ];
     if (!selectedItem) {
       setSelectedIndicatorTop(null);
       return;
     }
     setSelectedIndicatorTop(selectedItem.offsetTop + selectedItem.offsetHeight / 2 - 10);
-  }, [
-    // Adding, removing or reordering providers moves the selected item, so the indicator re-measures.
-    props.instanceEntries,
-    props.selectedInstanceId,
-    showFavorites,
-  ]);
+  }, [props.instanceEntries, props.selectedInstanceId, showFavorites]);
 
   return (
     <Toolbar.Root

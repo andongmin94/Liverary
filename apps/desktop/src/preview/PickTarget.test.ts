@@ -42,13 +42,13 @@ class FakeScope {
 
   private retarget(target: FakeElement): FakeElement {
     let element = target;
-    while (element.scope.host && !element.scope.encloses(this)) element = element.scope.host;
+    while (element.scope.host && !this.isWithin(element.scope)) element = element.scope.host;
     return element;
   }
 
-  private encloses(scope: FakeScope): boolean {
-    for (let current: FakeScope | null = scope; current; current = current.host?.scope ?? null) {
-      if (current === this) return true;
+  private isWithin(scope: FakeScope): boolean {
+    for (let current: FakeScope | null = this; current; current = current.host?.scope ?? null) {
+      if (current === scope) return true;
     }
     return false;
   }

@@ -321,20 +321,24 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- publishes committed props before an async completion can read them through the session
   useLayoutEffect(() => {
     // Let a download or an already open setup dialog finish loading in the background.
-    if (rawAudio && !latestRef.current.rawAudio && !setup.downloading && !setup.open)
+    if (
+      destinationSession !== latestRef.current.destinationSession ||
+      (rawAudio && !latestRef.current.rawAudio && !setup.downloading && !setup.open)
+    ) {
       startRequestRef.current += 1;
+    }
     latestRef.current = latest;
     latestSetupRef.current = setup;
   });
   const mountedRef = useRef(false);
-  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- invalidate setup requests when their transcription destination changes or the editor unmounts
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- invalidate setup requests when the editor unmounts
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       startRequestRef.current += 1;
     };
-  }, [destinationSession]);
+  }, []);
   // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- release a recording that cannot outlive its editor, even when it belongs to a previous destination
   useEffect(() => () => session?.ownerChanged(latestRef.current.input.ownerKey), [session]);
   // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- tells the global indicator this draft is on screen

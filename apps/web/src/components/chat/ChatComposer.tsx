@@ -1355,7 +1355,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
     measureCompactLayouts();
     return observeResize(composerForm, measureCompactLayouts);
-  }, [composerFooterHasWideActions]);
+  }, [composerFormRef, composerFooterHasWideActions]);
 
   useComposerImagePersistence(attachmentDraftTarget, composerImages);
   const retainedContextPayloads = useRetainedContextPayloads(composerDraftTargetKey);

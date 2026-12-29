@@ -1774,24 +1774,26 @@ class HeldString {
     this.length = held.length;
   }
 
-  /** Holds `data` in `held` when the string goes on past it, as the full scan would. */
-  static append(held: PendingHistorySequence, data: string): HeldString | undefined {
-    const string =
-      typeof held !== "string" ? held : /^\u001b[\]P^_]/.test(held) ? new HeldString(held) : null;
+  static from(held: PendingHistorySequence): HeldString | undefined {
+    if (typeof held !== "string") return held;
+    return /^\u001b[\]P^_]/.test(held) ? new HeldString(held) : undefined;
+  }
+
+  /** Holds `data` when the string goes on past it, as the full scan would. */
+  append(data: string): HeldString | undefined {
     if (
-      string === null ||
-      string.length + data.length > MAX_HELD_SEQUENCE_LENGTH ||
+      this.length + data.length > MAX_HELD_SEQUENCE_LENGTH ||
       // Only the held text's final code unit, an ESC or a high surrogate, can begin an end.
-      findStringEnd(string.lastCodeUnit + data, 0, string.isOsc) !== null
+      findStringEnd(this.lastCodeUnit + data, 0, this.isOsc) !== null
     ) {
       return undefined;
     }
     if (data.length > 0) {
-      string.chunks.push(data);
-      string.lastCodeUnit = data.slice(-1);
-      string.length += data.length;
+      this.chunks.push(data);
+      this.lastCodeUnit = data.slice(-1);
+      this.length += data.length;
     }
-    return string;
+    return this;
   }
 
   toString(): string {
@@ -1813,7 +1815,7 @@ export function sanitizeTerminalHistoryChunk(
   if (pending.length === 0 && !UNKEPT_SEQUENCE_START.test(data)) {
     return { visibleText: data, pendingControlSequence: "" };
   }
-  const heldString = HeldString.append(pending, data);
+  const heldString = HeldString.from(pending)?.append(data);
   if (heldString) return { visibleText: "", pendingControlSequence: heldString };
   const pendingControlSequence = String(pending);
 

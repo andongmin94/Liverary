@@ -25,41 +25,32 @@ export const ComposerImageThumbnail = memo(function ComposerImageThumbnail({
     file,
     src: readComposerImageThumbnail(file),
   }));
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const src = preview.file === file ? preview.src : readComposerImageThumbnail(file);
+  const [loadedSrc, setLoadedSrc] = useState<string | File | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | File | null>(null);
+  const thumbnail = preview.file === file ? preview.src : readComposerImageThumbnail(file);
+  const src =
+    thumbnail ??
+    (file.size <= MAX_COMPRESSIBLE_SOURCE_BYTES && !isHeicImageFile(file) ? file : null);
 
-  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- owns the local blob URL and decodes its replacement before swapping the visible image
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- decodes the thumbnail before swapping the visible image
   useLayoutEffect(() => {
+    if (readComposerImageThumbnail(file) !== undefined) return;
     let disposed = false;
-    let localUrl: string | undefined;
-    const cached = readComposerImageThumbnail(file);
-    if (file.size <= MAX_COMPRESSIBLE_SOURCE_BYTES && !isHeicImageFile(file) && !cached) {
-      localUrl = URL.createObjectURL(file);
-      setPreview({ file, src: localUrl });
-    }
-    if (cached === undefined) {
-      void createComposerImageThumbnail(file, { resize: readResizeImageAttachments() }).then(
-        async (thumbnail) => {
-          if (disposed) return;
-          if (!thumbnail) {
-            if (!localUrl) setPreview({ file, src: null });
-            return;
-          }
-          const image = new Image();
-          image.src = thumbnail;
-          try {
-            await image.decode();
-            if (!disposed) setPreview({ file, src: thumbnail });
-          } catch {
-            // Keep the local preview if the thumbnail cannot be decoded.
-          }
-        },
-      );
-    }
+    void createComposerImageThumbnail(file, { resize: readResizeImageAttachments() }).then(
+      async (thumbnail) => {
+        if (disposed || !thumbnail) return;
+        const image = new Image();
+        image.src = thumbnail;
+        try {
+          await image.decode();
+          if (!disposed) setPreview({ file, src: thumbnail });
+        } catch {
+          // Keep the local preview if the thumbnail cannot be decoded.
+        }
+      },
+    );
     return () => {
       disposed = true;
-      if (localUrl) URL.revokeObjectURL(localUrl);
     };
   }, [file]);
 
@@ -68,9 +59,15 @@ export const ComposerImageThumbnail = memo(function ComposerImageThumbnail({
       {loadedSrc !== src && fallback}
       <img
         ref={(image) => {
-          if (image?.complete && image.naturalWidth > 0) setLoadedSrc(src);
+          if (!image) return;
+          if (typeof src !== "string") {
+            const url = URL.createObjectURL(src);
+            image.src = url;
+            return () => URL.revokeObjectURL(url);
+          }
+          if (image.complete && image.naturalWidth > 0) setLoadedSrc(src);
         }}
-        src={src}
+        src={typeof src === "string" ? src : undefined}
         alt={alt}
         onLoad={() => setLoadedSrc(src)}
         onError={() => setFailedSrc(src)}

@@ -146,11 +146,21 @@ export const ChatHeader = memo(function ChatHeader({
     renaming.environmentId === activeThreadEnvironmentId
       ? renaming.title
       : null;
-  const isRenamingTitle = renamingTitle !== null;
+  // These can resize the breadcrumb text without resizing the list.
+  const breadcrumbLayout =
+    originTitle === null
+      ? null
+      : {
+          activeProjectName,
+          activeThreadTitle,
+          originTitle,
+          interfaceFont,
+          isRenaming: renamingTitle !== null,
+        };
   // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- measures the breadcrumb list DOM via ResizeObserver, a frame and font loads to collapse the parent title
   useEffect(() => {
     const list = breadcrumbContainerRef.current?.querySelector("ol");
-    if (!list || originTitle === null) return;
+    if (!list || !breadcrumbLayout) return;
     const measure = () => {
       const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
       const width = Array.from(list.children).reduce(
@@ -179,14 +189,7 @@ export const ChatHeader = memo(function ChatHeader({
       document.fonts.removeEventListener("loadingdone", measure);
       stopObserving();
     };
-  }, [
-    // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
-    activeProjectName,
-    activeThreadTitle,
-    originTitle,
-    interfaceFont,
-    isRenamingTitle,
-  ]);
+  }, [breadcrumbLayout]);
   const renameCommittedRef = useRef(false);
   const titleButtonRef = useRef<HTMLButtonElement>(null);
   const startRename = () => {
