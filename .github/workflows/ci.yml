@@ -154,6 +154,9 @@ jobs:
           BASE_SHA: ${{ steps.scope.outputs.base_sha }}
         run: |
           upstream_sha=$(jq -er '.upstream_sha' .github/liverary-release.json)
+          upstream_tag=$(jq -er '.upstream_tag' .github/liverary-release.json)
+          git fetch --no-tags --filter=blob:none "$GITHUB_SERVER_URL/pingdotgg/t3code.git" \
+            "refs/tags/$upstream_tag:refs/tags/upstream/$upstream_tag"
           node scripts/audit-upstream-merge.ts --base "$BASE_SHA" --upstream "$upstream_sha" --head HEAD --check-integration
       - name: Install native build dependencies
         if: steps.scope.outputs.prepare_runtime == 'true'

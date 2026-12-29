@@ -39,6 +39,7 @@ import {
 import { CodexProviderCapabilities } from "../Adapters/CodexAdapterSupport.ts";
 import { AcpProviderCapabilities } from "@liverary/provider-acp/server/capabilities";
 import * as EventSink from "../EventSink.ts";
+import * as EffectOutbox from "../EffectOutbox.ts";
 import * as Orchestrator from "../Orchestrator.ts";
 import * as EffectWorker from "../EffectWorker.ts";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
@@ -1096,25 +1097,20 @@ describe("orchestration v2 provider switching", () => {
             if (keptCheckpoint === undefined) {
               return yield* Effect.die("Expected a checkpoint after the first turn.");
             }
+            const rollbackId = CommandId.make(`${name}:rollback`);
             yield* orchestrator.dispatch({
               type: "checkpoint.rollback",
-              commandId: CommandId.make(`${name}:rollback`),
+              commandId: rollbackId,
               threadId,
               scopeId: keptCheckpoint.scopeId,
               checkpointId: keptCheckpoint.id,
               restoreFiles: false,
             });
-            yield* orchestrator.streamStoredEvents.pipe(
-              Stream.filter(
-                ({ event }) =>
-                  (event.type === "run.updated" &&
-                    event.payload.ordinal === first + 1 &&
-                    event.payload.status === "rolled_back") ||
-                  (event.type === "thread.metadata-updated" &&
-                    event.payload.rollbackFailure != null),
-              ),
-              Stream.runHead,
-            );
+            // The run can be marked rolled back before the provider is ready to switch.
+            const outbox = yield* EffectOutbox.EffectOutboxV2;
+            for (const effect of yield* outbox.listByCommandId(rollbackId)) {
+              yield* outbox.awaitSettled(effect.id);
+            }
             yield* worker.drain();
             assert.deepEqual(
               (yield* orchestrator.getThreadProjection(threadId)).runs.map((run) => run.status),
@@ -2198,14 +2194,14 @@ describe("orchestration v2 provider switching", () => {
             (item) => item.type === "handoff" && item.runId === run5.id,
           );
           assert(item?.type === "handoff");
-          // Runs 2 and 4 came from Claude. Each source appears once, in first-seen order.
+          // Claude appears in runs 2 and 4. Providers keep first use, models keep last use.
           assert.deepEqual(item.fromProviderInstanceIds, [
             CLAUDE_MODEL_SELECTION.instanceId,
             CODEX_MODEL_SELECTION.instanceId,
           ]);
           assert.deepEqual(item.fromModelSelections, [
-            CLAUDE_MODEL_SELECTION,
             CODEX_MODEL_SELECTION,
+            CLAUDE_MODEL_SELECTION,
           ]);
           assert.equal(item.toProviderInstanceId, CODEX_MODEL_SELECTION.instanceId);
           assert.equal(item.toModel, CODEX_MODEL_SELECTION.model);

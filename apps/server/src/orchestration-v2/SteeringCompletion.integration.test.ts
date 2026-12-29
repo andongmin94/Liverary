@@ -616,20 +616,21 @@ it.effect("replays an accepted steer after its target turn completes", () =>
       assert.equal(replayed.message.id, accepted.message.id);
       assert.equal(replayed.run.id, accepted.run.id);
       assert.equal(replayed.run.status, "completed");
+      yield* worker.drain();
+      assert.lengthOf(started, 1);
 
-      const fresh = yield* threadManagement
-        .sendToThread({
-          ...input,
-          commandId: CommandId.make("fresh-steer"),
-          messageId: MessageId.make("message:fresh-steer"),
-        })
-        .pipe(Effect.flip);
-      assert.equal(fresh._tag, "ThreadManagementNoSteerableRunError");
+      const fresh = yield* threadManagement.sendToThread({
+        ...input,
+        commandId: CommandId.make("fresh-steer"),
+        messageId: MessageId.make("message:fresh-steer"),
+      });
+      assert.equal(fresh.delivery, "started");
+      assert.notEqual(fresh.run.id, accepted.run.id);
       yield* worker.drain();
       assert.deepEqual(steered, [
         `[Liverary: this message came through Liverary's tools, not from the user typing in this chat.]\n\n${input.text}`,
       ]);
-      assert.lengthOf(started, 1);
+      assert.lengthOf(started, 2);
     }).pipe(
       Effect.provide(
         ThreadManagementService.layer.pipe(
