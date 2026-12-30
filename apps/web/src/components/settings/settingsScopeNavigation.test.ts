@@ -63,6 +63,8 @@ function createSettingsRouter(initialEntry = "/settings/general") {
     },
   });
   return createRouter({
+    isServer: false,
+    origin: "http://localhost",
     routeTree: root.addChildren([
       settings.addChildren([
         general,
@@ -93,12 +95,18 @@ describe("settings scope navigation", () => {
 
   it("sends a root settings link to the page that holds its anchor", async () => {
     const root = createRootRoute();
+    const visited: string[] = [];
     const settings = createRoute({
       getParentRoute: () => root,
       path: "settings",
-      beforeLoad: redirectSettingsEntry,
+      beforeLoad: (context) => {
+        visited.push(context.location.href);
+        return redirectSettingsEntry(context);
+      },
     });
     const router = createRouter({
+      isServer: false,
+      origin: "http://localhost",
       routeTree: root.addChildren([
         settings.addChildren(
           ["general", "access"].map((path) =>
@@ -109,9 +117,12 @@ describe("settings scope navigation", () => {
       history: createMemoryHistory({ initialEntries: ["/settings/access"] }),
     });
     await router.navigate({ href: "/settings#authorized-clients" });
-    expect(router.state.redirect?.options.href).toBe("/settings/general#authorized-clients");
-    await router.navigate({ href: "/settings/general#authorized-clients" });
-    expect(router.state.redirect?.options.href).toBe("/settings/access#authorized-clients");
+    expect(visited).toEqual([
+      "/settings#authorized-clients",
+      "/settings/general#authorized-clients",
+      "/settings/access#authorized-clients",
+    ]);
+    expect(router.state.location.href).toBe("/settings/access#authorized-clients");
   });
 
   it("clears a checkout when selecting all environments and all projects", async () => {
@@ -155,7 +166,7 @@ describe("settings scope navigation", () => {
       });
       expect(router.state.location.pathname).toBe(to);
       expect(router.state.location.search).toEqual(regroupedCheckout);
-      expect(router.state.redirect).toBeUndefined();
+      expect(router.history.location.href).toBe(router.state.location.href);
 
       await router.navigate({
         from: "/settings",

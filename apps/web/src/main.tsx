@@ -32,7 +32,7 @@ const initialRouteLoad = i18nReady.then(() => router.load());
 if (isElectron) {
   // Electron can fetch the matched views while the local server authenticates.
   const chatRoute = router.routesById["/_chat"];
-  const { matchedRoutes, routeParams } = router.getMatchedRoutes(router.state.location.pathname);
+  const [matchedRoutes, routeParams] = router.getMatchedRoutes(router.state.location.pathname);
   if (matchedRoutes.includes(chatRoute)) {
     void router.loadRouteChunk(chatRoute)?.catch(() => undefined);
     void WorkspaceShell.preload?.();

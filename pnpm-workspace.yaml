@@ -100,7 +100,7 @@ overrides:
   micromark: 4.0.2
   micromark-core-commonmark: 2.0.3
   micromark-extension-gfm-footnote: 2.1.0
-  mdast-util-to-hast: 13.2.1
+  mdast-util-to-hast: 13.2.2
   "@ff-labs/fff-node": 0.11.0
   "@legendapp/list": 3.9.0
   "@pierre/diffs": 1.7.0-beta.4
@@ -178,7 +178,7 @@ patchedDependencies:
   micromark@4.0.2: patches/micromark@4.0.2.patch
   micromark-core-commonmark@2.0.3: patches/micromark-core-commonmark@2.0.3.patch
   micromark-extension-gfm-footnote@2.1.0: patches/micromark-extension-gfm-footnote@2.1.0.patch
-  mdast-util-to-hast@13.2.1: patches/mdast-util-to-hast@13.2.1.patch
+  mdast-util-to-hast@13.2.2: patches/mdast-util-to-hast@13.2.2.patch
   "@effect/vitest@4.2.2": patches/@effect__vitest@4.2.2.patch
   "@ff-labs/fff-node@0.11.0": patches/@ff-labs__fff-node@0.11.0.patch
   # Exports the dependency-light subpaths the web diff parser imports, re-measures

@@ -71,6 +71,34 @@ const waitForDevToolsEndpoint = (child: NodeChildProcess.ChildProcess) =>
     child.once("error", onError);
   });
 
+async function stopDesktop(child: NodeChildProcess.ChildProcess) {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  const waitForExit = () =>
+    Promise.race([exited, NodeTimersPromises.setTimeout(10_000, undefined, { ref: false })]);
+
+  // oxlint-disable-next-line liverary/no-global-process-runtime -- Standalone Node launch check runs on the build host without an Effect runtime.
+  if (process.platform !== "win32") {
+    child.kill("SIGTERM");
+    await waitForExit();
+    child.kill("SIGKILL");
+    return;
+  }
+
+  // Windows SIGTERM ends only Electron's main process, leaving the profile open.
+  try {
+    NodeChildProcess.execFileSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], {
+      windowsHide: true,
+    });
+  } catch (error) {
+    // A renderer can disappear while taskkill walks the tree. Accept 128 only after Electron exits.
+    if (!(error instanceof Error && "status" in error && error.status === 128)) throw error;
+    await waitForExit();
+    if (child.exitCode === null && child.signalCode === null) throw error;
+  }
+  await exited;
+}
+
 let step = "launching the app";
 let child: NodeChildProcess.ChildProcess | undefined;
 let browser: Browser | undefined;
@@ -144,25 +172,7 @@ try {
   }
   process.exitCode = 1;
 } finally {
-  if (child?.pid !== undefined && child.exitCode === null && child.signalCode === null) {
-    // Let the app quit cleanly, but a hung app never does; kill it so the job does not wait.
-    const exited = new Promise((resolve) => child?.once("exit", resolve));
-    // oxlint-disable-next-line liverary/no-global-process-runtime -- Standalone Node launch check runs on the build host without an Effect runtime.
-    if (process.platform === "win32" && child.pid !== undefined) {
-      // Windows SIGTERM ends only Electron's main process. Its backend and renderers hold the profile open.
-      NodeChildProcess.execFileSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], {
-        windowsHide: true,
-      });
-      await exited;
-    } else {
-      child.kill("SIGTERM");
-      await Promise.race([
-        exited,
-        NodeTimersPromises.setTimeout(10_000, undefined, { ref: false }),
-      ]);
-      child.kill("SIGKILL");
-    }
-  }
+  if (child) await stopDesktop(child);
   // Closing while the app still runs can wait 30s for a reply that never comes.
   await browser?.close().catch(() => {});
   NodeFS.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
