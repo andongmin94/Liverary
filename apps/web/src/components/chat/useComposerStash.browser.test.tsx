@@ -133,16 +133,27 @@ it("keeps a stash intact until its images finish saving, then restores the lates
     expect(usePromptStashStore.getState().entries[0]?.attachments).toHaveLength(1);
     input.pendingThreadImportsRef.current.clear();
     for (const failedKey of [COMPOSER_DRAFT_STORAGE_KEY, PROMPT_STASH_STORAGE_KEY]) {
+      const full = new DOMException("full", "QuotaExceededError");
+      using quotaLog =
+        failedKey === PROMPT_STASH_STORAGE_KEY
+          ? vi.spyOn(console, "error").mockImplementationOnce(() => {})
+          : undefined;
       const write = Storage.prototype.setItem;
       using _full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
         this: Storage,
         key,
         value,
       ) {
-        if (key === failedKey) throw new DOMException("full", "QuotaExceededError");
+        if (key === failedKey) throw full;
         write.call(this, key, value);
       });
       await act(() => actions.restoreStashEntryStable(entry));
+      if (quotaLog) {
+        expect(quotaLog).toHaveBeenCalledExactlyOnceWith(
+          "[PROMPT-STASH] Could not persist stash (storage quota?).",
+          full,
+        );
+      }
       expect(localStorage.getItem(PROMPT_STASH_STORAGE_KEY)).toContain("Saved prompt");
       expect(localStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY) ?? "").not.toContain("Saved prompt");
       expect(input.promptRef.current).toBe("Keep this draft");

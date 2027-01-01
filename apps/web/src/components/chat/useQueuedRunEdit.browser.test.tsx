@@ -38,6 +38,8 @@ interface RunStatus {
 }
 
 const mocks = await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
   const { Atom } = await import("effect/reactivity");
   return {
     editQueuedRun: vi.fn<(value: unknown) => Promise<{ readonly _tag: "Success" | "Failure" }>>(),

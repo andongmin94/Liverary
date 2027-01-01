@@ -1,9 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { DEFAULT_CLIENT_SETTINGS } from "@liverary/contracts/settings";
-import * as Option from "effect/Option";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { environmentSession } from "../../state/session";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -17,7 +14,10 @@ import {
   useReadAloudPlayer,
 } from "./useReadAloudPlayer";
 
-const environmentId = EnvironmentId.make("system-voice-test");
+await vi.hoisted(async () => {
+  const { disableLocalEnvironment } = await import("../../../test/disabledLocalEnvironment");
+  disableLocalEnvironment();
+});
 
 function Reply() {
   const { player } = useReadAloudPlayer(true);
@@ -26,7 +26,7 @@ function Reply() {
       <player.ReadAloudButton
         id="reply"
         text="Read this reply."
-        environmentId={environmentId}
+        environmentId={EnvironmentId.make("local")}
         windowsDrivePaths={false}
       />
     )
@@ -34,10 +34,6 @@ function Reply() {
 }
 
 it("retries a failed player load and controls the same reply from the button and bar", async () => {
-  // Thread link formatting reads the reply host even for speech on this device.
-  const connection = environmentSession.preparedConnectionValueAtom(environmentId);
-  appAtomRegistry.ensureNode(connection).setInitialValue(Option.none());
-  using _connection = { [Symbol.dispose]: appAtomRegistry.mount(connection) };
   const registry = AtomRegistry.make({
     initialValues: [
       Atom.initialValue(
