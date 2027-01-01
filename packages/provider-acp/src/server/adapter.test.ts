@@ -67,8 +67,23 @@ describe("acpUnnamedTextEndsInsideCode", () => {
       expect(acpUnnamedTextEndsInsideCode(prefix + "`hello")).toBe(true);
       expect(acpUnnamedTextEndsInsideCode(prefix + "`hello world`")).toBe(false);
     }
+    for (const start of ["Use `first", "- Use `first", "> Use `first", "Use ``first"]) {
+      for (const newline of ["\n", "\r\n"]) {
+        expect(acpUnnamedTextEndsInsideCode(start + newline)).toBe(true);
+        expect(acpUnnamedTextEndsInsideCode(start + newline + "  " + newline)).toBe(false);
+      }
+    }
     expect(acpUnnamedTextEndsInsideCode("> `first\n> second")).toBe(true);
+    expect(acpUnnamedTextEndsInsideCode("> `first\n> ")).toBe(true);
+    expect(acpUnnamedTextEndsInsideCode("> `first\n> \n")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("Here is the script:\n````sh\necho foo\n```")).toBe(true);
+    for (const gap of ["\n\n", "\r\n\r\n"]) {
+      const history = ("Read `file.ts`." + gap).repeat(100);
+      expect(acpUnnamedTextEndsInsideCode(history + "Done")).toBe(false);
+      expect(acpUnnamedTextEndsInsideCode(history + "Next `file")).toBe(true);
+      expect(acpUnnamedTextEndsInsideCode("```ts" + gap + "let x")).toBe(true);
+      expect(acpUnnamedTextEndsInsideCode("- list" + gap + "    continue `file")).toBe(true);
+    }
     expect(acpUnnamedTextEndsInsideCode("Use ``a ` tick")).toBe(true);
     expect(acpUnnamedTextEndsInsideCode("")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("> ~~~ts\n> code\n\nnew paragraph")).toBe(false);

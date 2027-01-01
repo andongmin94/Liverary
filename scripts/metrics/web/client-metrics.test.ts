@@ -1,9 +1,11 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 import { ClientMetrics, compareClientMetrics, soakLeaks, type Switch } from "./report.ts";
+import { ProbeReading, rendersOf } from "./probes.ts";
 import { analyzeTrace, END_LABEL, MARK_PREFIX, type TraceEvent } from "./trace.ts";
 
 const decode = Schema.decodeSync(ClientMetrics);
+const decodeReading = Schema.decodeSync(ProbeReading);
 
 const switchTo = (name: string, paintMs: number, overrides: Partial<Switch> = {}): Switch => ({
   case: name,
@@ -36,6 +38,31 @@ const file = (commit: string, paints: ReadonlyArray<ReadonlyArray<number>>) =>
   });
 
 describe("report math", () => {
+  it("keeps total render counts but limits the report to the leading components and causes", () => {
+    const top = [
+      { name: "Chat", count: 9 },
+      { name: "Header", count: 2 },
+    ];
+    const causes = [
+      { name: "props", count: 7 },
+      { name: "state", count: 4 },
+    ];
+    const reading = decodeReading({
+      commits: 3,
+      renders: 11,
+      top,
+      causes,
+      slots: ["detail"],
+    });
+    expect(rendersOf(reading, 1)).toEqual({
+      commits: 3,
+      renders: 11,
+      top: [top[0]],
+      causes: [causes[0]],
+    });
+    expect(reading.top).toHaveLength(2);
+  });
+
   it("calls a change worse only past the threshold and the floor", () => {
     const before = file("a", [
       [100, 102, 98],

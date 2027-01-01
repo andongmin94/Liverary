@@ -279,7 +279,16 @@ function codeRanges(
 
 /** A tool may interrupt prose after a fenced block, but never a block still being written. */
 export function markdownAfterLastFence(text: string): string | null {
-  if (!text.includes("`") && !text.includes("~~~")) return text;
+  if (!text.includes("```") && !text.includes("~~~")) {
+    if (!text.includes("`")) return "";
+    // Inline spans cannot cross a blank line. Keep block context for HTML and indented list items.
+    const boundary = Math.max(text.lastIndexOf("\n\n"), text.lastIndexOf("\n\r\n"));
+    if (boundary >= 0 && !text.includes("<")) {
+      const tail = text.slice(text.indexOf("\n", boundary + 1) + 1);
+      if (!tail.includes("`")) return "";
+      if (!/^[ \t]/.test(tail)) text = tail;
+    }
+  }
   const trimmed = text.trimEnd();
   const tree = (markdownParser ??= createMarkdownParser()).parse(trimmed);
   const last = codeRanges(trimmed, "stream", tree).at(-1);

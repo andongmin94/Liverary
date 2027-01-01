@@ -585,6 +585,12 @@ export default defineConfig(({ command, mode }) => {
                 tags: ["$initial"],
               },
               {
+                name: "speech-playback",
+                includeDependenciesRecursively: false,
+                // The meter and math reader both call back into the shared speech helpers.
+                test: /[/\\](?:web[/\\]src[/\\]speech[/\\](?:readAloud(?:Math)?|playbackLevels)|(?:client-runtime|shared)[/\\]src[/\\]readAloud(?:Emoji)?)\.ts$/,
+              },
+              {
                 name: "runtime",
                 test: /[/\\]packages[/\\]client-runtime[/\\]src[/\\]/,
                 tags: ["$initial"],

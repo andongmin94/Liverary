@@ -99,7 +99,7 @@ import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
 import { useRetainedContextPayloads, reconcileDraftContextReferences } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
-import { useReadAloudPlayer } from "./useReadAloudPlayer";
+import { ReadAloudStatus } from "./ReadAloudStatus";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -2207,7 +2207,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
-  const player = useReadAloudPlayer(settings.readAloud.provider !== "off");
   const draftSaveFailed = useComposerDraftSaveFailed();
   const baseBanners: ComposerBannerStackItem[] = [...props.bannerItems, ...replyBannerItems];
   const conflictingPrompt =
@@ -3032,7 +3031,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
-          {player && <player.ReadAloudBar />}
+          <ReadAloudStatus enabled={settings.readAloud.provider !== "off"} />
           {activePendingUserInput !== null ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">

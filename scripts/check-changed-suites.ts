@@ -8,6 +8,7 @@ const gitSuite = ["apps/server/src/vcs/GitVcsDriverCore.test.ts"];
 const acpSuites = [adapters + "AcpAdapter.test.ts", adapters + "AntigravityAdapter.test.ts"];
 const components = "apps/web/src/components/";
 const clientRuntime = "packages/client-runtime/src/";
+const readAloudSuite = components + "chat/readAloudPlayer.browser.test.tsx";
 export const chatViewSuite = components + "ChatView.browser.test.tsx";
 const openAppSuites = [
   chatViewSuite,
@@ -300,6 +301,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     "apps/web/src/modelSelection.test.ts",
     "apps/web/src/composerDraftStore.test.ts",
   ],
+  "scripts/metrics/web/probes.ts": ["scripts/metrics/web/client-metrics.test.ts"],
   "scripts/metrics/web/report.ts": ["scripts/metrics/web/client-metrics.test.ts"],
   "apps/web/src/components/chat/MermaidDiagram.tsx": [
     "apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx",
@@ -582,8 +584,19 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     clientRuntime + "state/usage.test.ts",
     "packages/shared/src/usageFormat.test.ts",
   ],
+  [components + "chat/TimelineAssistantRows.tsx"]: [
+    components + "chat/MessagesTimeline.browser.test.tsx",
+  ],
+  [components + "chat/ReadAloudButton.tsx"]: [readAloudSuite],
+  [components + "chat/ReadAloudBar.tsx"]: [readAloudSuite],
+  [components + "chat/ReadAloudStatus.tsx"]: [readAloudSuite],
+  "apps/web/src/speech/readAloud.ts": [
+    readAloudSuite,
+    components + "ChatMarkdown.browser.test.tsx",
+  ],
   [components + "chat/readAloudPlayer.ts"]: [components + "chat/MessagesTimeline.browser.test.tsx"],
   [components + "chat/useReadAloudPlayer.ts"]: [
+    readAloudSuite,
     components + "chat/MessagesTimeline.browser.test.tsx",
   ],
   "apps/web/src/speech/readAloudHighlight.ts": [components + "ChatMarkdown.browser.test.tsx"],

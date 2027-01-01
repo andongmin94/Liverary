@@ -11,8 +11,10 @@ export function acpUnnamedTextEndsInsideCode(text: string): boolean {
   const tail = markdownAfterLastFence(text);
   if (tail === null) return true;
   let inlineCodeTicks = 0;
-  for (const line of tail.split(/\r?\n/)) {
-    if (line.trim().length === 0) {
+  // A chunk can end at a soft line break. Only a complete blank line ends the paragraph.
+  const lines = tail.split(/\r?\n/);
+  for (const [lineIndex, line] of lines.entries()) {
+    if (lineIndex < lines.length - 1 && /^[ \t>]*$/.test(line)) {
       inlineCodeTicks = 0;
       continue;
     }

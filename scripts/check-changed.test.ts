@@ -268,7 +268,28 @@ describe("check:changed", () => {
       ],
       [["apps/web/src/composerDraftStorage.ts"], "apps/web/src/composerDraftStore.test.ts"],
       [["apps/web/scripts/verify-eager-chunks.ts"], "scripts/verify-eager-chunks.test.ts"],
-      [["scripts/metrics/web/report.ts"], "scripts/metrics/web/client-metrics.test.ts"],
+      [
+        ["scripts/metrics/web/report.ts", "scripts/metrics/web/probes.ts"],
+        "scripts/metrics/web/client-metrics.test.ts",
+      ],
+      [
+        ["ReadAloudButton", "ReadAloudBar", "ReadAloudStatus"].map(
+          (name) => "apps/web/src/components/chat/" + name + ".tsx",
+        ),
+        "apps/web/src/components/chat/readAloudPlayer.browser.test.tsx",
+      ],
+      [
+        ["apps/web/src/components/chat/TimelineAssistantRows.tsx"],
+        "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
+      ],
+      [
+        ["apps/web/src/speech/playbackLevels.ts"],
+        "apps/web/src/speech/playbackLevels.browser.test.ts",
+      ],
+      [
+        ["apps/web/src/components/chat/composerThreadImport.ts"],
+        "apps/web/src/components/chat/composerThreadImport.test.ts",
+      ],
       [
         ["apps/web/src/components/chat/MermaidDiagram.tsx"],
         "apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx",

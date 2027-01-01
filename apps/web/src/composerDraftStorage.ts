@@ -313,12 +313,17 @@ function mergeDraftContent(
   previous: PersistedComposerThreadDraftState | undefined,
   saved: PersistedComposerThreadDraftState | undefined,
   clearedHere: boolean,
+  hadConflict: boolean,
 ): PersistedComposerThreadDraftState | undefined | null {
   // A send starts a new message. It must not inherit the previous message's files.
   if (Equal.equals(saved, previous)) return draft;
   if (clearedHere) {
     // Only clear the message we sent. A new local follow-up still owns its own attachments.
-    if (draft && persistedComposerDraftHasUserContent(draft)) return draft;
+    if (draft && persistedComposerDraftHasUserContent(draft)) {
+      // Sending one edit doesn't resolve an outstanding conflict with the other tab.
+      if (hadConflict && !Equal.equals(saved, draft)) return null;
+      return draft;
+    }
     if (
       saved &&
       persistedComposerDraftHasUserContent(saved) &&
@@ -363,6 +368,7 @@ function mergeComposerDraftStates(
   baseline: PersistedComposerDraftStoreState,
   cleared: ReadonlySet<string>,
   conflicts: Map<string, string>,
+  pending: ReadonlyMap<string, string> | undefined,
   override: { key: string; prompt: string } | undefined,
 ): PersistedComposerDraftStoreState {
   // A provider can first appear in two tabs with different models. Merge at the
@@ -392,11 +398,17 @@ function mergeComposerDraftStates(
       local.draftsByThreadKey,
       baseline.draftsByThreadKey,
       (draft, previous, saved, key) => {
-        const current =
-          override?.key === key && override.prompt === (saved?.prompt ?? "")
-            ? { ...(saved ?? emptyDraft), prompt: previous?.prompt ?? "" }
-            : saved;
-        const merged = mergeDraftContent(draft, previous, current, cleared.has(key));
+        const overwrite = override?.key === key && override.prompt === (saved?.prompt ?? "");
+        const current = overwrite
+          ? { ...(saved ?? emptyDraft), prompt: previous?.prompt ?? "" }
+          : saved;
+        const merged = mergeDraftContent(
+          draft,
+          previous,
+          current,
+          cleared.has(key),
+          !overwrite && pending?.has(key) === true,
+        );
         if (merged !== null) return merged;
         conflicts.set(key, saved?.prompt ?? "");
         return saved;
@@ -517,13 +529,22 @@ export function createComposerDraftStorage(
     const conflicts = new Map<string, string>();
     const merged =
       stored && baseline
-        ? mergeComposerDraftStates(stored, local, baseline, cleared, conflicts, override)
+        ? mergeComposerDraftStates(
+            stored,
+            local,
+            baseline,
+            cleared,
+            conflicts,
+            composerDraftLastWrite?.conflicts,
+            override,
+          )
         : local;
     // Other threads can still save. Keep the original baseline for each pending conflict.
     let written = local;
     if (conflicts.size && baseline) {
       const drafts = { ...local.draftsByThreadKey };
       for (const key of conflicts.keys()) {
+        cleared.delete(key);
         const previous = baseline.draftsByThreadKey[key];
         if (previous) drafts[key] = previous;
         else delete drafts[key];

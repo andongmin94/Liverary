@@ -1704,6 +1704,36 @@ describe("AcpAdapter", () => {
       }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("isolates reused ACP tool call IDs across turns while merging their updates", () =>
+    Effect.gen(function* () {
+      const { thread, harness } = yield* openAcpHarness({
+        runtime: {
+          onPrompt: Effect.fn("tools.onPrompt")(function* (_p, _o, ctrl) {
+            yield* emit(
+              ctrl,
+              u.state("running"),
+              u.tc("same-tool", "Read file", "read", "in_progress"),
+              u.done("same-tool"),
+              u.state("idle", { stopReason: "end_turn" }),
+            );
+            return END_TURN;
+          }),
+        },
+      });
+      yield* thread.turn("first");
+      yield* thread.turn("second");
+      const tools = harness
+        .turnItems()
+        .filter((item) => item.nativeItemRef?.nativeId === "same-tool");
+      assert.deepEqual(
+        tools.map((item) => item.status),
+        ["completed", "completed"],
+      );
+      assert.notEqual(tools[0]!.runId, tools[1]!.runId);
+      assert.notEqual(tools[0]!.nodeId, tools[1]!.nodeId);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("replaces and removes identified ACP plans across turns", () =>
     Effect.gen(function* () {
       let ordinal = 0;

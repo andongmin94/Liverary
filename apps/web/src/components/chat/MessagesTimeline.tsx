@@ -782,7 +782,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }
   const insetSettling = insetShrink.rows === rows;
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
-  const player = useReadAloudPlayer(readAloudSettings.provider !== "off");
+  const { player } = useReadAloudPlayer(readAloudSettings.provider !== "off");
   // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- Speech follows the displayed thread rather than the lifetime of virtualized message rows.
   useEffect(
     () => () => {

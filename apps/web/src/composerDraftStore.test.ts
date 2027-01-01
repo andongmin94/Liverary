@@ -875,6 +875,33 @@ describe("composerDraftStore context persistence", () => {
       expect(tab.useComposerDraftSaveFailed.getState()).toBe(false);
     });
 
+    it("keeps a conflict when a send and follow-up share a save", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      const tab = await import("./composerDraftStore");
+      const key = scopedThreadKey(threadRef);
+      await saveFirstImage(uploader);
+      editor.setPrompt(threadRef, "sent message");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(tab.useComposerDraftSaveFailed.getState()).toEqual(new Map([[key, "uploader draft"]]));
+
+      editor.clearComposerContent(threadRef);
+      editor.setPrompt(threadRef, "follow-up");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toMatchObject({ prompt: "uploader draft", attachments: [image] });
+      expect(editor.getComposerDraft(threadRef)?.prompt).toBe("follow-up");
+      expect(tab.retryComposerDraftSave()).toBe("failed");
+      editor.setPrompt(threadRef, "uploader draft");
+      expect(tab.retryComposerDraftSave()).toBe("failed");
+      expect(savedDraft()?.attachments).toEqual([image]);
+      editor.setPrompt(threadRef, "follow-up");
+      uploader.setPrompt(threadRef, "updated");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(tab.saveConflictingDraft(key, "uploader draft")).toBe("failed");
+      expect(savedDraft().prompt).toBe("updated");
+      expect(tab.saveConflictingDraft(key, "updated")).toBe("saved");
+      expect(savedDraft()).toMatchObject({ prompt: "follow-up", attachments: [] });
+    });
+
     it("can explicitly keep the local edit after the other tab clears its draft", async () => {
       const { uploader, editor } = await openTabs(seedText);
       const tab = await import("./composerDraftStore");
