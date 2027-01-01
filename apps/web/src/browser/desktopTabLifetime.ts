@@ -8,7 +8,6 @@ import { environmentShell } from "~/state/shell";
 import { environmentThreadShells } from "~/state/threads";
 
 import { browserDefaultTabState, resolveBrowserDefaults } from "./browserDefaults";
-import { stopBrowserRecording } from "./browserRecording";
 
 interface DesktopTabLease {
   references: number;
@@ -126,7 +125,10 @@ export function acquireDesktopTab(
         leases.delete(tabId);
         forgetDevTools(tabId);
         void enqueueDesktopTabOperation(tabId, async () => {
-          await stopBrowserRecording(tabId).catch(() => null);
+          // Only the hosted webview needs the recorder. Ordinary threads use just DevTools state.
+          await import("./browserRecording")
+            .then(({ stopBrowserRecording }) => stopBrowserRecording(tabId))
+            .catch(() => null);
           await previewBridge?.closeTab(tabId);
         }).catch(() => undefined);
       }, 0);

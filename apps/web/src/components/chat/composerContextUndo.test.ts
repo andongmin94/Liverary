@@ -66,12 +66,29 @@ it("keeps live records in place and restores only deleted records in chip order"
       fromHistory: true,
       queuedEdit: null,
     });
-  reconcile([second.contextId]);
+  const files = ["a", "b"].map((id) => ({
+    type: "file" as const,
+    id,
+    name: "notes.txt",
+    mimeType: "text/plain",
+    sizeBytes: 1,
+    file: new File([id], "notes.txt"),
+  }));
+  store.addFiles(target, files, { allowDuplicates: true });
+  reconcile([second.contextId, "file_a"]);
   expect(readComposerDraft(target).environmentContexts).toEqual([second]);
-  reconcile([third.contextId, first.contextId, second.contextId, first.contextId]);
+  reconcile([
+    third.contextId,
+    first.contextId,
+    second.contextId,
+    first.contextId,
+    "file_a",
+    "file_b",
+  ]);
   const restored = readComposerDraft(target);
   expect(restored.environmentContexts).toEqual([second, third, first]);
-  reconcile([first.contextId, second.contextId, third.contextId]);
+  expect(restored.files).toEqual(files);
+  reconcile([first.contextId, second.contextId, third.contextId, "file_a", "file_b"]);
   expect(readComposerDraft(target)).toBe(restored);
 });
 

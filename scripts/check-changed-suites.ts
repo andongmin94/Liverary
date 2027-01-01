@@ -188,6 +188,10 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     "apps/server/src/mcp/OrchestratorMcpToolkit.integration.test.ts",
   ],
   "packages/provider-acp/src/server/AcpSessionRuntime.ts": acpSuites,
+  "packages/shared/src/composerContextReferences.ts": [
+    "packages/provider-acp/src/server/adapter.test.ts",
+  ],
+  "packages/provider-core/src/server/IdAllocator.ts": codexSuite,
   "packages/provider-core/src/server/ProviderAdapter.ts": [
     orchestrationRoot + "Adapters/CodexAdapter.test.ts",
     orchestrationRoot + "Adapters/ClaudeAdapter.test.ts",
@@ -232,7 +236,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   ],
   "apps/web/src/composerDraftStorage.ts": ["apps/web/src/composerDraftStore.test.ts"],
   "apps/web/src/composerDraftMigration.ts": ["apps/web/src/composerDraftStore.test.ts"],
-  [components + "chat/chatViewSend.ts"]: [chatViewSuite],
+  [components + "chat/chatViewSend.ts"]: [chatViewSuite, components + "ChatView.logic.test.ts"],
   [components + "chat/composerSendFailure.ts"]: [chatViewSuite],
   "apps/web/src/lib/observeResize.ts": [
     chatViewSuite,
@@ -297,6 +301,10 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     "apps/web/src/composerDraftStore.test.ts",
   ],
   "apps/web/scripts/verify-eager-chunks.ts": ["scripts/verify-eager-chunks.test.ts"],
+  "apps/desktop/src/main.ts": [
+    "apps/desktop/src/app/DesktopLifecycle.test.ts",
+    "apps/desktop/src/app/DesktopEarlyElectronStartup.test.ts",
+  ],
   "apps/desktop/src/preload.ts": ["apps/desktop/src/ipc/DesktopIpc.test.ts"],
   "apps/server/src/device/DeviceHubOperations.ts": ["apps/server/src/device/DeviceService.test.ts"],
   "apps/server/src/htmlRender/headlessChrome.ts": ["apps/server/src/htmlRender/HtmlRender.test.ts"],
@@ -413,6 +421,9 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   ],
   [components + "chat/LinkRequestCard.tsx"]: [
     components + "chat/MessagesTimeline.browser.test.tsx",
+  ],
+  [components + "chat/MarkdownMermaidCodeBlock.tsx"]: [
+    components + "ChatMarkdown.browser.test.tsx",
   ],
   [components + "chat/MarkdownFileLink.tsx"]: [components + "ChatMarkdown.browser.test.tsx"],
   [components + "chat/SecretRequestCard.tsx"]: [

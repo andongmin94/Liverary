@@ -188,11 +188,12 @@ export function reconcileDraftContextReferences(input: {
   });
   for (const id of changes.annotationIdsToRemove) store.removePreviewAnnotation(target, id);
   for (const { image, annotation } of changes.annotationsToRestore) {
-    if (image) store.addImages(target, [image]);
+    if (image) store.addImages(target, [image], { restore: true });
     store.addPreviewAnnotation(target, annotation, { appendReference: false });
   }
   for (const id of changes.filesToRemove) store.removeFile(target, id);
-  if (changes.filesToRestore.length > 0) store.addFiles(target, changes.filesToRestore);
+  if (changes.filesToRestore.length > 0)
+    store.addFiles(target, changes.filesToRestore, { restore: true });
   for (const id of changes.queuedAttachmentIdsToRemove) queuedEdit?.removeAttachment(id);
   for (const attachment of changes.queuedAttachmentsToRestore)
     queuedEdit?.restoreAttachment(attachment);

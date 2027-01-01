@@ -360,7 +360,7 @@ export function useSingleModelSend(input: SingleModelSendInput) {
     ]);
     if (settingsResult?._tag === "Failure") return fail(settingsResult);
     if (uploads._tag === "Failure") return fail(uploads);
-    const { fileBlockReason } = liveAttachmentCapabilities(environmentId, snapshot.files);
+    const { fileBlockReason } = liveAttachmentCapabilities(environmentId, snapshot);
     if (fileBlockReason !== null)
       return fail(AsyncResult.failure(Cause.fail(new Error(fileBlockReason))));
 

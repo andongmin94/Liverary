@@ -38,6 +38,7 @@ import {
   formatOutgoingPrompt,
   getAntigravitySendBlockReason,
   cloneComposerImageForRetry,
+  type ComposerSendContents,
   type ComposerSendSnapshot,
   readFileAsDataUrl,
   prepareRevertedMessageAttachments,
@@ -506,8 +507,8 @@ export function restoreComposerDraft(
     current?.prompt.trim() ? `${current.prompt}\n\n${snapshot.draftText}` : snapshot.draftText,
   );
   store.setReplyTo(draftTarget, current?.replyTo ?? snapshot.replyTo);
-  store.addImages(draftTarget, images);
-  store.addFiles(draftTarget, snapshot.files);
+  store.addImages(draftTarget, images, { restore: true });
+  store.addFiles(draftTarget, snapshot.files, { restore: true });
   store.setTerminalContexts(
     draftTarget,
     withRestored(current?.terminalContexts, snapshot.terminalContexts, (context) => context.id),
@@ -609,7 +610,7 @@ export function resolveMultipleModelTargets(
 
 export function liveAttachmentCapabilities(
   environmentId: EnvironmentId,
-  files: ReadonlyArray<ComposerFileAttachment>,
+  { files, images }: Pick<ComposerSendContents, "files" | "images">,
 ) {
   const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId) ?? null;
   const capabilities = composerAttachmentCapabilities(
@@ -618,7 +619,12 @@ export function liveAttachmentCapabilities(
   );
   return {
     supportsAttachmentUploads: capabilities.supportsAttachmentUploads,
-    fileBlockReason: fileAttachmentCapabilityBlockReason({ ...capabilities, files, environmentId }),
+    fileBlockReason: fileAttachmentCapabilityBlockReason({
+      ...capabilities,
+      files,
+      imageCount: images.length,
+      environmentId,
+    }),
   };
 }
 

@@ -130,7 +130,10 @@ async function submitQueuedRunEdit(input: {
   const newAttachments = [...content.images, ...content.files];
   const uploadFiles = async (files: ReadonlyArray<ComposerFileAttachment>) => {
     const validateFiles = () => {
-      const reason = liveAttachmentCapabilities(environmentId, files).fileBlockReason;
+      const reason = liveAttachmentCapabilities(environmentId, {
+        files,
+        images: content.images,
+      }).fileBlockReason;
       if (reason !== null) throw new Error(reason);
     };
     validateFiles();

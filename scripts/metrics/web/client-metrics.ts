@@ -601,7 +601,7 @@ const evaluate = <S extends Schema.Top>(page: Page, script: string, schema: S) =
 const sampleLoad = Effect.fn("clientMetrics.sampleLoad")(function* (
   page: Page,
   url: string,
-  selector: string,
+  name: Load["page"],
   cache: Load["cache"],
 ) {
   const cdp = yield* Effect.acquireRelease(
@@ -612,12 +612,21 @@ const sampleLoad = Effect.fn("clientMetrics.sampleLoad")(function* (
     await page.goto("about:blank");
     if (cache === "cold") await cdp.send("Network.clearBrowserCache");
     await cdp.send("Network.enable");
+    const thread = name === "thread";
+    const selector = thread ? "[data-timeline-row-id]" : "#root h1";
     await using _probe = await page.addInitScript(`(() => {
-      const load = window.__pageLoad = { ready: null, long: [] };
-      new MutationObserver(() => {
+      const load = window.__pageLoad = { ready: null, composer: null, long: [] };
+      const observer = new MutationObserver(() => {
         if (load.ready === null && document.querySelector(${JSON.stringify(selector)}))
           load.ready = performance.now();
-      }).observe(document, { childList: true, subtree: true });
+        if (${thread} && load.composer === null &&
+            document.querySelector('[data-testid="composer-editor"][contenteditable="true"]:not([aria-readonly="true"])'))
+          load.composer = performance.now();
+        if (load.ready !== null && (!${thread} || load.composer !== null)) observer.disconnect();
+      });
+      observer.observe(document, {
+        childList: true, subtree: true, attributeFilter: ["contenteditable", "aria-readonly"],
+      });
       new PerformanceObserver(list => {
         for (const task of list.getEntries()) load.long.push([task.startTime, task.duration]);
       }).observe({ type: 'longtask', buffered: true });
@@ -654,22 +663,32 @@ const sampleLoad = Effect.fn("clientMetrics.sampleLoad")(function* (
       const now = performance.now();
       if (
         readyAt === undefined &&
-        (await page.evaluate<boolean>("window.__pageLoad?.ready != null"))
+        (await page.evaluate<boolean>(
+          `window.__pageLoad?.ready != null && (!${thread} || window.__pageLoad.composer != null)`,
+        ))
       ) {
         readyAt = now;
       }
       if (readyAt !== undefined) {
         if (pending.size === 0 && now - Math.max(lastRequest, readyAt) >= 1000) break;
         if (now - readyAt >= 20_000) throw new Error("Page scripts did not settle within 20 s");
-      } else if (now >= deadline) throw new Error(`Timed out waiting for ${selector}`);
+      } else if (now >= deadline)
+        throw new Error(
+          `Timed out waiting for ${selector}${thread ? " and an editable composer" : ""}`,
+        );
       await page.waitForTimeout(100);
     }
     const network = { requests, scripts, scriptKiB: Math.round(bytes / 1024) };
-    const timing = await page.evaluate<{ readyMs: number; blockedMs: number }>(`(() => {
-      const {ready, long} = window.__pageLoad;
+    const timing = await page.evaluate<{
+      readyMs: number;
+      composerReadyMs?: number;
+      blockedMs: number;
+    }>(`(() => {
+      const {ready, composer, long} = window.__pageLoad;
       const blocked = long.reduce(
         (sum, [start, duration]) => sum + Math.max(0, Math.min(duration, ready - start) - 50), 0);
-      return { readyMs: Math.round(ready), blockedMs: Math.round(blocked) };
+      return { readyMs: Math.round(ready), blockedMs: Math.round(blocked),
+        ...(composer === null ? {} : { composerReadyMs: Math.round(composer) }) };
     })()`);
     return { ...timing, ...network };
   });
@@ -685,10 +704,9 @@ export const measureLoads = Effect.fn("clientMetrics.measureLoads")(function* (
   for (const name of pages) {
     const thread = name === "thread";
     const path = thread ? `/${seeded.environmentId}/${seeded.threads.medium}` : "/welcome";
-    const selector = thread ? "[data-timeline-row-id]" : "#root h1";
     for (let round = 0; round < rounds; round++) {
       for (const cache of ["cold", "cached"] as const) {
-        const reading = yield* sampleLoad(page, seeded.origin + path, selector, cache);
+        const reading = yield* sampleLoad(page, seeded.origin + path, name, cache);
         loads.push({ page: name, cache, ...reading });
       }
     }

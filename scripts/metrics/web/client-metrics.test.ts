@@ -64,6 +64,33 @@ describe("report math", () => {
     expect(same.improved).toEqual([]);
   });
 
+  it("reports when the thread can be edited independently of when its rows appear", () => {
+    const sample = (composerReadyMs: number) => {
+      const base = file("bench", [[1], [1]]);
+      return decode({
+        ...base,
+        runs: base.runs.map((run) => ({
+          ...run,
+          loads: [
+            {
+              page: "thread",
+              cache: "cold",
+              readyMs: 50,
+              composerReadyMs,
+              blockedMs: 0,
+              requests: 1,
+              scripts: 1,
+              scriptKiB: 1,
+            },
+          ],
+        })),
+      });
+    };
+    expect(compareClientMetrics(sample(100), sample(200)).regressed).toEqual([
+      "load.thread.cold.composerReadyMs",
+    ]);
+  });
+
   it("gates only across runs, never on samples from one page", () => {
     const result = compareClientMetrics(
       file("a", [[24, 24, 24, 24]]),

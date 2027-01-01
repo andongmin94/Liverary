@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { parseReplayTurns, SCENARIOS } from "./dev-replay-agent.ts";
 import { ProviderSessionId, ThreadId } from "@liverary/contracts/baseSchemas";
 import { ProviderInstanceId } from "@liverary/contracts/providerInstance";
 import * as AdapterHarness from "@liverary/provider-testing/adapterHarness";
@@ -54,6 +56,16 @@ const openReplayV2 = Effect.fn("openReplayV2")(function* (scenario: string) {
   });
   return { harness, thread: yield* harness.ensureThread() };
 });
+
+it.effect.each(SCENARIOS)("can replay the advertised $id scenario", ({ file, id }) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const source = yield* path.fromFileUrl(new URL(file, import.meta.url));
+    const turns = parseReplayTurns(yield* (yield* FileSystem.FileSystem).readFileString(source));
+    assert.isAtLeast(turns.length, id === "multi-turn" ? 2 : 1);
+    for (const turn of turns) assert.isNotEmpty(turn.frames);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 describe("dev-replay-agent --acp-v2", () => {
   it.live("shows subagents, one of them outliving the turn", () =>

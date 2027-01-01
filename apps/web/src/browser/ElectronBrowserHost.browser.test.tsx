@@ -105,7 +105,9 @@ async function renderHost() {
     await screen.unmount();
     await vi.advanceTimersByTimeAsync(0);
   });
-  await act(() => ensureClientSettingsHydrated());
+  await act(async () => {
+    await Promise.all([ensureClientSettingsHydrated(), import("./HostedBrowserWebview")]);
+  });
   const environment = stack.move();
   return { container: screen.container, [Symbol.asyncDispose]: () => environment.disposeAsync() };
 }
@@ -125,6 +127,7 @@ describe("ElectronBrowserHost", () => {
 
     const host = screen.container.querySelector("[data-electron-browser-host]")!;
     const webviews = () => [...host.querySelectorAll("webview")];
+    await vi.waitFor(() => expect(webviews()).toHaveLength(2));
     const before = webviews();
     expect(before.map((node) => node.getAttribute("data-preview-server-tab")).toSorted()).toEqual([
       "tab_7",

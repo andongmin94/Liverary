@@ -8,6 +8,7 @@ import {
   collectComposerContextReferences,
   formatComposerContextHref,
   isImageReferencesOnly,
+  markdownAfterLastFence,
   parseComposerContextHref,
   projectComposerContextForProvider,
   restoreAttachmentOnlyBootstrapPrompt,
@@ -20,6 +21,19 @@ import {
 } from "./composerContextReferences.ts";
 
 const ctx = (value: string) => value as ComposerContextId;
+
+it("keeps a quoted fence open when streaming pauses on a blank quoted line", () => {
+  for (const quote of ["> ", "> > "]) {
+    for (const fence of ["~~~", "```"]) {
+      const code = `${quote}${fence}ts\n${quote}text\n`;
+      for (const line of [quote.trimEnd(), quote, quote + "\r\n", quote + "\n" + quote]) {
+        expect(markdownAfterLastFence(code + line), code + line).toBeNull();
+      }
+      expect(markdownAfterLastFence(code + quote + fence + "\n" + quote)).not.toBeNull();
+      expect(markdownAfterLastFence(code + "\nOutside")).not.toBeNull();
+    }
+  }
+});
 
 describe("href codec", () => {
   it("round-trips kind and id", () => {

@@ -105,7 +105,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         throw new Error(
           m(msg("Draft changed while preparing this message. Review it and send again.")),
         );
-      const { fileBlockReason } = liveAttachmentCapabilities(environmentId, sendSnapshot.files);
+      const { fileBlockReason } = liveAttachmentCapabilities(environmentId, sendSnapshot);
       if (fileBlockReason !== null) throw new Error(fileBlockReason);
       const context = messageContextForSend(sendSnapshot, attachments);
       const title = deriveComposerSendTitle(sendSnapshot, m);

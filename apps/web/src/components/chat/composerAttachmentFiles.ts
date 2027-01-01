@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
   isProviderSendTurnSupportedImageMimeType,
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
 } from "@liverary/contracts/chatAttachment";
 import {
@@ -265,6 +266,7 @@ export function fileAttachmentStagingLimit(input: ComposerAttachmentCapabilities
 
 export function fileAttachmentCapabilityBlockReason(
   input: ComposerAttachmentCapabilities & {
+    readonly imageCount: number;
     readonly files: ReadonlyArray<
       Pick<
         ComposerFileAttachment,
@@ -276,6 +278,11 @@ export function fileAttachmentCapabilityBlockReason(
   },
   resolve: MessageResolver = koreanMessages,
 ): string | null {
+  if (input.files.length + input.imageCount > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+    return resolve(
+      msg`A message can have at most ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }} attachments.`,
+    );
+  }
   if (input.files.length === 0) {
     return null;
   }

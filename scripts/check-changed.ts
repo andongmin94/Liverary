@@ -649,6 +649,8 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       path.basename(file) === "package.json",
   );
   const tests = yield* adjacentTests(root, code);
+  if (files.some((file) => file.startsWith("apps/server/scripts/dev-replay/")))
+    tests.add("apps/server/scripts/dev-replay-agent.test.ts");
   // It reads files other than the ones beside it, so no changed file selects it.
   if (affected.includes("liverary-server"))
     tests.add("apps/server/src/provider/AgentContextBudget.test.ts");

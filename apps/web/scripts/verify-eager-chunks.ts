@@ -100,6 +100,8 @@ export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(fu
       );
     }
     const deferred = {
+      "Desktop webview": manifest["src/browser/HostedBrowserWebview.tsx"],
+      "Mermaid diagram": manifest["src/components/chat/MermaidDiagram.tsx"],
       "Attachment preview": manifest["src/components/files/AttachmentFilePreview.tsx"],
       "Pull request details": manifest["src/components/chat/ThreadDetailsPrRows.tsx"],
       "Command palette search": Object.values(manifest).find(

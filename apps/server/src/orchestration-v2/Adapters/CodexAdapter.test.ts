@@ -1724,6 +1724,8 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         ["running", "completed"],
       );
       assert.equal(checks[0]?.planId, checks[1]?.planId);
+      assert.equal(checks[0]?.id, checks[1]?.id);
+      assert.equal(checks[0]?.nodeId, checks[1]?.nodeId);
       assert.equal(checks[1]?.explanation, "Checklist");
       const lastItem = harness.turnItems().findLast((item) => item.type === "proposed_plan");
       const lastNode = harness
@@ -1747,6 +1749,16 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       assert.isDefined(next);
       assert.notEqual(next.runId, lastItem?.runId);
       assert.notEqual(next.planId, lastItem?.planId);
+      assert.deepEqual(next.nativeItemRef, lastItem?.nativeItemRef);
+      assert.notEqual(next.id, lastItem?.id);
+      assert.notEqual(next.nodeId, lastNode?.id);
+      assert.deepEqual(
+        harness
+          .turnItems()
+          .filter((item) => item.type === "proposed_plan")
+          .map((item) => item.planId),
+        [lastItem?.planId, next.planId],
+      );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

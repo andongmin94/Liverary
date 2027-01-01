@@ -386,7 +386,7 @@ export function useComposerSend(input: ComposerSendInput) {
       ...draft,
       sendableTerminalContexts: content.sendableTerminalContexts,
     });
-    const capabilities = liveAttachmentCapabilities(environmentId, snapshot.files);
+    const capabilities = liveAttachmentCapabilities(environmentId, snapshot);
     if (capabilities.fileBlockReason !== null) {
       setThreadError(threadId, capabilities.fileBlockReason);
       return;
@@ -595,7 +595,7 @@ export function useComposerSend(input: ComposerSendInput) {
         return false;
       }
       const uploadBlockReason =
-        liveAttachmentCapabilities(environmentId, snapshot.files).fileBlockReason ??
+        liveAttachmentCapabilities(environmentId, snapshot).fileBlockReason ??
         (result._tag === "Failure"
           ? m(msg("Retry or remove failed uploads before sending."))
           : null);
@@ -796,7 +796,7 @@ export function useComposerSend(input: ComposerSendInput) {
     }
     const validated = validateTurnTargets(turn);
     if (!validated) return;
-    const capabilities = liveAttachmentCapabilities(environmentId, snapshot.files);
+    const capabilities = liveAttachmentCapabilities(environmentId, snapshot);
     if (capabilities.fileBlockReason !== null) {
       setThreadError(thread.id, capabilities.fileBlockReason);
       return;
@@ -853,7 +853,7 @@ export function useComposerSend(input: ComposerSendInput) {
       }
 
       // Edits made while the composer docks stay in the draft; the submitted snapshot still sends.
-      const { fileBlockReason } = liveAttachmentCapabilities(environmentId, snapshot.files);
+      const { fileBlockReason } = liveAttachmentCapabilities(environmentId, snapshot);
       if (
         !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
         fileBlockReason !== null

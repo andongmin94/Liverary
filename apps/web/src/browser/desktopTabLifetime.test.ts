@@ -69,7 +69,8 @@ describe("desktopTabLifetime", () => {
     initial.release();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(closeTab).toHaveBeenCalledWith("tab_close_reacquire");
+    await vi.waitFor(() => expect(closeTab).toHaveBeenCalledWith("tab_close_reacquire"));
+    expect(stopBrowserRecording).toHaveBeenCalledBefore(closeTab);
 
     const reacquired = acquireDesktopTab("tab_close_reacquire");
     expect(createTab).toHaveBeenCalledTimes(1);

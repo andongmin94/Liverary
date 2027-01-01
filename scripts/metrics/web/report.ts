@@ -102,6 +102,7 @@ const Load = Schema.Struct({
   page: Schema.Literals(["thread", "welcome"]),
   cache: Schema.Literals(["cold", "cached"]),
   readyMs: Schema.Number,
+  composerReadyMs: Schema.optional(Schema.Number),
   blockedMs: Schema.Number,
   requests: Schema.Number,
   scripts: Schema.Number,
@@ -240,6 +241,7 @@ function flatten(metrics: ClientMetrics): Map<string, number[]> {
     for (const entry of run.loads ?? []) {
       const key = `load.${entry.page}.${entry.cache}`;
       add(`${key}.readyMs`, entry.readyMs);
+      add(`${key}.composerReadyMs`, entry.composerReadyMs);
       add(`${key}.blockedMs`, entry.blockedMs);
       add(`${key}.requests`, entry.requests);
       add(`${key}.scripts`, entry.scripts);

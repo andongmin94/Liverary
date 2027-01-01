@@ -835,6 +835,41 @@ describe("composerDraftStore context persistence", () => {
       file: null,
     } as const;
 
+    it("preserves a merged draft over the attachment limit and blocks sending until it fits", async () => {
+      const uploaded = (id: number) => ({
+        ...file,
+        id: String(id),
+        name: `notes-${id}.txt`,
+        uploadedAttachmentId: `upload-${id}`,
+        uploadEnvironmentId: TEST_ENVIRONMENT_ID,
+      });
+      const limit = PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
+      const { uploader, editor } = await openTabs((store) => {
+        store.addFiles(
+          threadRef,
+          Array.from({ length: limit - 1 }, (_, i) => uploaded(i)),
+        );
+      });
+      uploader.addFiles(threadRef, [uploaded(limit)]);
+      await vi.advanceTimersByTimeAsync(300);
+      editor.addFiles(threadRef, [uploaded(limit + 1)]);
+      await vi.advanceTimersByTimeAsync(300);
+      const merged = (await openStore()).getState();
+      const { composerAttachmentCapabilities, fileAttachmentCapabilityBlockReason } =
+        await import("./components/chat/composerAttachmentFiles");
+      const blockReason = () =>
+        fileAttachmentCapabilityBlockReason({
+          ...composerAttachmentCapabilities({ fileAttachments: { maxUploadBytes: 100 } }, null),
+          files: merged.getComposerDraft(threadRef)!.files,
+          imageCount: 0,
+          environmentId: TEST_ENVIRONMENT_ID,
+        });
+      expect(merged.getComposerDraft(threadRef)?.files).toHaveLength(limit + 1);
+      expect(blockReason()).not.toBeNull();
+      merged.removeFile(threadRef, String(limit));
+      expect(blockReason()).toBeNull();
+    });
+
     it.each([true, false])(
       "keeps files saved by the other tab when editing text (file already present: %s)",
       async (alreadyPresent) => {

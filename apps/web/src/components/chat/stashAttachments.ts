@@ -35,13 +35,15 @@ export function planStashAttachments(
   const capacity = remainingComposerAttachmentSlots(files.length + images.length, reserved);
   const fileIds = new Set(files.map((file) => file.id));
   const uploads = new Set(files.map((file) => file.uploadedAttachmentId));
+  const stashedIds = new Set(entry.files?.map((file) => file.id));
   const markers = files.filter(composerFileNeedsReattach);
   const replacements: ComposerFileAttachment[] = [];
   const appended: ComposerFileAttachment[] = [];
   const expiredFileNames: string[] = [];
   const omitted: string[] = [];
   for (const file of entry.files ?? []) {
-    if (fileIds.has(file.id)) continue;
+    const exact = markers.findIndex((candidate) => candidate.id === file.id);
+    if (fileIds.has(file.id) && exact < 0) continue;
     // Different uploads can have the same name, type and size. Only a missing-file
     // marker uses that metadata to find a replacement.
     if (uploads.has(file.attachmentId)) {
@@ -52,9 +54,13 @@ export function planStashAttachments(
     uploads.add(file.attachmentId);
     const missing = expired.has(file.attachmentId);
     const recording = recordings.get(file.attachmentId);
-    const marker = markers.findIndex((candidate) =>
-      composerFileMatchesReattachMarker(candidate, file),
-    );
+    const marker =
+      exact >= 0
+        ? exact
+        : markers.findIndex(
+            (candidate) =>
+              !stashedIds.has(candidate.id) && composerFileMatchesReattachMarker(candidate, file),
+          );
     if (missing) expiredFileNames.push(file.name);
     if (marker !== -1) {
       markers.splice(marker, 1);
@@ -63,8 +69,7 @@ export function planStashAttachments(
         continue;
       }
     }
-    const target = marker === -1 ? appended : replacements;
-    target.push({
+    const restored: ComposerFileAttachment = {
       type: "file",
       id: file.id,
       name: file.name,
@@ -75,7 +80,11 @@ export function planStashAttachments(
       ...(missing || recording
         ? {}
         : { uploadedAttachmentId: file.attachmentId, uploadEnvironmentId: file.environmentId }),
-    });
+    };
+    // Fill exact IDs before addFiles matches any remaining markers by metadata.
+    if (exact >= 0) replacements.unshift(restored);
+    else if (marker >= 0) replacements.push(restored);
+    else appended.push(restored);
   }
   const imageIds = new Set(images.map((image) => image.id));
   const imageKeys = new Set(images.map(composerImageDedupKey));

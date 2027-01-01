@@ -32,6 +32,8 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
     });
     const threadManifest = {
       ...manifest,
+      "src/browser/HostedBrowserWebview.tsx": { file: "webview.js" },
+      "src/components/chat/MermaidDiagram.tsx": { file: "diagram.js" },
       "src/components/files/AttachmentFilePreview.tsx": { file: "attachment.js" },
       "src/components/chat/ThreadDetailsPrRows.tsx": { file: "pr.js" },
       shell: { name: "shell-scripts", file: "parser.js" },
@@ -66,6 +68,8 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
       /thread startup chunk budget/i,
     );
     for (const lazy of [
+      "src/browser/HostedBrowserWebview.tsx",
+      "src/components/chat/MermaidDiagram.tsx",
       "src/components/files/AttachmentFilePreview.tsx",
       "src/components/chat/ThreadDetailsPrRows.tsx",
       "shell",

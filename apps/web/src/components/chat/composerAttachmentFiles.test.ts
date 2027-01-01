@@ -1,6 +1,9 @@
 import { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
-import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@liverary/contracts";
+import {
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+} from "@liverary/contracts";
 import {
   classifyComposerAttachmentFile,
   composerAttachmentCapabilities,
@@ -18,12 +21,12 @@ describe("composer attachment files", () => {
     const pending = composerAttachmentCapabilities(null, null);
     expect(fileAttachmentStagingLimit(pending)).toBe(PROVIDER_SEND_TURN_MAX_FILE_BYTES);
     expect(
-      fileAttachmentCapabilityBlockReason({ ...pending, files, environmentId }),
+      fileAttachmentCapabilityBlockReason({ ...pending, files, imageCount: 0, environmentId }),
     ).not.toBeNull();
     const unavailable = composerAttachmentCapabilities({}, null);
     expect(fileAttachmentStagingLimit(unavailable)).toBeNull();
     expect(
-      fileAttachmentCapabilityBlockReason({ ...unavailable, files, environmentId }),
+      fileAttachmentCapabilityBlockReason({ ...unavailable, files, imageCount: 0, environmentId }),
     ).not.toBeNull();
     const limits = (maxUploadBytes: number) =>
       composerAttachmentCapabilities({ fileAttachments: { maxUploadBytes } }, null);
@@ -31,11 +34,19 @@ describe("composer attachment files", () => {
       PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     );
     expect(
-      fileAttachmentCapabilityBlockReason({ ...limits(100), files, environmentId }),
+      fileAttachmentCapabilityBlockReason({ ...limits(100), files, imageCount: 0, environmentId }),
     ).not.toBeNull();
     expect(
-      fileAttachmentCapabilityBlockReason({ ...limits(101), files, environmentId }),
+      fileAttachmentCapabilityBlockReason({ ...limits(101), files, imageCount: 0, environmentId }),
     ).toBeNull();
+    expect(
+      fileAttachmentCapabilityBlockReason({
+        ...limits(101),
+        files,
+        environmentId,
+        imageCount: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+      }),
+    ).not.toBeNull();
   });
 
   it("keeps previewable images providers cannot accept on the file path", () => {
@@ -151,6 +162,7 @@ describe("composer attachment files", () => {
     const reason = (file: typeof stored | { name: string; sizeBytes: number }) =>
       fileAttachmentCapabilityBlockReason({
         files: [file],
+        imageCount: 0,
         environmentId,
         attachmentUploadsCapabilityKnown: true,
         supportsQuestionAttachments: true,

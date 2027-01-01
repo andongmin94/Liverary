@@ -61,7 +61,11 @@ export function makeCodexPlanProjection<Turn extends CodexRequestContext>(
       });
     }
     const { ordinal, startedAt, planId } = item;
-    const identity = { driver: CODEX_PROVIDER, nativeItemId };
+    const identity = {
+      driver: CODEX_PROVIDER,
+      providerTurnId: context.providerTurnId,
+      nativeItemId,
+    };
     const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
     const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
     // Checklists arrive as complete snapshots. Finished proposals stay active until implemented.

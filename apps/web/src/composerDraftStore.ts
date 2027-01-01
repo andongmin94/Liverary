@@ -418,6 +418,8 @@ export interface ComposerDraftStoreState {
     images: ComposerImageAttachment[],
     options?: {
       allowDuplicates?: boolean;
+      /** Restore already admitted attachments by id, including drafts merged over the limit. */
+      restore?: boolean;
       onCapacityExceeded?: (image: ComposerImageAttachment) => void;
       persisted?: readonly PersistedComposerImageAttachment[];
       /** The act that added them, when they took time to prepare: keeps them in added order. */
@@ -433,6 +435,8 @@ export interface ComposerDraftStoreState {
     files: ComposerFileAttachment[],
     options?: {
       allowDuplicates?: boolean;
+      /** Restore already admitted attachments by id, including drafts merged over the limit. */
+      restore?: boolean;
       appendReference?: boolean;
       addition?: AttachmentAddition;
     },
@@ -1969,7 +1973,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               const dedupKey = composerImageDedupKey(image);
               if (
                 existingIds.has(image.id) ||
-                (!options?.allowDuplicates && existingDedupKeys.has(dedupKey))
+                (!options?.restore && !options?.allowDuplicates && existingDedupKeys.has(dedupKey))
               ) {
                 // Avoid revoking a blob URL that's still referenced by an accepted image.
                 if (!acceptedPreviewUrls.has(image.previewUrl)) {
@@ -1978,8 +1982,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 continue;
               }
               if (
+                !options?.restore &&
                 existing.images.length + existing.files.length + dedupedIncoming.length >=
-                PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+                  PROVIDER_SEND_TURN_MAX_ATTACHMENTS
               ) {
                 capacityRejections.push(image);
                 if (!acceptedPreviewUrls.has(image.previewUrl)) {
@@ -2107,16 +2112,27 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             for (const file of files) {
               const key = composerFileDedupKey(file);
               if (knownIds.has(file.id)) {
+                const marker = existing.files.find((candidate) => candidate.id === file.id);
+                if (
+                  marker &&
+                  composerFileNeedsReattach(marker) &&
+                  !composerFileNeedsReattach(file) &&
+                  !replacements.has(file.id)
+                ) {
+                  replacements.set(file.id, file);
+                  knownFiles.set(key, file);
+                }
                 continue;
               }
-              const duplicate = options?.allowDuplicates
-                ? undefined
-                : (existing.files.find(
-                    (candidate) =>
-                      composerFileNeedsReattach(candidate) &&
-                      !replacements.has(candidate.id) &&
-                      composerFileMatchesReattachMarker(candidate, file),
-                  ) ?? knownFiles.get(key));
+              const duplicate =
+                options?.restore || options?.allowDuplicates
+                  ? undefined
+                  : (existing.files.find(
+                      (candidate) =>
+                        composerFileNeedsReattach(candidate) &&
+                        !replacements.has(candidate.id) &&
+                        composerFileMatchesReattachMarker(candidate, file),
+                    ) ?? knownFiles.get(key));
               if (duplicate) {
                 if (composerFileNeedsReattach(duplicate) && !replacements.has(duplicate.id)) {
                   replacements.set(duplicate.id, file);
@@ -2126,8 +2142,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 continue;
               }
               if (
+                !options?.restore &&
                 existing.images.length + existing.files.length + accepted.length >=
-                PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+                  PROVIDER_SEND_TURN_MAX_ATTACHMENTS
               ) {
                 continue;
               }

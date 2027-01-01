@@ -264,7 +264,9 @@ function codeRanges(
         ranges.push({ start, end });
       } else if ((mode === "completion" || mode === "stream") && opener !== undefined) {
         // Include the end offset: the caret sits there while typing in the fence.
-        ranges.push({ start, end: end + 1 });
+        // On a blank quoted line the parser stops at the start of the quote prefix.
+        const atQuotePrefix = mode === "stream" && /^[ \t>]+$/.test(markdown.slice(end));
+        ranges.push({ start, end: (atQuotePrefix ? markdown.length : end) + 1 });
       }
     } else if ("children" in node) {
       for (const child of node.children) visit(child);

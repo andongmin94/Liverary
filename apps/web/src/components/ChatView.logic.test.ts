@@ -1,7 +1,8 @@
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@liverary/contracts/chatAttachment";
 import { deriveRevertTurnCountByUserMessageId } from "../session-logic";
 import { findRevertCheckpoint } from "@liverary/client-runtime/state/thread-checkpoints";
 import { rewindFileRestore } from "@liverary/client-runtime/state/thread-repositories";
-import { rewindToMessage } from "./chat/chatViewSend";
+import { restoreComposerDraft, rewindToMessage } from "./chat/chatViewSend";
 import * as session from "../state/session";
 import {
   attachmentContextRecord,
@@ -78,7 +79,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadDetails } from "../state/threads";
 import type { Thread } from "../types";
-import { useComposerDraftStore } from "../composerDraftStore";
+import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import {
   makeThreadFixture,
   makeThreadProjectionFixture,
@@ -1194,6 +1195,34 @@ describe("snapshotComposerSend", () => {
     environmentContexts: [],
     replyTo: null,
   });
+
+  it.each([0, PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1])(
+    "restores distinct same-name files by id when a send fails beside %i newer attachments",
+    (count) => {
+      const target = DraftId.make("failed-files");
+      const store = useComposerDraftStore.getState();
+      using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
+      const files = ["a", "b"].map((id) => ({
+        type: "file" as const,
+        id,
+        name: "notes.txt",
+        mimeType: "text/plain",
+        sizeBytes: 1,
+        file: new File([id], "notes.txt"),
+      }));
+      const prompt = files
+        .map(({ id }) => `[notes.txt](liverary-context://v1/file/file_${id})`)
+        .join(" ");
+      const newer = Array.from({ length: count }, (_, i) => ({
+        ...files[0]!,
+        id: String(i),
+        name: `${i}.txt`,
+      }));
+      store.addFiles(target, newer);
+      restoreComposerDraft(target, snapshotComposerSend({ ...contents(prompt), files }));
+      expect(store.getComposerDraft(target)).toMatchObject({ prompt, files: [...newer, ...files] });
+    },
+  );
 
   it("keeps attachment references stable when a mixed message switches to upload ids", () => {
     const snapshot = snapshotComposerSend({

@@ -169,19 +169,20 @@ it("keeps a stash intact until its images finish saving, then restores the lates
   }
 });
 
-it.each([false, true])(
-  "restores a verified stash only in the environment that requested it (switch: %s)",
-  async (switchEnvironment) => {
+it.each(["empty", "reattach", "switched"] as const)(
+  "restores a verified stash only in the environment that requested it (%s)",
+  async (scenario) => {
+    const switchEnvironment = scenario === "switched";
     const firstEnvironment = EnvironmentId.make("stash-environment-a");
     const secondEnvironment = EnvironmentId.make("stash-environment-b");
-    const draftId = DraftId.make(`stash-restore-${switchEnvironment}`);
+    const draftId = DraftId.make(`stash-restore-${scenario}`);
     const threadId = ThreadId.make(draftId);
     const projectId = ProjectId.make("stash-project");
     const store = useComposerDraftStore.getState();
     const stashStore = usePromptStashStore.getState();
     const input = stashInput(firstEnvironment, draftId);
     const entry: PromptStashEntry = {
-      id: `stash-entry-${switchEnvironment}`,
+      id: `stash-entry-${scenario}`,
       createdAt: "2026-11-16T00:00:00.000Z",
       prompt: "Saved prompt",
       attachments: [],
@@ -214,6 +215,18 @@ it.each([false, true])(
     try {
       store.setProjectDraftThreadId(scopeProjectRef(firstEnvironment, projectId), draftId);
       store.setPrompt(draftId, input.promptRef.current);
+      if (scenario === "reattach") {
+        store.addFiles(draftId, [
+          {
+            type: "file",
+            id: "stashed-file",
+            name: "notes.txt",
+            mimeType: "text/plain",
+            sizeBytes: 5,
+            file: null,
+          },
+        ]);
+      }
       stashStore.stashEntry(entry);
       await using screen = await render(<Probe input={input} ready={ready} />);
       let restoring!: Promise<void>;

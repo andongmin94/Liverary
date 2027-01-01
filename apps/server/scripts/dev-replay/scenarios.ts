@@ -1,27 +1,25 @@
-const FIXTURES = "../testkit/fixtures";
-
-// Recorded fixtures the replay tests already pin, plus a hand-written UI showcase.
+// Source-only ACP recordings for development and repeatable client measurements.
 export const SCENARIOS = [
   { id: "showcase", name: "Showcase", file: "./dev-replay/showcase_transcript.ndjson" },
   {
     id: "todo-list",
     name: "Plan and reads",
-    file: `${FIXTURES}/todo_list/registry_transcript.ndjson`,
+    file: "./dev-replay/todo_list_transcript.ndjson",
   },
   {
     id: "approval",
     name: "Write approval",
-    file: `${FIXTURES}/tool_call_read_only_on_request/registry_transcript.ndjson`,
+    file: "./dev-replay/approval_transcript.ndjson",
   },
   {
     id: "question",
     name: "Question",
-    file: `${FIXTURES}/acp_elicitation/registry_transcript.ndjson`,
+    file: "./dev-replay/question_transcript.ndjson",
   },
   {
     id: "multi-turn",
     name: "Multi turn",
-    file: `${FIXTURES}/multi_turn/registry_transcript.ndjson`,
+    file: "./dev-replay/multi_turn_transcript.ndjson",
   },
   {
     id: "command-output",

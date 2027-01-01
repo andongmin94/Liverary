@@ -190,6 +190,19 @@ describe("check:changed", () => {
     expect(await select(["apps/server/src/persistence/AuthPairingLinks.ts"])).toContain(
       "apps/server/src/auth/PairingGrantStore.test.ts",
     );
+    for (const [source, consumer] of [
+      [
+        "packages/shared/src/composerContextReferences.ts",
+        "packages/provider-acp/src/server/adapter.test.ts",
+      ],
+      [
+        "packages/provider-core/src/server/IdAllocator.ts",
+        "apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts",
+      ],
+      ["apps/desktop/src/main.ts", "apps/desktop/src/app/DesktopLifecycle.test.ts"],
+    ] as const) {
+      expect(await select([source]), source).toContain(consumer);
+    }
     const editorTests = await select([
       "packages/client-runtime/src/composerEditor/inlineContextReferences.ts",
     ]);
@@ -245,7 +258,6 @@ describe("check:changed", () => {
           "useComposerSend.ts",
           "useSingleModelSend.ts",
           "useMultipleModelSend.ts",
-          "chatViewSend.ts",
           "composerSendFailure.ts",
         ].map((name) => "apps/web/src/components/chat/" + name),
         "apps/web/src/components/ChatView.browser.test.tsx",
@@ -260,6 +272,12 @@ describe("check:changed", () => {
       for (const source of sources)
         expect(await select([source]), source).toEqual(new Set([suite]));
     }
+    expect(await select(["apps/web/src/components/chat/chatViewSend.ts"])).toEqual(
+      new Set([
+        "apps/web/src/components/ChatView.browser.test.tsx",
+        "apps/web/src/components/ChatView.logic.test.ts",
+      ]),
+    );
     expect(await select(["apps/server/src/scheduledTasks/webhookUrlToken.ts"])).toEqual(
       new Set([
         "apps/server/src/mcp/OrchestratorMcpService.activity.test.ts",
