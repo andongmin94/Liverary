@@ -218,6 +218,8 @@ import { PopoverCreateHandle } from "../ui/popover";
 import { toastManager } from "../ui/toast";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import { resolveChatCanvasLayout } from "./chatCanvasLayout";
+import { pullRequestWatchTaskId } from "@liverary/shared/orchestrationV2PendingBackgroundWork";
+import { WatchedPullRequests } from "./WatchedPullRequests";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
 import { ThreadDetailsContext } from "./ThreadDetailsUsage";
 
@@ -534,6 +536,31 @@ it("keeps the message and left-out files of a commit that fails after you left t
   await expect.element(message).not.toBeInTheDocument();
   await openCommitDialog();
   await expect.element(message).toHaveValue("");
+});
+
+it("keeps watched pull requests matched to their links when collapsing and expanding", async () => {
+  const pullRequests = [1, 2, 3, 4].map((number): ThreadPullRequestLink => ({
+    host: "github.com",
+    repository: "acme/app",
+    number,
+    url: `https://github.com/acme/app/pull/${number}`,
+    source: "manual",
+    linkedAt: "2026-03-01T00:00:00.000Z",
+    snapshot: null,
+    stack: null,
+  }));
+  setup({ workspaceRoot: "/work", folder: "/work", pullRequests });
+  const tasks = pullRequests
+    .toReversed()
+    .map((link) => ({ kind: "monitor" as const, taskId: pullRequestWatchTaskId(link) }));
+  await using _screen = await render(<WatchedPullRequests threadRef={threadRef} tasks={tasks} />);
+  const last = page.getByText("acme/app #1", { exact: true });
+  await expect.element(last).toBeVisible();
+  await page.getByRole("button", { expanded: true }).click();
+  await expect.element(last).not.toBeInTheDocument();
+  await expect.element(page.getByText("acme/app #4", { exact: true })).toBeVisible();
+  await page.getByRole("button", { expanded: false }).click();
+  await expect.element(last).toBeVisible();
 });
 
 it("lists a linked issue when the project root is not a repository", async () => {

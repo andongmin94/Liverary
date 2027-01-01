@@ -7,6 +7,7 @@ import { openCommandPalette } from "../commandPaletteBus";
 import { useCommandPaletteStore } from "../commandPaletteStore";
 import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
+import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project, Thread } from "../types";
 import { CommandPalette } from "./CommandPalette";
@@ -208,6 +209,23 @@ describe("CommandPalette open intents", () => {
         projectId: ProjectId.make("lima"),
       }),
     );
+  });
+
+  it("applies the appearance selected in the palette submenu", async () => {
+    setup();
+    const previous = getThemeSnapshot().appearanceMode;
+    const dark = previous !== "dark";
+    try {
+      await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+      openCommandPalette({ query: "change appearance" });
+      await page.getByRole("option", { name: /모양 변경/ }).click();
+      await page.getByRole("option", { name: dark ? /다크/ : /라이트/ }).click();
+      await vi.waitFor(() =>
+        expect(getThemeSnapshot().appearanceMode).toBe(dark ? "dark" : "light"),
+      );
+    } finally {
+      setAppearanceMode(previous);
+    }
   });
 
   it("lets Shift+Home and Shift+End select text in the search input", async () => {

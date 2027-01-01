@@ -26,23 +26,21 @@ function codexPlanStepStatus(
   }
 }
 
+export interface CodexItemPosition {
+  readonly ordinal: number;
+  readonly startedAt: DateTime.Utc;
+  planId?: OrchestrationV2PlanArtifact["id"];
+}
+
 type PlanUpdate =
   | { readonly markdown: string; readonly completed: boolean; readonly interrupted: boolean }
   | { readonly steps: OrchestrationV2PlanStep[]; readonly explanation?: string };
 
 export function makeCodexPlanProjection<Turn extends CodexRequestContext>(
   idAllocator: IdAllocator.IdAllocatorV2["Service"],
-  resolveItemPosition: (
-    context: Turn,
-    nativeItemId: string,
-  ) => Effect.Effect<{
-    readonly ordinal: number;
-    readonly startedAt: DateTime.Utc;
-  }>,
+  resolveItemPosition: (context: Turn, nativeItemId: string) => Effect.Effect<CodexItemPosition>,
   emit: (event: ProviderAdapter.ProviderAdapterEvent) => Effect.Effect<void>,
 ) {
-  const planIds = new Map<string, OrchestrationV2PlanArtifact["id"]>();
-
   // Proposals stream on every coalesced delta. Only a complete checklist gets its own span.
   const project = Effect.fnUntraced(function* (
     context: Turn,
@@ -52,19 +50,20 @@ export function makeCodexPlanProjection<Turn extends CodexRequestContext>(
     const updatedAt = yield* DateTime.now;
     const threadId = context.projectionThreadId;
     const runId = context.projectionRunId;
-    let planId = planIds.get(nativeItemId);
-    if (planId === undefined) {
-      planId = yield* idAllocator.allocate.plan({
+    // The turn owns the item position, including late deltas while that turn settles.
+    // Reusing an item name in another turn must allocate a fresh plan.
+    const item = yield* resolveItemPosition(context, nativeItemId);
+    if (item.planId === undefined) {
+      item.planId = yield* idAllocator.allocate.plan({
         threadId,
         ...(runId === null ? {} : { runId }),
         driver: CODEX_PROVIDER,
       });
-      planIds.set(nativeItemId, planId);
     }
+    const { ordinal, startedAt, planId } = item;
     const identity = { driver: CODEX_PROVIDER, nativeItemId };
     const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
     const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
-    const { ordinal, startedAt } = yield* resolveItemPosition(context, nativeItemId);
     // Checklists arrive as complete snapshots. Finished proposals stay active until implemented.
     const status =
       "steps" in update

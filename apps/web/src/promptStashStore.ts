@@ -250,8 +250,9 @@ interface PromptStashStoreState {
   /** durable=false means removal was not persisted and reload would restore the entry. */
   takeEntry: (
     entryId: string,
-    saveDraft?: (entry: PromptStashEntry) => boolean,
-  ) => { entry: PromptStashEntry | null; durable: boolean };
+    // A saved draft returns its undo action in case removing the stash entry fails.
+    saveDraft?: (entry: PromptStashEntry, durable: boolean) => (() => void) | null,
+  ) => { entry: PromptStashEntry | null; durable: boolean; restoreFailed?: boolean };
   /** attached=false means the entry disappeared while encoding, so images could not be saved. */
   finalizeEntryImages: (
     entryId: string,
@@ -289,9 +290,15 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
     const entries = latestEntries(get().entries);
     if (!entries) return { entry: null, durable: false };
     const entry = entries.find((candidate) => candidate.id === entryId) ?? null;
-    if (!entry || (saveDraft && !saveDraft(entry))) return { entry: null, durable: true };
+    if (!entry) return { entry: null, durable: true };
+    const undo = saveDraft?.(entry, storageIsDurable);
+    if (undo === null) return { entry: null, durable: true, restoreFailed: true };
     const nextEntries = entries.filter((candidate) => candidate.id !== entryId);
-    const { durable } = persistEntries(nextEntries);
+    const { written, durable } = persistEntries(nextEntries);
+    if (!written && undo) {
+      undo();
+      return { entry: null, durable: false, restoreFailed: true };
+    }
     unpersistedFinalizedEntryIds.delete(entryId);
     orphanedEntries.delete(entryId);
     endOwnEncoding(entryId);

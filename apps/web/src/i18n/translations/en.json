@@ -10294,8 +10294,6 @@
   "cc6db2e4ba07c2fd": "The prompt and its attachments are still in the stash.",
   "524a6b5360bc3f9c": "Could not read the stash",
   "eb1e15dfe3a186d5": "Your stashed prompts are unchanged. Try again when browser storage is available.",
-  "ba7c2c6a906261d5": "Restored prompt may reappear in the stash",
-  "8cab6f88570418eb": "Browser storage rejected the update, so this entry could still be there after a reload.",
   "441e8d3f2548ab3f": [["names"], " exceeded the stash size limit when this prompt was saved."],
   "a66519f411a1aaa2": [["names"], " could not be read when this prompt was saved."],
   "94a6d98710d5c49a": [

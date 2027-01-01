@@ -109,10 +109,11 @@ export function restoreStashDraft(
   plan: Extract<ReturnType<typeof planStashAttachments>, { status: "ready" }>,
   currentPrompt: string,
   importRecords: (records: readonly ComposerContextRecord[]) => ReadonlyMap<string, string>,
+  durable: boolean,
 ) {
   const store = useComposerDraftStore.getState();
   const key = resolveComposerDraftKey(store, target);
-  if (!key) return false;
+  if (!key) return null;
   const original = store.draftsByThreadKey[key];
   const ids = entry.records ? importRecords(entry.records) : undefined;
   const reply = entry.records?.find(isResponseContextRecord);
@@ -152,13 +153,22 @@ export function restoreStashDraft(
   if (plan.addedImages.length)
     store.addImages(target, plan.addedImages, { persisted: entry.attachments });
 
-  // Do not consume the durable stash or append the same message twice on retry.
-  if (retryComposerDraftSave() === "saved") return true;
-  useComposerDraftStore.setState((state) => {
-    const draftsByThreadKey = { ...state.draftsByThreadKey };
-    if (original) draftsByThreadKey[key] = original;
-    else delete draftsByThreadKey[key];
-    return { draftsByThreadKey };
-  });
-  return false;
+  const revert = () => {
+    useComposerDraftStore.setState((state) => {
+      const draftsByThreadKey = { ...state.draftsByThreadKey };
+      if (original) draftsByThreadKey[key] = original;
+      else delete draftsByThreadKey[key];
+      return { draftsByThreadKey };
+    });
+  };
+  // A session-only stash can still move into a volatile draft while storage is blocked.
+  if (!durable) return revert;
+  if (retryComposerDraftSave() !== "saved") {
+    revert();
+    return null;
+  }
+  return () => {
+    revert();
+    retryComposerDraftSave();
+  };
 }

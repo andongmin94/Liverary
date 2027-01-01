@@ -1,4 +1,13 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Pure synchronous hashing keeps delivery records small without a runtime dependency.
+import { addAcpUsage, acpPerTurnPromptUsage } from "./promptUsage.ts";
+export { acpPerTurnPromptUsage } from "./promptUsage.ts";
+import {
+  type AcpNegotiatedFlag,
+  readNegotiatedFlag,
+  acpSupportsImagePrompts,
+  canSwitchModelInSession,
+  negotiatedCapabilities,
+} from "./sessionCapabilities.ts";
 import * as NodeCrypto from "node:crypto";
 import {
   type ActiveTextSegment,
@@ -58,7 +67,7 @@ import {
   type RuntimeMode,
   isRuntimeModeAbove,
 } from "@liverary/contracts/providerPolicy";
-import type { ThreadTokenUsageSnapshot, TurnTokenUsage } from "@liverary/contracts/providerRuntime";
+import type { ThreadTokenUsageSnapshot } from "@liverary/contracts/providerRuntime";
 import { imageMimeTypeFromBytes } from "@liverary/shared/image";
 import { AgentScope, AgentScopeThreadId } from "@liverary/shared/AgentScope";
 import * as HostProcess from "@liverary/shared/HostProcess";
@@ -433,70 +442,6 @@ const isProviderCompactionUnsupportedError = Schema.is(
  */
 const refusedWithSessionIntact = (cause: unknown) =>
   isAcpModelSelectionError(cause) || isProviderCompactionUnsupportedError(cause);
-
-/** A prompt-steered turn spans several prompts, each reporting its own usage. */
-function addAcpUsage(
-  total: EffectAcpSchema.Usage | undefined,
-  usage: EffectAcpSchema.Usage | null | undefined,
-): EffectAcpSchema.Usage | undefined {
-  if (usage == null) return total;
-  if (total === undefined) return usage;
-  const optional = (left: number | null | undefined, right: number | null | undefined) =>
-    left == null && right == null ? {} : { value: (left ?? 0) + (right ?? 0) };
-  const thought = optional(total.thoughtTokens, usage.thoughtTokens);
-  const cachedRead = optional(total.cachedReadTokens, usage.cachedReadTokens);
-  const cachedWrite = optional(total.cachedWriteTokens, usage.cachedWriteTokens);
-  return {
-    totalTokens: total.totalTokens + usage.totalTokens,
-    inputTokens: total.inputTokens + usage.inputTokens,
-    outputTokens: total.outputTokens + usage.outputTokens,
-    ...("value" in thought ? { thoughtTokens: thought.value } : {}),
-    ...("value" in cachedRead ? { cachedReadTokens: cachedRead.value } : {}),
-    ...("value" in cachedWrite ? { cachedWriteTokens: cachedWrite.value } : {}),
-  };
-}
-
-/**
- * Maps one per-turn `PromptResponse.usage` sample directly onto `TurnTokenUsage`:
- * the response's counters already cover exactly this prompt.
- */
-export function acpPerTurnPromptUsage(
-  usage: EffectAcpSchema.Usage | null | undefined,
-  hasSubagents: boolean,
-  terminalStatus: OrchestrationV2ProviderTurn["status"],
-  geminiUsage = false,
-  partial = false,
-): TurnTokenUsage {
-  if (usage == null) {
-    return { usageScope: "main_agent", usageStatus: "unavailable", hasSubagents };
-  }
-  const inputTokens = geminiUsage
-    ? usage.inputTokens + (usage.cachedReadTokens ?? 0)
-    : usage.inputTokens;
-  const outputTokens = usage.outputTokens;
-  // TurnTokenUsage contract: input includes cache read + write and reasoning
-  // is a subset of output, so clamp counters that exceed their parent and
-  // drop the ones the agent left unset. Cache writes are capped at whatever
-  // cache reads leave of input, so the pair cannot exceed it.
-  const clampSubset = (value: number | null | undefined, parent: number) =>
-    value == null ? undefined : Math.min(value, parent);
-  const cachedInputTokens = clampSubset(usage.cachedReadTokens, inputTokens);
-  const cacheCreationTokens = clampSubset(
-    usage.cachedWriteTokens,
-    inputTokens - (cachedInputTokens ?? 0),
-  );
-  const reasoningTokens = clampSubset(usage.thoughtTokens, outputTokens);
-  return {
-    usageScope: "main_agent",
-    usageStatus: terminalStatus === "completed" && !partial ? "complete" : "partial",
-    hasSubagents,
-    inputTokens,
-    outputTokens,
-    ...(cachedInputTokens === undefined ? {} : { cachedInputTokens }),
-    ...(cacheCreationTokens === undefined ? {} : { cacheCreationTokens }),
-    ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
-  };
-}
 
 /** Work the agent runs outside the turn's own tools and subagents. */
 export interface AcpPromptBackgroundActivity {
@@ -903,26 +848,6 @@ export interface AcpAdapterFlavor {
   ) => boolean;
 }
 
-/**
- * A flavor flag that is either fixed, or read from the agent's `initialize` result for
- * agents identified only there, such as one launched through a wrapper command.
- */
-type AcpNegotiatedFlag =
-  | boolean
-  | ((initializeResult: EffectAcpSchema.InitializeResponse) => boolean);
-
-const readNegotiatedFlag = (
-  flag: AcpNegotiatedFlag | undefined,
-  initializeResult: EffectAcpSchema.InitializeResponse,
-) => (typeof flag === "function" ? flag(initializeResult) : flag === true);
-
-function acpSupportsImagePrompts(input: {
-  readonly flavorSupportsImagePrompts?: boolean | undefined;
-  readonly negotiatedImage?: boolean | undefined;
-}): boolean {
-  return input.flavorSupportsImagePrompts === true || input.negotiatedImage === true;
-}
-
 function hasWavAudio(bytes: Buffer): boolean {
   const riffSize = bytes.readUInt32LE(4);
   const end = riffSize === 0xffffffff ? bytes.length : riffSize + 8;
@@ -1037,13 +962,6 @@ export interface AcpAdapterOptions {
 
 export { AcpProviderCapabilities } from "./capabilities.ts";
 
-function canSwitchModelInSession(
-  configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,
-  models: EffectAcpSchema.SessionModelState | null | undefined,
-): boolean {
-  return findModelConfigOption(configOptions) !== undefined || models != null;
-}
-
 const STEER_DELIVERY_BOUND = "2 seconds";
 
 /**
@@ -1085,47 +1003,6 @@ function isCompactionMessage(message: ProviderAdapter.ProviderAdapterTurnMessage
 /** `/compact`, optionally followed by preservation instructions that some agents accept. */
 function isCompactCommand(message: ProviderAdapter.ProviderAdapterTurnMessage): boolean {
   return /^\/compact(?:\s|$)/.test(message.text.trim()) && message.attachments.length === 0;
-}
-
-function negotiatedCapabilities(
-  base: OrchestrationV2ProviderCapabilities,
-  started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
-  modelOptionArrivesLate: boolean,
-  forksFromTurn: boolean,
-  steersWithPrompt: boolean,
-): OrchestrationV2ProviderCapabilities {
-  const agent = started.initializeResult.agentCapabilities ?? {};
-  const session = agent.sessionCapabilities;
-  const setup = started.sessionSetupResult;
-  const canSwitchModel =
-    modelOptionArrivesLate || canSwitchModelInSession(setup.configOptions, setup.models);
-  const canLoad = agent.loadSession === true;
-  const canFork = session?.fork != null;
-  return {
-    ...base,
-    sessions: {
-      ...base.sessions,
-      supportsModelSwitchInSession: canSwitchModel,
-    },
-    threads: {
-      ...base.threads,
-      canReadThreadSnapshot: canLoad,
-      canForkThread: canFork,
-      canForkFromTurn: canFork && forksFromTurn,
-    },
-    turns: {
-      ...base.turns,
-      supportsActiveSteering: base.turns.supportsActiveSteering || steersWithPrompt,
-    },
-    tools: {
-      ...base.tools,
-      supportsMcpTools: true,
-    },
-    checkpointing: {
-      ...base.checkpointing,
-      providerCanReadConversationSnapshot: canLoad,
-    },
-  };
 }
 
 /** One prompt's copy of an instruction block. The latest prompt to carry a block owns its record. */

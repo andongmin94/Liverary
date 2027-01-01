@@ -877,17 +877,28 @@ describe("composerDraftStore context persistence", () => {
       },
     );
 
-    it.each(["empty", "existing", "settings"] as const)(
+    it.each(["empty", "existing", "settings", 0, 2, 6] as const)(
       "keeps another tab's text when adding a file (draft: %s)",
       async (seed) => {
         const { uploader, editor } = await openTabs((store) => {
           if (seed === "existing") seedText(store);
           if (seed === "settings") seedSettings(store);
+          if (typeof seed === "number") store.setPrompt(threadRef, "alpha beta");
         });
         editor.setPrompt(threadRef, "latest text");
         await vi.advanceTimersByTimeAsync(300);
         const link = "[notes.txt](liverary-context://v1/file/file_file-1)";
         uploader.addFiles(threadRef, [file], { appendReference: true });
+        if (typeof seed === "number") {
+          uploader.setPrompt(
+            threadRef,
+            insertInlineContextReference("alpha beta", seed, {
+              kind: "file",
+              contextId: "file_file-1",
+              label: file.name,
+            }).prompt,
+          );
+        }
         uploader.setFileUpload(threadRef, file.id, TEST_ENVIRONMENT_ID, "uploaded");
         await vi.advanceTimersByTimeAsync(300);
         expect(savedDraft()).toMatchObject({
@@ -1028,30 +1039,65 @@ describe("composerDraftStore context persistence", () => {
       await vi.advanceTimersByTimeAsync(300);
       expect(tab.useComposerDraftSaveFailed.getState()).toBe(true);
       expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+      const { usePromptStashStore } = await import("./promptStashStore");
+      const { planStashAttachments, restoreStashDraft } =
+        await import("./components/chat/stashAttachments");
+      const stash = usePromptStashStore.getState();
+      expect(
+        stash.stashEntry({
+          id: "volatile",
+          createdAt: "2026-11-18T00:00:00.000Z",
+          prompt: "only in memory",
+          attachments: [],
+          droppedImageNames: [],
+        }),
+      ).toMatchObject({ written: true, durable: false });
+      const draft = tab.useComposerDraftStore.getState();
+      draft.setPrompt(threadRef, "");
+      const restored = stash.takeEntry("volatile", (entry, durable) => {
+        const plan = planStashAttachments(entry, null, new Set(), new Map(), 0);
+        if (plan.status !== "ready") throw new Error(plan.status);
+        return restoreStashDraft(threadRef, entry, plan, "", () => new Map(), durable);
+      });
+      expect(restored.entry?.id).toBe("volatile");
+      expect(draft.getComposerDraft(threadRef)?.prompt).toBe("only in memory");
+      expect(usePromptStashStore.getState().entries).toHaveLength(0);
       vi.stubGlobal("localStorage", sharedStorage);
       expect(tab.retryComposerDraftSave()).toBe("saved");
       expect(tab.useComposerDraftSaveFailed.getState()).toBe(false);
       expect(savedDraft()?.prompt).toBe("only in memory");
     });
 
-    it("keeps newer text when the other tab finishes saving an image", async () => {
-      const { uploader, editor } = await openTabs(seedText);
-      editor.setPrompt(threadRef, "latest");
-      await vi.advanceTimersByTimeAsync(300);
-      uploader.addImages(threadRef, hydrateImagesFromPersisted([image]));
-      const link = "![image.png](liverary-context://v1/image/image_first)";
-      uploader.setPrompt(threadRef, `draft ${link} `);
-      // A slow encode can outlast the first save of the prompt containing the image.
-      await vi.advanceTimersByTimeAsync(300);
-      expect(savedDraft().prompt).toBe("latest");
-      await uploader.syncPersistedAttachments(threadRef, [image]);
-      await vi.advanceTimersByTimeAsync(300);
-      expect(savedDraft()).toMatchObject({ prompt: `latest ${link} `, attachments: [image] });
-      uploader.removeImage(threadRef, image.id);
-      await vi.advanceTimersByTimeAsync(300);
-      expect(savedDraft().prompt.trimEnd()).toBe("latest");
-      expect(savedDraft().attachments).toEqual([]);
-    });
+    it.each([0, 2, 6, 10])(
+      "keeps newer text when the other tab finishes saving an image at %i",
+      async (cursor) => {
+        const { uploader, editor } = await openTabs((store) =>
+          store.setPrompt(threadRef, "alpha beta"),
+        );
+        editor.setPrompt(threadRef, "latest");
+        await vi.advanceTimersByTimeAsync(300);
+        uploader.addImages(threadRef, hydrateImagesFromPersisted([image]));
+        const link = "![image.png](liverary-context://v1/image/image_first)";
+        uploader.setPrompt(
+          threadRef,
+          insertInlineContextReference("alpha beta", cursor, {
+            kind: "image",
+            contextId: "image_first",
+            label: image.name,
+          }).prompt,
+        );
+        // A slow encode can outlast the first save of the prompt containing the image.
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().prompt).toBe("latest");
+        await uploader.syncPersistedAttachments(threadRef, [image]);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft()).toMatchObject({ prompt: `latest ${link} `, attachments: [image] });
+        uploader.removeImage(threadRef, image.id);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().prompt.trimEnd()).toBe("latest");
+        expect(savedDraft().attachments).toEqual([]);
+      },
+    );
 
     it("keeps the first image the other tab saved when this tab edits the prompt", async () => {
       const editor = await openEditorBeforeUpload(seedText);

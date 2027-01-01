@@ -287,6 +287,19 @@ describe("check:changed", () => {
     for (const [file, suite] of [
       [server + "ProviderTurnStartService.ts", "apps/server/stories/ProviderTurnStart.story.ts"],
       [server + "RunExecutionService.ts", "apps/server/stories/RunExecution.story.ts"],
+      [
+        components + "appearanceOptions.ts",
+        "apps/web/src/shortcuts/commandPaletteCommands.browser.test.tsx",
+      ],
+      [components + "CommandPaletteThemeItems.tsx", components + "CommandPalette.browser.test.tsx"],
+      [
+        components + "chat/WatchedPullRequests.tsx",
+        components + "chat/ThreadDetailsPanel.browser.test.tsx",
+      ],
+      [
+        components + "pullRequest/PullRequestMarkdownTextarea.tsx",
+        components + "pullRequest/PullRequestMarkdownEditor.browser.test.tsx",
+      ],
       [components + "BranchPicker.tsx", components + "WorktreeBaseBranchPicker.browser.test.tsx"],
       [components + "OpenCommandPaletteDialog.tsx", components + "CommandPalette.browser.test.tsx"],
       [components + "chat/ChatComposer.tsx", components + "ChatView.browser.test.tsx"],

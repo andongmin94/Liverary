@@ -22,7 +22,12 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
+  // An offline boot intentionally gets API errors. Uncaught renderer exceptions are fatal.
+  const exceptions: Error[] = [];
+  page.on("pageerror", (error) => {
+    exceptions.push(error);
+    errors.push(error.stack ?? error.message);
+  });
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
@@ -107,6 +112,8 @@ try {
           NodeAssert.ok(names.includes("cpp-macro"), "Missing macro grammar in " + entry);
       }
     }
+    if (exceptions.length)
+      throw new AggregateError(exceptions, "Uncaught exceptions in built web client");
     console.log("The built syntax grammars loaded in Chromium.");
   }
 } finally {

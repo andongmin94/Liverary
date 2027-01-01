@@ -66,5 +66,15 @@ describe("acpUnnamedTextEndsInsideCode", () => {
     expect(acpUnnamedTextEndsInsideCode("Here is the script:\n````sh\necho foo\n```")).toBe(true);
     expect(acpUnnamedTextEndsInsideCode("Use ``a ` tick")).toBe(true);
     expect(acpUnnamedTextEndsInsideCode("")).toBe(false);
+    expect(acpUnnamedTextEndsInsideCode("> ~~~ts\n> code\n\nnew paragraph")).toBe(false);
+    expect(acpUnnamedTextEndsInsideCode("- ~~~ts\n  text\n  ~~~\nUse `config")).toBe(true);
+    for (const [open, close] of [
+      ["> ~~~ts\n> const a=1;", "\n> ~~~"],
+      ["- ~~~ts\n  const a=1;", "\n  ~~~"],
+      ["> 1. ```ts\n>    const a=1;\n", " >    ```"],
+    ] as const) {
+      expect(acpUnnamedTextEndsInsideCode(open)).toBe(true);
+      expect(acpUnnamedTextEndsInsideCode(open + close)).toBe(false);
+    }
   });
 });

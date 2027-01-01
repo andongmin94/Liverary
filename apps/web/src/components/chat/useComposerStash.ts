@@ -330,15 +330,18 @@ export function useComposerStash(input: {
       return;
     }
 
-    const { entry, durable } = takeStashEntry(menuEntry.id, (latest) => {
-      const saved = restoreStashDraft(
+    const { entry, durable, restoreFailed } = takeStashEntry(menuEntry.id, (latest, persist) =>
+      restoreStashDraft(
         composerDraftTarget,
         latest,
         plan,
         promptRef.current,
         (records) => importContextRecords(records, null, composerDraftTarget),
-      );
-      if (!saved) {
+        persist,
+      ),
+    );
+    if (!entry) {
+      if (restoreFailed) {
         toastManager.add({
           type: "error",
           title: m(msg("The prompt and its attachments are still in the stash.")),
@@ -346,24 +349,8 @@ export function useComposerStash(input: {
             msg("Your stashed prompts are unchanged. Try again when browser storage is available."),
           ),
         });
-      }
-      return saved;
-    });
-    if (!entry) {
-      if (!durable) showStashReadError();
+      } else if (!durable) showStashReadError();
       return;
-    }
-    if (!durable) {
-      toastManager.add({
-        type: "warning",
-        title: m(msg("Restored prompt may reappear in the stash")),
-        description: m(
-          msg(
-            "Browser storage rejected the update, so this entry could still be there after a reload.",
-          ),
-        ),
-        data: { hideCopyButton: true },
-      });
     }
 
     const nextPrompt = getComposerDraft(composerDraftTarget)?.prompt ?? promptRef.current;

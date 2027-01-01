@@ -219,10 +219,10 @@ const FENCE_CLOSER = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/;
 // context. Completion also treats a fence still being typed as code.
 function codeRanges(
   markdown: string,
-  mode: "fences" | "inline" | "completion" | "display" = "fences",
+  mode: "fences" | "inline" | "completion" | "display" | "stream" = "fences",
 ) {
   const ranges: Array<{ start: number; end: number }> = [];
-  const inline = mode !== "fences";
+  const inline = mode !== "fences" && mode !== "stream";
   if (mode !== "display" && !markdown.includes(inline ? "`" : "```") && !markdown.includes("~~~"))
     return ranges;
   // Remark omits the leading BOM from its offsets.
@@ -262,7 +262,7 @@ function codeRanges(
         valueLines + 2 <= sourceLines
       ) {
         ranges.push({ start, end });
-      } else if (mode === "completion" && opener !== undefined) {
+      } else if ((mode === "completion" || mode === "stream") && opener !== undefined) {
         // Include the end offset: the caret sits there while typing in the fence.
         ranges.push({ start, end: end + 1 });
       }
@@ -272,6 +272,15 @@ function codeRanges(
   };
   visit((markdownParser ??= createMarkdownParser()).parse(markdown));
   return ranges;
+}
+
+/** A tool may interrupt prose after a fenced block, but never a block still being written. */
+export function markdownAfterLastFence(text: string): string | null {
+  if (!text.includes("```") && !text.includes("~~~")) return text;
+  const trimmed = text.trimEnd();
+  const last = codeRanges(trimmed, "stream").at(-1);
+  if (!last) return text;
+  return last.end > trimmed.length ? null : text.slice(last.end);
 }
 
 export function markdownLinkExclusionRanges(markdown: string) {

@@ -23,7 +23,6 @@ import {
 import {
   ensureInlineContextReferences,
   removeInlineContextReference,
-  stripInlineContextReferences,
 } from "@liverary/client-runtime/composer-editor/inline-context-references";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -192,6 +191,25 @@ const contextKinds = {
   environmentContexts: "environment",
 } as const;
 
+// Compare the text around chips without folding whitespace in the rest of the draft.
+function draftBody(prompt: string, baseline?: string) {
+  let cursor = 0;
+  let body = "";
+  for (const { start, end } of collectComposerContextReferences(prompt)) {
+    body += prompt.slice(cursor, start);
+    // Inside a word the editor adds a separator on both sides. Keep an existing space.
+    if (
+      baseline !== undefined &&
+      start > cursor &&
+      body.endsWith(" ") &&
+      baseline[body.length - 1] !== " "
+    )
+      body = body.slice(0, -1);
+    cursor = prompt[end] === " " ? end + 1 : end;
+  }
+  return (body + prompt.slice(cursor)).trimEnd();
+}
+
 function mergeDraftContexts(
   local: PersistedComposerThreadDraftState,
   previous: PersistedComposerThreadDraftState,
@@ -228,11 +246,11 @@ function mergeDraftContexts(
   }
   // An insertion in one tab must not undo typing in the other. Only bring back links
   // that were present in a prompt and still have a record after both tabs' removals.
-  const useSaved =
-    local.prompt === previous.prompt ||
-    (saved.prompt !== previous.prompt &&
-      stripInlineContextReferences(local.prompt).trimEnd() ===
-        stripInlineContextReferences(previous.prompt).trimEnd());
+  let useSaved = local.prompt === previous.prompt;
+  if (!useSaved && saved.prompt !== previous.prompt) {
+    const baseline = draftBody(previous.prompt);
+    useSaved = draftBody(local.prompt, baseline) === baseline;
+  }
   let prompt = useSaved ? saved.prompt : local.prompt;
   // Image references can reach storage before the corresponding bytes finish encoding.
   if (retained.size === 0 && removed.size === 0) return prompt;

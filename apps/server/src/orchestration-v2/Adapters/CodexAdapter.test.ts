@@ -1737,6 +1737,16 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       assert.isNotNull(lastItem?.completedAt);
       assert.equal(lastNode?.status, "interrupted");
       assert.isNotNull(lastNode?.completedAt);
+
+      // The provider can reuse an item ID in a later turn. Its plan belongs to the new run.
+      yield* thread.turn("Plan the next change.", { runtimePolicy: { interactionMode: "plan" } });
+      const next = harness
+        .eventsOf("turn_item.updated")
+        .map(({ turnItem }) => turnItem)
+        .findLast((item) => item.type === "proposed_plan");
+      assert.isDefined(next);
+      assert.notEqual(next.runId, lastItem?.runId);
+      assert.notEqual(next.planId, lastItem?.planId);
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

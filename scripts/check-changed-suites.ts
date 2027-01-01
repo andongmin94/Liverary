@@ -113,6 +113,17 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   [components + "pullRequest/pullRequestRow.logic.ts"]: [
     components + "pullRequest/pullRequestList.logic.test.ts",
   ],
+  [components + "appearanceOptions.ts"]: [
+    "apps/web/src/shortcuts/commandPaletteCommands.browser.test.tsx",
+    components + "CommandPalette.browser.test.tsx",
+  ],
+  [components + "CommandPaletteThemeItems.tsx"]: [components + "CommandPalette.browser.test.tsx"],
+  [components + "chat/WatchedPullRequests.tsx"]: [
+    components + "chat/ThreadDetailsPanel.browser.test.tsx",
+  ],
+  [components + "pullRequest/PullRequestMarkdownTextarea.tsx"]: [
+    components + "pullRequest/PullRequestMarkdownEditor.browser.test.tsx",
+  ],
   [components + "OpenCommandPaletteDialog.tsx"]: [components + "CommandPalette.browser.test.tsx"],
   [components + "pullRequest/PullRequestsPage.tsx"]: [
     "packages/client-runtime/stories/PullRequests.story.ts",
@@ -229,6 +240,10 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   ],
   [adapters + "claudeWorkflowMembers.ts"]: claudeSuite,
   [adapters + "claudeAssistantStream.ts"]: claudeSuite,
+  [adapters + "claudeMcpApps.ts"]: claudeSuite,
+  [adapters + "codexThreadConfig.ts"]: codexSuite,
+  "packages/provider-acp/src/server/promptUsage.ts": acpSuites,
+  "packages/provider-acp/src/server/sessionCapabilities.ts": acpSuites,
   [adapters + "codexPlanProjection.ts"]: codexSuite,
   "packages/provider-acp/src/server/textStream.ts": [
     ...acpSuites,
