@@ -886,13 +886,21 @@ describe("composerDraftStore context persistence", () => {
         });
         editor.setPrompt(threadRef, "latest text");
         await vi.advanceTimersByTimeAsync(300);
-        uploader.addFiles(threadRef, [file]);
+        const link = "[notes.txt](liverary-context://v1/file/file_file-1)";
+        uploader.addFiles(threadRef, [file], { appendReference: true });
         uploader.setFileUpload(threadRef, file.id, TEST_ENVIRONMENT_ID, "uploaded");
         await vi.advanceTimersByTimeAsync(300);
         expect(savedDraft()).toMatchObject({
-          prompt: "latest text",
+          prompt: `latest text ${link} `,
           files: [{ id: file.id, attachmentId: "uploaded" }],
         });
+        editor.setPrompt(threadRef, "another edit");
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().prompt).toBe(`another edit ${link} `);
+        uploader.removeFile(threadRef, file.id);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().prompt.trimEnd()).toBe("another edit");
+        expect(savedDraft().files).toBeUndefined();
       },
     );
 
@@ -1031,9 +1039,18 @@ describe("composerDraftStore context persistence", () => {
       editor.setPrompt(threadRef, "latest");
       await vi.advanceTimersByTimeAsync(300);
       uploader.addImages(threadRef, hydrateImagesFromPersisted([image]));
+      const link = "![image.png](liverary-context://v1/image/image_first)";
+      uploader.setPrompt(threadRef, `draft ${link} `);
+      // A slow encode can outlast the first save of the prompt containing the image.
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft().prompt).toBe("latest");
       await uploader.syncPersistedAttachments(threadRef, [image]);
       await vi.advanceTimersByTimeAsync(300);
-      expect(savedDraft()).toMatchObject({ prompt: "latest", attachments: [image] });
+      expect(savedDraft()).toMatchObject({ prompt: `latest ${link} `, attachments: [image] });
+      uploader.removeImage(threadRef, image.id);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft().prompt.trimEnd()).toBe("latest");
+      expect(savedDraft().attachments).toEqual([]);
     });
 
     it("keeps the first image the other tab saved when this tab edits the prompt", async () => {

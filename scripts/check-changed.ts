@@ -28,7 +28,7 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@liverary/shared/HostProcess";
 import { chatViewSuite, featureSuitePaths, featureSuites } from "./check-changed-suites.ts";
-import { directImportTests } from "./check-changed-imports.ts";
+import { changedPackageExports, directImportTests } from "./check-changed-imports.ts";
 import { vitePlusCommand } from "./check-changed-command.ts";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -403,7 +403,10 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
     }
   }
   if (sources.length) {
-    const roots = [...new Set(sources.map((file) => file.split("/").slice(0, 3).join("/")))];
+    const imports = yield* changedPackageExports(root, sources);
+    const roots = imports.size
+      ? ["apps", "packages"]
+      : [...new Set(sources.map((file) => file.split("/").slice(0, 3).join("/")))];
     const candidates = (yield* gitPaths(root, "ls-files", [
       "--cached",
       "--others",
@@ -412,7 +415,7 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
       ...roots,
     ])).filter((file) => TEST.test(file) && !tests.has(file));
     if (candidates.length) {
-      for (const file of yield* directImportTests(root, sources, unmatched, candidates))
+      for (const file of yield* directImportTests(root, sources, unmatched, candidates, imports))
         tests.add(file);
     }
   }

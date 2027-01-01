@@ -1,3 +1,4 @@
+import { reduceCommandPaletteUiState } from "../commandPaletteStore";
 import { m } from "../i18n/messages";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { EnvironmentId, ProjectId, RunId, ThreadId } from "@liverary/contracts/baseSchemas";
@@ -8,7 +9,6 @@ import {
   buildProjectActionItems,
   buildThreadActionItems,
   filterCommandPaletteGroups,
-  reduceCommandPaletteUiState,
   resolveAddProjectEntry,
   createCommandPaletteSearchState,
   reduceCommandPaletteSearchState,

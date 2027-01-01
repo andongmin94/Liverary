@@ -7,8 +7,8 @@ import {
   isCommandPaletteMounted,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
-import { overlayModeForCommand } from "../components/CommandPalette.logic";
-import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/CommandPaletteThemeItems";
+import type { SearchOverlayMode } from "../components/CommandPalette.logic";
+import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/appearanceOptions";
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { toastManager } from "../components/ui/toast";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
@@ -32,10 +32,8 @@ function isCommandPaletteShortcutEvent(event: KeyboardEvent): boolean {
 }
 
 const toggleOverlay =
-  (command: Parameters<typeof overlayModeForCommand>[0]): CommandHandler =>
+  (mode: SearchOverlayMode): CommandHandler =>
   (event) => {
-    const mode = overlayModeForCommand(command);
-    if (mode === null) return false;
     consume(event);
     if (event.repeat) return;
     dispatchCommandPalette({ _tag: "ToggleMode", mode });
@@ -114,9 +112,9 @@ export function installCommandPaletteCommands(
         dispatchCommandPalette({ _tag: "SetOpen", open: false });
         void router.navigate({ to: "/usage" });
       },
-      "commandPalette.toggle": toggleOverlay("commandPalette.toggle"),
-      "filePicker.toggle": toggleOverlay("filePicker.toggle"),
-      "projectSearch.toggle": toggleOverlay("projectSearch.toggle"),
+      "commandPalette.toggle": toggleOverlay("command"),
+      "filePicker.toggle": toggleOverlay("files"),
+      "projectSearch.toggle": toggleOverlay("content"),
     },
     {
       ...options,

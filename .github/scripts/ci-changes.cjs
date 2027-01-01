@@ -61,7 +61,8 @@ const EXTRA_OWNERS = [
   [/^native\/kde-snap-shot\//, ["@liverary/desktop"]],
   [/^native\/libghostty-vt\//, ["@liverary/web"]],
 ];
-const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
+const RUST_CRATES = ["resource-monitor", "kde-snap-shot", "hyprland-snap-shot"];
+const isCrateInput = (file, crate) => file.startsWith(`native/${crate}/`);
 
 // These tests read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {
@@ -116,7 +117,8 @@ function ownersOf(file, packages) {
   if (isInert(file)) return extra;
   if (RUNS_EVERYTHING.some((pattern) => pattern.test(file))) return null;
   // scripts/build-desktop-artifact.test.ts reads the crates' sources.
-  if (RUST.test(file)) return ["@liverary/scripts", ...extra];
+  if (file === ".cargo/config.toml" || RUST_CRATES.some((crate) => isCrateInput(file, crate)))
+    return ["@liverary/scripts", ...extra];
 
   const owner = packages
     .filter((pkg) => file.startsWith(`${pkg.dir}/`))
@@ -166,5 +168,19 @@ module.exports = { readWorkspace, decide, ciRequirements };
 if (require.main === module) {
   const files = fs.readFileSync(0, "utf8").split("\0").filter(Boolean);
   const { buildDesktop, prepareRuntime } = ciRequirements(files);
-  console.log(`build_desktop=${buildDesktop}\nprepare_runtime=${prepareRuntime}`);
+  const full = process.env.FULL_BUILD === "true";
+  const shared =
+    full ||
+    files.some((file) =>
+      [
+        ".cargo/config.toml",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release-desktop.yml",
+      ].includes(file),
+    );
+  const crates = RUST_CRATES.filter(
+    (crate) => shared || files.some((file) => isCrateInput(file, crate)),
+  );
+  console.log(`build_desktop=${full || buildDesktop}\nprepare_runtime=${full || prepareRuntime}`);
+  console.log(`rust_crates=${crates.join(" ")}`);
 }

@@ -31,11 +31,13 @@ describe("makeKeyedCoalescingWorker", () => {
       yield* worker.enqueue("busy", 1);
       yield* Deferred.await(busyStarted);
       yield* worker.enqueue("quiet", 1);
+      expect(yield* worker.pendingKeys).toEqual(new Set(["busy", "quiet"]));
       yield* Deferred.succeed(releaseBusy, undefined);
       yield* worker.drainKey("quiet");
       yield* worker.drainKey("busy");
 
       expect(processed).toEqual(["busy:1", "quiet:1", "busy:2", "busy:3", "busy:4"]);
+      expect(yield* worker.pendingKeys).toEqual(new Set());
     }),
   );
 

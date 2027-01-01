@@ -2586,7 +2586,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     killFibers: new Map(),
   });
   // Keep close markers in memory so unknown IDs recover after a server restart.
-  const closedSessionKeys = new Set<string>();
+  const closedTerminals = new Map<string, Set<string> | "all">();
+  const markClosed = (threadId: string, terminalId: string) => {
+    const ids = closedTerminals.get(threadId);
+    if (!ids) closedTerminals.set(threadId, new Set([terminalId]));
+    else if (ids !== "all") ids.add(terminalId);
+  };
   const reservedSessions = new Set<TerminalSessionState>();
   const threadLocks = yield* KeyedLock.make<string>();
   const terminalEventListeners = new Set<(event: TerminalEvent) => Effect.Effect<void>>();
@@ -3352,7 +3357,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         for (const { threadId, terminalId } of inactiveSessions.slice(0, toEvict)) {
           const key = toSessionKey(threadId, terminalId);
           sessions.delete(key);
-          closedSessionKeys.add(key);
+          markClosed(threadId, terminalId);
           enqueueMetadataChange({ type: "removed", threadId, terminalId });
         }
 
@@ -3826,7 +3831,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
 
     // Stamped at removal: output drained while the process stopped has taken earlier sequences.
     const closedEventSequence = yield* modifyManagerState((state) => {
-      closedSessionKeys.add(key);
+      markClosed(threadId, terminalId);
       const current = state.sessions.get(key);
       if (current !== undefined) {
         closedHistories.add(current.history);
@@ -4182,7 +4187,11 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       yield* modifyManagerState((state) => {
         const sessions = new Map(state.sessions);
         sessions.set(sessionKey, createdSession);
-        closedSessionKeys.delete(sessionKey);
+        const closed = closedTerminals.get(input.threadId);
+        if (closed && closed !== "all") {
+          closed.delete(terminalId);
+          if (!closed.size) closedTerminals.delete(input.threadId);
+        }
         return [undefined, { ...state, sessions }] as const;
       }).pipe(
         Effect.andThen(() =>
@@ -4305,7 +4314,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     const existing = yield* getSession(input.threadId, terminalId);
 
     if (Option.isNone(existing)) {
-      if (input.resume && closedSessionKeys.has(toSessionKey(input.threadId, terminalId))) {
+      const closed = closedTerminals.get(input.threadId);
+      if (input.resume && (closed === "all" || closed?.has(terminalId))) {
         return null;
       }
       if (!input.cwd) {
@@ -5104,18 +5114,17 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         if (input.deleteHistory) {
           // Wait for pending saves of evicted/closed terminals before erasing the thread's logs.
           const keyPrefix = `${input.threadId}\u0000`;
-          const pendingKeys: Array<string> = [];
-          for (const key of closedSessionKeys) {
-            if (key.startsWith(keyPrefix)) {
-              pendingKeys.push(key);
-            }
-          }
+          const pendingKeys = [...(yield* persistWorker.pendingKeys)].filter((key) =>
+            key.startsWith(keyPrefix),
+          );
           yield* Effect.forEach(
             pendingKeys,
             (key) => persistWorker.flushKey(key).pipe(Effect.andThen(persistWorker.drainKey(key))),
             { discard: true },
           );
           yield* deleteAllHistoryForThread(input.threadId);
+          // A thread-wide erase also retires pre-restart sessions. Explicit opens still work.
+          closedTerminals.set(input.threadId, "all");
         }
       }),
     );

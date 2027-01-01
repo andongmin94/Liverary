@@ -1,5 +1,13 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Pure synchronous hashing keeps delivery records small without a runtime dependency.
 import * as NodeCrypto from "node:crypto";
+import {
+  type ActiveTextSegment,
+  type ActiveTextStream,
+  createTextStream,
+  canSplitForTool,
+  openTextSegment,
+} from "./textStream.ts";
+export { acpUnnamedTextEndsInsideCode } from "./textStream.ts";
 import { makeVoiceDecoder, hasM4aHeader } from "@liverary/shared/m4a";
 import { encodeSpeechWav } from "@liverary/shared/speech";
 import { mcpServerVariableRecord } from "@liverary/contracts/agentTools";
@@ -1261,90 +1269,6 @@ function nodeStatus(status: ProjectedToolStatus): OrchestrationV2ExecutionNode["
 function isAcpPlanModeId(id: string): boolean {
   const name = id.slice(id.lastIndexOf("#") + 1);
   return name === "plan" || name === "architect";
-}
-
-const ACP_FENCE_OPEN_RE = /^[ ]{0,3}(`{3,}|~{3,})(.*)$/;
-const ACP_FENCE_CLOSE_RE = /^[ ]{0,3}(`{3,}|~{3,})[ \t]*$/;
-
-/**
- * Returns true when unnamed streaming ACP text ends inside an unclosed code fence or inline code
- * span, where splitting the message before a new tool call would break the Markdown.
- */
-export function acpUnnamedTextEndsInsideCode(text: string): boolean {
-  let fenceChar: "`" | "~" | null = null;
-  let fenceLength = 0;
-  let inlineCodeTicks = 0;
-
-  for (const line of text.split(/\r?\n/)) {
-    if (fenceChar !== null) {
-      const closeMatch = ACP_FENCE_CLOSE_RE.exec(line);
-      if (
-        closeMatch !== null &&
-        closeMatch[1]![0] === fenceChar &&
-        closeMatch[1]!.length >= fenceLength
-      ) {
-        fenceChar = null;
-        fenceLength = 0;
-        inlineCodeTicks = 0;
-      }
-      continue;
-    }
-
-    const openMatch = ACP_FENCE_OPEN_RE.exec(line);
-    if (openMatch !== null) {
-      const marker = openMatch[1]!;
-      const info = openMatch[2] ?? "";
-      if (marker[0] === "~" || !info.includes("`")) {
-        fenceChar = marker[0] as "`" | "~";
-        fenceLength = marker.length;
-        inlineCodeTicks = 0;
-        continue;
-      }
-    }
-
-    if (line.trim().length === 0) {
-      inlineCodeTicks = 0;
-      continue;
-    }
-
-    for (let index = 0; index < line.length;) {
-      const ch = line[index]!;
-      if (inlineCodeTicks === 0 && ch === "\\") {
-        index += 2;
-        continue;
-      }
-      if (ch !== "`") {
-        index += 1;
-        continue;
-      }
-      let end = index + 1;
-      while (end < line.length && line[end] === "`") end += 1;
-      const runLength = end - index;
-      if (inlineCodeTicks === 0) inlineCodeTicks = runLength;
-      else if (runLength === inlineCodeTicks) inlineCodeTicks = 0;
-      index = end;
-    }
-  }
-
-  return fenceChar !== null || inlineCodeTicks > 0;
-}
-
-interface ActiveTextSegment {
-  readonly nativeItemId: string;
-  readonly startedAt: DateTime.Utc;
-  sourceMessageId: string | null;
-  text: string;
-  // The running node and first text have been emitted.
-  emitted: boolean;
-  // Text changed since the last emission; a delayed flush is scheduled.
-  dirty: boolean;
-  finalAnswer?: boolean;
-}
-
-interface ActiveTextStream {
-  current: ActiveTextSegment | null;
-  nextSegment: number;
-  readonly closedNamedSegments: Map<string, ActiveTextSegment>;
 }
 
 interface AcpNativeBuildConfiguration {
@@ -3102,16 +3026,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             return current;
           });
 
-        const textStreamFor = (
-          context: ActiveAcpTurn,
-          kind: "user" | "assistant" | "reasoning",
-        ): ActiveTextStream =>
-          kind === "user"
-            ? context.user
-            : kind === "assistant"
-              ? context.assistant
-              : context.reasoning;
-
         const textEmissionPermit = yield* Semaphore.make(1);
         /**
          * Emits the stream's current segment. A `flushOf` call is a delayed
@@ -3125,7 +3039,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           completed: boolean,
           flushOf?: ActiveTextSegment,
         ) {
-          const segment = textStreamFor(context, kind).current;
+          const segment = context[kind].current;
           if (segment === null) return;
           if (flushOf !== undefined && (segment !== flushOf || !segment.dirty)) return;
           yield* writeTextSegment(context, kind, segment, completed);
@@ -3289,7 +3203,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           context: ActiveAcpTurn,
           kind: "user" | "assistant" | "reasoning",
         ) {
-          const segment = textStreamFor(context, kind).current;
+          const segment = context[kind].current;
           if (segment === null) return;
           if (!segment.emitted) return yield* emitTextSegment(context, kind, false);
           if (segment.dirty) return;
@@ -3304,7 +3218,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           context: ActiveAcpTurn,
           kind: "user" | "assistant" | "reasoning",
         ) {
-          const stream = textStreamFor(context, kind);
+          const stream = context[kind];
           const segment = stream.current;
           if (segment === null) return;
           yield* emitTextSegment(context, kind, true);
@@ -3518,44 +3432,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
 
         const closeTextStreamsForNewTool = Effect.fnUntraced(function* (context: ActiveAcpTurn) {
           for (const kind of ["assistant", "reasoning"] as const) {
-            const segment = textStreamFor(context, kind).current;
-            if (
-              segment !== null &&
-              (segment.sourceMessageId !== null || !acpUnnamedTextEndsInsideCode(segment.text))
-            ) {
+            const segment = context[kind].current;
+            if (canSplitForTool(segment)) {
               yield* closeTextStream(context, kind);
             }
           }
           yield* closeTextStream(context, "user");
           context.closingAssistantSegments.length = 0;
-        });
-
-        const openTextSegment = Effect.fnUntraced(function* (
-          context: ActiveAcpTurn,
-          kind: "user" | "assistant" | "reasoning",
-          sourceMessageId: string | null,
-        ) {
-          const stream = textStreamFor(context, kind);
-          const closed =
-            sourceMessageId === null ? undefined : stream.closedNamedSegments.get(sourceMessageId);
-          // A new object, so a flush scheduled before the close stays a no-op.
-          const segment: ActiveTextSegment =
-            closed === undefined
-              ? {
-                  nativeItemId:
-                    sourceMessageId === null
-                      ? `${context.nativeTurnId}:${kind}:${stream.nextSegment}`
-                      : `${context.nativeTurnId}:${kind}:message:${sourceMessageId}`,
-                  startedAt: yield* DateTime.now,
-                  sourceMessageId,
-                  text: "",
-                  emitted: false,
-                  dirty: false,
-                }
-              : { ...closed, emitted: false, dirty: false };
-          if (closed === undefined) stream.nextSegment += 1;
-          stream.current = segment;
-          return segment;
         });
 
         const appendText = Effect.fnUntraced(function* (
@@ -3568,7 +3451,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           for (const other of ["user", "reasoning", "assistant"] as const) {
             if (other !== kind) yield* closeTextStream(context, other);
           }
-          const stream = textStreamFor(context, kind);
+          const stream = context[kind];
           const sourceMessageId = messageId || null;
           if (
             stream.current !== null &&
@@ -3598,7 +3481,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           for (const other of ["user", "reasoning", "assistant"] as const) {
             if (other !== kind) yield* closeTextStream(context, other);
           }
-          let segment = textStreamFor(context, kind).current;
+          let segment = context[kind].current;
           if (segment?.sourceMessageId !== messageId) {
             yield* closeTextStream(context, kind);
             segment = yield* openTextSegment(context, kind, messageId);
@@ -10813,9 +10696,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   : undefined,
               appContextCommittedSequence: new Map(),
               appContextSequence: 0,
-              user: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
-              assistant: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
-              reasoning: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
+              user: createTextStream(),
+              assistant: createTextStream(),
+              reasoning: createTextStream(),
               closingAssistantSegments: [],
               nativeGoalEnded: false,
               contextUsage: rememberedContextUsage ?? turnInput.providerThread.contextUsage ?? null,

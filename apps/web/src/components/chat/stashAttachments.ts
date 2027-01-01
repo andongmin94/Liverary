@@ -1,7 +1,20 @@
-import { toKindScopedComposerContextId } from "@liverary/shared/composerContextReferences";
+import type { ComposerContextRecord } from "@liverary/contracts/composerContext";
+import {
+  formatInlineContextReference,
+  removeInlineContextReference,
+} from "@liverary/client-runtime/composer-editor/inline-context-references";
+import { isResponseContextRecord } from "../../lib/composerContextRecords";
+import {
+  replaceComposerContextReferences,
+  toKindScopedComposerContextId,
+} from "@liverary/shared/composerContextReferences";
 import {
   type ComposerFileAttachment,
   type ComposerThreadDraftState,
+  type ComposerThreadTarget,
+  resolveComposerDraftKey,
+  retryComposerDraftSave,
+  useComposerDraftStore,
   composerFileMatchesReattachMarker,
   composerFileNeedsReattach,
   hydrateImagesFromPersisted,
@@ -88,4 +101,64 @@ export function planStashAttachments(
     expiredFileNames,
     omitted,
   } as const;
+}
+
+export function restoreStashDraft(
+  target: ComposerThreadTarget,
+  entry: PromptStashEntry,
+  plan: Extract<ReturnType<typeof planStashAttachments>, { status: "ready" }>,
+  currentPrompt: string,
+  importRecords: (records: readonly ComposerContextRecord[]) => ReadonlyMap<string, string>,
+) {
+  const store = useComposerDraftStore.getState();
+  const key = resolveComposerDraftKey(store, target);
+  if (!key) return false;
+  const original = store.draftsByThreadKey[key];
+  const ids = entry.records ? importRecords(entry.records) : undefined;
+  const reply = entry.records?.find(isResponseContextRecord);
+  if (
+    reply &&
+    !original?.replyTo &&
+    typeof target !== "string" &&
+    reply.citation.threadId === target.threadId &&
+    reply.citation.environmentId === target.environmentId
+  ) {
+    store.setReplyTo(target, reply);
+  }
+  let prompt = replaceComposerContextReferences(entry.prompt, (reference) => {
+    const contextId = ids?.get(reference.contextId);
+    return contextId
+      ? formatInlineContextReference({
+          ...reference,
+          contextId,
+          kind: reference.kind === "element" ? "preview-annotation" : reference.kind,
+        })
+      : reference.source;
+  });
+  for (const id of plan.omitted) prompt = removeInlineContextReference(prompt, id).prompt;
+  if (prompt.length) {
+    store.setPrompt(
+      target,
+      currentPrompt.trim().length ? `${currentPrompt.trimEnd()}\n\n${prompt}` : prompt,
+    );
+  }
+  if (plan.replacements.length)
+    store.addFiles(target, plan.replacements, { appendReference: true });
+  if (plan.appended.length)
+    store.addFiles(target, plan.appended, {
+      appendReference: true,
+      allowDuplicates: true,
+    });
+  if (plan.addedImages.length)
+    store.addImages(target, plan.addedImages, { persisted: entry.attachments });
+
+  // Do not consume the durable stash or append the same message twice on retry.
+  if (retryComposerDraftSave() === "saved") return true;
+  useComposerDraftStore.setState((state) => {
+    const draftsByThreadKey = { ...state.draftsByThreadKey };
+    if (original) draftsByThreadKey[key] = original;
+    else delete draftsByThreadKey[key];
+    return { draftsByThreadKey };
+  });
+  return false;
 }

@@ -133,13 +133,15 @@ import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
 import {
   pullRequestEnvironment,
   withObservedMergeability,
-  usePullRequestHostList,
-  usePullRequestListStats,
   restoredPullRequestList,
-  usePullRequestTurnRefreshes,
   useSharedPullRequestSummary,
   type EnvironmentQueryTarget,
 } from "~/state/pullRequests";
+import {
+  usePullRequestHostList,
+  usePullRequestListStats,
+  usePullRequestTurnRefreshes,
+} from "~/state/pullRequestListQueries";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { cn } from "~/lib/utils";
 import { readPagePanelRef } from "~/state/pagePanel";

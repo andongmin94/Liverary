@@ -625,8 +625,18 @@ export default defineConfig(({ command, mode }) => {
               { name: "shell-state", test: /[/\\]components[/\\]Sidebar\.logic\.ts$/ },
               { name: "drafts", test: /[/\\]composerDraftStore\.ts$/ },
               {
+                name: "palette-search",
+                includeDependenciesRecursively: false,
+                test: /[/\\]components[/\\]CommandPalette\.logic\.ts$/,
+              },
+              {
+                name: "pr-list",
+                includeDependenciesRecursively: false,
+                test: /[/\\](?:pullRequestList\.logic|pullRequestListQueries)\.ts$/,
+              },
+              {
                 name: "commands",
-                test: /[/\\](?:CommandPalette\.logic\.ts|contextMenuFallback\.ts|ui[/\\]toast\.tsx|state[/\\]pullRequests\.ts|hooks[/\\]useSettings\.ts|ThreadNotificationCoordinator\.tsx)$/,
+                test: /[/\\](?:contextMenuFallback\.ts|ui[/\\]toast\.tsx|state[/\\]pullRequests\.ts|hooks[/\\]useSettings\.ts|ThreadNotificationCoordinator\.tsx)$/,
               },
               { name: "app", test: /[/\\]apps[/\\]web[/\\]src[/\\]main\.tsx$/ },
               { name: "ui", test: /[/\\]@base-ui[/\\]/, minShareCount: 3 },
@@ -644,7 +654,7 @@ export default defineConfig(({ command, mode }) => {
               {
                 name: "document-controls",
                 includeDependenciesRecursively: false,
-                test: /[/\\]components[/\\](?:ui[/\\]input-group|files[/\\]LazySourcePreview)\.tsx$/,
+                test: /[/\\]components[/\\](?:ui[/\\](?:input-group|label|picker-row-content|radio-group|skeleton|switch)|files[/\\]LazySourcePreview)\.tsx$/,
               },
               // The embedded script parser is only needed when a code block is highlighted.
               {

@@ -1687,6 +1687,14 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         client: {
           onTurnStart: ({ threadId, turnId, controller }) =>
             Effect.gen(function* () {
+              for (const status of ["inProgress", "completed"] as const) {
+                yield* controller.emitNotification("turn/plan/updated", {
+                  threadId,
+                  turnId,
+                  explanation: "  Checklist  ",
+                  plan: [{ step: "Review", status }],
+                });
+              }
               yield* controller.emitItem({
                 phase: "started",
                 threadId,
@@ -1707,6 +1715,16 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         runtimePolicy: { interactionMode: "plan" },
       });
       assert.equal(terminal.status, "interrupted");
+      const checks = harness
+        .eventsOf("turn_item.updated")
+        .map(({ turnItem }) => turnItem)
+        .filter((item) => item.type === "todo_list");
+      assert.deepEqual(
+        checks.map((item) => item.steps[0]?.status),
+        ["running", "completed"],
+      );
+      assert.equal(checks[0]?.planId, checks[1]?.planId);
+      assert.equal(checks[1]?.explanation, "Checklist");
       const lastItem = harness.turnItems().findLast((item) => item.type === "proposed_plan");
       const lastNode = harness
         .eventsOf("node.updated")

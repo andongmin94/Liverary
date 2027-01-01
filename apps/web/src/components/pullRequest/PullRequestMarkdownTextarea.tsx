@@ -20,7 +20,7 @@ import { useId, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 
 import { cn } from "~/lib/utils";
-import { usePullRequestFilterOptions } from "~/state/pullRequests";
+import { usePullRequestFilterOptions } from "~/state/pullRequestListQueries";
 import { useDebouncedValue } from "~/state/queries";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 

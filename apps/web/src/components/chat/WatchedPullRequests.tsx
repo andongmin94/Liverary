@@ -19,7 +19,7 @@ import {
   sharedPullRequestSummaryAtom,
 } from "~/state/pullRequests";
 import { PullRequestChecksPopover } from "../pullRequest/PullRequestChecksPopover";
-import { linkedPullRequestRowDetails } from "../pullRequest/pullRequestList.logic";
+import { linkedPullRequestRowDetails } from "../pullRequest/pullRequestRow.logic";
 import {
   PullRequestDiffStat,
   resolvePullRequestState,

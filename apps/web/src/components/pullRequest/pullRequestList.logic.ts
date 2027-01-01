@@ -22,7 +22,12 @@ import {
   type PullRequestState,
   type PullRequestSummary,
 } from "@liverary/contracts/pullRequest";
-import type { ThreadPullRequestSnapshot } from "@liverary/contracts/threadPullRequest";
+export {
+  linkedPullRequestRowDetails,
+  pullRequestLabelColor,
+  rankPullRequestMatches,
+  scorePullRequestMatch,
+} from "./pullRequestRow.logic";
 
 import { isStalePullRequestReply } from "@liverary/client-runtime/pull-request-reply";
 import {
@@ -81,11 +86,6 @@ function filterQueryMatcher(query: string): (value: string) => boolean {
   const folded = foldPullRequestCompletionSearch(query.trim());
   return (value) =>
     value.toLowerCase().includes(plain) || foldPullRequestCompletionSearch(value).includes(folded);
-}
-
-export function pullRequestLabelColor(color: string | null): string | null {
-  const hex = color?.trim().replace(/^#/, "") ?? "";
-  return /^[0-9a-fA-F]{6}$/.test(hex) ? `#${hex}` : null;
 }
 
 export function collectPullRequestListFacets(
@@ -700,39 +700,6 @@ export function resolveSelectedEnvironmentId<Id extends string>(
 }
 
 /** Host search also matches bodies and commits absent from visible row fields. */
-export function scorePullRequestMatch(entry: PullRequestListEntry, query: string): number {
-  const needle = foldPullRequestCompletionSearch(query.trim());
-  if (needle.length === 0) return 0;
-  const number = needle.replace(/^#/u, "");
-  if (String(entry.number) === number) return 100;
-
-  const title = foldPullRequestCompletionSearch(entry.title);
-  const terms = needle.split(/\s+/u).filter((term) => term.length > 0);
-  if (title === needle) return 90;
-  if (title.includes(needle)) return 80;
-  if (terms.length > 1 && terms.every((term) => title.includes(term))) return 70;
-  if (foldPullRequestCompletionSearch(entry.headBranch).includes(needle)) return 60;
-  if (foldPullRequestCompletionSearch(entry.author?.login ?? "").includes(needle)) return 50;
-  if (foldPullRequestCompletionSearch(entry.repository).includes(needle)) return 40;
-  if (terms.some((term) => title.includes(term))) return 30;
-  return 10;
-}
-
-export function rankPullRequestMatches<Entry extends PullRequestListEntry>(
-  entries: ReadonlyArray<Entry>,
-  query: string,
-): ReadonlyArray<Entry> {
-  if (query.trim().length === 0) return entries;
-  return entries
-    .map((entry) => ({
-      entry,
-      score: scorePullRequestMatch(entry, query),
-      updated: toSortableTimestamp(entry.updatedAt),
-    }))
-    .sort((a, b) => b.score - a.score || compareUpdateTimestamps(a.updated, b.updated))
-    .map(({ entry }) => entry);
-}
-
 export function rankPullRequestsByMergeReadiness<Entry extends PullRequestListEntry>(
   entries: ReadonlyArray<Entry>,
   hasMeasuredSize: (entry: Entry) => boolean = (entry) => entry.additions + entry.deletions > 0,
@@ -1055,28 +1022,6 @@ export function findProjectForRepository<
   // Azure repository names can collide across projects on the same host.
   const scoped = findScopedProject(candidates, input.scopedEnvironmentId, input.scopedProjectId);
   return scoped ?? candidates[0];
-}
-
-export const UNDATED_PULL_REQUEST_UPDATED_AT = "1970-01-01T00:00:00.000Z";
-
-// The live summary wins; null in it is an explicit clear, absent falls back to the saved snapshot.
-export function linkedPullRequestRowDetails(
-  summary: PullRequestSummary | null,
-  snapshot: ThreadPullRequestSnapshot | null,
-) {
-  return {
-    checksState: summary?.checksState !== undefined ? summary.checksState : snapshot?.checksState,
-    reviewDecision:
-      summary?.reviewDecision !== undefined ? summary.reviewDecision : snapshot?.reviewDecision,
-    author: summary?.author !== undefined ? summary.author : snapshot?.author,
-    additions: summary?.additions ?? snapshot?.additions ?? 0,
-    deletions: summary?.deletions ?? snapshot?.deletions ?? 0,
-    // Undated saved links are seeded with the epoch; keep them undated.
-    updatedAt:
-      summary !== null && summary.updatedAt !== UNDATED_PULL_REQUEST_UPDATED_AT
-        ? summary.updatedAt
-        : snapshot?.updatedAt,
-  };
 }
 
 export function isPullRequestSearchShortcut(event: ShortcutEventLike): boolean {

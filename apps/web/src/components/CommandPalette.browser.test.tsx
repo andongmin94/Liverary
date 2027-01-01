@@ -19,6 +19,7 @@ const entities = vi.hoisted(() => ({
   handleNewThread: vi.fn(async () => undefined),
   preloadThreadPullRequestsPanel: vi.fn(),
 }));
+vi.mock(import("~/localEnvironment"), () => ({ isLocalEnvironmentDisabled: () => true }));
 vi.mock("./CommandPalette.logic", { spy: true });
 vi.mock("./chat/rightPanelSurfacePreload", async (original) => ({
   ...(await original<typeof import("./chat/rightPanelSurfacePreload")>()),

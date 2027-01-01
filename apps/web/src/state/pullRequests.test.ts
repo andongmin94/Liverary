@@ -54,6 +54,7 @@ vi.mock("@liverary/client-runtime/state/pull-requests", async (importOriginal) =
     },
   };
 });
+import { usePullRequestHostList } from "./pullRequestListQueries";
 import { environmentProjects } from "./projects";
 import {
   deriveSavedPullRequestSummaries,
@@ -64,7 +65,6 @@ import {
   observePullRequestMetadata,
   newestPullRequestSummary,
   newestDisplayedPullRequestSummary,
-  usePullRequestList,
   useSharedPullRequestSummary,
 } from "./pullRequests";
 import { rememberPullRequestListAnswer, restorePullRequestList } from "./pullRequestSnapshots";
@@ -450,7 +450,7 @@ describe("pull request list answers across a reload", () => {
     listAnswers.set(local, Atom.make(AsyncResult.success(answer([listEntry(1)]))));
     listAnswers.set(remote, Atom.make(AsyncResult.failure(Cause.fail(failure))));
 
-    const view = usePullRequestList([
+    const view = usePullRequestHostList([
       { environmentId: local, input },
       { environmentId: remote, input },
     ]);

@@ -102,6 +102,17 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   [components + "onboarding/WelcomeAgentSetup.tsx"]: [
     components + "onboarding/WelcomePage.agents.browser.test.tsx",
   ],
+  "apps/web/src/commandPaletteStore.ts": [
+    components + "CommandPalette.logic.test.ts",
+    components + "CommandPalette.browser.test.tsx",
+  ],
+  "apps/web/src/state/pullRequestListQueries.ts": [
+    "apps/web/src/state/pullRequests.test.ts",
+    components + "pullRequest/PullRequestMarkdownEditor.browser.test.tsx",
+  ],
+  [components + "pullRequest/pullRequestRow.logic.ts"]: [
+    components + "pullRequest/pullRequestList.logic.test.ts",
+  ],
   [components + "OpenCommandPaletteDialog.tsx"]: [components + "CommandPalette.browser.test.tsx"],
   [components + "pullRequest/PullRequestsPage.tsx"]: [
     "packages/client-runtime/stories/PullRequests.story.ts",
@@ -217,6 +228,12 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "chat/MessagesTimeline.browser.test.tsx",
   ],
   [adapters + "claudeWorkflowMembers.ts"]: claudeSuite,
+  [adapters + "claudeAssistantStream.ts"]: claudeSuite,
+  [adapters + "codexPlanProjection.ts"]: codexSuite,
+  "packages/provider-acp/src/server/textStream.ts": [
+    ...acpSuites,
+    "packages/provider-acp/src/server/adapter.test.ts",
+  ],
   [adapters + "claudeRequestPolicy.ts"]: claudeSuite,
   [adapters + "claudeSessionHistory.ts"]: claudeSuite,
   [adapters + "claudeBackgroundTasks.ts"]: claudeSuite,

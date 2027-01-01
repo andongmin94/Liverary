@@ -190,6 +190,13 @@ describe("check:changed", () => {
     expect(await select(["apps/server/src/persistence/AuthPairingLinks.ts"])).toContain(
       "apps/server/src/auth/PairingGrantStore.test.ts",
     );
+    const editorTests = await select([
+      "packages/client-runtime/src/composerEditor/inlineContextReferences.ts",
+    ]);
+    expect(editorTests).toContain("apps/web/src/composerDraftStore.test.ts");
+    expect(editorTests).toContain(
+      "apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx",
+    );
     const server = "apps/server/src/orchestration-v2/";
     expect(await select([server + "Orchestrator.ts"])).toContain(server + "guestMessages.test.ts");
     expect(await select([server + "messageDispatch.ts", server + "queuedRunStarter.ts"])).toEqual(
@@ -378,6 +385,27 @@ describe("check:changed", () => {
     ["apps/server/package.json", ["@liverary/evals", "@liverary/scripts", "liverary-server"]],
   ])("limits checks for repository automation and metadata: %s", (file, expected) => {
     assert.deepStrictEqual(decide([file], readWorkspace()).affected, expected);
+  });
+
+  it("tests each changed native crate and all three for shared Cargo inputs", () => {
+    const select = (files: string[]) =>
+      NodeChildProcess.execFileSync(
+        process.execPath,
+        [NodePath.join(import.meta.dirname, "../.github/scripts/ci-changes.cjs")],
+        { input: files.join("\0"), encoding: "utf8", env: { ...process.env, FULL_BUILD: "false" } },
+      )
+        .split("\n")
+        .find((line) => line.startsWith("rust_crates="));
+    expect(select(["native/resource-monitor/build.rs", "native/resource-monitor/Cargo.lock"])).toBe(
+      "rust_crates=resource-monitor",
+    );
+    expect(select([".cargo/config.toml"])).toBe(
+      "rust_crates=resource-monitor kde-snap-shot hyprland-snap-shot",
+    );
+    expect(select(["native/hyprland-snap-shot/protocols/capture.xml"])).toBe(
+      "rust_crates=hyprland-snap-shot",
+    );
+    expect(select(["apps/web/src/main.tsx"])).toBe("rust_crates=");
   });
 
   it("builds the desktop app when a change can affect the bundle or its verification", () => {

@@ -3037,6 +3037,19 @@ it.layer(
       // Close thread-1 with deleteHistory; the evicted terminal's pending save must drain before erase.
       yield* manager.close({ threadId: "thread-1", deleteHistory: true });
 
+      // A stale client may also resume a pre-restart terminal absent from this manager.
+      const events: TerminalAttachStreamEvent[] = [];
+      const detach = yield* manager.attachStream(
+        { ...openInput({ terminalId: "before-restart" }), resume: true },
+        (event) =>
+          Effect.sync(() => {
+            events.push(event);
+          }),
+      );
+      detach();
+      expect(events.map((event) => event.type)).toEqual(["closed"]);
+      expect(ptyAdapter.spawnInputs).toHaveLength(2);
+
       // Reopening term-evicted must not resurrect erased text.
       const reopened = yield* manager.open(openInput({ terminalId: "term-evicted" }));
       expect(reopened.history).toBe("");

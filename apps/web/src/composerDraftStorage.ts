@@ -197,11 +197,23 @@ function mergeDraftContexts(
   previous: PersistedComposerThreadDraftState,
   saved: PersistedComposerThreadDraftState,
   fields: Record<string, unknown>,
+  files: readonly PersistedComposerDraftFileAttachment[],
+  attachments: readonly PersistedComposerImageAttachment[],
 ) {
   type Field = keyof typeof contextKinds;
   type Item = NonNullable<PersistedComposerThreadDraftState[Field]>[number];
   const retained = new Set<string>();
   const removed = new Set<string>();
+  for (const [kind, merged, before] of [
+    ["file", files, previous.files ?? []],
+    ["image", attachments, previous.attachments],
+  ] as const) {
+    for (const item of merged) retained.add(toKindScopedComposerContextId(kind, item.id));
+    for (const item of before) {
+      const id = toKindScopedComposerContextId(kind, item.id);
+      if (!retained.has(id)) removed.add(id);
+    }
+  }
   for (const field of Object.keys(contextKinds) as Field[]) {
     if (!local[field] && !previous[field] && !saved[field]) continue;
     const id = (item: Item) =>
@@ -214,10 +226,6 @@ function mergeDraftContexts(
     for (const item of merged) retained.add(id(item));
     for (const item of previous[field] ?? []) if (!retained.has(id(item))) removed.add(id(item));
   }
-  if (retained.size === 0 && removed.size === 0) {
-    return local.prompt === previous.prompt ? saved.prompt : local.prompt;
-  }
-
   // An insertion in one tab must not undo typing in the other. Only bring back links
   // that were present in a prompt and still have a record after both tabs' removals.
   const useSaved =
@@ -226,6 +234,8 @@ function mergeDraftContexts(
       stripInlineContextReferences(local.prompt).trimEnd() ===
         stripInlineContextReferences(previous.prompt).trimEnd());
   let prompt = useSaved ? saved.prompt : local.prompt;
+  // Image references can reach storage before the corresponding bytes finish encoding.
+  if (retained.size === 0 && removed.size === 0) return prompt;
   for (const id of removed) prompt = removeInlineContextReference(prompt, id).prompt;
   const additions = collectComposerContextReferences(useSaved ? local.prompt : saved.prompt).filter(
     (ref) => retained.has(ref.contextId),
@@ -267,13 +277,14 @@ function mergeDraftContent(
   const before = previous ?? emptyDraft;
   const other = saved ?? emptyDraft;
   const fields = mergeTabRecord<unknown>(other, local, before);
-  const prompt = mergeDraftContexts(local, before, other, fields);
   const files = mergeTabItems(other.files, local.files, before.files);
+  const attachments = mergeTabItems(other.attachments, local.attachments, before.attachments);
+  const prompt = mergeDraftContexts(local, before, other, fields, files, attachments);
   if (files.length === 0) delete fields.files;
   const merged = {
     ...fields,
     prompt,
-    attachments: mergeTabItems(other.attachments, local.attachments, before.attachments),
+    attachments,
     ...(files.length > 0 && { files }),
   };
   return Equal.equals(merged, emptyDraft) ? undefined : merged;

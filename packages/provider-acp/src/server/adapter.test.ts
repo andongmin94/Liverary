@@ -63,6 +63,8 @@ describe("acpUnnamedTextEndsInsideCode", () => {
     );
     expect(acpUnnamedTextEndsInsideCode("I'll search **/*.ts for usages.")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("Checking")).toBe(false);
+    expect(acpUnnamedTextEndsInsideCode("Here is the script:\n````sh\necho foo\n```")).toBe(true);
+    expect(acpUnnamedTextEndsInsideCode("Use ``a ` tick")).toBe(true);
     expect(acpUnnamedTextEndsInsideCode("")).toBe(false);
   });
 });

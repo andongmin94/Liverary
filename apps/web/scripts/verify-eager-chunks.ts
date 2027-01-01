@@ -102,6 +102,10 @@ export const eagerChunkFiles = Effect.fn("verifyEagerChunks.eagerChunkFiles")(fu
     const deferred = {
       "Attachment preview": manifest["src/components/files/AttachmentFilePreview.tsx"],
       "Pull request details": manifest["src/components/chat/ThreadDetailsPrRows.tsx"],
+      "Command palette search": Object.values(manifest).find(
+        (chunk) => chunk.name === "palette-search",
+      ),
+      "Pull request list": Object.values(manifest).find((chunk) => chunk.name === "pr-list"),
       "Shell script parser": Object.values(manifest).find(
         (chunk) => chunk.name === "shell-scripts",
       ),

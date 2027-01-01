@@ -4,9 +4,72 @@ import { create } from "zustand";
 import {
   type CommandPaletteUiAction,
   type CommandPaletteUiState,
-  reduceCommandPaletteUiState,
+  type CommandPaletteOpenIntent,
 } from "./components/CommandPalette.logic";
 import { getWorkspaceFocusRequestVersion } from "./lib/workspaceFocus";
+
+export function reduceCommandPaletteUiState(
+  state: CommandPaletteUiState,
+  action: CommandPaletteUiAction,
+): CommandPaletteUiState {
+  const { session } = state;
+  const openWithIntent = (openIntent: CommandPaletteOpenIntent): CommandPaletteUiState => ({
+    open: true,
+    mode: "command",
+    openIntent,
+    session: session + 1,
+  });
+  switch (action._tag) {
+    case "SetOpen":
+      return action.open
+        ? {
+            open: true,
+            mode: "command",
+            openIntent: state.openIntent,
+            session: state.open && state.mode === "command" ? session : session + 1,
+          }
+        : { open: false, mode: state.mode, openIntent: null, session };
+    case "ToggleMode":
+      return state.open && state.mode === action.mode
+        ? { open: false, mode: state.mode, openIntent: null, session }
+        : { open: true, mode: action.mode, openIntent: null, session: session + 1 };
+    case "OpenChildSearch":
+      return {
+        open: true,
+        mode: action.mode,
+        openIntent: null,
+        session: state.open ? session : session + 1,
+        parentSearch: action.context,
+      };
+    case "BackToCommand":
+      return state.open && state.mode !== "command"
+        ? {
+            open: true,
+            mode: "command",
+            openIntent: null,
+            session,
+            ...(state.parentSearch ? { restoredSearch: state.parentSearch } : {}),
+          }
+        : state;
+    case "OpenSearch":
+      return openWithIntent({
+        kind: "search",
+        query: action.query,
+        ...(action.linkedThreads ? { linkedThreads: action.linkedThreads } : {}),
+      });
+    case "OpenAddProject":
+      return openWithIntent({
+        kind: "add-project",
+        ...(action.draftId ? { draftId: action.draftId } : {}),
+      });
+    case "OpenWorkspaceFolder":
+      return openWithIntent({ kind: "change-workspace-folder", target: action.target });
+    case "OpenNewThreadIn":
+      return openWithIntent({ kind: "new-thread-in" });
+    case "OpenChangeTheme":
+      return openWithIntent({ kind: "change-theme" });
+  }
+}
 
 const INITIAL_STATE: CommandPaletteUiState = {
   open: false,

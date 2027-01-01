@@ -89,7 +89,6 @@ import {
   isCompactionCommandMessage,
   OrchestrationV2ProviderGoal,
   isDelegatedAppThread,
-  type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2PlanArtifact,
@@ -227,7 +226,7 @@ import {
   resolveClaudeModeAvailability,
   type ClaudeBypassAvailability,
 } from "./ClaudeModeAvailability.ts";
-import { makeClaudeAssistantStream } from "./claudeAssistantStream.ts";
+import { buildAssistantArtifacts, makeClaudeAssistantStream } from "./claudeAssistantStream.ts";
 import { makeClaudeRuntimeRequests } from "./claudeRuntimeRequests.ts";
 import {
   makeClaudeToolCalls,
@@ -865,101 +864,6 @@ function claudeResumeRestoresModelLedger(version: string | undefined): boolean {
 
 // Earlier versions drop a reply that holds only thinking when loading a session.
 const CLAUDE_RESUMES_AT_THINKING_VERSION = "2.1.326";
-
-function buildAssistantArtifacts(input: {
-  readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
-  readonly turnInput: ProviderAdapter.ProviderAdapterTurnInput;
-  readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
-  readonly nativeItemId: string;
-  readonly text: string;
-  readonly ordinal: number;
-  readonly status?: "running" | "completed" | "interrupted" | "cancelled";
-  readonly startedAt: DateTime.Utc;
-  readonly completedAt: DateTime.Utc;
-  // A streamed message keeps its first timestamp across updates.
-  readonly createdAt?: DateTime.Utc;
-  readonly finalAnswer?: boolean;
-}): {
-  readonly node: OrchestrationV2ExecutionNode;
-  readonly message: OrchestrationV2ConversationMessage;
-  readonly turnItem: OrchestrationV2TurnItem;
-} {
-  const nodeId = input.idAllocator.derive.nodeFromProviderItem({
-    driver: CLAUDE_PROVIDER,
-    nativeItemId: input.nativeItemId,
-  });
-  const messageId = input.idAllocator.derive.messageFromProviderItem({
-    driver: CLAUDE_PROVIDER,
-    nativeItemId: input.nativeItemId,
-  });
-  const turnItemId = input.idAllocator.derive.turnItemFromProviderItem({
-    driver: CLAUDE_PROVIDER,
-    nativeItemId: input.nativeItemId,
-  });
-  const nativeItemRef = {
-    driver: CLAUDE_PROVIDER,
-    nativeId: input.nativeItemId,
-    strength: "strong" as const,
-  };
-  const status = input.status ?? "completed";
-  const streaming = status === "running";
-  const completedAt = streaming ? null : input.completedAt;
-
-  return {
-    node: {
-      id: nodeId,
-      threadId: input.turnInput.threadId,
-      runId: input.turnInput.runId,
-      parentNodeId: input.turnInput.rootNodeId,
-      rootNodeId: input.turnInput.rootNodeId,
-      kind: "assistant_message",
-      status,
-      countsForRun: false,
-      providerThreadId: input.turnInput.providerThread.id,
-      providerTurnId: input.providerTurnId,
-      nativeItemRef,
-      runtimeRequestId: null,
-      checkpointScopeId: null,
-      startedAt: input.startedAt,
-      completedAt,
-    },
-    message: {
-      createdBy: "agent",
-      creationSource: "provider",
-      id: messageId,
-      threadId: input.turnInput.threadId,
-      runId: input.turnInput.runId,
-      nodeId,
-      role: "assistant",
-      text: input.text,
-      attachments: [],
-      streaming,
-      createdAt: input.createdAt ?? input.completedAt,
-      updatedAt: input.completedAt,
-    },
-    turnItem: {
-      id: turnItemId,
-      threadId: input.turnInput.threadId,
-      runId: input.turnInput.runId,
-      nodeId,
-      providerThreadId: input.turnInput.providerThread.id,
-      providerTurnId: input.providerTurnId,
-      nativeItemRef,
-      parentItemId: null,
-      ordinal: input.ordinal,
-      status,
-      title: null,
-      startedAt: input.startedAt,
-      completedAt,
-      updatedAt: input.completedAt,
-      type: "assistant_message",
-      ...(input.finalAnswer === true ? { phase: "final_answer" as const } : {}),
-      messageId,
-      text: input.text,
-      streaming,
-    },
-  };
-}
 
 interface ActiveClaudeTurnContext extends ClaudeTurnResultState {
   retryBudgetFailure?: OrchestrationV2ProviderFailure;

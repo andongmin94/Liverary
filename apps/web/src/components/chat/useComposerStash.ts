@@ -25,10 +25,6 @@ import { restoreTrailingTokenSpace } from "@liverary/shared/composerInlineTokens
 import { collectComposerPromptInlineTokens } from "@liverary/client-runtime/composer-editor/mentions";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
 import { compressImageForStash } from "../../lib/imageCompression";
-import {
-  formatInlineContextReference,
-  removeInlineContextReference,
-} from "@liverary/client-runtime/composer-editor/inline-context-references";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isContextMenuOpen } from "../../contextMenuFallback";
 import { pendingDraftWork } from "./pendingDraftWork";
@@ -36,7 +32,6 @@ import { countPreparingComposerImages } from "./preparingImageStore";
 
 import {
   asKnownContextRecord,
-  isResponseContextRecord,
   previewAnnotationContextRecord,
   reviewCommentContextRecord,
   terminalContextRecord,
@@ -49,8 +44,7 @@ import {
   verifyStashedAttachmentUpload,
 } from "../../lib/attachmentUploadQueue";
 import { forgetVoiceRecording, readVoiceRecording } from "../../lib/voiceRecordingStore";
-import { planStashAttachments } from "./stashAttachments";
-import { replaceComposerContextReferences } from "@liverary/shared/composerContextReferences";
+import { planStashAttachments, restoreStashDraft } from "./stashAttachments";
 import { resizeSnapShotSource } from "../../lib/snapShotSource";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../../terminalUiStateStore";
@@ -151,8 +145,6 @@ export function useComposerStash(input: {
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const setComposerDraftReplyTo = useComposerDraftStore((store) => store.setReplyTo);
-  const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
-  const addComposerDraftFiles = useComposerDraftStore((store) => store.addFiles);
   const removeComposerDraftPreviewAnnotation = useComposerDraftStore(
     (store) => store.removePreviewAnnotation,
   );
@@ -338,7 +330,25 @@ export function useComposerStash(input: {
       return;
     }
 
-    const { entry, durable } = takeStashEntry(menuEntry.id);
+    const { entry, durable } = takeStashEntry(menuEntry.id, (latest) => {
+      const saved = restoreStashDraft(
+        composerDraftTarget,
+        latest,
+        plan,
+        promptRef.current,
+        (records) => importContextRecords(records, null, composerDraftTarget),
+      );
+      if (!saved) {
+        toastManager.add({
+          type: "error",
+          title: m(msg("The prompt and its attachments are still in the stash.")),
+          description: m(
+            msg("Your stashed prompts are unchanged. Try again when browser storage is available."),
+          ),
+        });
+      }
+      return saved;
+    });
     if (!entry) {
       if (!durable) showStashReadError();
       return;
@@ -356,66 +366,15 @@ export function useComposerStash(input: {
       });
     }
 
-    const rewrittenContextIds = entry.records
-      ? importContextRecords(entry.records, null, composerDraftTarget)
-      : new Map<string, string>();
-    // A reply only makes sense in the thread that holds the response, and one already pending wins.
-    const stashedReply = entry.records?.find(isResponseContextRecord);
-    if (
-      stashedReply &&
-      !getComposerDraft(composerDraftTarget)?.replyTo &&
-      typeof composerDraftTarget !== "string" &&
-      stashedReply.citation.threadId === composerDraftTarget.threadId &&
-      stashedReply.citation.environmentId === composerDraftTarget.environmentId
-    ) {
-      setComposerDraftReplyTo(composerDraftTarget, stashedReply);
-    }
-    let restoredPrompt = replaceComposerContextReferences(entry.prompt, (reference) => {
-      const contextId = rewrittenContextIds.get(reference.contextId);
-      return contextId
-        ? formatInlineContextReference({
-            ...reference,
-            contextId,
-            kind: reference.kind === "element" ? "preview-annotation" : reference.kind,
-          })
-        : reference.source;
-    });
-    for (const id of plan.omitted)
-      restoredPrompt = removeInlineContextReference(restoredPrompt, id).prompt;
-    const currentPrompt = promptRef.current;
-    const nextPrompt =
-      restoredPrompt.length === 0
-        ? currentPrompt
-        : currentPrompt.trim().length
-          ? `${currentPrompt.trimEnd()}\n\n${restoredPrompt}`
-          : restoredPrompt;
-    let promptChanged = nextPrompt !== currentPrompt;
+    const nextPrompt = getComposerDraft(composerDraftTarget)?.prompt ?? promptRef.current;
+    const promptChanged = nextPrompt !== promptRef.current;
     if (promptChanged) {
       promptRef.current = nextPrompt;
-      setComposerDraftPrompt(composerDraftTarget, nextPrompt);
       setComposerCursor(collapseExpandedComposerCursor(nextPrompt, nextPrompt.length));
       setComposerTrigger(null);
     }
 
-    const { replacements, appended, addedImages, expiredFileNames } = plan;
-    if (replacements.length)
-      addComposerDraftFiles(composerDraftTarget, replacements, { appendReference: true });
-    if (appended.length)
-      addComposerDraftFiles(composerDraftTarget, appended, {
-        appendReference: true,
-        allowDuplicates: true,
-      });
-    if (addedImages.length) addComposerDraftImages(composerDraftTarget, addedImages);
-    if (replacements.length || appended.length) {
-      const updated = getComposerDraft(composerDraftTarget)?.prompt;
-      if (updated !== undefined && updated !== promptRef.current) {
-        promptRef.current = updated;
-        setComposerCursor(collapseExpandedComposerCursor(updated, updated.length));
-        setComposerTrigger(null);
-        promptChanged = true;
-      }
-    }
-
+    const { expiredFileNames } = plan;
     const missingImageReasons: string[] = [];
     if (entry.droppedImageNames.length > 0) {
       missingImageReasons.push(

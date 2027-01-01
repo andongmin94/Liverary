@@ -35,6 +35,8 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
       "src/components/files/AttachmentFilePreview.tsx": { file: "attachment.js" },
       "src/components/chat/ThreadDetailsPrRows.tsx": { file: "pr.js" },
       shell: { name: "shell-scripts", file: "parser.js" },
+      palette: { name: "palette-search", file: "search.js" },
+      list: { name: "pr-list", file: "list.js" },
       "src/routes/_chat.tsx?tsr-split=component": { file: "chat.js", imports: ["shared"] },
       "src/components/WorkspaceShell.tsx": { file: "workspace.js", imports: ["shared"] },
       "src/components/ThreadRouteView.tsx": {
@@ -67,6 +69,8 @@ it.effect("counts static imports and their CSS once, excluding lazy chunks", () 
       "src/components/files/AttachmentFilePreview.tsx",
       "src/components/chat/ThreadDetailsPrRows.tsx",
       "shell",
+      "palette",
+      "list",
     ]) {
       const eager = { ...threadManifest, view: { file: "view.js", imports: [lazy] } };
       const error = yield* eagerChunkFiles(eager, "thread").pipe(Effect.flip);

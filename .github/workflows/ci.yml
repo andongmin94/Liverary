@@ -137,8 +137,7 @@ jobs:
           fi
           echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
           if [[ "$FULL_BUILD" == true ]]; then
-            echo 'build_desktop=true' >> "$GITHUB_OUTPUT"
-            echo 'prepare_runtime=true' >> "$GITHUB_OUTPUT"
+            node .github/scripts/ci-changes.cjs </dev/null >> "$GITHUB_OUTPUT"
           else
             git diff --name-only --no-renames -z "$BASE_SHA...HEAD" -- . ':(exclude).repos' |
               node .github/scripts/ci-changes.cjs >> "$GITHUB_OUTPUT"
@@ -161,6 +160,21 @@ jobs:
       - name: Install native build dependencies
         if: steps.scope.outputs.prepare_runtime == 'true'
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
+      - name: Setup Rust
+        if: steps.scope.outputs.rust_crates != ''
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+      - name: Test native helpers
+        if: steps.scope.outputs.rust_crates != ''
+        shell: bash
+        env:
+          CRATES: ${{ steps.scope.outputs.rust_crates }}
+        run: |
+          set -euo pipefail
+          for crate in $CRATES; do
+            cargo test --locked --manifest-path "native/$crate/Cargo.toml"
+          done
       - name: Ensure Electron runtime
         if: steps.scope.outputs.prepare_runtime == 'true'
         run: vp run --filter @liverary/desktop ensure:electron

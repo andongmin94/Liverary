@@ -17,7 +17,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import type { EnvironmentId, ProjectId, ThreadId } from "@liverary/contracts/baseSchemas";
 import type { ProviderDriverKind, ProviderInstanceId } from "@liverary/contracts/providerInstance";
-import type { PullRequestListInput } from "@liverary/contracts/pullRequest";
+import { mergePullRequestLists } from "@liverary/client-runtime/pull-request-list-merge";
 import type { ServerProvider } from "@liverary/contracts/server";
 import type { ThreadPullRequestLink } from "@liverary/contracts/threadPullRequest";
 import {
@@ -40,14 +40,10 @@ import { searchProviderSkills } from "../../providerSkillSearch";
 import { useProjects, useVisibleThreadShells } from "~/state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "~/state/environments";
 import { offersLinkedEnvironmentsAtom } from "~/state/peerLinks";
-import {
-  pullRequestEnvironment,
-  usePullRequestList,
-  type EnvironmentQueryTarget,
-} from "~/state/pullRequests";
+import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
-import { rankPullRequestMatches } from "../pullRequest/pullRequestList.logic";
+import { rankPullRequestMatches } from "../pullRequest/pullRequestRow.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
 import type { ModelEsque } from "./providerIconUtils";
@@ -67,8 +63,6 @@ const SIDE_COMMAND_DESCRIPTION = msg("Ask a side question in a new side chat");
 const BTW_COMMAND_DESCRIPTION = msg("Same as /side");
 const FORK_COMMAND_DESCRIPTION = msg("Fork from the last response");
 const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages stay visible");
-const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
-  [];
 
 /** Builds the @, /, $ and # suggestion lists, running the searches each trigger needs. */
 export function useComposerMenuItems({
@@ -162,25 +156,25 @@ export function useComposerMenuItems({
     messages,
   );
 
-  const pullRequestListTargets =
+  const pullRequestLookup = useEnvironmentQuery(
     composerTriggerKind !== "pull-request" ||
-    pullRequestProjectId === null ||
-    (pullRequestTextQuery !== null && settledPullRequestTextQuery === null)
-      ? EMPTY_PULL_REQUEST_LIST_TARGETS
-      : [
-          {
-            environmentId,
-            input: {
-              state: "all" as const,
-              projectId: pullRequestProjectId,
-              limit: COMPOSER_PULL_REQUEST_LIST_LIMIT,
-              ...(settledPullRequestTextQuery === null
-                ? {}
-                : { query: settledPullRequestTextQuery }),
-            },
+      pullRequestProjectId === null ||
+      (pullRequestTextQuery !== null && settledPullRequestTextQuery === null)
+      ? null
+      : pullRequestEnvironment.list({
+          environmentId,
+          input: {
+            state: "all",
+            projectId: pullRequestProjectId,
+            limit: COMPOSER_PULL_REQUEST_LIST_LIMIT,
+            ...(settledPullRequestTextQuery === null ? {} : { query: settledPullRequestTextQuery }),
           },
-        ];
-  const pullRequestLookup = usePullRequestList(pullRequestListTargets);
+        }),
+  );
+  const pullRequests =
+    pullRequestLookup.data === null
+      ? null
+      : mergePullRequestLists([[environmentId, pullRequestLookup.data]]);
   const pullRequestTriggerNumber = (() => {
     if (composerTrigger?.kind !== "pull-request" || composerTrigger.query.length === 0) {
       return null;
@@ -193,7 +187,7 @@ export function useComposerMenuItems({
     pullRequestTriggerNumber === debouncedPullRequestNumber ? pullRequestTriggerNumber : null;
   const recentHasExactPullRequest =
     settledPullRequestNumber !== null &&
-    pullRequestLookup.data?.entries.some(
+    pullRequests?.entries.some(
       (entry) =>
         entry.projectId === pullRequestProjectId &&
         entry.repository.trim().toLowerCase() === pullRequestRepository?.trim().toLowerCase() &&
@@ -414,7 +408,7 @@ export function useComposerMenuItems({
       const matches = /^\d*$/u.test(composerTrigger.query)
         ? filterComposerPullRequestMatches({
             keyOf: threadPullRequestKeyOf,
-            entries: [...exactPullRequest, ...(pullRequestLookup.data?.entries ?? [])],
+            entries: [...exactPullRequest, ...(pullRequests?.entries ?? [])],
             linked: linkedPullRequests,
             projectId: pullRequestProjectId,
             repository: pullRequestRepository,
@@ -424,7 +418,7 @@ export function useComposerMenuItems({
         : withLinkedComposerPullRequestsFirst({
             keyOf: threadPullRequestKeyOf,
             matches: rankPullRequestMatches(
-              (pullRequestLookup.data?.entries ?? []).filter((entry) => {
+              (pullRequests?.entries ?? []).filter((entry) => {
                 if (
                   entry.projectId !== pullRequestProjectId ||
                   entry.repository.trim().toLowerCase() !==
@@ -432,7 +426,7 @@ export function useComposerMenuItems({
                 ) {
                   return false;
                 }
-                const provider = pullRequestLookup.data?.providers.find(
+                const provider = pullRequests?.providers.find(
                   (candidate) => candidate.host === entry.host,
                 );
                 return (
@@ -493,7 +487,7 @@ export function useComposerMenuItems({
       }
       if (
         pullRequestLookup.error !== null ||
-        pullRequestLookup.data?.errors.some((error) => error.projectId === pullRequestProjectId)
+        pullRequests?.errors.some((error) => error.projectId === pullRequestProjectId)
       ) {
         return gt`Pull requests could not be read for this project.`;
       }

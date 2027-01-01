@@ -9,7 +9,7 @@ echo [Liverary] 현재 소스에 필요한 패키지를 확인합니다.
 if exist "node_modules\.bin\vp.cmd" (
   call "node_modules\.bin\vp.cmd" install --frozen-lockfile
 ) else (
-  call npm exec --yes --package=vite-plus@1.4.0 -- vp install --frozen-lockfile
+  call :bootstrap
 )
 if errorlevel 1 goto install_failed
 
@@ -19,6 +19,13 @@ echo [Liverary] 실행 중에는 이 창을 열어 두세요.
 call "node_modules\.bin\vp.cmd" run dev:desktop %*
 set "liverary_exit=%ERRORLEVEL%"
 goto finished
+
+:bootstrap
+set "VITE_PLUS_VERSION="
+for /f %%V in ('node -p "require('node:fs').readFileSync('pnpm-workspace.yaml','utf8').match(/^  vite-plus: ([0-9]+\.[0-9]+\.[0-9]+)\r?$/m)[1]"') do set "VITE_PLUS_VERSION=%%V"
+if not defined VITE_PLUS_VERSION exit /b 1
+call npm exec --yes --package=vite-plus@%VITE_PLUS_VERSION% -- vp install --frozen-lockfile
+exit /b %ERRORLEVEL%
 
 :install_failed
 set "liverary_exit=%ERRORLEVEL%"

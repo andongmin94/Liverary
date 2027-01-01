@@ -419,6 +419,7 @@ export interface ComposerDraftStoreState {
     options?: {
       allowDuplicates?: boolean;
       onCapacityExceeded?: (image: ComposerImageAttachment) => void;
+      persisted?: readonly PersistedComposerImageAttachment[];
       /** The act that added them, when they took time to prepare: keeps them in added order. */
       addition?: AttachmentAddition;
     },
@@ -2001,6 +2002,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 [threadKey]: {
                   ...existing,
                   images: insertInAddedOrder(existing.images, dedupedIncoming, options?.addition),
+                  ...(options?.persisted && {
+                    persistedAttachments: [
+                      ...existing.persistedAttachments,
+                      ...options.persisted.filter(({ id }) => acceptedIds.includes(id)),
+                    ],
+                  }),
                 },
               },
             };

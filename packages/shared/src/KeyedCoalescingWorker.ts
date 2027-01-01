@@ -6,6 +6,7 @@ import * as TxRef from "effect/TxRef";
 export interface KeyedCoalescingWorker<K, V, R = never> {
   readonly enqueue: (key: K, value: V) => Effect.Effect<void>;
   readonly drainKey: (key: K) => Effect.Effect<void>;
+  readonly pendingKeys: Effect.Effect<ReadonlySet<K>>;
   /**
    * Waits for the key's in-flight batch, then processes its pending value, including anything
    * enqueued meanwhile, in the caller's fiber, ignoring failures as the worker does. Unlike
@@ -171,5 +172,10 @@ export const makeKeyedCoalescingWorker = Effect.fn(
       return flush;
     });
 
-  return { enqueue, drainKey, flushKey } satisfies KeyedCoalescingWorker<K, V, R>;
+  const pendingKeys = TxRef.get(stateRef).pipe(
+    Effect.map(({ activeKeys, latestByKey }) => new Set([...activeKeys, ...latestByKey.keys()])),
+    Effect.tx,
+  );
+
+  return { enqueue, drainKey, flushKey, pendingKeys } satisfies KeyedCoalescingWorker<K, V, R>;
 });

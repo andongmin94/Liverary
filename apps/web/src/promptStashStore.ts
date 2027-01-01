@@ -248,7 +248,10 @@ interface PromptStashStoreState {
     durable: boolean;
   };
   /** durable=false means removal was not persisted and reload would restore the entry. */
-  takeEntry: (entryId: string) => { entry: PromptStashEntry | null; durable: boolean };
+  takeEntry: (
+    entryId: string,
+    saveDraft?: (entry: PromptStashEntry) => boolean,
+  ) => { entry: PromptStashEntry | null; durable: boolean };
   /** attached=false means the entry disappeared while encoding, so images could not be saved. */
   finalizeEntryImages: (
     entryId: string,
@@ -282,11 +285,11 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
     set(() => ({ entries: nextEntries }));
     return { full: false, written: true, durable };
   },
-  takeEntry: (entryId) => {
+  takeEntry: (entryId, saveDraft) => {
     const entries = latestEntries(get().entries);
     if (!entries) return { entry: null, durable: false };
     const entry = entries.find((candidate) => candidate.id === entryId) ?? null;
-    if (!entry) return { entry: null, durable: true };
+    if (!entry || (saveDraft && !saveDraft(entry))) return { entry: null, durable: true };
     const nextEntries = entries.filter((candidate) => candidate.id !== entryId);
     const { durable } = persistEntries(nextEntries);
     unpersistedFinalizedEntryIds.delete(entryId);
