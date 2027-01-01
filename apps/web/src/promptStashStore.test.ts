@@ -400,6 +400,21 @@ describe("promptStashStore", () => {
           pendingImageCount: 0,
         });
 
+        stashPendingInA("cancelled-move");
+        const denied = vi.spyOn(sharedStorage, "getItem").mockImplementationOnce(() => {
+          throw new DOMException("denied", "SecurityError");
+        });
+        asked = nextAskAbout("cancelled-move");
+        const abandoned = stoppedSavingInB("cancelled-move");
+        expect(tabA.store.getState().rollbackEntry("cancelled-move")).toBe(false);
+        denied.mockRestore();
+        await vi.advanceTimersByTimeAsync(1_000);
+        await asked;
+        await vi.advanceTimersByTimeAsync(1_000);
+        await abandoned;
+        expect(seenByB("cancelled-move")?.pendingImageCount).toBe(0);
+        expect(tabB.store.getState().takeEntry("cancelled-move").durable).toBe(true);
+
         // Storage rejected the image: the save is over, so the other tab must not wait on it.
         stashPendingInA("rejected-image");
         expect(seenByB("rejected-image")?.pendingImageCount).toBe(1);

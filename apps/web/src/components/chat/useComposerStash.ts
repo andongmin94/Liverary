@@ -71,8 +71,21 @@ const OPEN_MODAL_DIALOG_SELECTOR =
   ':is([data-slot="dialog-popup"], [data-slot="media-dialog-popup"], [data-slot="alert-dialog-popup"], [data-slot="command-dialog-popup"], [data-slot="sidebar"][data-mobile="true"]):is([data-open],[data-ending-style])';
 const OPEN_SHEET_SELECTOR = '[data-slot="sheet-popup"]:is([data-open],[data-ending-style])';
 
+async function moveQueuedMessageToStash(
+  entryId: string,
+  move: () => Promise<boolean>,
+  warnRemovalFailed: () => void,
+) {
+  let moved = false;
+  try {
+    moved = await move();
+    return moved;
+  } finally {
+    if (!moved && !usePromptStashStore.getState().rollbackEntry(entryId)) warnRemovalFailed();
+  }
+}
+
 export interface QueuedMessageStashMove {
-  readonly unstash: () => void;
   readonly clearComposer: () => void;
 }
 
@@ -110,10 +123,7 @@ export function useComposerStash(input: {
   readonly editingQueuedMessage?: {
     /** False when the queued message has attachments or context records the stash cannot hold. */
     readonly canMoveToStash: boolean;
-    /**
-     * Called once the entry is written: removes the queued message, then calls `clearComposer`,
-     * or `unstash` when the message stays queued. False when the message stays queued.
-     */
+    /** Removes the queued message and clears its draft on success. False keeps it queued. */
     readonly onMovedToStash: (move: QueuedMessageStashMove) => Promise<boolean>;
   } | null;
 }) {
@@ -400,6 +410,16 @@ export function useComposerStash(input: {
   };
   const restoreStashEntryStable = useStableCallback(restoreStashEntry);
 
+  const warnStashRemovalFailed = () => {
+    toastManager.add({
+      type: "warning",
+      title: m(msg("Stash entry may come back")),
+      description: m(
+        msg("Browser storage rejected the delete, so this prompt could reappear after a reload."),
+      ),
+      data: { hideCopyButton: true },
+    });
+  };
   const deleteStashEntry = (entry: PromptStashEntry) => {
     const { entry: removed, durable } = takeStashEntry(entry.id);
     if (!removed && !durable) {
@@ -419,16 +439,7 @@ export function useComposerStash(input: {
         });
       }
     }
-    if (!durable) {
-      toastManager.add({
-        type: "warning",
-        title: m(msg("Stash entry may come back")),
-        description: m(
-          msg("Browser storage rejected the delete, so this prompt could reappear after a reload."),
-        ),
-        data: { hideCopyButton: true },
-      });
-    }
+    if (!durable) warnStashRemovalFailed();
   };
   const deleteStashEntryStable = useStableCallback(deleteStashEntry);
 
@@ -536,7 +547,7 @@ export function useComposerStash(input: {
       .map((image) => `image:${image.id}`)
       .concat(files.map((file) => `file:${file.id}`))
       .join(",");
-    const snapshotKey = [String(composerDraftTarget), prompt, attachmentKey].join("\n");
+    const snapshotKey = [composerTargetKey(composerDraftTarget), prompt, attachmentKey].join("\n");
     if (stashInFlightRef.current.has(snapshotKey)) return;
     stashInFlightRef.current.add(snapshotKey);
 
@@ -628,12 +639,11 @@ export function useComposerStash(input: {
         }
       };
       if (movedQueuedMessage) {
-        // Written before the cancel so a failed write leaves the message queued; a refused
-        // cancel takes the entry back out.
-        const moved = await movedQueuedMessage.onMovedToStash({
-          unstash: () => takeStashEntry(entryId),
-          clearComposer,
-        });
+        const moved = await moveQueuedMessageToStash(
+          entryId,
+          () => movedQueuedMessage.onMovedToStash({ clearComposer }),
+          warnStashRemovalFailed,
+        );
         if (!moved) return;
       } else {
         clearComposer();

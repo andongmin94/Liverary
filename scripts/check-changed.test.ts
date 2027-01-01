@@ -269,7 +269,11 @@ describe("check:changed", () => {
       [["apps/web/src/composerDraftStorage.ts"], "apps/web/src/composerDraftStore.test.ts"],
       [["apps/web/scripts/verify-eager-chunks.ts"], "scripts/verify-eager-chunks.test.ts"],
       [
-        ["scripts/metrics/web/report.ts", "scripts/metrics/web/probes.ts"],
+        [
+          "scripts/metrics/web/report.ts",
+          "scripts/metrics/web/probes.ts",
+          "scripts/metrics/web/trace.ts",
+        ],
         "scripts/metrics/web/client-metrics.test.ts",
       ],
       [
@@ -297,6 +301,27 @@ describe("check:changed", () => {
     ] as const) {
       for (const source of sources)
         expect(await select([source]), source).toEqual(new Set([suite]));
+    }
+    for (const [source, suite] of [
+      [
+        "components/chat/ComposerControl.tsx",
+        "components/chat/ComposerBannerStack.browser.test.tsx",
+      ],
+      [
+        "components/chat/ComposerBanner.tsx",
+        "components/chat/ComposerBannerStack.browser.test.tsx",
+      ],
+      [
+        "components/chat/ComposerBannerStack.tsx",
+        "components/chat/ComposerBannerStack.browser.test.tsx",
+      ],
+      [
+        "components/chat/useComposerThreadDrop.ts",
+        "components/chat/useComposerThreadDrop.browser.test.tsx",
+      ],
+      ["speech/runEnvironmentSpeech.ts", "speech/browserVoiceInput.browser.test.ts"],
+    ] as const) {
+      expect(await select(["apps/web/src/" + source]), source).toContain("apps/web/src/" + suite);
     }
     expect(await select(["apps/web/src/components/chat/chatViewSend.ts"])).toEqual(
       new Set([

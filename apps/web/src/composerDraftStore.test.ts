@@ -902,6 +902,46 @@ describe("composerDraftStore context persistence", () => {
       expect(savedDraft()).toMatchObject({ prompt: "follow-up", attachments: [] });
     });
 
+    it.each(["during", "after"])(
+      "protects another tab before the first save when typing %s a send",
+      async (timing) => {
+        const { uploader, editor } = await openTabs(seedText);
+        const tab = await import("./composerDraftStore");
+        uploader.setPrompt(threadRef, "other tab");
+        await vi.advanceTimersByTimeAsync(300);
+        const sent = Promise.withResolvers<void>();
+        editor.setPrompt(threadRef, "send now");
+        editor.clearComposerContent(threadRef, { keepSavedUntil: sent.promise });
+        if (timing === "after") {
+          sent.resolve();
+          await sent.promise;
+        }
+        editor.setPrompt(threadRef, "follow-up");
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().prompt).toBe("other tab");
+        sent.resolve();
+        await sent.promise;
+        expect(tab.retryComposerDraftSave()).toBe("failed");
+        expect(editor.getComposerDraft(threadRef)?.prompt).toBe("follow-up");
+        expect(tab.saveConflictingDraft(scopedThreadKey(threadRef), "other tab")).toBe("saved");
+        expect(savedDraft().prompt).toBe("follow-up");
+      },
+    );
+
+    it("does not accept another tab's attachment by saving an unrelated thread", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      uploader.addImages(threadRef, hydrateImagesFromPersisted([image]));
+      await uploader.syncPersistedAttachments(threadRef, [image]);
+      await vi.advanceTimersByTimeAsync(300);
+      editor.setPrompt(scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make("other")), "unrelated");
+      await vi.advanceTimersByTimeAsync(300);
+      editor.clearComposerContent(threadRef);
+      editor.setPrompt(threadRef, "follow-up");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toMatchObject({ prompt: "draft", attachments: [image] });
+      expect(editor.getComposerDraft(threadRef)).toMatchObject({ prompt: "follow-up", images: [] });
+    });
+
     it("can explicitly keep the local edit after the other tab clears its draft", async () => {
       const { uploader, editor } = await openTabs(seedText);
       const tab = await import("./composerDraftStore");
@@ -1242,6 +1282,14 @@ describe("composerDraftStore context persistence", () => {
       expect(savedDraft()).toMatchObject({ prompt: "edited draft", attachments: [image] });
     });
 
+    const verifySeparateFollowUp = async (editor: DraftActions, prompt: string) => {
+      const tab = await import("./composerDraftStore");
+      expect(savedDraft()).toMatchObject({ prompt: "uploader draft", attachments: [image] });
+      expect(editor.getComposerDraft(threadRef)).toMatchObject({ prompt, images: [] });
+      expect(tab.saveConflictingDraft(scopedThreadKey(threadRef), "uploader draft")).toBe("saved");
+      expect(savedDraft()).toMatchObject({ prompt, attachments: [] });
+    };
+
     it.each([
       ["a saved draft", seedText, "follow-up"],
       ["no saved draft", () => {}, "follow-up"],
@@ -1254,7 +1302,7 @@ describe("composerDraftStore context persistence", () => {
         editor.clearComposerContent(threadRef);
         editor.setPrompt(threadRef, followUp);
         await vi.advanceTimersByTimeAsync(300);
-        expect(savedDraft()).toMatchObject({ prompt: followUp, attachments: [] });
+        await verifySeparateFollowUp(editor, followUp);
       },
     );
 
@@ -1275,7 +1323,7 @@ describe("composerDraftStore context persistence", () => {
         }
         editor.setPrompt(threadRef, "follow-up");
         await vi.advanceTimersByTimeAsync(300);
-        expect(savedDraft()).toMatchObject({ prompt: "follow-up", attachments: [] });
+        await verifySeparateFollowUp(editor, "follow-up");
       },
     );
 
@@ -1333,7 +1381,7 @@ describe("composerDraftStore context persistence", () => {
       await upload.promise;
       editor.setPrompt(threadRef, "follow-up");
       await vi.advanceTimersByTimeAsync(300);
-      expect(savedDraft()).toMatchObject({ prompt: "follow-up", attachments: [] });
+      await verifySeparateFollowUp(editor, "follow-up");
     });
 
     it("keeps the other tab's image when a discarded draft is restored before it is saved", async () => {

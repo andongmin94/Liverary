@@ -89,9 +89,23 @@ function ApprovalTextBox({
   const watch = (box: HTMLElement | null) => {
     if (!box) return;
     if (fromEnd) box.scrollTop = box.scrollHeight;
-    const measure = () => onClipped(box.scrollHeight > box.clientHeight + 1);
-    measure();
-    return observeResize(box, measure);
+    const isClipped = () => box.scrollHeight > box.clientHeight + 1;
+    let clipped = isClipped();
+    onClipped(clipped);
+    // Adding the hint changes the height of the row being measured by the timeline.
+    let frame: number | undefined;
+    const stop = observeResize(box, () => {
+      if (frame !== undefined || isClipped() === clipped) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        clipped = isClipped();
+        onClipped(clipped);
+      });
+    });
+    return () => {
+      stop();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   };
   return (
     <code

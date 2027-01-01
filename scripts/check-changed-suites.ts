@@ -235,6 +235,7 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   [components + "chat/stashAttachments.ts"]: [
     components + "chat/useComposerStash.browser.test.tsx",
   ],
+  "apps/web/src/composerDraftMerge.ts": ["apps/web/src/composerDraftStore.test.ts"],
   "apps/web/src/composerDraftStorage.ts": ["apps/web/src/composerDraftStore.test.ts"],
   "apps/web/src/composerDraftMigration.ts": ["apps/web/src/composerDraftStore.test.ts"],
   [components + "chat/chatViewSend.ts"]: [chatViewSuite, components + "ChatView.logic.test.ts"],
@@ -267,6 +268,11 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   "apps/server/src/vcs/GitTrace2.ts": gitSuite,
   "apps/server/src/vcs/GitRefViews.ts": gitSuite,
   "apps/server/src/vcs/GitRemoteRefs.ts": gitSuite,
+  "packages/provider-acp/src/server/turnItemKey.ts": acpSuites,
+  "packages/shared/src/markdownCode.ts": [
+    "packages/shared/src/composerContextReferences.test.ts",
+    "packages/provider-acp/src/server/adapter.test.ts",
+  ],
   "packages/provider-acp/src/server/turnSettlement.ts": acpSuites,
   "packages/provider-acp/src/server/sessionSnapshot.ts": acpSuites,
   "apps/web/src/composerDraftHydration.ts": ["apps/web/src/composerDraftStore.test.ts"],
@@ -301,8 +307,6 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     "apps/web/src/modelSelection.test.ts",
     "apps/web/src/composerDraftStore.test.ts",
   ],
-  "scripts/metrics/web/probes.ts": ["scripts/metrics/web/client-metrics.test.ts"],
-  "scripts/metrics/web/report.ts": ["scripts/metrics/web/client-metrics.test.ts"],
   "apps/web/src/components/chat/MermaidDiagram.tsx": [
     "apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx",
   ],
@@ -600,6 +604,15 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     components + "chat/MessagesTimeline.browser.test.tsx",
   ],
   "apps/web/src/speech/readAloudHighlight.ts": [components + "ChatMarkdown.browser.test.tsx"],
+  "apps/web/src/speech/runEnvironmentSpeech.ts": [
+    "apps/web/src/speech/browserVoiceInput.browser.test.ts",
+    components + "settings/VoiceSettingsPanel.browser.test.tsx",
+  ],
+  [components + "chat/ComposerBanner.tsx"]: [
+    components + "chat/ComposerBannerStack.browser.test.tsx",
+    readAloudSuite,
+  ],
+  [components + "chat/ApprovalText.tsx"]: [components + "chat/MessagesTimeline.browser.test.tsx"],
   "apps/web/src/speech/voiceInputSession.ts": [
     "apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx",
   ],

@@ -358,6 +358,27 @@ it("moves an edited queued message to the stash and ends the edit", async () => 
   expect(onMovedToStash).toHaveBeenCalledTimes(1);
 });
 
+it("withdraws the provisional stash entry if the edit stays queued", async () => {
+  const target = DraftId.make("stash-refused-edit");
+  using _stash = {
+    [Symbol.dispose]: () => {
+      writePromptStashStorageForTest("");
+      removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
+    },
+  };
+  const promptRef = { current: "Keep queued" };
+  const onMovedToStash = vi.fn(async () => false);
+  await using _screen = await render(
+    <Harness
+      input={queuedEditInput(target, promptRef, { canMoveToStash: true, onMovedToStash })}
+    />,
+  );
+  await act(pressStashShortcut);
+  await vi.waitFor(() => expect(onMovedToStash).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(usePromptStashStore.getState().entries).toEqual([]));
+  expect(promptRef.current).toBe("Keep queued");
+});
+
 it("restores a stashed code fragment with its first-line indentation", async () => {
   const target = DraftId.make("stash-leading-indent");
   using _draft = {

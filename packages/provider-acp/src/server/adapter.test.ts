@@ -84,6 +84,17 @@ describe("acpUnnamedTextEndsInsideCode", () => {
       expect(acpUnnamedTextEndsInsideCode("```ts" + gap + "let x")).toBe(true);
       expect(acpUnnamedTextEndsInsideCode("- list" + gap + "    continue `file")).toBe(true);
     }
+    for (const gap of ["\n \n", "\r\n\t\r\n"]) {
+      for (const prefix of ["x < y", "```ts\nx\n```", "~~~sh\nx\n~~~"]) {
+        expect(acpUnnamedTextEndsInsideCode(prefix + gap + "Next `value")).toBe(true);
+        expect(acpUnnamedTextEndsInsideCode(prefix + gap + "Next `value`")).toBe(false);
+      }
+      for (const prefix of ["````ts\nx\n```", "~~~\nx\n~~~ extra", "- ```sh\n  x"]) {
+        expect(acpUnnamedTextEndsInsideCode(prefix + gap + "  still open")).toBe(true);
+      }
+      expect(acpUnnamedTextEndsInsideCode("```ts\nx\n```\u00a0" + gap + "not closed")).toBe(true);
+      expect(acpUnnamedTextEndsInsideCode("<!--" + gap + "Next `value")).toBe(false);
+    }
     expect(acpUnnamedTextEndsInsideCode("Use ``a ` tick")).toBe(true);
     expect(acpUnnamedTextEndsInsideCode("")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("> ~~~ts\n> code\n\nnew paragraph")).toBe(false);

@@ -247,6 +247,8 @@ interface PromptStashStoreState {
     /** False for failed writes or in-memory fallback; the entry will not survive reload. */
     durable: boolean;
   };
+  /** The queue kept the message. This tab will never start encoding its images. */
+  rollbackEntry: (entryId: string) => boolean;
   /** durable=false means removal was not persisted and reload would restore the entry. */
   takeEntry: (
     entryId: string,
@@ -285,6 +287,14 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
     }
     set(() => ({ entries: nextEntries }));
     return { full: false, written: true, durable };
+  },
+  rollbackEntry: (entryId) => {
+    endOwnEncoding(entryId);
+    const { entry, durable } = get().takeEntry(entryId);
+    if (!entry && !durable) {
+      set((state) => ({ entries: state.entries.filter((item) => item.id !== entryId) }));
+    }
+    return durable;
   },
   takeEntry: (entryId, saveDraft) => {
     const entries = latestEntries(get().entries);

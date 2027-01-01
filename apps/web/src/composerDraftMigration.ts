@@ -49,8 +49,8 @@ import {
   type PersistedComposerThreadDraftState,
   type PersistedDraftThreadState,
   type PersistedTerminalContextDraft,
-  persistedComposerDraftHasUserContent,
 } from "./composerDraftStorage";
+import { persistedComposerDraftHasUserContent } from "./composerDraftMerge";
 import {
   type LegacyCodexFields,
   normalizeProviderInstanceId,

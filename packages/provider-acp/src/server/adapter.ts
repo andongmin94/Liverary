@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Pure synchronous hashing keeps delivery records small without a runtime dependency.
+import { acpTurnItemKey } from "./turnItemKey.ts";
 import { addAcpUsage, acpPerTurnPromptUsage } from "./promptUsage.ts";
 export { acpPerTurnPromptUsage } from "./promptUsage.ts";
 import {
@@ -5058,7 +5059,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               : undefined) ??
             toolStatus(toolCall.status);
           const now = yield* DateTime.now;
-          const nativeItemId = `${context.nativeTurnId}:tool:${toolCall.toolCallId}`;
+          const nativeItemId = acpTurnItemKey(context, "tool", toolCall.toolCallId);
           if (!context.itemOrdinals.has(nativeItemId)) {
             yield* closeTextStreamsForNewTool(context);
           }
@@ -6639,7 +6640,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const nativeItemRef = { driver, nativeId: nativeRequestId, strength: "weak" as const };
           const ordinal = yield* resolveItemOrdinal(
             context,
-            `${context.nativeTurnId}:approval:${nativeRequestId}`,
+            acpTurnItemKey(context, "approval", nativeRequestId, params.sessionId),
           );
           const runtimeRequest: OrchestrationV2RuntimeRequest = {
             id: requestId,
@@ -7608,7 +7609,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   (context) =>
                     applySteerBoundaryPermissionRequest(context, params).pipe(
                       Effect.as({
-                        nativeItemId: `${params.sessionId}:question:${params.toolCall.toolCallId}`,
+                        nativeItemId: acpTurnItemKey(
+                          context,
+                          "question",
+                          params.toolCall.toolCallId,
+                          params.sessionId,
+                        ),
                         nativeMethod: "session/request_permission",
                         nativeRequestId: params.toolCall.toolCallId,
                         nativeSessionId: params.sessionId,
@@ -7877,7 +7883,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       (current) => current + 1,
                     );
                     // An ACP session survives a restart, but this counter starts over.
-                    const nativeRequestId = `${context.nativeTurnId}:elicitation:${ordinal}`;
+                    const nativeRequestId = acpTurnItemKey(context, "elicitation", String(ordinal));
                     return {
                       nativeItemId: nativeRequestId,
                       nativeRequestId,

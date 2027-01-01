@@ -2584,6 +2584,12 @@ it("shows the app's own push hooks approval as its own question and another serv
 
 it("keeps concurrent approvals actionable outside collapsed work and restores settled rows", async () => {
   setup();
+  const resizeErrors: string[] = [];
+  const onError = (event: ErrorEvent) => {
+    if (event.message.includes("ResizeObserver loop")) resizeErrors.push(event.message);
+  };
+  window.addEventListener("error", onError);
+  onTestFinished(() => window.removeEventListener("error", onError));
   const fixture = makeStreamingTimelineFixture();
   const source = fixture.visibleTurnItems[4]!;
   if (source.item.type !== "dynamic_tool") throw new Error("Expected fixture tool");
@@ -2595,7 +2601,7 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
       requestId: commandRequest,
       requestKind: "command",
       createdAt: fixture.time(6),
-      detail: "printf '" + "long-command ".repeat(80) + "'",
+      detail: "printf '" + "long-command ".repeat(40) + "'",
       reason: "Needs permission to run the command",
       fullAccessOverride: "ask_rule",
       responseCapability: "live",
@@ -2664,6 +2670,11 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
   await expect.element(screen.getByRole("group", { name: "앱 권한 승인" })).toBeVisible();
   await expect.element(screen.getByText(approvals[0]!.detail!, { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Needs permission to run the command")).toBeVisible();
+  const scrollHint = screen.getByText("스크롤하여 전체를 읽으세요.");
+  screen.container.style.width = "360px";
+  await expect.element(scrollHint).toBeVisible();
+  screen.container.style.width = "900px";
+  await expect.element(scrollHint).not.toBeInTheDocument();
   await vi.waitFor(() => {
     expect(
       getComputedStyle(screen.getByLabelText("명령", { exact: true }).element()).userSelect,
@@ -2762,6 +2773,7 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
     .element(screen.getByRole("button", { name: approvals[0]!.detail!, exact: true }))
     .toBeVisible();
   await expect.element(screen.getByText("Open the current tab", { exact: true })).toBeVisible();
+  expect(resizeErrors).toEqual([]);
 });
 
 it("renders lone in-progress tools on settled failed turns in WorkGroupSection", async () => {

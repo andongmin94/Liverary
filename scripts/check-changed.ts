@@ -397,7 +397,11 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
         covered = true;
       }
     }
-    if (CODE.test(file) && !TEST.test(file) && /^(apps|packages)\/[^/]+\/src\//.test(file)) {
+    if (
+      CODE.test(file) &&
+      !TEST.test(file) &&
+      /^(?:(?:apps|packages)\/[^/]+\/src|scripts)\//.test(file)
+    ) {
       sources.push(file);
       if (!covered) unmatched.push(file);
     }
@@ -405,8 +409,14 @@ export const adjacentTests = Effect.fn("checkChanged.adjacentTests")(function* (
   if (sources.length) {
     const imports = yield* changedPackageExports(root, sources);
     const roots = imports.size
-      ? ["apps", "packages"]
-      : [...new Set(sources.map((file) => file.split("/").slice(0, 3).join("/")))];
+      ? ["apps", "packages", "scripts"]
+      : [
+          ...new Set(
+            sources.map((file) =>
+              file.startsWith("scripts/") ? "scripts" : file.split("/").slice(0, 3).join("/"),
+            ),
+          ),
+        ];
     const candidates = (yield* gitPaths(root, "ls-files", [
       "--cached",
       "--others",

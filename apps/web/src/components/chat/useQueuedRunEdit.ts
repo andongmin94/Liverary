@@ -458,14 +458,12 @@ export function useQueuedRunEdit(input: {
     // Keeps the edit open, and out of the run-left-queue recovery, until the cancel settles.
     const finishRemoval = editing === null ? null : queuedRunEdits.startSave(editKey);
     if (editing === null || finishRemoval === null) {
-      move.unstash();
       return false;
     }
     const { threadId, runId } = editing;
     const draftBeforeCancel = useComposerDraftStore.getState().getComposerDraft(draftTarget);
     const result = await cancelQueuedRun({ environmentId, input: { threadId, runId } });
     if (result._tag !== "Success") {
-      move.unstash();
       finishRemoval(false);
       toastManager.add({
         type: "error",

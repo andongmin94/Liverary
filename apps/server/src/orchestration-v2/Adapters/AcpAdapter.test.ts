@@ -87,6 +87,8 @@ import {
 } from "./AcpAdapter.testkit.ts";
 import {
   antigravityApprovalPresentation,
+  extractAntigravityUserInputQuestion,
+  makeAntigravityUserInputResponse,
   normalizeAntigravityToolCall,
 } from "../../provider/acp/AntigravityProtocol.ts";
 
@@ -1731,6 +1733,51 @@ describe("AcpAdapter", () => {
       );
       assert.notEqual(tools[0]!.runId, tools[1]!.runId);
       assert.notEqual(tools[0]!.nodeId, tools[1]!.nodeId);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("keeps both Antigravity questions when a later turn reuses the interaction ID", () =>
+    Effect.gen(function* () {
+      const toolCallId = "interaction_9960062f";
+      const { thread, harness } = yield* openAcpHarness({
+        flavor: {
+          extractPermissionQuestion: (request) => {
+            const question = extractAntigravityUserInputQuestion(request);
+            return (
+              question && {
+                question,
+                respond: (answers) => makeAntigravityUserInputResponse(request, answers),
+              }
+            );
+          },
+        },
+        runtime: {
+          onPrompt: Effect.fn("questions.onPrompt")(function* (_p, _o, ctrl) {
+            yield* ctrl.emitSessionUpdate(u.state("running"));
+            const response = yield* ctrl.requestPermission({
+              sessionId: SESSION_ID,
+              toolCall: { toolCallId, title: "Which label?", status: "pending" },
+              options: [{ optionId: "1", name: "Verified", kind: "allow_once" }],
+            });
+            assert.deepEqual(response.outcome, { outcome: "selected", optionId: "1" });
+            yield* ctrl.emitSessionUpdate(u.state("idle", { stopReason: "end_turn" }));
+            return END_TURN;
+          }),
+        },
+      });
+      for (const prompt of ["first", "second"]) {
+        const turn = yield* thread.startTurn(prompt);
+        const request = yield* turn.awaitRequest();
+        yield* turn.respond({ requestId: request.id, answers: { [toolCallId]: "1" } });
+        assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      }
+      const questions = harness.turnItems().filter((item) => item.type === "user_input_request");
+      assert.deepEqual(
+        questions.map((item) => item.questions[0]?.id),
+        [toolCallId, toolCallId],
+      );
+      assert.notEqual(questions[0]!.nodeId, questions[1]!.nodeId);
+      assert.notEqual(questions[0]!.runId, questions[1]!.runId);
     }).pipe(Effect.provide(layerTest)),
   );
 
