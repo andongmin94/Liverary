@@ -1,7 +1,5 @@
 import type { ProviderMentionSkill } from "@liverary/client-runtime/providerSkills";
-import { readAloudController } from "../../speech/readAloud";
-import { setReadAloudRevealer, readAloudSourceAt } from "../../speech/readAloudHighlight";
-import { toastReadAloudError } from "./ReadAloudButton";
+import { useReadAloudPlayer } from "./useReadAloudPlayer";
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { SideThreadOpenIntent } from "@liverary/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@liverary/client-runtime/state/models";
@@ -391,14 +389,6 @@ export interface TimelineTurnNavigation {
 }
 
 export function MessagesTimeline(props: MessagesTimelineProps) {
-  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- Speech follows the displayed thread rather than the lifetime of virtualized message rows.
-  useEffect(
-    () => () => {
-      if (readAloudController.getSnapshot().id?.startsWith(`${props.routeThreadKey}:`))
-        readAloudController.stop();
-    },
-    [props.routeThreadKey],
-  );
   const find = useContext(ThreadFindTimelineContext);
   const findOpen = find?.findOpen ?? props.findOpen;
   return (
@@ -792,10 +782,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }
   const insetSettling = insetShrink.rows === rows;
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
+  const player = useReadAloudPlayer(readAloudSettings.provider !== "off");
+  // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- Speech follows the displayed thread rather than the lifetime of virtualized message rows.
+  useEffect(
+    () => () => {
+      if (player?.readAloudController.getSnapshot().id?.startsWith(`${routeThreadKey}:`))
+        player.readAloudController.stop();
+    },
+    [player, routeThreadKey],
+  );
   // oxlint-disable-next-line liverary/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
   useEffect(
     () =>
-      setReadAloudRevealer((id) => {
+      player?.setReadAloudRevealer((id) => {
         const index = rows.findIndex(
           (row) => row.kind === "message" && `${routeThreadKey}:${row.message.id}` === id,
         );
@@ -807,7 +806,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         });
         return true;
       }),
-    [rows, routeThreadKey, listRef],
+    [player, rows, routeThreadKey, listRef],
   );
   // Read aloud reads only finished replies, as the reply's own button does.
   const readableText = (messageId: string) => {
@@ -822,7 +821,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : null;
   };
   const readFromHere =
-    readAloudSettings.provider === "off"
+    !player || readAloudSettings.provider === "off"
       ? undefined
       : {
           canRead: (messageId: string) => readableText(messageId) !== null,
@@ -830,13 +829,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
             const markdown = readableText(messageId);
             if (markdown === null) return;
             const id = `${routeThreadKey}:${messageId}`;
-            const from = readAloudSourceAt(id, markdown, node, offset);
-            void readAloudController
+            const from = player.readAloudSourceAt(id, markdown, node, offset);
+            void player.readAloudController
               .start(id, markdown, readAloudSettings, from ?? undefined, from !== null, undefined, {
                 windowsDrivePaths,
                 appOrigins: threadLinkOrigins(activeThreadEnvironmentId),
               })
-              .then(() => toastReadAloudError(id, gt`Could not read aloud`));
+              .then(() => player.toastReadAloudError(id, gt`Could not read aloud`));
           },
         };
   const matchedApprovalRequestIds = new Set<string>();
@@ -1437,6 +1436,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     routeThreadKey,
     threadRef: citationThreadRef,
     readAloudEnabled: readAloudSettings.provider !== "off",
+    player,
     markdownCwd,
     resolvedTheme,
     workspaceRoot,

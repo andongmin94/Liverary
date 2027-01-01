@@ -8308,6 +8308,8 @@
   "62a79f2a27bb1017": ["Replying to ", ["titles"]],
   "4735b9b3b4d00deb": "Replying to",
   "10f20fe7ed18a8e2": "Cancel reply",
+  "a59833beb3bcb33a": "Another tab edited the same part of this draft. Your changes are only in this window.",
+  "1335103bf7ec6c30": "Overwrite with this draft",
   "1b3fc98d096351a1": "Could not save draft changes on this device. Keep this window open until they are saved.",
   "350dedb8ce233742": "Retry save",
   "c2ed9fa66ed5d5c6": ["Couldn't get the path of \"", ["name"], "\""],
@@ -10405,6 +10407,11 @@
   "0550e4adbe79adcf": "Could not move the queued message to the stash",
   "486d0cee0fb48dda": "The message is still queued.",
   "4b8bc85206949238": ["A message can have at most ", ["max"], " attachments."],
+  "7a2347c66bc2e847": [
+    "Images can total up to ",
+    ["max"],
+    " MiB per message or question response."
+  ],
   "e52142cc42fac170": "The earlier edit was saved. Review your newer changes and save again.",
   "52174c81d384c1b8": "Unable to open browser",
   "8431b608a2a2db79": "The side chat was created, but it did not reach this client.",

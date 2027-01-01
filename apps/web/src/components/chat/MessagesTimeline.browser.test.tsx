@@ -63,7 +63,11 @@ import { thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
 import { wordsHast } from "~/markdown/wordsHast";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { collectThreadFindRanges } from "./threadFindHighlights";
-import { __setClientSettingsForTests } from "../../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  updateClientSettings,
+} from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
 import { mirrorDocumentStyles } from "../../threadPopoutStore";
 import { formatComposerContextReference } from "@liverary/shared/composerContextReferences";
@@ -1200,6 +1204,24 @@ describe("MessagesTimeline messages", () => {
     });
     expect(button.getAttribute("aria-describedby")).toBe(popup.id);
     expect(getComputedStyle(actions).opacity).toBe("1");
+  });
+
+  it("enables reading a mounted reply on demand and removes the control when disabled", async () => {
+    const previous = getClientSettings().readAloud;
+    const off = DEFAULT_CLIENT_SETTINGS.readAloud;
+    await updateClientSettings({ readAloud: off });
+    try {
+      await using screen = await renderTimeline([
+        message("A finished reply.", { role: "assistant" }),
+      ]);
+      expect(screen.buttons(/소리 내어 읽기/)).toHaveLength(0);
+      await act(() => updateClientSettings({ readAloud: { ...off, provider: "system" } }));
+      await vi.waitFor(() => expect(screen.buttons(/소리 내어 읽기/)).toHaveLength(1));
+      await act(() => updateClientSettings({ readAloud: off }));
+      await vi.waitFor(() => expect(screen.buttons(/소리 내어 읽기/)).toHaveLength(0));
+    } finally {
+      await updateClientSettings({ readAloud: previous });
+    }
   });
 
   it("renders unsafe user HTML as inert source text", async () => {

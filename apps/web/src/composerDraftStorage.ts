@@ -172,7 +172,10 @@ function parseDraftStorage(text: string): StorageValue<PersistedComposerDraftSto
   return parsed;
 }
 
+export type DraftSaveStatus = boolean | ReadonlyMap<string, string>;
+
 interface ComposerDraftWrite {
+  readonly conflicts: ReadonlyMap<string, string>;
   readonly text: string;
   /** This tab's own state as of the write; entries it still matches were not edited here. */
   readonly local: PersistedComposerDraftStoreState;
@@ -208,6 +211,43 @@ function draftBody(prompt: string, baseline?: string) {
     cursor = prompt[end] === " " ? end + 1 : end;
   }
   return (body + prompt.slice(cursor)).trimEnd();
+}
+
+// Match lines directly when their positions are stable. For insertions and removals,
+// splice only disjoint changed regions, keeping both tabs' original whitespace.
+function mergePromptLines(previous: string, local: string, saved: string) {
+  const before = previous.split("\n");
+  const here = local.split("\n");
+  const other = saved.split("\n");
+  if (here.length === before.length && other.length === before.length) {
+    for (let i = 0; i < before.length; i++) {
+      if (here[i] === before[i]) here[i] = other[i]!;
+      else if (other[i] !== before[i] && other[i] !== here[i]) return null;
+    }
+    return here.join("\n");
+  }
+  const change = (lines: string[]) => {
+    let start = 0;
+    while (start < before.length && before[start] === lines[start]) start++;
+    let end = before.length;
+    let next = lines.length;
+    while (end > start && next > start && before[end - 1] === lines[next - 1]) {
+      end--;
+      next--;
+    }
+    return { start, end, lines: lines.slice(start, next) };
+  };
+  const a = change(here);
+  const b = change(other);
+  const [first, last] = a.start < b.start ? [a, b] : [b, a];
+  if (first.start === last.start || first.end > last.start) return null;
+  return [
+    ...before.slice(0, first.start),
+    ...first.lines,
+    ...before.slice(first.end, last.start),
+    ...last.lines,
+    ...before.slice(last.end),
+  ].join("\n");
 }
 
 function mergeDraftContexts(
@@ -246,12 +286,19 @@ function mergeDraftContexts(
   }
   // An insertion in one tab must not undo typing in the other. Only bring back links
   // that were present in a prompt and still have a record after both tabs' removals.
+  let merged: string | null = null;
   let useSaved = local.prompt === previous.prompt;
   if (!useSaved && saved.prompt !== previous.prompt) {
     const baseline = draftBody(previous.prompt);
-    useSaved = draftBody(local.prompt, baseline) === baseline;
+    const here = draftBody(local.prompt, baseline);
+    const other = draftBody(saved.prompt, baseline);
+    useSaved = here === baseline;
+    if (!useSaved && other !== baseline && here !== other) {
+      merged = mergePromptLines(previous.prompt, local.prompt, saved.prompt);
+      if (merged === null) return null;
+    }
   }
-  let prompt = useSaved ? saved.prompt : local.prompt;
+  let prompt = merged ?? (useSaved ? saved.prompt : local.prompt);
   // Image references can reach storage before the corresponding bytes finish encoding.
   if (retained.size === 0 && removed.size === 0) return prompt;
   for (const id of removed) prompt = removeInlineContextReference(prompt, id).prompt;
@@ -266,7 +313,7 @@ function mergeDraftContent(
   previous: PersistedComposerThreadDraftState | undefined,
   saved: PersistedComposerThreadDraftState | undefined,
   clearedHere: boolean,
-): PersistedComposerThreadDraftState | undefined {
+): PersistedComposerThreadDraftState | undefined | null {
   // A send starts a new message. It must not inherit the previous message's files.
   if (Equal.equals(saved, previous)) return draft;
   if (clearedHere) {
@@ -298,6 +345,7 @@ function mergeDraftContent(
   const files = mergeTabItems(other.files, local.files, before.files);
   const attachments = mergeTabItems(other.attachments, local.attachments, before.attachments);
   const prompt = mergeDraftContexts(local, before, other, fields, files, attachments);
+  if (prompt === null) return null;
   if (files.length === 0) delete fields.files;
   const merged = {
     ...fields,
@@ -314,6 +362,8 @@ function mergeComposerDraftStates(
   local: PersistedComposerDraftStoreState,
   baseline: PersistedComposerDraftStoreState,
   cleared: ReadonlySet<string>,
+  conflicts: Map<string, string>,
+  override: { key: string; prompt: string } | undefined,
 ): PersistedComposerDraftStoreState {
   // A provider can first appear in two tabs with different models. Merge at the
   // model key even when neither tab had an entry for this provider at load.
@@ -341,7 +391,16 @@ function mergeComposerDraftStates(
       stored.draftsByThreadKey,
       local.draftsByThreadKey,
       baseline.draftsByThreadKey,
-      (draft, previous, saved, key) => mergeDraftContent(draft, previous, saved, cleared.has(key)),
+      (draft, previous, saved, key) => {
+        const current =
+          override?.key === key && override.prompt === (saved?.prompt ?? "")
+            ? { ...(saved ?? emptyDraft), prompt: previous?.prompt ?? "" }
+            : saved;
+        const merged = mergeDraftContent(draft, previous, current, cleared.has(key));
+        if (merged !== null) return merged;
+        conflicts.set(key, saved?.prompt ?? "");
+        return saved;
+      },
     ),
     draftThreadsByThreadKey: mergeTabRecord(
       stored.draftThreadsByThreadKey,
@@ -387,7 +446,7 @@ export function createComposerDraftStorage(
   ) => PersistedComposerDraftStoreState,
   composerDraftHasUserContent: (draft: ComposerThreadDraftState | undefined) => boolean,
   confirmWrittenAttachments: (written: PersistedComposerDraftStoreState) => void,
-  setSaveFailed: (failed: boolean) => void,
+  setSaveFailed: (failed: DraftSaveStatus) => void,
   dropUnsavedAttachments: () => void,
 ) {
   type ComposerPersistState =
@@ -399,6 +458,7 @@ export function createComposerDraftStorage(
   const memory = typeof window === "undefined" ? createMemoryStorage() : undefined;
   const getStorage = () => memory ?? localStorage;
 
+  let override: { key: string; prompt: string } | undefined;
   let composerDraftLoadedState: PersistedComposerDraftStoreState | null = null;
   let composerDraftLastWrite: ComposerDraftWrite | null = null;
   let composerDraftPendingWrite: ComposerDraftWrite | null = null;
@@ -454,11 +514,25 @@ export function createComposerDraftStorage(
           composerDraftHasUserContent(draftsByThreadKey[key]),
       ),
     );
+    const conflicts = new Map<string, string>();
     const merged =
-      stored && baseline ? mergeComposerDraftStates(stored, local, baseline, cleared) : local;
+      stored && baseline
+        ? mergeComposerDraftStates(stored, local, baseline, cleared, conflicts, override)
+        : local;
+    // Other threads can still save. Keep the original baseline for each pending conflict.
+    let written = local;
+    if (conflicts.size && baseline) {
+      const drafts = { ...local.draftsByThreadKey };
+      for (const key of conflicts.keys()) {
+        const previous = baseline.draftsByThreadKey[key];
+        if (previous) drafts[key] = previous;
+        else delete drafts[key];
+      }
+      written = { ...local, draftsByThreadKey: drafts };
+    }
     const { state, images } = composerDraftImages.extract(merged);
     const text = JSON.stringify({ state, version: value.version });
-    composerDraftPendingWrite = { text, local, merged, images, cleared };
+    composerDraftPendingWrite = { text, local: written, merged, images, cleared, conflicts };
     return text;
   }
 
@@ -488,6 +562,11 @@ export function createComposerDraftStorage(
         } catch {
           setSaveFailed(true);
           dropUnsavedAttachments();
+          return false;
+        }
+        const conflicts = composerDraftLastWrite?.conflicts;
+        if (conflicts?.size) {
+          setSaveFailed(conflicts);
           return false;
         }
         setSaveFailed(false);
@@ -550,6 +629,14 @@ export function createComposerDraftStorage(
     },
     readStoredComposerDraftState,
     readPersistedAttachmentsFromStorage,
+    saveConflict(key: string, prompt: string) {
+      override = { key, prompt };
+      try {
+        return composerDebouncedStorage.flush();
+      } finally {
+        override = undefined;
+      }
+    },
     flush: composerDebouncedStorage.flush,
   };
 }

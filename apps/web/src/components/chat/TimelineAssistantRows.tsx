@@ -1,11 +1,4 @@
 import { htmlRenderCitation } from "@liverary/client-runtime/html-render-citation";
-import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
-import {
-  clearReadAloudHover,
-  hoverReadAloudWord,
-  jumpReadAloudOnClick,
-  readAloudHighlightRoot,
-} from "../../speech/readAloudHighlight";
 import { shouldPreserveAssistantLineBreaks } from "@liverary/shared/assistantInsights";
 import { MessageId, type TurnItemId } from "@liverary/contracts/baseSchemas";
 import { canForkProjectedAssistantItem } from "@liverary/client-runtime/state/thread-workflows";
@@ -54,6 +47,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.projectedItem?.item.id,
   );
   const text = liveText ?? row.message.text;
+  const player = ctx.player;
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;
@@ -64,14 +58,24 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         <MessageAuthorHeading>Liverary</MessageAuthorHeading>
         <div
           data-thread-find-text="true"
-          ref={readAloudHighlightRoot(readAloudId)}
-          onMouseMove={(event) => hoverReadAloudWord(readAloudId, event.nativeEvent)}
-          onMouseLeave={() => clearReadAloudHover(readAloudId)}
-          onClick={(event) => {
-            const reading = jumpReadAloudOnClick(readAloudId, text, event.nativeEvent);
-            if (reading)
-              void reading.then(() => toastReadAloudError(readAloudId, gt`Could not read aloud`));
-          }}
+          ref={player?.readAloudHighlightRoot(readAloudId)}
+          onMouseMove={
+            player
+              ? (event) => player.hoverReadAloudWord(readAloudId, event.nativeEvent)
+              : undefined
+          }
+          onMouseLeave={player ? () => player.clearReadAloudHover(readAloudId) : undefined}
+          onClick={
+            player
+              ? (event) => {
+                  const reading = player.jumpReadAloudOnClick(readAloudId, text, event.nativeEvent);
+                  if (reading)
+                    void reading.then(() =>
+                      player.toastReadAloudError(readAloudId, gt`Could not read aloud`),
+                    );
+                }
+              : undefined
+          }
         >
           <AssistantCitationSource
             messageId={row.message.id}
@@ -282,8 +286,8 @@ function AssistantMessageMeta({
       {!message.streaming && projectedItem ? (
         <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
       ) : null}
-      {!copyStreaming && message.text?.trim() && (
-        <ReadAloudButton
+      {ctx.player && !copyStreaming && message.text?.trim() && (
+        <ctx.player.ReadAloudButton
           id={`${ctx.routeThreadKey}:${message.id}`}
           text={message.text}
           environmentId={ctx.activeThreadEnvironmentId}

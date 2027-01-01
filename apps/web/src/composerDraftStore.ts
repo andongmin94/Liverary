@@ -113,6 +113,7 @@ import { type ReviewCommentContext } from "./reviewCommentContext";
 import { DraftId } from "./lib/draftId";
 import { composerDraftContentChanged, sameDraftWorkspace } from "./lib/composerDraftChanges";
 import {
+  type DraftSaveStatus,
   createComposerDraftStorage,
   type DraftThreadEnvMode,
   type PersistedComposerDraftStoreState,
@@ -1150,17 +1151,18 @@ function dropUnsavedAttachments(): void {
 }
 
 // Persistence status must not itself schedule a draft write.
-export const useComposerDraftSaveFailed = create<boolean>(() => false);
+export const useComposerDraftSaveFailed = create<DraftSaveStatus>(() => false);
 
 const draftStorage = createComposerDraftStorage(
   partializeComposerDraftStoreState,
   composerDraftHasUserContent,
   confirmWrittenAttachments,
-  useComposerDraftSaveFailed.setState,
+  (status) => useComposerDraftSaveFailed.setState(status, true),
   dropUnsavedAttachments,
 );
 
 export const retryComposerDraftSave = draftStorage.flush;
+export const saveConflictingDraft = draftStorage.saveConflict;
 
 const composerDraftStore = create<ComposerDraftStoreState>()(
   persist(

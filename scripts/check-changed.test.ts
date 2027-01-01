@@ -268,6 +268,11 @@ describe("check:changed", () => {
       ],
       [["apps/web/src/composerDraftStorage.ts"], "apps/web/src/composerDraftStore.test.ts"],
       [["apps/web/scripts/verify-eager-chunks.ts"], "scripts/verify-eager-chunks.test.ts"],
+      [["scripts/metrics/web/report.ts"], "scripts/metrics/web/client-metrics.test.ts"],
+      [
+        ["apps/web/src/components/chat/MermaidDiagram.tsx"],
+        "apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx",
+      ],
     ] as const) {
       for (const source of sources)
         expect(await select([source]), source).toEqual(new Set([suite]));

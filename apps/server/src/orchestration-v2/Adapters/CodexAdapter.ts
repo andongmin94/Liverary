@@ -205,6 +205,7 @@ import * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter
 import { buildWorkspaceInstructions } from "@liverary/provider-core/server/runtimeInstructions";
 import {
   CODEX_DRIVER_KIND,
+  codexItemIdentity,
   codexNativeItemRef,
   toProtocolError,
   CodexAppServerClientFactory,
@@ -2478,14 +2479,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           }
           for (const tracked of items.values()) {
             if (only !== undefined && !only.has(tracked.id)) continue;
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: tracked.id,
-            });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: tracked.id,
-            });
+            const identity = codexItemIdentity(context, tracked.id);
+            const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
+            const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
             const { ordinal, startedAt } = yield* resolveItemPosition(context, tracked.id);
             const node: OrchestrationV2ExecutionNode = {
               id: nodeId,
@@ -2750,10 +2746,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             type: "turn_item.updated",
             driver: CODEX_PROVIDER,
             turnItem: {
-              id: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
-                nativeItemId,
-              }),
+              id: idAllocator.derive.turnItemFromProviderItem(
+                codexItemIdentity(context, nativeItemId),
+              ),
               threadId: context.projectionThreadId,
               runId: context.projectionRunId,
               nodeId: context.providerNodeId,
@@ -3180,14 +3175,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             }
 
             const now = yield* DateTime.now;
-            const subagentNodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: input.nativeItemId,
-            });
-            const childRootNodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: `${input.nativeItemId}:thread-root`,
-            });
+            const subagentNodeId = idAllocator.derive.nodeFromProviderItem(
+              codexItemIdentity(input.context, input.nativeItemId),
+            );
+            const childRootNodeId = idAllocator.derive.nodeFromProviderItem(
+              codexItemIdentity(input.context, `${input.nativeItemId}:thread-root`),
+            );
             const childThreadId = idAllocator.derive.subagentThread({
               driver: CODEX_PROVIDER,
               nativeThreadId: input.nativeThreadId,
@@ -3281,10 +3274,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               childThreadId,
               nativeTurnIds: new Set<string>(),
               startedAt: now,
-              turnItemId: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
-                nativeItemId: input.nativeItemId,
-              }),
+              turnItemId: idAllocator.derive.turnItemFromProviderItem(
+                codexItemIdentity(input.context, input.nativeItemId),
+              ),
               turnItemOrdinal,
               task,
             } satisfies CodexSubagentThreadContext;
@@ -3371,14 +3363,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               const promptNativeItemId = `${input.nativeItemId}:prompt`;
               const promptArtifacts = makeSubagentConversationArtifacts({
                 senderThreadId: input.context.projectionThreadId,
-                messageId: idAllocator.derive.messageFromProviderItem({
-                  driver: CODEX_PROVIDER,
-                  nativeItemId: promptNativeItemId,
-                }),
-                turnItemId: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CODEX_PROVIDER,
-                  nativeItemId: promptNativeItemId,
-                }),
+                messageId: idAllocator.derive.messageFromProviderItem(
+                  codexItemIdentity(input.context, promptNativeItemId),
+                ),
+                turnItemId: idAllocator.derive.turnItemFromProviderItem(
+                  codexItemIdentity(input.context, promptNativeItemId),
+                ),
                 threadId: childThreadId,
                 rootNodeId: childRootNodeId,
                 providerThreadId: providerThread.id,
@@ -3727,19 +3717,11 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               : completed
                 ? "completed"
                 : "running";
-          const nodeId = idAllocator.derive.nodeFromProviderItem({
-            driver: CODEX_PROVIDER,
-            nativeItemId: item.id,
-          });
+          const identity = codexItemIdentity(context, item.id);
+          const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
           const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
-          const messageId = idAllocator.derive.messageFromProviderItem({
-            driver: CODEX_PROVIDER,
-            nativeItemId: item.id,
-          });
-          const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-            driver: CODEX_PROVIDER,
-            nativeItemId: item.id,
-          });
+          const messageId = idAllocator.derive.messageFromProviderItem(identity);
+          const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
           const node: OrchestrationV2ExecutionNode = {
             id: nodeId,
             threadId: context.projectionThreadId,
@@ -3989,14 +3971,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             );
             const artifacts = makeSubagentConversationArtifacts({
               senderThreadId: context.subagent.parentContext.projectionThreadId,
-              messageId: idAllocator.derive.messageFromProviderItem({
-                driver: CODEX_PROVIDER,
-                nativeItemId: item.id,
-              }),
-              turnItemId: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
-                nativeItemId: item.id,
-              }),
+              messageId: idAllocator.derive.messageFromProviderItem(
+                codexItemIdentity(context, item.id),
+              ),
+              turnItemId: idAllocator.derive.turnItemFromProviderItem(
+                codexItemIdentity(context, item.id),
+              ),
               threadId: context.projectionThreadId,
               rootNodeId: context.rootNodeId,
               providerThreadId: context.providerThread.id,
@@ -4029,14 +4009,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           const updatedAt = yield* DateTime.now;
           const status = codexItemStatus(item.status);
           const completedAt = status.completed ? updatedAt : null;
-          const nodeId = idAllocator.derive.nodeFromProviderItem({
-            driver: CODEX_PROVIDER,
-            nativeItemId: item.id,
-          });
-          const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-            driver: CODEX_PROVIDER,
-            nativeItemId: item.id,
-          });
+          const identity = codexItemIdentity(context, item.id);
+          const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
+          const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
           const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
           const node: OrchestrationV2ExecutionNode = {
             id: nodeId,
@@ -4116,14 +4091,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   }
                 : codexItemStatus(item.status);
             const completedAt = status.completed ? updatedAt : null;
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: item.id,
-            });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: item.id,
-            });
+            const identity = codexItemIdentity(context, item.id);
+            const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
+            const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
             const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
             const node: OrchestrationV2ExecutionNode = {
               id: nodeId,
@@ -4209,14 +4179,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           }) {
             const updatedAt = input.updatedAt ?? (yield* DateTime.now);
             const completedAt = input.status === "running" ? null : updatedAt;
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: input.item.id,
-            });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: input.item.id,
-            });
+            const identity = codexItemIdentity(input.context, input.item.id);
+            const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
+            const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
             const { ordinal, startedAt } = yield* resolveItemPosition(input.context, input.item.id);
             const patterns = webSearchPatterns(input.item);
             const { status } = input;
@@ -4264,14 +4229,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             const updatedAt = yield* DateTime.now;
             const status = codexItemStatus(item.status);
             const completedAt = status.completed ? updatedAt : null;
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: item.id,
-            });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
-              nativeItemId: item.id,
-            });
+            const identity = codexItemIdentity(context, item.id);
+            const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
+            const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
             const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
             const projection = yield* projectCodexDynamicToolItem(item).pipe(
               Effect.provideService(Digest.Digest, digest),
@@ -4582,10 +4542,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               type: "command_output.delta",
               driver: CODEX_PROVIDER,
               threadId: context.projectionThreadId,
-              itemId: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
-                nativeItemId: payload.itemId,
-              }),
+              itemId: idAllocator.derive.turnItemFromProviderItem(
+                codexItemIdentity(context, payload.itemId),
+              ),
               chunk: payload.delta,
             });
           }),
@@ -5056,10 +5015,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             type: "turn_item.updated",
             driver: CODEX_PROVIDER,
             turnItem: {
-              id: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
-                nativeItemId,
-              }),
+              id: idAllocator.derive.turnItemFromProviderItem(
+                codexItemIdentity(context, nativeItemId),
+              ),
               threadId: context.projectionThreadId,
               runId: context.projectionRunId,
               nodeId: context.providerNodeId,

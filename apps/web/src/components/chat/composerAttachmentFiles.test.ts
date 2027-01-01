@@ -17,34 +17,55 @@ import {
 describe("composer attachment files", () => {
   it("distinguishes a server still connecting from one without file uploads and applies both size caps", () => {
     const environmentId = EnvironmentId.make("env-1");
-    const files = [{ name: "report.pdf", sizeBytes: 101 }];
+    const files = [
+      { type: "file" as const, name: "report.pdf", mimeType: "application/pdf", sizeBytes: 101 },
+    ];
     const pending = composerAttachmentCapabilities(null, null);
     expect(fileAttachmentStagingLimit(pending)).toBe(PROVIDER_SEND_TURN_MAX_FILE_BYTES);
     expect(
-      fileAttachmentCapabilityBlockReason({ ...pending, files, imageCount: 0, environmentId }),
+      fileAttachmentCapabilityBlockReason({ ...pending, files, images: [], environmentId }),
     ).not.toBeNull();
     const unavailable = composerAttachmentCapabilities({}, null);
     expect(fileAttachmentStagingLimit(unavailable)).toBeNull();
     expect(
-      fileAttachmentCapabilityBlockReason({ ...unavailable, files, imageCount: 0, environmentId }),
+      fileAttachmentCapabilityBlockReason({ ...unavailable, files, images: [], environmentId }),
     ).not.toBeNull();
     const limits = (maxUploadBytes: number) =>
       composerAttachmentCapabilities({ fileAttachments: { maxUploadBytes } }, null);
+    const images = Array.from({ length: 8 }, () => ({
+      type: "image" as const,
+      mimeType: "image/png",
+      sizeBytes: 10 * 1024 * 1024,
+    }));
+    const atLimit = { ...limits(101), images, files, environmentId };
+    expect(fileAttachmentCapabilityBlockReason(atLimit)).toBeNull();
+    expect(
+      fileAttachmentCapabilityBlockReason({
+        ...atLimit,
+        images: [...images, { ...images[0]!, sizeBytes: 1 }],
+      }),
+    ).not.toBeNull();
+    expect(
+      fileAttachmentCapabilityBlockReason({
+        ...atLimit,
+        files: [{ type: "file", name: "photo.png", mimeType: "image/png", sizeBytes: 1 }],
+      }),
+    ).not.toBeNull();
     expect(fileAttachmentStagingLimit(limits(PROVIDER_SEND_TURN_MAX_FILE_BYTES + 1))).toBe(
       PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     );
     expect(
-      fileAttachmentCapabilityBlockReason({ ...limits(100), files, imageCount: 0, environmentId }),
+      fileAttachmentCapabilityBlockReason({ ...limits(100), files, images: [], environmentId }),
     ).not.toBeNull();
     expect(
-      fileAttachmentCapabilityBlockReason({ ...limits(101), files, imageCount: 0, environmentId }),
+      fileAttachmentCapabilityBlockReason({ ...limits(101), files, images: [], environmentId }),
     ).toBeNull();
     expect(
       fileAttachmentCapabilityBlockReason({
         ...limits(101),
         files,
         environmentId,
-        imageCount: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+        images: Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }, () => images[0]!),
       }),
     ).not.toBeNull();
   });
@@ -161,8 +182,8 @@ describe("composer attachment files", () => {
     };
     const reason = (file: typeof stored | { name: string; sizeBytes: number }) =>
       fileAttachmentCapabilityBlockReason({
-        files: [file],
-        imageCount: 0,
+        files: [{ ...file, type: "file", mimeType: "application/zip" }],
+        images: [],
         environmentId,
         attachmentUploadsCapabilityKnown: true,
         supportsQuestionAttachments: true,

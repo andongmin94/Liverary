@@ -300,6 +300,10 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
     "apps/web/src/modelSelection.test.ts",
     "apps/web/src/composerDraftStore.test.ts",
   ],
+  "scripts/metrics/web/report.ts": ["scripts/metrics/web/client-metrics.test.ts"],
+  "apps/web/src/components/chat/MermaidDiagram.tsx": [
+    "apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx",
+  ],
   "apps/web/scripts/verify-eager-chunks.ts": ["scripts/verify-eager-chunks.test.ts"],
   "apps/desktop/src/main.ts": [
     "apps/desktop/src/app/DesktopLifecycle.test.ts",
@@ -577,6 +581,10 @@ export const featureSuites: Readonly<Record<string, readonly string[]>> = {
   [components + "usage/UsageProviderChart.tsx"]: [
     clientRuntime + "state/usage.test.ts",
     "packages/shared/src/usageFormat.test.ts",
+  ],
+  [components + "chat/readAloudPlayer.ts"]: [components + "chat/MessagesTimeline.browser.test.tsx"],
+  [components + "chat/useReadAloudPlayer.ts"]: [
+    components + "chat/MessagesTimeline.browser.test.tsx",
   ],
   "apps/web/src/speech/readAloudHighlight.ts": [components + "ChatMarkdown.browser.test.tsx"],
   "apps/web/src/speech/voiceInputSession.ts": [

@@ -14,7 +14,7 @@ import {
 export const PROVIDER_SEND_TURN_MAX_INPUT_CHARS = 120_000;
 export const PROVIDER_SEND_TURN_MAX_ATTACHMENTS = 100;
 export const PROVIDER_SEND_TURN_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const PROVIDER_SEND_TURN_MAX_TOTAL_IMAGE_BYTES = 80 * 1024 * 1024;
+export const PROVIDER_SEND_TURN_MAX_TOTAL_IMAGE_BYTES = 80 * 1024 * 1024;
 export const PROVIDER_SEND_TURN_MAX_FILE_BYTES = 50 * 1024 * 1024;
 /** Direct uploads on this machine, the LAN or Tailscale may exceed the usual cap. */
 export const PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES = 2 * 1024 * 1024 * 1024;
@@ -241,12 +241,10 @@ export const ChatAttachment = Schema.Union([
 ]);
 export type ChatAttachment = typeof ChatAttachment.Type;
 
-export function getProviderAttachmentLimitError(
-  attachments: ReadonlyArray<Pick<ChatAttachment, "type" | "mimeType" | "sizeBytes">>,
-): string | undefined {
-  if (attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
-    return `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} files per message or question response.`;
-  }
+type AttachmentMetadata = Pick<ChatAttachment, "type" | "mimeType" | "sizeBytes">;
+
+export function providerAttachmentLimit(attachments: ReadonlyArray<AttachmentMetadata>) {
+  if (attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) return "count";
   const imageBytes = attachments.reduce(
     (total, attachment) =>
       total +
@@ -255,7 +253,17 @@ export function getProviderAttachmentLimitError(
         : 0),
     0,
   );
-  if (imageBytes > PROVIDER_SEND_TURN_MAX_TOTAL_IMAGE_BYTES) {
+  return imageBytes > PROVIDER_SEND_TURN_MAX_TOTAL_IMAGE_BYTES ? "imageBytes" : undefined;
+}
+
+export function getProviderAttachmentLimitError(
+  attachments: ReadonlyArray<AttachmentMetadata>,
+): string | undefined {
+  const limit = providerAttachmentLimit(attachments);
+  if (limit === "count") {
+    return `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} files per message or question response.`;
+  }
+  if (limit === "imageBytes") {
     return "Images can total up to 80 MiB per message or question response. Use smaller images or send fewer at once.";
   }
 }

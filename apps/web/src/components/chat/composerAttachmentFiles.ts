@@ -1,6 +1,8 @@
 import type { EnvironmentId } from "@liverary/contracts/baseSchemas";
 import {
   isProviderSendTurnSupportedImageMimeType,
+  providerAttachmentLimit,
+  PROVIDER_SEND_TURN_MAX_TOTAL_IMAGE_BYTES,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
 } from "@liverary/contracts/chatAttachment";
@@ -264,13 +266,33 @@ export function fileAttachmentStagingLimit(input: ComposerAttachmentCapabilities
   return input.maxFileAttachmentBytes;
 }
 
+export function composerAttachmentLimitReason(
+  attachments: Parameters<typeof providerAttachmentLimit>[0],
+  resolve: MessageResolver = koreanMessages,
+): string | null {
+  switch (providerAttachmentLimit(attachments)) {
+    case "count":
+      return resolve(
+        msg`A message can have at most ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }} attachments.`,
+      );
+    case "imageBytes":
+      return resolve(
+        msg`Images can total up to ${{ max: PROVIDER_SEND_TURN_MAX_TOTAL_IMAGE_BYTES / (1024 * 1024) }} MiB per message or question response.`,
+      );
+    default:
+      return null;
+  }
+}
+
 export function fileAttachmentCapabilityBlockReason(
   input: ComposerAttachmentCapabilities & {
-    readonly imageCount: number;
+    readonly images: ReadonlyArray<
+      Pick<ComposerImageAttachment, "type" | "sizeBytes" | "mimeType">
+    >;
     readonly files: ReadonlyArray<
       Pick<
         ComposerFileAttachment,
-        "name" | "sizeBytes" | "uploadedAttachmentId" | "uploadEnvironmentId"
+        "type" | "mimeType" | "name" | "sizeBytes" | "uploadedAttachmentId" | "uploadEnvironmentId"
       >
     >;
     readonly environmentId: EnvironmentId;
@@ -278,11 +300,8 @@ export function fileAttachmentCapabilityBlockReason(
   },
   resolve: MessageResolver = koreanMessages,
 ): string | null {
-  if (input.files.length + input.imageCount > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
-    return resolve(
-      msg`A message can have at most ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }} attachments.`,
-    );
-  }
+  const reason = composerAttachmentLimitReason([...input.files, ...input.images], resolve);
+  if (reason) return reason;
   if (input.files.length === 0) {
     return null;
   }

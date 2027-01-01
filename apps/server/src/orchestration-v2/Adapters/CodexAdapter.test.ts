@@ -1762,6 +1762,53 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("keeps replies and commands with reused item IDs distinct across turns", () =>
+    Effect.gen(function* () {
+      const { thread, harness } = yield* openCodexHarness({
+        scenario: "reused-items",
+        client: {
+          onTurnStart: ({ controller, threadId, turnId }) =>
+            Effect.gen(function* () {
+              for (const status of ["inProgress", "completed"] as const) {
+                yield* controller.emitCommand({
+                  threadId,
+                  turnId,
+                  id: "shell",
+                  command: "pwd",
+                  status,
+                });
+              }
+              yield* controller.emitItem({
+                phase: "completed",
+                threadId,
+                turnId,
+                item: {
+                  type: "agentMessage",
+                  id: "reply",
+                  text: turnId,
+                  phase: "final_answer",
+                  memoryCitation: null,
+                },
+              });
+              yield* controller.completeTurn({ threadId, turnId, status: "completed" });
+            }),
+        },
+      });
+      yield* thread.turn("First");
+      yield* thread.turn("Second");
+      for (const type of ["assistant_message", "command_execution"] as const) {
+        const items = harness.turnItems().filter((item) => item.type === type);
+        assert.lengthOf(items, 2);
+        assert.notEqual(items[0]?.nodeId, items[1]?.nodeId);
+        assert.notEqual(items[0]?.runId, items[1]?.runId);
+      }
+      const replies = harness
+        .eventsOf("message.updated")
+        .filter(({ message }) => message.role === "assistant");
+      assert.equal(new Set(replies.map(({ message }) => message.id)).size, 2);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each(["before", "after"] as const)(
     "rejects a previous run's native turn when it completes %s the new start response",
     (completionOrder) =>

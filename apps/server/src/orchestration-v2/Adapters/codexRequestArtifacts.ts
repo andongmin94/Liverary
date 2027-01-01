@@ -18,6 +18,7 @@ import type * as IdAllocator from "@liverary/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@liverary/provider-core/server/ProviderAdapter";
 import {
   CODEX_DRIVER_KIND as CODEX_PROVIDER,
+  codexItemIdentity,
   codexNativeItemRef,
   toProtocolError,
 } from "./CodexAdapterSupport.ts";
@@ -56,10 +57,9 @@ export function makeCodexRequestArtifacts<Turn extends CodexRequestContext>(
       const { owner, subagent } = rootCodexTurn(input.context);
       const parentNodeId =
         subagent?.subagentNodeId ??
-        idAllocator.derive.nodeFromProviderItem({
-          driver: CODEX_PROVIDER,
-          nativeItemId: input.nativeItemId,
-        });
+        idAllocator.derive.nodeFromProviderItem(
+          codexItemIdentity(input.context, input.nativeItemId),
+        );
       const ordinal = yield* resolveItemOrdinal(
         owner,
         `${input.nativeItemId}:approval:${input.nativeRequestId}`,
@@ -175,14 +175,9 @@ export function makeCodexRequestArtifacts<Turn extends CodexRequestContext>(
             description: nonEmptyText(option.description, option.label),
           })) ?? [],
       }));
-      const nodeId = idAllocator.derive.nodeFromProviderItem({
-        driver: CODEX_PROVIDER,
-        nativeItemId: input.nativeItemId,
-      });
-      const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-        driver: CODEX_PROVIDER,
-        nativeItemId: input.nativeItemId,
-      });
+      const identity = codexItemIdentity(input.context, input.nativeItemId);
+      const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
+      const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
       const ordinal = yield* resolveItemOrdinal(input.context, input.nativeItemId);
       const node: OrchestrationV2ExecutionNode = {
         id: nodeId,

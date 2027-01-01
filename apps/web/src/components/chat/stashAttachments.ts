@@ -14,6 +14,7 @@ import {
   type ComposerThreadTarget,
   resolveComposerDraftKey,
   retryComposerDraftSave,
+  useComposerDraftSaveFailed,
   useComposerDraftStore,
   composerFileMatchesReattachMarker,
   composerFileNeedsReattach,
@@ -101,7 +102,12 @@ export function planStashAttachments(
     imageKeys.add(key);
     return true;
   });
-  if (appended.length + addedImages.length > capacity) return { status: "full" } as const;
+  // A merged draft can already exceed the send limit. Restore it intact into free space.
+  if (
+    appended.length + addedImages.length > capacity &&
+    files.length + images.length + reserved > 0
+  )
+    return { status: "full" } as const;
   return {
     status: "ready",
     appended,
@@ -157,10 +163,10 @@ export function restoreStashDraft(
   if (plan.appended.length)
     store.addFiles(target, plan.appended, {
       appendReference: true,
-      allowDuplicates: true,
+      restore: true,
     });
   if (plan.addedImages.length)
-    store.addImages(target, plan.addedImages, { persisted: entry.attachments });
+    store.addImages(target, plan.addedImages, { persisted: entry.attachments, restore: true });
 
   const revert = () => {
     useComposerDraftStore.setState((state) => {
@@ -173,8 +179,12 @@ export function restoreStashDraft(
   // A session-only stash can still move into a volatile draft while storage is blocked.
   if (!durable) return revert;
   if (retryComposerDraftSave() !== "saved") {
-    revert();
-    return null;
+    // A conflict keeps the other thread pending even after this draft was written.
+    const failure = useComposerDraftSaveFailed.getState();
+    if (typeof failure !== "object" || failure.has(key)) {
+      revert();
+      return null;
+    }
   }
   return () => {
     revert();

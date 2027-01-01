@@ -1,3 +1,4 @@
+import { composerAttachmentLimitReason } from "./composerAttachmentFiles";
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@liverary/client-runtime/errors";
 import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
@@ -564,6 +565,14 @@ export function usePendingThreadRequests(input: {
         const draft = useComposerDraftStore.getState().getComposerDraft(target);
         return { question, target, draft };
       });
+      const reason = composerAttachmentLimitReason(
+        questionDrafts.flatMap(({ draft }) => (draft ? [...draft.images, ...draft.files] : [])),
+        m,
+      );
+      if (reason) {
+        setThreadError(activeThreadId, reason);
+        return;
+      }
       for (const { question, target, draft } of questionDrafts) {
         if ((useQuestionAttachmentPreparation.getState().counts[target] ?? 0) > 0) return;
         // A skipped optional question has no entry and must not gain an undefined one.

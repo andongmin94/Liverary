@@ -89,6 +89,7 @@ import {
   useComposerThreadDraft,
   readComposerDraft,
   retryComposerDraftSave,
+  saveConflictingDraft,
   useComposerDraftSaveFailed,
 } from "../../composerDraftStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
@@ -98,7 +99,7 @@ import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
 import { useRetainedContextPayloads, reconcileDraftContextReferences } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
-import { ReadAloudBar } from "./ReadAloudBar";
+import { useReadAloudPlayer } from "./useReadAloudPlayer";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -2206,9 +2207,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
+  const player = useReadAloudPlayer(settings.readAloud.provider !== "off");
   const draftSaveFailed = useComposerDraftSaveFailed();
   const baseBanners: ComposerBannerStackItem[] = [...props.bannerItems, ...replyBannerItems];
-  if (draftSaveFailed) {
+  const conflictingPrompt =
+    typeof draftSaveFailed === "object" ? draftSaveFailed.get(composerDraftTargetKey) : undefined;
+  if (conflictingPrompt !== undefined) {
+    baseBanners.push({
+      id: "draft-conflict",
+      group: "environment",
+      variant: "warning",
+      icon: <TriangleAlertIcon />,
+      title: gt`Another tab edited the same part of this draft. Your changes are only in this window.`,
+      actions: (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          onClick={() => saveConflictingDraft(composerDraftTargetKey, conflictingPrompt)}
+        >
+          {gt`Overwrite with this draft`}
+        </Button>
+      ),
+    });
+  } else if (draftSaveFailed === true) {
     baseBanners.push({
       id: "draft-save-failed",
       group: "environment",
@@ -3010,7 +3032,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
-          <ReadAloudBar />
+          {player && <player.ReadAloudBar />}
           {activePendingUserInput !== null ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">

@@ -622,7 +622,7 @@ export function liveAttachmentCapabilities(
     fileBlockReason: fileAttachmentCapabilityBlockReason({
       ...capabilities,
       files,
-      imageCount: images.length,
+      images,
       environmentId,
     }),
   };

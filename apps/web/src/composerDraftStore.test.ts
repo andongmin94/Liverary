@@ -835,6 +835,58 @@ describe("composerDraftStore context persistence", () => {
       file: null,
     } as const;
 
+    it("keeps edits to separate lines across successive saves and flags overlapping edits", async () => {
+      const { uploader, editor } = await openTabs((store) =>
+        store.setPrompt(threadRef, "alpha\nbeta\ngamma"),
+      );
+      const tab = await import("./composerDraftStore");
+      uploader.setPrompt(threadRef, "alpha A\nbeta\ngamma");
+      await vi.advanceTimersByTimeAsync(300);
+      for (const suffix of ["B", "BB"]) {
+        editor.setPrompt(threadRef, "alpha\nbeta\ngamma " + suffix);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(savedDraft().prompt).toBe("alpha A\nbeta\ngamma " + suffix);
+      }
+      editor.setPrompt(threadRef, "alpha B\nbeta\ngamma BB");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft().prompt).toBe("alpha A\nbeta\ngamma BB");
+      expect(editor.getComposerDraft(threadRef)?.prompt).toBe("alpha B\nbeta\ngamma BB");
+      expect(tab.useComposerDraftSaveFailed.getState()).toEqual(
+        new Map([[scopedThreadKey(threadRef), "alpha A\nbeta\ngamma BB"]]),
+      );
+      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+      const other = scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make("other"));
+      const { planStashAttachments, restoreStashDraft } =
+        await import("./components/chat/stashAttachments");
+      const entry = {
+        id: "another",
+        prompt: "unrelated",
+        attachments: [],
+        droppedImageNames: [],
+        createdAt: "2026-12-30T00:00:00.000Z",
+      };
+      const plan = planStashAttachments(entry, null, new Set(), new Map(), 0);
+      if (plan.status !== "ready") throw new Error(plan.status);
+      expect(restoreStashDraft(other, entry, plan, "", () => new Map(), true)).not.toBeNull();
+      expect(readSavedDrafts(sharedStorage)[scopedThreadKey(other)]?.prompt).toBe("unrelated");
+      expect(savedDraft().prompt).toBe("alpha A\nbeta\ngamma BB");
+      editor.setPrompt(threadRef, "alpha A\nbeta\ngamma BB");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(tab.useComposerDraftSaveFailed.getState()).toBe(false);
+    });
+
+    it("can explicitly keep the local edit after the other tab clears its draft", async () => {
+      const { uploader, editor } = await openTabs(seedText);
+      const tab = await import("./composerDraftStore");
+      uploader.clearComposerContent(threadRef);
+      await vi.advanceTimersByTimeAsync(300);
+      editor.setPrompt(threadRef, "still typing");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toBeUndefined();
+      expect(tab.saveConflictingDraft(scopedThreadKey(threadRef), "")).toBe("saved");
+      expect(savedDraft()?.prompt).toBe("still typing");
+    });
+
     it("preserves a merged draft over the attachment limit and blocks sending until it fits", async () => {
       const uploaded = (id: number) => ({
         ...file,
@@ -861,9 +913,26 @@ describe("composerDraftStore context persistence", () => {
         fileAttachmentCapabilityBlockReason({
           ...composerAttachmentCapabilities({ fileAttachments: { maxUploadBytes: 100 } }, null),
           files: merged.getComposerDraft(threadRef)!.files,
-          imageCount: 0,
+          images: [],
           environmentId: TEST_ENVIRONMENT_ID,
         });
+      const { planStashAttachments, restoreStashDraft } =
+        await import("./components/chat/stashAttachments");
+      const entry = {
+        id: "overflow",
+        prompt: "draft",
+        createdAt: "2026-12-30T00:00:00.000Z",
+        files: savedDraft().files,
+        attachments: [],
+        droppedImageNames: [],
+      };
+      expect(merged.getComposerDraft(threadRef)?.files).toHaveLength(limit + 1);
+      expect(blockReason()).not.toBeNull();
+      expect(planStashAttachments(entry, null, new Set(), new Map(), 1).status).toBe("full");
+      merged.clearComposerContent(threadRef);
+      const plan = planStashAttachments(entry, null, new Set(), new Map(), 0);
+      if (plan.status !== "ready") throw new Error(plan.status);
+      expect(restoreStashDraft(threadRef, entry, plan, "", () => new Map(), true)).not.toBeNull();
       expect(merged.getComposerDraft(threadRef)?.files).toHaveLength(limit + 1);
       expect(blockReason()).not.toBeNull();
       merged.removeFile(threadRef, String(limit));
@@ -1138,6 +1207,11 @@ describe("composerDraftStore context persistence", () => {
       const editor = await openEditorBeforeUpload(seedText);
       editor.setPrompt(threadRef, "edited draft");
       await vi.advanceTimersByTimeAsync(300);
+      const tab = await import("./composerDraftStore");
+      expect(savedDraft().prompt).toBe("uploader draft");
+      expect(tab.saveConflictingDraft(scopedThreadKey(threadRef), "older draft")).not.toBe("saved");
+      expect(savedDraft().prompt).toBe("uploader draft");
+      expect(tab.saveConflictingDraft(scopedThreadKey(threadRef), "uploader draft")).toBe("saved");
       expect(savedDraft()).toMatchObject({ prompt: "edited draft", attachments: [image] });
     });
 

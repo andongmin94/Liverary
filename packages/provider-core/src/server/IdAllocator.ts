@@ -129,6 +129,12 @@ export interface IdAllocatorV2Allocate {
   }) => Effect.Effect<PlanId, IdAllocatorV2Error>;
 }
 
+interface ProviderItemIdentity {
+  readonly driver: ProviderDriverKind;
+  readonly providerTurnId?: ProviderTurnId;
+  readonly nativeItemId: string;
+}
+
 export interface IdAllocatorV2Derive {
   readonly providerSession: (input: {
     readonly providerInstanceId: ProviderInstanceId;
@@ -176,20 +182,9 @@ export interface IdAllocatorV2Derive {
     readonly driver: ProviderDriverKind;
     readonly nativeTurnId: string;
   }) => ProviderTurnId;
-  readonly nodeFromProviderItem: (input: {
-    readonly driver: ProviderDriverKind;
-    readonly providerTurnId?: ProviderTurnId;
-    readonly nativeItemId: string;
-  }) => NodeId;
-  readonly messageFromProviderItem: (input: {
-    readonly driver: ProviderDriverKind;
-    readonly nativeItemId: string;
-  }) => MessageId;
-  readonly turnItemFromProviderItem: (input: {
-    readonly driver: ProviderDriverKind;
-    readonly providerTurnId?: ProviderTurnId;
-    readonly nativeItemId: string;
-  }) => TurnItemId;
+  readonly nodeFromProviderItem: (input: ProviderItemIdentity) => NodeId;
+  readonly messageFromProviderItem: (input: ProviderItemIdentity) => MessageId;
+  readonly turnItemFromProviderItem: (input: ProviderItemIdentity) => TurnItemId;
   readonly approvalNode: (input: { readonly requestId: RuntimeRequestId }) => NodeId;
   readonly approvalTurnItem: (input: { readonly requestId: RuntimeRequestId }) => TurnItemId;
 }
@@ -292,6 +287,17 @@ export const isDelegatedTaskThread = (threadId: ThreadId): boolean =>
 const compactDigest = (key: string) =>
   NodeCrypto.createHash("sha256").update(key).digest("base64url").slice(0, 22);
 
+function providerItemId(kind: "message" | "node" | "turn-item", input: ProviderItemIdentity) {
+  return joinId(
+    kind,
+    "provider",
+    input.driver,
+    ...(input.providerTurnId === undefined ? [] : ["provider-turn", input.providerTurnId]),
+    "native-item",
+    input.nativeItemId,
+  );
+}
+
 export const derive: IdAllocatorV2Derive = {
   providerSession: (input) =>
     ProviderSessionId.make(
@@ -326,30 +332,9 @@ export const derive: IdAllocatorV2Derive = {
     ProviderTurnId.make(
       joinId("provider-turn", "provider", input.driver, "native-turn", input.nativeTurnId),
     ),
-  nodeFromProviderItem: (input) =>
-    NodeId.make(
-      joinId(
-        "node",
-        "provider",
-        input.driver,
-        ...(input.providerTurnId === undefined ? [] : ["provider-turn", input.providerTurnId]),
-        "native-item",
-        input.nativeItemId,
-      ),
-    ),
-  messageFromProviderItem: (input) =>
-    MessageId.make(joinId("message", "provider", input.driver, "native-item", input.nativeItemId)),
-  turnItemFromProviderItem: (input) =>
-    TurnItemId.make(
-      joinId(
-        "turn-item",
-        "provider",
-        input.driver,
-        ...(input.providerTurnId === undefined ? [] : ["provider-turn", input.providerTurnId]),
-        "native-item",
-        input.nativeItemId,
-      ),
-    ),
+  nodeFromProviderItem: (input) => NodeId.make(providerItemId("node", input)),
+  messageFromProviderItem: (input) => MessageId.make(providerItemId("message", input)),
+  turnItemFromProviderItem: (input) => TurnItemId.make(providerItemId("turn-item", input)),
   approvalNode: (input) => NodeId.make(joinId("node", "runtime-request", input.requestId)),
   approvalTurnItem: (input) =>
     TurnItemId.make(joinId("turn-item", "runtime-request", input.requestId)),

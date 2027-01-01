@@ -1,4 +1,4 @@
-import type { ThreadId } from "@liverary/contracts/baseSchemas";
+import type { ProviderTurnId, ThreadId } from "@liverary/contracts/baseSchemas";
 import type {
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderSession,
@@ -40,6 +40,13 @@ export function toProtocolError(
     detail,
     ...(payload === undefined ? {} : { payload }),
   });
+}
+
+export function codexItemIdentity(
+  context: { readonly providerTurnId: ProviderTurnId },
+  nativeItemId: string,
+) {
+  return { driver: CODEX_DRIVER_KIND, providerTurnId: context.providerTurnId, nativeItemId };
 }
 
 export function codexNativeItemRef(nativeItemId: string) {

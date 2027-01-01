@@ -671,12 +671,16 @@ export default defineConfig(({ command, mode }) => {
                 name: "composer-picker",
                 test: /[/\\](?:chat[/\\](?:TraitsPicker|ModelPickerContent|chatCopy|ComposerControl|useComposerMenuState)|client-runtime[/\\]src[/\\](?:modelTraits|modelSearch))\.tsx?$/,
               },
+              // Splitting shared composer dependencies by entry creates cycles through the
+              // read-aloud controls. Keep the editor, renderer and send path together by feature.
+              { name: "markdown-code", test: /[/\\]chat[/\\]MarkdownCodeBlock\.tsx$/ },
+              { name: "message-markdown", test: /[/\\]components[/\\]ChatMarkdown\.tsx$/ },
               {
-                name: "composer",
-                test: /[/\\]chat[/\\]ChatComposer\.tsx$/,
-                entriesAware: true,
-                entriesAwareMergeThreshold: 35_000,
+                name: "prompt-editor",
+                test: /[/\\]components[/\\]ComposerPromptEditorTiptap\.tsx$/,
               },
+              { name: "composer-send", test: /[/\\]chat[/\\]chatViewSend\.ts$/ },
+              { name: "composer", test: /[/\\]chat[/\\]ChatComposer\.tsx$/ },
               // Merge small shared modules from the thread route with their closest consumers.
               {
                 name: "thread",

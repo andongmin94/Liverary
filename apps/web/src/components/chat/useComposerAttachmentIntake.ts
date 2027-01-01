@@ -172,7 +172,7 @@ export function useComposerAttachmentUploads(input: {
     needsReattachFileCount: composerFiles.filter(composerFileNeedsReattach).length,
     fileStagingLimit: fileAttachmentStagingLimit(capabilities),
     fileCapabilityBlockReason: fileAttachmentCapabilityBlockReason(
-      { ...capabilities, files: composerFiles, imageCount: composerImages.length, environmentId },
+      { ...capabilities, files: composerFiles, images: composerImages, environmentId },
       m,
     ),
   };

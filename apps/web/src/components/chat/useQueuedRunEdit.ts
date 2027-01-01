@@ -10,10 +10,7 @@ import {
 import type { ThreadStructure } from "@liverary/client-runtime/state/shell";
 import { deriveThreadQueueWorkflowState } from "@liverary/client-runtime/state/thread-workflows";
 import type { EnvironmentId, MessageId, RunId, ThreadId } from "@liverary/contracts/baseSchemas";
-import {
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type ChatAttachment,
-} from "@liverary/contracts/chatAttachment";
+import type { ChatAttachment } from "@liverary/contracts/chatAttachment";
 import type {
   ComposerContextRecord,
   EnvironmentContextRecord,
@@ -76,6 +73,7 @@ import {
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import type { QueuedMessageStashMove } from "./useComposerStash";
+import { composerAttachmentLimitReason } from "./composerAttachmentFiles";
 import { liveAttachmentCapabilities } from "./chatViewSend";
 import { type QueuedEditSubmission, shouldSteerQueuedEdit } from "./composerSubmission";
 import { queuedEditAttachments } from "./queuedMessageEdit";
@@ -565,16 +563,12 @@ export function useQueuedRunEdit(input: {
   ) => {
     if (editing === null || isSaving) return;
     const newAttachments = [...content.images, ...content.files];
-    if (
-      editing.existingAttachments.length + newAttachments.length >
-      PROVIDER_SEND_TURN_MAX_ATTACHMENTS
-    ) {
-      setThreadError(
-        editing.threadId,
-        m(
-          msg`A message can have at most ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }} attachments.`,
-        ),
-      );
+    const reason = composerAttachmentLimitReason(
+      [...editing.existingAttachments, ...newAttachments],
+      m,
+    );
+    if (reason) {
+      setThreadError(editing.threadId, reason);
       return;
     }
     // `onSend` puts the reply's reference before the text; a reply with no text is not a message.

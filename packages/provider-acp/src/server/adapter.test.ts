@@ -63,6 +63,11 @@ describe("acpUnnamedTextEndsInsideCode", () => {
     );
     expect(acpUnnamedTextEndsInsideCode("I'll search **/*.ts for usages.")).toBe(false);
     expect(acpUnnamedTextEndsInsideCode("Checking")).toBe(false);
+    for (const prefix of ["> `old\n>\n> ", "- foo `old\n- ", "[docs](https://x/`foo) then "]) {
+      expect(acpUnnamedTextEndsInsideCode(prefix + "`hello")).toBe(true);
+      expect(acpUnnamedTextEndsInsideCode(prefix + "`hello world`")).toBe(false);
+    }
+    expect(acpUnnamedTextEndsInsideCode("> `first\n> second")).toBe(true);
     expect(acpUnnamedTextEndsInsideCode("Here is the script:\n````sh\necho foo\n```")).toBe(true);
     expect(acpUnnamedTextEndsInsideCode("Use ``a ` tick")).toBe(true);
     expect(acpUnnamedTextEndsInsideCode("")).toBe(false);

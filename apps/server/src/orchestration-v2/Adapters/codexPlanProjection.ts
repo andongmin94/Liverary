@@ -9,7 +9,11 @@ import type * as ProviderAdapter from "@liverary/provider-core/server/ProviderAd
 import type * as CodexSchema from "effect-codex-app-server/schema";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { CODEX_DRIVER_KIND as CODEX_PROVIDER, codexNativeItemRef } from "./CodexAdapterSupport.ts";
+import {
+  CODEX_DRIVER_KIND as CODEX_PROVIDER,
+  codexItemIdentity,
+  codexNativeItemRef,
+} from "./CodexAdapterSupport.ts";
 import type { CodexRequestContext } from "./codexRequestArtifacts.ts";
 import { nonEmptyText } from "./codexToolProjection.ts";
 
@@ -61,11 +65,7 @@ export function makeCodexPlanProjection<Turn extends CodexRequestContext>(
       });
     }
     const { ordinal, startedAt, planId } = item;
-    const identity = {
-      driver: CODEX_PROVIDER,
-      providerTurnId: context.providerTurnId,
-      nativeItemId,
-    };
+    const identity = codexItemIdentity(context, nativeItemId);
     const nodeId = idAllocator.derive.nodeFromProviderItem(identity);
     const turnItemId = idAllocator.derive.turnItemFromProviderItem(identity);
     // Checklists arrive as complete snapshots. Finished proposals stay active until implemented.

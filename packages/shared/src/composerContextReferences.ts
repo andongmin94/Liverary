@@ -220,6 +220,7 @@ const FENCE_CLOSER = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/;
 function codeRanges(
   markdown: string,
   mode: "fences" | "inline" | "completion" | "display" | "stream" = "fences",
+  parsed?: Nodes,
 ) {
   const ranges: Array<{ start: number; end: number }> = [];
   const inline = mode !== "fences" && mode !== "stream";
@@ -272,17 +273,47 @@ function codeRanges(
       for (const child of node.children) visit(child);
     }
   };
-  visit((markdownParser ??= createMarkdownParser()).parse(markdown));
+  visit(parsed ?? (markdownParser ??= createMarkdownParser()).parse(markdown));
   return ranges;
 }
 
 /** A tool may interrupt prose after a fenced block, but never a block still being written. */
 export function markdownAfterLastFence(text: string): string | null {
-  if (!text.includes("```") && !text.includes("~~~")) return text;
+  if (!text.includes("`") && !text.includes("~~~")) return text;
   const trimmed = text.trimEnd();
-  const last = codeRanges(trimmed, "stream").at(-1);
-  if (!last) return text;
-  return last.end > trimmed.length ? null : text.slice(last.end);
+  const tree = (markdownParser ??= createMarkdownParser()).parse(trimmed);
+  const last = codeRanges(trimmed, "stream", tree).at(-1);
+  if (last && last.end > trimmed.length) return null;
+
+  // Only the last inline block can continue. Link destinations and completed spans
+  // may contain literal ticks which must not close a later unfinished span.
+  let block: Nodes = tree;
+  while ("children" in block && block.type !== "paragraph" && block.type !== "heading") {
+    const child: Nodes | undefined = block.children.at(-1);
+    if (!child) return "";
+    block = child;
+  }
+  if (block.type !== "paragraph" && block.type !== "heading") return "";
+  const offset = trimmed.startsWith("\uFEFF") ? 1 : 0;
+  let cursor = (block.position?.start.offset ?? 0) + offset;
+  let tail = "";
+  const collect = (node: Nodes) => {
+    if (
+      node.type === "link" ||
+      node.type === "image" ||
+      node.type === "inlineCode" ||
+      node.type === "html"
+    ) {
+      const pos = node.position;
+      if (pos?.start.offset === undefined || pos.end.offset === undefined) return;
+      tail += text.slice(cursor, pos.start.offset + offset) + " ";
+      cursor = pos.end.offset + offset;
+    } else if ("children" in node) {
+      for (const child of node.children) collect(child);
+    }
+  };
+  collect(block);
+  return tail + text.slice(cursor);
 }
 
 export function markdownLinkExclusionRanges(markdown: string) {
